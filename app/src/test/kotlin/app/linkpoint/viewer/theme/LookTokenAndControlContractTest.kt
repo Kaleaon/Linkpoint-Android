@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionBorder
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
@@ -9123,6 +9124,130 @@ class LookTokenAndControlContractTest {
                     expectedTextFloor,
                 )
             }
+        }
+    }
+
+    @Test
+    fun brutalistSectionTitleChromeResolvesSingleDividerWhilePreservingNonBrutalistPacks() {
+        assertEquals(
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(LayoutPacks.BRUTALIST).dividerKind,
+        )
+        assertEquals(
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
+
+        for (palette in Palettes.ALL) {
+            val brutalistScheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistScheme)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistScheme, brutalistExtra)
+            assertEquals(
+                "${palette.key} × BRUTALIST sectionTitleChrome must use SINGLE divider",
+                SectionTitleDividerKind.SINGLE,
+                brutalistLook.sectionTitleChrome.dividerKind,
+            )
+        }
+
+        // Verify representative non-Brutalist packs keep their existing divider kinds
+        assertEquals(SectionTitleDividerKind.SINGLE, LookResolver.sectionTitleChromeFor(LayoutPacks.SWISS).dividerKind)
+        assertEquals(SectionTitleDividerKind.SINGLE, LookResolver.sectionTitleChromeFor(LayoutPacks.RETRO_OS).dividerKind)
+        assertEquals(SectionTitleDividerKind.DOUBLE_EDITORIAL, LookResolver.sectionTitleChromeFor(LayoutPacks.PRESS).dividerKind)
+        assertEquals(SectionTitleDividerKind.NONE, LookResolver.sectionTitleChromeFor(LayoutPacks.M3_EXPRESSIVE).dividerKind)
+        assertEquals(SectionTitleDividerKind.NONE, LookResolver.sectionTitleChromeFor(LayoutPacks.SKEUOMORPH).dividerKind)
+        assertEquals(SectionTitleDividerKind.NONE, LookResolver.sectionTitleChromeFor(LayoutPacks.MAC_AQUA).dividerKind)
+    }
+
+    @Test
+    fun brutalistSubtleDividerEnforces1dpFloorWhileNonBrutalistPacksKeepProportionalHairlines() {
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val expectedFloor = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+                val brutalistScheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistScheme)
+                val brutalistLook = LookResolver.resolve(
+                    LayoutPacks.BRUTALIST,
+                    brutalistScheme,
+                    brutalistExtra,
+                    highContrast = highContrast,
+                )
+                val cardBgRef = if (brutalistLook.cardSurface == Color.Transparent) {
+                    brutalistScheme.surface
+                } else {
+                    brutalistLook.cardSurface
+                }
+
+                val brutalistSubtle = resolveThemedDividerStyle(
+                    look = brutalistLook,
+                    style = ThemedDividerStyle.SUBTLE,
+                    highContrast = highContrast,
+                )
+                val tag = "${palette.key} × BRUTALIST (hc=$highContrast)"
+                assertEquals("$tag SUBTLE thickness must stay at 1.dp", 1.dp, brutalistSubtle.thickness)
+                assertEquals("$tag SUBTLE secondaryThickness must stay at 1.dp", 1.dp, brutalistSubtle.secondaryThickness)
+                assertMinContrast("$tag SUBTLE divider color", brutalistSubtle.color, cardBgRef, expectedFloor)
+            }
+
+            for (layout in LayoutPacks.ALL) {
+                if (layout.navChrome == NavChrome.BRUTALIST) continue
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme)
+                val resolved = LookResolver.resolve(layout, scheme, extra)
+                val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
+                val expectedThickness = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
+                assertEquals(
+                    "${palette.key} × ${layout.key} non-Brutalist SUBTLE thickness must remain proportional",
+                    expectedThickness,
+                    subtle.thickness,
+                )
+                assertEquals(
+                    "${palette.key} × ${layout.key} non-Brutalist SUBTLE secondaryThickness must match thickness",
+                    expectedThickness,
+                    subtle.secondaryThickness,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun brutalistAccordionBorderIsOpaque1dpWithWcagContrastAcrossPalettes() {
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, scheme)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, scheme, extra)
+            val headerBg = scheme.surfaceContainerHigh
+
+            val border = resolveThemedAccordionBorder(
+                look = brutalistLook,
+                borderColor = brutalistLook.headerDividerColor,
+                containerColor = headerBg,
+            )
+            assertNotNull("${palette.key} × BRUTALIST accordion border must be non-null", border)
+            val resolvedBorder = border!!
+            assertEquals("${palette.key} × BRUTALIST accordion border width must be 1.dp", 1.dp, resolvedBorder.width)
+            val borderColor = (resolvedBorder.brush as SolidColor).value
+            assertEquals("${palette.key} × BRUTALIST accordion border must be opaque", 1f, borderColor.alpha, 0.001f)
+            assertMinContrast(
+                "${palette.key} × BRUTALIST accordion border vs headerBg",
+                borderColor,
+                headerBg,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
+                "${palette.key} × BRUTALIST accordion border vs cardContrastSurface",
+                borderColor,
+                brutalistLook.cardContrastSurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            // Borderless tonal pack (M3_EXPRESSIVE) remains borderless
+            val m3Scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+            val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, m3Scheme)
+            val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Scheme, m3Extra)
+            assertNull(
+                "${palette.key} × M3_EXPRESSIVE accordion border must remain null",
+                resolveThemedAccordionBorder(m3Look, m3Scheme.outlineVariant, m3Scheme.surfaceContainerHigh),
+            )
         }
     }
 }

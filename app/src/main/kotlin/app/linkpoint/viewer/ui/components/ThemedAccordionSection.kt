@@ -23,8 +23,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -41,8 +43,15 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 internal fun resolveThemedAccordionBorder(
     look: ResolvedLook,
     borderColor: Color,
+    containerColor: Color? = null,
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
     null
+} else if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+    look.borderStroke(
+        color = borderColor,
+        containerColor = containerColor,
+        clampOpaque = true,
+    )
 } else {
     look.borderStroke(color = borderColor)
 }
@@ -81,8 +90,19 @@ fun ThemedAccordionSection(
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
     val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
+    val headerBorder = when {
+        isDanger -> cs.error
+        isBrutalist -> look.headerDividerColor
+        else -> cs.outlineVariant
+    }
+    val displayTitle = if (isBrutalist && look.uppercaseLabels) title.uppercase() else title
+    val titleStyle = if (isBrutalist) {
+        MaterialTheme.typography.titleSmall.copy(letterSpacing = look.headerLetterSpacing.sp)
+    } else {
+        MaterialTheme.typography.titleSmall
+    }
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
     val showActiveBadge = hasActiveOverride || activeCount > 0
@@ -102,6 +122,7 @@ fun ThemedAccordionSection(
             border = resolveThemedAccordionBorder(
                 look = look,
                 borderColor = headerBorder,
+                containerColor = headerBg,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -129,8 +150,8 @@ fun ThemedAccordionSection(
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
+                        text = displayTitle,
+                        style = titleStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = titleColor,
                         maxLines = 1,

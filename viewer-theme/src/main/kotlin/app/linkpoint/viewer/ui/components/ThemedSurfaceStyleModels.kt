@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -109,7 +110,8 @@ fun resolveThemedDividerStyle(
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            val minThickness = if (look.chromeProfile == ChromeProfile.BRUTALIST) 1.dp else 0.5.dp
+            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(minThickness)
             ResolvedThemedDividerStyle(
                 color = verifiedColor,
                 thickness = subtleThickness,

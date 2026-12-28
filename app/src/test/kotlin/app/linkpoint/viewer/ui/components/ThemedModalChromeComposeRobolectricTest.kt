@@ -34,6 +34,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isHeading
@@ -41,6 +42,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,6 +58,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.ui.ChatMessageActionSheet
 import app.linkpoint.viewer.ui.ChatMessageActionTarget
 import app.linkpoint.viewer.ui.ExperienceDetailSheetContent
@@ -1145,6 +1148,119 @@ class ThemedModalChromeComposeRobolectricTest {
                 assertEquals("${pack.key} $direction clear top", expectedVertical, (text.top - outer.top).value, 0.5f)
                 assertEquals("${pack.key} $direction clear bottom", expectedVertical, (outer.bottom - text.bottom).value, 0.5f)
             }
+        }
+    }
+
+    @Test
+    fun brutalistSectionTitleRendersSingleUnderlineAndSubtleDividerStays1dp() {
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var observedDividerKind: SectionTitleDividerKind? = null
+        var observedSubtleThicknessDp: Float? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                val look = LocalLinkpointLook.current
+                observedDividerKind = look.sectionTitleChrome.dividerKind
+                observedSubtleThicknessDp = resolveThemedDividerStyle(
+                    look = look,
+                    style = ThemedDividerStyle.SUBTLE,
+                ).thickness.value
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSectionTitle(
+                        title = "Display Controls",
+                        fillMaxWidth = true,
+                        modifier = Modifier.testTag("brutalist_section_title"),
+                    )
+                    ThemedHorizontalDivider(
+                        style = ThemedDividerStyle.SUBTLE,
+                        modifier = Modifier.testTag("brutalist_subtle_divider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(SectionTitleDividerKind.SINGLE, observedDividerKind)
+        assertNotNull(observedSubtleThicknessDp)
+        assertEquals(1f, observedSubtleThicknessDp!!, 0.001f)
+        val _ = composeRule.onNodeWithText("DISPLAY CONTROLS").assertIsDisplayed()
+        val brutalistTitleBounds = composeRule.onNodeWithTag("brutalist_section_title")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val brutalistDividerBounds = composeRule.onNodeWithTag("brutalist_subtle_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Brutalist SUBTLE divider must render at 1.dp height",
+            1f,
+            (brutalistDividerBounds.bottom - brutalistDividerBounds.top).value,
+            0.25f,
+        )
+
+        // Switching to a non-Brutalist pack with NONE section divider and 0.5.dp subtle divider
+        composeRule.runOnIdle { activePack = LayoutPacks.SKEUOMORPH }
+        composeRule.waitForIdle()
+        assertEquals(SectionTitleDividerKind.NONE, observedDividerKind)
+        assertNotNull(observedSubtleThicknessDp)
+        assertEquals(0.5f, observedSubtleThicknessDp!!, 0.001f)
+        val _ = composeRule.onNodeWithText("Display Controls").assertIsDisplayed()
+        val nonBrutalistTitleBounds = composeRule.onNodeWithTag("brutalist_section_title")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nonBrutalistDividerBounds = composeRule.onNodeWithTag("brutalist_subtle_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brutalist section title with 1.dp underline must be taller than SKEUOMORPH NONE divider section title",
+            (brutalistTitleBounds.bottom - brutalistTitleBounds.top) >
+                (nonBrutalistTitleBounds.bottom - nonBrutalistTitleBounds.top),
+        )
+        assertEquals(
+            "Non-Brutalist SUBTLE divider must stay at 0.5.dp height",
+            0.5f,
+            (nonBrutalistDividerBounds.bottom - nonBrutalistDividerBounds.top).value,
+            0.25f,
+        )
+    }
+
+    @Test
+    fun brutalistAccordionRendersUppercaseHeadersAndPreservesTouchTargetAndExpandSemantics() {
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var expanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ThemedAccordionSection(
+                    title = "Graphics Quality",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    modifier = Modifier.testTag("accordion_header_row"),
+                ) {
+                    Text("Accordion body content")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("GRAPHICS QUALITY").assertIsDisplayed()
+        composeRule.onNodeWithText("Graphics Quality").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("accordion_header_row")
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNode(hasStateDescription("Collapsed")).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("accordion_header_row").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(hasStateDescription("Expanded")).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Accordion body content").assertIsDisplayed()
+
+        // Non-Brutalist packs (including uppercase-header packs like TERMINAL and mixed-case packs like SWISS)
+        // must keep their original accordion header casing.
+        for (nonBrutalistPack in listOf(LayoutPacks.SWISS, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.TERMINAL)) {
+            composeRule.runOnIdle { activePack = nonBrutalistPack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Graphics Quality").assertIsDisplayed()
+            composeRule.onNodeWithText("GRAPHICS QUALITY").assertDoesNotExist()
         }
     }
 }
