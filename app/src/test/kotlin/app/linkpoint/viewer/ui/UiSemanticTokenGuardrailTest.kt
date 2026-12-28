@@ -3180,6 +3180,106 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations[4].startsWith("SampleScreen.kt:9: raw disabled"))
     }
 
+    private val rawDisabledColorAlphaExemptFiles: Set<String>
+        get() = rawDisabledModifierAlphaExemptFiles + "components/ThemedClickableSurfaceState.kt"
+
+    /**
+     * Ratcheted allowlist for pre-existing conditional `Color.copy(alpha = ...)` disabled branches
+     * outside shared control token helpers. Do not add new files or increase counts here.
+     */
+    private val preExistingRawDisabledColorAlphaAllowlist = mapOf(
+        "PipBoyInventoryParityHelpers.kt" to 1,
+        "ScriptDialogInteractionContent.kt" to 1,
+        "WorldTouchCockpit.kt" to 1,
+        "components/ThemedTextFields.kt" to 1,
+    )
+
+    private val inlineColorAlphaExemptionRegex = Regex("""//\s*guardrail-allow-color-alpha:\s*\S+""")
+    private val disabledConditionIdentifierPattern =
+        """\b(?!glassEnabled\b|effectiveGlassEnabled\b)(?:[A-Za-z0-9_]*[Ee]nabled|[A-Za-z0-9_]*[Dd]isabled)\b"""
+    private val inlineConditionalColorAlphaRegex = Regex(
+        """\.copy\s*\(\s*alpha\s*=\s*if\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\)""",
+    )
+    private val conditionalBranchColorAlphaRegex = Regex(
+        """\bif\s*\([^)]*$disabledConditionIdentifierPattern[^)]*\).*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+    private val whenDisabledBranchColorAlphaRegex = Regex(
+        """(?:!\s*)?$disabledConditionIdentifierPattern\s*->.*\.copy\s*\(\s*alpha\s*=(?!\s*1(?:\.0+)?f?\s*\))[^)]+\)""",
+    )
+
+    private fun findRawDisabledColorAlphaViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+                return@forEachIndexed
+            }
+            if (inlineColorAlphaExemptionRegex.find(rawLine) != null) {
+                return@forEachIndexed
+            }
+            val codeLine = inlineCommentStripRegex.replace(rawLine, "")
+            val isViolation = inlineConditionalColorAlphaRegex.find(codeLine) != null ||
+                conditionalBranchColorAlphaRegex.find(codeLine) != null ||
+                whenDisabledBranchColorAlphaRegex.find(codeLine) != null
+            if (isViolation) {
+                violations += "$relPath:${idx + 1}: raw disabled Color.copy(alpha = ...) -> $trimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noRawDisabledColorAlphaOutsideControlTokenHelpers() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath in rawDisabledColorAlphaExemptFiles) continue
+            val found = findRawDisabledColorAlphaViolations(relPath, readSourceLines(file))
+            val allowedCount = preExistingRawDisabledColorAlphaAllowlist[relPath] ?: 0
+            if (found.size > allowedCount) {
+                violations += found
+            }
+        }
+        assertTrue(
+            "Raw disabled Color.copy(alpha = ...) branches found outside control token helpers. " +
+                "Use ThemedControlStateTokens, rememberSliderNumericValueChipColors, or " +
+                "LocalContentColor.current for disabled controls, or annotate verified non-disabled " +
+                "decorative/animated alpha copies with `// guardrail-allow-color-alpha: <reason>`:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun rawDisabledColorAlphaGuardrailFlagsConditionalDisabledBranchesAndAllowsExemptions() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleControl(enabled: Boolean, closeEnabled: Boolean, glassEnabled: Boolean, pulseAlpha: Float) {",
+            "    val c1 = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f)",
+            "    val c2 = if (closeEnabled) tint else tint.copy(alpha = stateTokens.disabledAlpha)",
+            "    val c3 = cs.outlineVariant.copy(alpha = if (enabled) 0.55f else 0.25f)",
+            "    val c4 = when { !enabled -> cs.outlineVariant.copy(alpha = 0.5f); else -> cs.outlineVariant }",
+            "    val ok1 = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f)",
+            "    val ok2 = if (enabled) aeroBaseTint else stateTokens.hudDisabledContainerColor.copy(alpha = 1f)",
+            "    val ok3 = cs.primary.copy(alpha = pulseAlpha)",
+            "    val ok4 = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.4f) // guardrail-allow-color-alpha: decorative fade",
+            "}",
+        )
+        val violations = findRawDisabledColorAlphaViolations("SampleControl.kt", sampleLines)
+        assertEquals(
+            "Expected lines 3..6 to be flagged and glass/opaque/animation/inline-exempt lines to pass, got: $violations",
+            4,
+            violations.size,
+        )
+        assertTrue(violations[0].startsWith("SampleControl.kt:3: raw disabled Color.copy"))
+        assertTrue(violations[1].startsWith("SampleControl.kt:4: raw disabled Color.copy"))
+        assertTrue(violations[2].startsWith("SampleControl.kt:5: raw disabled Color.copy"))
+        assertTrue(violations[3].startsWith("SampleControl.kt:6: raw disabled Color.copy"))
+    }
+
     private val directDisabledAlphaExemptFiles = setOf(
         "components/ThemedControlStateTokens.kt",
     )
