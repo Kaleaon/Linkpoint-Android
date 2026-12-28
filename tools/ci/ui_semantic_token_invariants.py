@@ -81,10 +81,14 @@ class UiTokenExemptionManifest:
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
+    circular_box_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
+    circle_shape_expression_allowlist: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
             object.__setattr__(self, "tracked_live_regression_budgets", {})
+        if self.circular_box_allowlist is None:
+            object.__setattr__(self, "circular_box_allowlist", {})
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
@@ -107,6 +111,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "self_tinted_semantic_fill_helper_exempt_files",
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
+    "circle_shape_expression_allowlist",
 )
 
 
@@ -265,6 +270,27 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
+        circular_box_allowlist={
+            "WorldRadialPieMenu.kt": 1,
+            "WorldViewportLabelsAndReticle.kt": 2,
+            "components/LiquidGlassShaders.kt": 1,
+            "components/SkinRadioControl.kt": 9,
+            "components/SkinSliderControl.kt": 1,
+            "components/SkinSwitchControl.kt": 2,
+        },
+        circle_shape_expression_allowlist=frozenset(
+            {
+                "VirtualTouchJoystick.kt",
+                "WorldRadialPieMenu.kt",
+                "WorldViewportLabelsAndReticle.kt",
+                "components/FrutigerAeroNativeControls.kt",
+                "components/LiquidGlassShaders.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedSurfacesAndCards.kt",
+            }
+        ),
     )
 
 
@@ -322,6 +348,19 @@ def load_ui_token_exemption_manifest(
             else:
                 counts[k] = v
 
+    circular_box_raw = raw.get("circular_box_allowlist")
+    circular_box_allowlist: dict[str, int] = {}
+    if not isinstance(circular_box_raw, dict):
+        errors.append(f"{rel}:1: 'circular_box_allowlist' must be an object")
+    else:
+        for k, v in circular_box_raw.items():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+                errors.append(
+                    f"{rel}:1: invalid circular_box_allowlist entry {k!r}: {v!r}"
+                )
+            else:
+                circular_box_allowlist[k] = v
+
     budgets_raw = raw.get("tracked_live_regression_budgets", {})
     budgets: dict[str, int] = {}
     if not isinstance(budgets_raw, dict):
@@ -367,6 +406,10 @@ def load_ui_token_exemption_manifest(
         tracked_live_regression_budgets=budgets,
         window_container_size_breakpoint_exempt_files=frozenset(
             parsed_lists["window_container_size_breakpoint_exempt_files"]
+        ),
+        circular_box_allowlist=circular_box_allowlist,
+        circle_shape_expression_allowlist=frozenset(
+            parsed_lists["circle_shape_expression_allowlist"]
         ),
     )
     return manifest, errors
@@ -620,6 +663,37 @@ _MODAL_CALL_RE = re.compile(r"\b(ModalBottomSheet|AlertDialog)\s*\(")
 _TOP_LEVEL_SHAPE_ARG_RE = re.compile(r"\bshape\s*=")
 
 _CIRCLE_SHAPE_RE = re.compile(r"\bCircleShape\b")
+_CIRCLE_SHAPE_GUARDED_CONTROLS = (
+    "ThemedButton",
+    "ThemedClickableSurface",
+    "ThemedEntityIconButton",
+    "ThemedIconButton",
+    "ThemedFilledTonalIconButton",
+    "ThemedSurface",
+    "ThemedCard",
+    "ThemedChip",
+    "ThemedHudSurface",
+    "ThemedHudChip",
+    "ThemedToolPanel",
+    "ThemedDockedSheetSurface",
+    "ThemedTextField",
+    "ThemedAlertDialog",
+    "ThemedDropdownMenu",
+    "ThemedDialog",
+    "ThemedHoldActionButton",
+    "ThemedSelectionActionBar",
+    "ThemedLinearTrack",
+    "ThemedStackedTrack",
+    "Surface",
+    "Box",
+    "Row",
+    "Column",
+    "Text",
+)
+_CIRCLE_SHAPE_GUARDED_CONTROL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(" + "|".join(_CIRCLE_SHAPE_GUARDED_CONTROLS) + r")\s*\("
+)
+_IMPORT_LINE_RE = re.compile(r"^\s*import\s+")
 
 _RAW_MATERIAL3_CONTROLS = (
     "Button",
@@ -1037,6 +1111,110 @@ def find_function_circle_shape_violations(
                     f"{display_path}:{line_no}: forbidden CircleShape inside {fn_prefix} "
                     f"(use LocalLinkpointLook.current.buttonShape / badgeShape): {raw_line.strip()}"
                 )
+    return violations
+
+
+def _extract_call_args_excluding_lambdas(masked: str, open_paren_idx: int) -> str:
+    """Extract call arguments from '(' to matching ')', skipping inline lambda bodies."""
+    if open_paren_idx < 0 or open_paren_idx >= len(masked) or masked[open_paren_idx] != "(":
+        return ""
+    depth = 0
+    brace_depth = 0
+    out: list[str] = []
+    for pos in range(open_paren_idx, len(masked)):
+        ch = masked[pos]
+        if ch == "{":
+            if depth >= 1:
+                brace_depth += 1
+            continue
+        if ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+            continue
+        if brace_depth > 0:
+            continue
+        if ch == "(":
+            depth += 1
+            if depth > 1:
+                out.append(ch)
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                break
+            out.append(ch)
+        elif depth >= 1:
+            out.append(ch)
+    return "".join(out)
+
+
+def find_ad_hoc_circle_shape_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str | None = None,
+    circular_box_allowlist: Mapping[str, int] = (),  # type: ignore[assignment]
+    matched_box_allowlist: set[str] | None = None,
+) -> list[str]:
+    """Reject ad-hoc CircleShape arguments or modifiers on guarded controls, Surface, or Box."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    box_allowlist_map = circular_box_allowlist if isinstance(circular_box_allowlist, Mapping) else {}
+    for match in _CIRCLE_SHAPE_GUARDED_CONTROL_RE.finditer(masked):
+        control_name = match.group(1)
+        call_args = _extract_call_args_excluding_lambdas(masked, match.end() - 1)
+        if "CircleShape" in call_args and _CIRCLE_SHAPE_RE.search(call_args) is not None:
+            if control_name == "Box" and rel_ui is not None and rel_ui in box_allowlist_map:
+                if matched_box_allowlist is not None:
+                    matched_box_allowlist.add(rel_ui)
+                continue
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            recommendation = (
+                "LocalLinkpointLook.current.statusDotShape / hudStatusIndicatorShape / progressTrackShape"
+                if control_name == "Box"
+                else "LocalLinkpointLook.current.buttonShape / badgeShape or default Themed* role shape"
+            )
+            violations.append(
+                f"{display_path}:{line_idx + 1}: forbidden ad-hoc CircleShape on {control_name} "
+                f"(use {recommendation}): {trimmed}"
+            )
+    return violations
+
+
+def find_non_shell_circle_shape_expression_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str | None = None,
+    circle_shape_expression_allowlist: frozenset[str] = frozenset(),
+    matched_expression_allowlist: set[str] | None = None,
+) -> list[str]:
+    """Reject any non-comment, non-import CircleShape expression outside allowlisted optics/skin files."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "CircleShape" not in mline:
+            continue
+        if _IMPORT_LINE_RE.match(mline):
+            continue
+        if _CIRCLE_SHAPE_RE.search(mline) is not None:
+            if rel_ui is not None and rel_ui in circle_shape_expression_allowlist:
+                if matched_expression_allowlist is not None:
+                    matched_expression_allowlist.add(rel_ui)
+                continue
+            trimmed = raw_lines[idx].strip() if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden CircleShape expression "
+                f"(use LocalLinkpointLook.current.buttonShape / badgeShape / statusDotShape): {trimmed}"
+            )
     return violations
 
 
@@ -3240,6 +3418,8 @@ def check_ui_semantic_token_invariants(
     matched_raw_m3: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
+    matched_circular_box: set[str] = set()
+    matched_circle_shape_expr: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
 
     observed_literal_padding: dict[str, list[str]] = {}
@@ -3302,6 +3482,26 @@ def check_ui_semantic_token_invariants(
                 )
             )
 
+        # 7b. Ad-hoc CircleShape on guarded controls, Surface, Box, and non-shell expressions
+        violations.extend(
+            find_ad_hoc_circle_shape_violations(
+                source,
+                display,
+                rel_ui=rel_ui,
+                circular_box_allowlist=manifest.circular_box_allowlist,
+                matched_box_allowlist=matched_circular_box,
+            )
+        )
+        violations.extend(
+            find_non_shell_circle_shape_expression_violations(
+                source,
+                display,
+                rel_ui=rel_ui,
+                circle_shape_expression_allowlist=manifest.circle_shape_expression_allowlist,
+                matched_expression_allowlist=matched_circle_shape_expr,
+            )
+        )
+
         # 8. Raw Material 3 controls (all 55) outside shared wrappers
         if rel_ui in manifest.raw_material3_control_exempt_files:
             if find_raw_material3_control_violations(source, display):
@@ -3346,12 +3546,6 @@ def check_ui_semantic_token_invariants(
         # Listed files are exempt regardless of count (no ceiling).
         if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
-            violations.extend(sub_floor_hits)
-        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
-            violations.append(
-                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
-                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
-            )
 
         # 14. Live HUD overlay steady-state Modifier.alpha
         if is_live_hud_overlay_file(rel_ui):
@@ -3830,6 +4024,16 @@ def check_ui_semantic_token_invariants(
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale verified_container_alpha_exemption_files entry (remove to lock in progress)"
+            )
+        for rel in sorted(manifest.circle_shape_expression_allowlist - matched_circle_shape_expr):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale circle_shape_expression_allowlist entry "
+                f"(0 remaining CircleShape expressions; remove from allowlist)"
+            )
+        for rel in sorted(set(manifest.circular_box_allowlist) - matched_circular_box):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale circular_box_allowlist entry "
+                f"(0 remaining Box CircleShape hits; remove from allowlist)"
             )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:

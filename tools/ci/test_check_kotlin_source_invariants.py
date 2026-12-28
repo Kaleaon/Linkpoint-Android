@@ -2367,6 +2367,120 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(fn_hits), 1)
         self.assertIn("CircleShape", fn_hits[0])
 
+    def test_ad_hoc_circle_shape_controls_box_expressions_and_stale_allowlist(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_ad_hoc_circle_shape_violations,
+            find_non_shell_circle_shape_expression_violations,
+        )
+
+        # Synthetic ThemedSurface, ThemedButton, and Box CircleShape violations must be caught.
+        bad_controls = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "@Composable\n"
+            "fun BadScreen() {\n"
+            "    ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = CircleShape) {}\n"
+            "    ThemedButton(onClick = {}, shape = CircleShape) {}\n"
+            "    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(cs.primary))\n"
+            "    Box(modifier = Modifier.size(8.dp).background(color = cs.primary, shape = CircleShape))\n"
+            "}\n"
+        )
+        control_hits = find_ad_hoc_circle_shape_violations(
+            bad_controls,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/BadScreen.kt",
+            rel_ui="BadScreen.kt",
+        )
+        self.assertEqual(len(control_hits), 4)
+        self.assertIn("ThemedSurface", control_hits[0])
+        self.assertIn("ThemedButton", control_hits[1])
+        self.assertIn("Box", control_hits[2])
+        self.assertIn("Box", control_hits[3])
+
+        # Clean LocalLinkpointLook token usage must produce zero violations.
+        good_controls = (
+            "@Composable\n"
+            "fun GoodScreen() {\n"
+            "    val look = LocalLinkpointLook.current\n"
+            "    ThemedSurface(role = ThemedSurfaceRole.BADGE) {}\n"
+            "    ThemedButton(onClick = {}) {}\n"
+            "    Box(modifier = Modifier.size(8.dp).clip(look.statusDotShape).background(cs.primary))\n"
+            "    Box(modifier = Modifier.size(8.dp).background(color = cs.primary, shape = look.hudStatusIndicatorShape))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_ad_hoc_circle_shape_violations(
+                good_controls,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/GoodScreen.kt",
+                rel_ui="GoodScreen.kt",
+            ),
+            [],
+        )
+
+        # Allowlisted Box files are permitted for Box, while non-Box controls remain forbidden.
+        matched_boxes: set[str] = set()
+        self.assertEqual(
+            find_ad_hoc_circle_shape_violations(
+                "Box(modifier = Modifier.clip(CircleShape))\n",
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt",
+                rel_ui="WorldRadialPieMenu.kt",
+                circular_box_allowlist={"WorldRadialPieMenu.kt": 1},
+                matched_box_allowlist=matched_boxes,
+            ),
+            [],
+        )
+        self.assertEqual(matched_boxes, {"WorldRadialPieMenu.kt"})
+
+        # Non-shell CircleShape expressions ignore imports/comments but reject helper expressions.
+        expr_src = (
+            "import androidx.compose.foundation.shape.CircleShape\n"
+            "// CircleShape in comment is ignored\n"
+            "val dotShape = CircleShape\n"
+        )
+        expr_hits = find_non_shell_circle_shape_expression_violations(
+            expr_src,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Helper.kt",
+            rel_ui="Helper.kt",
+        )
+        self.assertEqual(len(expr_hits), 1)
+        self.assertIn("CircleShape expression", expr_hits[0])
+
+        matched_expr: set[str] = set()
+        self.assertEqual(
+            find_non_shell_circle_shape_expression_violations(
+                expr_src,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt",
+                rel_ui="VirtualTouchJoystick.kt",
+                circle_shape_expression_allowlist=frozenset({"VirtualTouchJoystick.kt"}),
+                matched_expression_allowlist=matched_expr,
+            ),
+            [],
+        )
+        self.assertEqual(matched_expr, {"VirtualTouchJoystick.kt"})
+
+        # End-to-end check_ui_semantic_token_invariants catches synthetic regressions & stale entries.
+        manifest = default_ui_token_exemption_manifest()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {"BadScreen.kt": bad_controls},
+                manifest,
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(any("BadScreen.kt:4" in v and "ThemedSurface" in v for v in violations))
+            self.assertTrue(any("BadScreen.kt:5" in v and "ThemedButton" in v for v in violations))
+            self.assertTrue(any("BadScreen.kt:6" in v and "Box" in v for v in violations))
+
+            stale_violations = check_ui_semantic_token_invariants(
+                root,
+                {"GoodScreen.kt": good_controls},
+                manifest,
+                strict_manifest_checks=True,
+            )
+            self.assertTrue(any("stale circular_box_allowlist entry" in v for v in stale_violations))
+            self.assertTrue(any("stale circle_shape_expression_allowlist entry" in v for v in stale_violations))
+
     def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
         from ui_semantic_token_invariants import (
             find_raw_border_stroke_violations,

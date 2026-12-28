@@ -147,6 +147,8 @@ class UiSemanticTokenGuardrailTest {
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
         val rawDisabledModifierAlphaExemptFiles: Set<String>,
         val windowContainerSizeBreakpointExemptFiles: Set<String>,
+        val circularBoxAllowlist: Map<String, Int>,
+        val circleShapeExpressionAllowlist: Set<String>,
         val trackedLiveRegressionBudgets: Map<String, Int>,
     )
 
@@ -188,6 +190,8 @@ class UiSemanticTokenGuardrailTest {
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
             rawDisabledModifierAlphaExemptFiles = root.requireStringSet("raw_disabled_modifier_alpha_exempt_files"),
             windowContainerSizeBreakpointExemptFiles = root.requireStringSet("window_container_size_breakpoint_exempt_files"),
+            circularBoxAllowlist = root.requireIntMap("circular_box_allowlist"),
+            circleShapeExpressionAllowlist = root.requireStringSet("circle_shape_expression_allowlist"),
             trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
         )
     }
@@ -245,6 +249,7 @@ class UiSemanticTokenGuardrailTest {
             "self_tinted_semantic_fill_helper_exempt_files",
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
+            "circle_shape_expression_allowlist",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -265,6 +270,13 @@ class UiSemanticTokenGuardrailTest {
             assertTrue("Count for $relUi must be > 0", count > 0)
             assertTrue(
                 "Manifest surface fill count references missing UI file: $relUi",
+                uiDirs.any { File(it, relUi).isFile },
+            )
+        }
+        for ((relUi, count) in manifest.circularBoxAllowlist) {
+            assertTrue("Circular Box count for $relUi must be > 0", count > 0)
+            assertTrue(
+                "Manifest circular_box_allowlist references missing UI file: $relUi",
                 uiDirs.any { File(it, relUi).isFile },
             )
         }
@@ -764,38 +776,20 @@ class UiSemanticTokenGuardrailTest {
     private val circularThemedSurfaceAllowlist = emptyMap<String, Int>()
 
     /**
-     * Ratcheted per-file count caps for legitimate circular [Box] usages in geometric optics and
-     * skin-native controls only. Zero non-shell UI screens may appear here.
+     * Narrow per-file allowlist for legitimate circular [Box] usages in geometric optics and
+     * skin-native controls only (sourced from `tools/ci/ui_token_exemption_manifest.json`).
+     * Zero non-shell UI screens may appear here.
      */
-    private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (2 files)
-        "WorldRadialPieMenu.kt" to 1,
-        "WorldViewportLabelsAndReticle.kt" to 2,
-        // Shell & skin-native circular controls
-        "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinRadioControl.kt" to 9,
-        "components/SkinSliderControl.kt" to 1,
-        "components/SkinSwitchControl.kt" to 2,
-    )
+    private val circularBoxAllowlist: Map<String, Int>
+        get() = sharedManifest.circularBoxAllowlist
 
     /**
-     * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
-     * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and shell / skin-native / core shape-inspection files.
+     * Narrow allowlist for any non-comment, non-import [CircleShape] reference (sourced from
+     * `tools/ci/ui_token_exemption_manifest.json`), restricted strictly to geometric optics,
+     * skin-native circular controls, and core shape-inspection utilities.
      */
-    private val circleShapeExpressionAllowlist = setOf(
-        // Geometric viewport optics
-        "VirtualTouchJoystick.kt",
-        "WorldRadialPieMenu.kt",
-        "WorldViewportLabelsAndReticle.kt",
-        // Shell & skin-native circular controls / core shape-inspection utilities
-        "WorldChatBarSupport.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/SkinRadioControl.kt",
-        "components/SkinSliderControl.kt",
-        "components/SkinSwitchControl.kt",
-        "components/ThemedSurfacesAndCards.kt",
-    )
+    private val circleShapeExpressionAllowlist: Set<String>
+        get() = sharedManifest.circleShapeExpressionAllowlist
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
     private val chamferBranchContextRegex = Regex(
@@ -1163,6 +1157,12 @@ class UiSemanticTokenGuardrailTest {
             if (("Surface" to relPath) !in matchedAllowlistHits) {
                 violations += "$relPath: stale circularSurfaceAllowlist entry " +
                     "(0 remaining Surface CircleShape hits; remove from allowlist)"
+            }
+        }
+        for (relPath in circularBoxAllowlist.keys) {
+            if (("Box" to relPath) !in matchedAllowlistHits) {
+                violations += "$relPath: stale circularBoxAllowlist entry " +
+                    "(0 remaining Box CircleShape hits; remove from allowlist)"
             }
         }
 
