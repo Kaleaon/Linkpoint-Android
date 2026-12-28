@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,7 +69,10 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -93,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -543,14 +548,11 @@ internal fun LazyListScope.groupBansTabContent(
             title = stringResource(R.string.group_bans_panel_title),
             subtitle = stringResource(R.string.group_bans_panel_subtitle),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            val banButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = onAddBan,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_ban_resident_button"),
                 ) {
@@ -558,12 +560,39 @@ internal fun LazyListScope.groupBansTabContent(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            val refreshChip: @Composable () -> Unit = {
                 ThemedChip(
                     label = stringResource(R.string.group_action_refresh_bans),
                     icon = LinkpointIcons.Action.Refresh,
                     onClick = onRefresh,
                     modifier = Modifier.testTag("group_bans_refresh_button"),
                 )
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
+                )
+                if (!isCompact) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        banButton(Modifier.weight(1f))
+                        refreshChip()
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = listSpacing,
+                        verticalSpacing = listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        banButton(Modifier)
+                        refreshChip()
+                    }
+                }
             }
         }
     }
@@ -784,10 +813,10 @@ internal fun RoleEditorDialog(
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_role_editor_reconnecting_banner")
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedTextField(
                     value = name,
                     onValueChange = {
@@ -799,8 +828,7 @@ internal fun RoleEditorDialog(
                     label = { Text(stringResource(R.string.group_role_name_label)) },
                     errorMessage = nameError,
                     singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .worldTextInputFocus(host.worldInput)
                         .testTag("group_role_name_input"),
                 )
@@ -813,8 +841,7 @@ internal fun RoleEditorDialog(
                     enabled = canEditProperties,
                     label = { Text(stringResource(R.string.group_role_title_label)) },
                     singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .worldTextInputFocus(host.worldInput)
                         .testTag("group_role_title_input"),
                 )
@@ -864,81 +891,82 @@ internal fun RoleEditorDialog(
                     color = cs.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = abilitySearchQuery,
-                    onValueChange = { abilitySearchQuery = it },
-                    accessibilityLabel = stringResource(R.string.group_role_abilities_search_label),
-                    placeholder = {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.group_role_abilities_search_placeholder,
-                                EDITABLE_GROUP_ABILITIES.size,
-                                EDITABLE_GROUP_ABILITIES.size,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = if (abilitySearchQuery.isNotEmpty()) {
-                        {
-                            ThemedIconButton(
-                                onClick = { abilitySearchQuery = "" },
-                                modifier = Modifier.testTag("group_role_abilities_search_clear"),
-                            ) {
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                content = {
+                    ThemedTextField(
+                        value = abilitySearchQuery,
+                        onValueChange = { abilitySearchQuery = it },
+                        accessibilityLabel = stringResource(R.string.group_role_abilities_search_label),
+                        placeholder = {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.group_role_abilities_search_placeholder,
+                                    EDITABLE_GROUP_ABILITIES.size,
+                                    EDITABLE_GROUP_ABILITIES.size,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = if (abilitySearchQuery.isNotEmpty()) {
+                            {
+                                ThemedIconButton(
+                                    onClick = { abilitySearchQuery = "" },
+                                    modifier = Modifier.testTag("group_role_abilities_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.group_role_abilities_search_clear_cd),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("group_role_abilities_search_input"),
+                    )
+                },
+                actions = {
+                    ThemedChip(
+                        onClick = { showEnabledOnly = !showEnabledOnly },
+                        selected = showEnabledOnly,
+                        leadingIcon = if (showEnabledOnly) {
+                            {
                                 Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.group_role_abilities_search_clear_cd),
-                                    modifier = Modifier.size(18.dp),
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_role_abilities_search_input"),
-                )
-                ThemedChip(
-                    onClick = { showEnabledOnly = !showEnabledOnly },
-                    selected = showEnabledOnly,
-                    leadingIcon = if (showEnabledOnly) {
-                        {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Confirm,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                        } else {
+                            null
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.group_role_abilities_enabled_only),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    } else {
-                        null
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.group_role_abilities_enabled_only),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_role_abilities_enabled_only_chip"),
-                )
-            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_role_abilities_enabled_only_chip"),
+                    )
+                },
+            )
             var visibleCategoryCount = 0
             GROUP_ABILITY_CATEGORIES.forEach { category ->
                 val categoryTitle = stringResource(category.titleRes)
