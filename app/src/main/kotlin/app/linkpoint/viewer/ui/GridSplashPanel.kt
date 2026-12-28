@@ -14,22 +14,17 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,7 +65,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -78,9 +73,10 @@ import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -98,11 +94,6 @@ enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) 
     DESTINATIONS("Destinations", labelRes = R.string.enum_grid_splash_tab_destinations),
     INFO("Grid Info", labelRes = R.string.enum_grid_splash_tab_info),
 }
-
-/** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */
-internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
-    raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
-}.orEmpty()
 
 /** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
 internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
@@ -265,41 +256,31 @@ fun GridSplashPanel(
             }
         },
     ) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.SPLASH.labelRes),
-                icon = Icons.Filled.Public,
-                active = activeTab == GridSplashTab.SPLASH,
-                selected = activeTab == GridSplashTab.SPLASH,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.SPLASH },
-                modifier = Modifier.testTag("grid_splash_tab_splash"),
-            )
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
-                icon = LinkpointIcons.World.Compass,
-                active = activeTab == GridSplashTab.DESTINATIONS,
-                selected = activeTab == GridSplashTab.DESTINATIONS,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.DESTINATIONS },
-                modifier = Modifier.testTag("grid_splash_tab_destinations"),
-            )
-            ThemedHudChip(
-                label = stringResource(GridSplashTab.INFO.labelRes),
-                icon = LinkpointIcons.Status.Info,
-                active = activeTab == GridSplashTab.INFO,
-                selected = activeTab == GridSplashTab.INFO,
-                role = Role.Tab,
-                onClick = { activeTab = GridSplashTab.INFO },
-                modifier = Modifier.testTag("grid_splash_tab_info"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = GridSplashTab.SPLASH,
+                    label = stringResource(GridSplashTab.SPLASH.labelRes),
+                    icon = LinkpointIcons.World.PublicGlobe,
+                    testTag = "grid_splash_tab_splash",
+                ),
+                ThemedSegmentedOption(
+                    value = GridSplashTab.DESTINATIONS,
+                    label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
+                    icon = LinkpointIcons.World.Compass,
+                    testTag = "grid_splash_tab_destinations",
+                ),
+                ThemedSegmentedOption(
+                    value = GridSplashTab.INFO,
+                    label = stringResource(GridSplashTab.INFO.labelRes),
+                    icon = LinkpointIcons.Status.Info,
+                    testTag = "grid_splash_tab_info",
+                ),
+            ),
+            selectedValue = activeTab,
+            onSelect = { activeTab = it },
+            compact = true,
+        )
 
         if (selectedDestination != null) {
             ThemedSurface(
@@ -370,7 +351,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_splash_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_splash_page))
                             }
@@ -416,7 +397,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_destinations_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
                             }
@@ -509,7 +490,11 @@ fun GridSplashPanel(
                         .fillMaxSize()
                         .semantics { isTraversalGroup = true }
                         .pointerInput(Unit) {
-                            detectTapGestures {}
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                                }
+                            }
                         }
                         .testTag("grid_splash_web_dialog"),
                 ) {
@@ -563,7 +548,6 @@ internal fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHighest.copy(alpha = 0.6f),
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -601,8 +585,8 @@ internal fun GridInfoDetails(
         if (error != null && !loading) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -649,7 +633,7 @@ internal fun GridInfoDetails(
             for (incident in info.activeIncidents) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                     useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -790,7 +774,7 @@ internal fun InfoLinkRow(
         }
         if (showExternalIcon) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                imageVector = LinkpointIcons.Action.OpenExternal,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -873,7 +857,6 @@ internal fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
         borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
@@ -939,7 +922,7 @@ internal fun SlurlWebViewErrorFallback(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
-                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                    borderColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -1021,7 +1004,7 @@ internal fun SlurlWebView(
         }
     }
 
-    BackHandler(enabled = controller.canGoBack) {
+    BackHandlerWithSoftKey(enabled = controller.canGoBack) {
         controller.goBack()
     }
 
@@ -1145,10 +1128,15 @@ internal fun SlurlWebView(
                             }
 
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val target = request?.url?.toString() ?: return false
+                                val navigation = request ?: return false
+                                val target = navigation.url.toString()
                                 val parsed = SlurlParser.parseUrl(target)
                                 if (parsed != null) {
-                                    latestCallback(parsed)
+                                    // Consume every SLURL, but never let an iframe, scripted
+                                    // redirect, or background navigation launch native prompts.
+                                    if (navigation.isForMainFrame && navigation.hasGesture()) {
+                                        latestCallback(parsed)
+                                    }
                                     return true
                                 }
                                 if (shouldBlockSplashNavigation(target)) {

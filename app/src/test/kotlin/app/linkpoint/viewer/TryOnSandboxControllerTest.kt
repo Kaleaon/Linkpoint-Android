@@ -596,5 +596,81 @@ class TryOnSandboxControllerTest {
             UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, expectedJoined),
             controller.session.value?.lastNotice,
         )
+        assertNull("Partial RLVa revert must not emit trash handoff prompt", controller.handoff.value)
+    }
+
+    @Test
+    fun keepAndFileEmitsKeepAndFileHandoffWithAllTriedFolderIds() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 2) }
+        val _ = controller.tryOnFolder(folderB, "Neon Boots Demo") { OutfitActionResult.Success(itemCount = 1) }
+
+        controller.keepAndFile()
+
+        assertNull(controller.session.value)
+        val handoff = controller.handoff.value as? TryOnPostSessionHandoff.KeepAndFile
+        assertNotNull("Expected KeepAndFile handoff after keepAndFile()", handoff)
+        assertEquals("Neon Boots Demo", handoff!!.demoName)
+        assertEquals(listOf(folderA, folderB), handoff.folderIds)
+
+        controller.dismissHandoff()
+        assertNull(controller.handoff.value)
+    }
+
+    @Test
+    fun fullRevertEmitsRevertTrashPromptHandoffAndClearResetsIt() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+        val folderB = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 2) }
+        val _ = controller.tryOnFolder(folderB, "Neon Boots Demo") { OutfitActionResult.Success(itemCount = 1) }
+
+        val revertResult = controller.revert()
+        assertTrue(revertResult.isFullRevert)
+        assertNull(controller.session.value)
+
+        val handoff = controller.handoff.value as? TryOnPostSessionHandoff.RevertTrashPrompt
+        assertNotNull("Expected RevertTrashPrompt after full revert", handoff)
+        assertEquals("Neon Boots Demo", handoff!!.demoName)
+        assertEquals(listOf(folderA, folderB), handoff.folderIds)
+
+        controller.clear()
+        assertNull(controller.handoff.value)
+    }
+
+    @Test
+    fun showHandoffErrorKeepsActiveHandoffOpenAndSurfacesMessage() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val controller = TryOnSandboxController(gateway)
+        val folderA = UUID.randomUUID()
+
+        val _ = controller.tryOnFolder(folderA, "Cyber Jacket Demo") { OutfitActionResult.Success(itemCount = 1) }
+        controller.keepAndFile()
+
+        val error = UiText.DynamicString("Protected folder cannot be moved")
+        controller.showHandoffError(error)
+
+        val keepHandoff = controller.handoff.value as? TryOnPostSessionHandoff.KeepAndFile
+        assertNotNull("KeepAndFile handoff must stay open on error", keepHandoff)
+        assertEquals(error, keepHandoff!!.errorMessage)
+
+        val command = app.linkpoint.viewer.ui.InventoryUndoCommand.Rename(folderA, true, "Old", "New")
+        controller.showHandoffResult(
+            demoName = "Cyber Jacket Demo",
+            folderIds = listOf(folderA),
+            summary = UiText.DynamicString("Moved 1 folder"),
+            undoCommand = command,
+            errorMessage = error,
+        )
+        val completed = controller.handoff.value as? TryOnPostSessionHandoff.ActionCompleted
+        assertNotNull(completed)
+        assertTrue(completed!!.undoCommand === command)
+        assertEquals(error, completed.errorMessage)
     }
 }

@@ -121,12 +121,24 @@ data class WaypointTarget(
     val label: String? = null,
 )
 
+/** Persistent region spatial pin marker projected on the floating Mini-Map. */
+data class MiniMapSpatialPin(
+    val id: UUID,
+    val title: String,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val category: SpatialPinCategory = SpatialPinCategory.GENERAL,
+    val colorArgb: Int = SpatialPinColor.CYAN.argb,
+)
+
 /** UI state for the floating 3D Mini-Map HUD overlay. */
 data class MiniMapState(
     val visible: Boolean = false,
     val zoom: MiniMapZoom = MiniMapZoom.STANDARD_128M,
     val rotateWithCamera: Boolean = true,
     val activeWaypoint: WaypointTarget? = null,
+    val regionPins: List<MiniMapSpatialPin> = emptyList(),
     val panOffsetX: Float = 0f,
     val panOffsetY: Float = 0f,
     val autoCenter: Boolean = true,
@@ -605,6 +617,46 @@ object MiniMapNavigation {
             if (dist <= bestDist) {
                 bestDist = dist
                 best = pip
+            }
+        }
+        return best
+    }
+
+    /**
+     * Find the closest visible persistent [MiniMapSpatialPin] within [hitRadiusPx] of a canvas tap
+     * ([tapX], [tapY]), projected with the current center, zoom, and camera rotation.
+     */
+    fun hitTestPin(
+        pins: List<MiniMapSpatialPin>,
+        tapX: Float,
+        tapY: Float,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        centerX: Float,
+        centerY: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        hitRadiusPx: Float,
+    ): MiniMapSpatialPin? {
+        if (pins.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
+        var best: MiniMapSpatialPin? = null
+        var bestDist = hitRadiusPx
+        for (pin in pins) {
+            val (u, v) = projectToNormalized(
+                worldX = pin.x,
+                worldY = pin.y,
+                centerX = centerX,
+                centerY = centerY,
+                zoom = zoom,
+                rotateWithCamera = rotateWithCamera,
+                cameraYawRad = cameraYawRad,
+            )
+            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
+            val dist = hypot(u * canvasWidth - tapX, v * canvasHeight - tapY)
+            if (dist <= bestDist) {
+                bestDist = dist
+                best = pin
             }
         }
         return best

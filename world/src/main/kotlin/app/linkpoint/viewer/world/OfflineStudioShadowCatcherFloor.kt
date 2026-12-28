@@ -26,8 +26,14 @@ internal class OfflineStudioShadowCatcherFloor(
     private val sizeMeters: Float,
     initialFloorZ: Float,
     private val shadowOpacity: Float = DEFAULT_STUDIO_SHADOW_OPACITY,
+    initialCenterX: Float = 0f,
+    initialCenterY: Float = 0f,
 ) {
-    internal var floorZ: Float = initialFloorZ
+    internal var centerX: Float = if (initialCenterX.isFinite()) initialCenterX else 0f
+        private set
+    internal var centerY: Float = if (initialCenterY.isFinite()) initialCenterY else 0f
+        private set
+    internal var floorZ: Float = if (initialFloorZ.isFinite()) initialFloorZ else 0f
         private set
     internal var isVisible: Boolean = false
         private set
@@ -69,7 +75,27 @@ internal class OfflineStudioShadowCatcherFloor(
      * Updates the floor Z elevation in-place (e.g. when avatar height changes in the dressing room).
      */
     fun setFloorZ(engine: Engine, nextFloorZ: Float) {
-        if (!nextFloorZ.isFinite() || nextFloorZ == floorZ) return
+        setFloorCenter(
+            engine = engine,
+            nextCenterX = centerX,
+            nextCenterY = centerY,
+            nextFloorZ = nextFloorZ,
+        )
+    }
+
+    /**
+     * Updates the floor XY center and Z elevation in-place without recreating GPU buffers.
+     */
+    fun setFloorCenter(
+        engine: Engine,
+        nextCenterX: Float,
+        nextCenterY: Float,
+        nextFloorZ: Float,
+    ) {
+        if (!nextCenterX.isFinite() || !nextCenterY.isFinite() || !nextFloorZ.isFinite()) return
+        if (nextCenterX == centerX && nextCenterY == centerY && nextFloorZ == floorZ) return
+        centerX = nextCenterX
+        centerY = nextCenterY
         floorZ = nextFloorZ
         if (entity != 0) {
             updateTransform(engine)
@@ -199,7 +225,13 @@ internal class OfflineStudioShadowCatcherFloor(
     private fun updateTransform(engine: Engine) {
         val e = entity
         if (e == 0) return
-        buildStudioShadowFloorTransform(sizeMeters = sizeMeters, floorZ = floorZ, out = transformMatrix)
+        buildStudioShadowFloorTransform(
+            sizeMeters = sizeMeters,
+            floorZ = floorZ,
+            out = transformMatrix,
+            centerX = centerX,
+            centerY = centerY,
+        )
         val tm = engine.transformManager
         val ti = tm.getInstance(e)
         if (ti != 0) {
@@ -217,20 +249,26 @@ internal class OfflineStudioShadowCatcherFloor(
 }
 
 /**
- * Pure-Kotlin column-major TRS matrix placing a unit XY quad at `z = floorZ` scaled uniformly in
- * XY by [sizeMeters].
+ * Pure-Kotlin column-major TRS matrix placing a unit XY quad centered at
+ * `(centerX, centerY, floorZ)` scaled uniformly in XY by [sizeMeters].
  */
 internal fun buildStudioShadowFloorTransform(
     sizeMeters: Float,
     floorZ: Float,
     out: FloatArray,
+    centerX: Float = 0f,
+    centerY: Float = 0f,
 ) {
     val safeScale = if (sizeMeters.isFinite() && sizeMeters > 0f) sizeMeters else 1f
+    val safeX = if (centerX.isFinite()) centerX else 0f
+    val safeY = if (centerY.isFinite()) centerY else 0f
     val safeZ = if (floorZ.isFinite()) floorZ else 0f
     out.fill(0f)
     out[0] = safeScale
     out[5] = safeScale
     out[10] = 1f
+    out[12] = safeX
+    out[13] = safeY
     out[14] = safeZ
     out[15] = 1f
 }

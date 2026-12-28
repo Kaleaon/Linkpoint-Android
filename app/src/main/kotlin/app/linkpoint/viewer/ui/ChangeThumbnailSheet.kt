@@ -22,11 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -72,6 +71,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -411,6 +411,13 @@ internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
 }
 
 /**
+ * Normalizes a stored thumbnail texture id for fetch/preview: null, the nil UUID, and BoM
+ * sentinels (`IMG_USE_BAKED_*`, which name no thumbnail texture -- see `parseLlsdThumbnailId`)
+ * all mean "no thumbnail". Blank/invisible stay real thumbnail textures.
+ */
+internal fun normalizeThumbnailTextureId(textureId: UUID?): UUID? = textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
+
+/**
  * Reusable thumbnail preview composable backed by [ViewerHost.textures] (`<= 256x320` px) with a
  * styled icon fallback when [textureId] is null or still loading.
  */
@@ -423,7 +430,7 @@ internal fun InventoryThumbnailPreview(
     modifier: Modifier = Modifier,
     fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val validId = textureId?.takeUnless { it == Messages.NULL_UUID }
+    val validId = normalizeThumbnailTextureId(textureId)
     var imageBitmap by remember(validId) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(validId) {
@@ -563,7 +570,7 @@ internal fun ChangeThumbnailSheet(
         if (outfitFolder != null) {
             resolveOutfitRemoteTextureId(outfitFolder, inv)
         } else {
-            target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID }
+            normalizeThumbnailTextureId(target.currentThumbnailId)
         }
     }
 
@@ -732,8 +739,9 @@ internal fun ChangeThumbnailSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(R.string.thumbnail_sheet_title, target.name),
         sheetState = sheetState,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
@@ -822,7 +830,7 @@ internal fun ChangeThumbnailSheet(
             // Action Rows
             val canSync = aisSupported || onUpdateThumbnail != null
             ChangeThumbnailActionRow(
-                icon = Icons.Filled.PhotoLibrary,
+                icon = LinkpointIcons.Media.PhotoLibrary,
                 title = stringResource(R.string.thumbnail_sheet_pick_inventory_title),
                 subtitle = stringResource(R.string.thumbnail_sheet_pick_inventory_subtitle),
                 enabled = !busy && !quotingUpload && canSync,
@@ -901,7 +909,7 @@ internal fun ChangeThumbnailSheet(
             Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
             // Destructive Clear Thumbnail button
-            val hasThumbnail = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID } != null ||
+            val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
             Box(
@@ -1109,7 +1117,8 @@ private fun ChangeThumbnailPreviewHeader(
             containerColor = cs.surfaceContainer,
             border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
-                .width(176.dp)
+                .widthIn(max = 176.dp)
+                .fillMaxWidth()
                 .aspectRatio(4f / 3f)
                 .testTag("change_thumbnail_preview"),
         ) {
@@ -1151,7 +1160,9 @@ private fun ChangeThumbnailPreviewHeader(
             style = MaterialTheme.typography.bodySmall,
             color = if (aisSupported) cs.onSurfaceVariant else cs.error,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag("change_thumbnail_sync_caption"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("change_thumbnail_sync_caption"),
         )
     }
 }
@@ -1226,7 +1237,8 @@ private fun ChangeThumbnailFeeConfirmDialog(
                     contentDescription = targetName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .width(160.dp)
+                        .widthIn(max = 160.dp)
+                        .fillMaxWidth()
                         .aspectRatio(4f / 3f)
                         .clip(MaterialTheme.shapes.medium),
                 )

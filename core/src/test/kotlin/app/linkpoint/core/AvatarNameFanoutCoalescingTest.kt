@@ -12,9 +12,7 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,7 +121,7 @@ class AvatarNameFanoutCoalescingTest {
 
         FakeSim().use { sim ->
             sim.suppressUuidNameReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noHttp,
@@ -297,7 +295,7 @@ class AvatarNameFanoutCoalescingTest {
 
         FakeSim().use { sim ->
             sim.suppressUuidNameReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noHttp,
@@ -369,7 +367,7 @@ class AvatarNameFanoutCoalescingTest {
     fun logoutCancelsPendingAvatarNameFlushAndPreventsStaleSnapshotLeak() = runBlocking<Unit> {
         FakeSim().use { sim ->
             sim.suppressUuidNameReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(
                     http = noHttp,
@@ -413,7 +411,7 @@ class AvatarNameFanoutCoalescingTest {
 
             FakeSim().use { sim ->
                 sim.suppressUuidNameReply = true
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val session = ViewerSession(
                         http = noHttp,

@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -28,11 +32,13 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,7 +46,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -109,8 +114,8 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
     @Test
     fun japaneseAndKoreanLinkStringResourcesAreConciseAndAccurate() {
-        val jaXml = readResXml("src/main/res/values-ja/strings_shell.xml")
-        val koXml = readResXml("src/main/res/values-ko/strings_shell.xml")
+        val jaXml = readAppLocaleCatalogText("src/main/res/values-ja/strings_shell.xml")
+        val koXml = readAppLocaleCatalogText("src/main/res/values-ko/strings_shell.xml")
         assertTrue(
             "values-ja/strings_shell.xml must translate shell_design_pack_link as リンク",
             jaXml.contains("""<string name="shell_design_pack_link">リンク</string>"""),
@@ -404,6 +409,9 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
                 assertTrue("At ${scale}x L$ label and value must not overlap", balanceLabelBounds.right < balanceValueBounds.left)
                 assertTrue("At ${scale}x CRT must sit to the right of L$ on row 2", crtLabelBounds.left > balanceValueBounds.right)
                 assertTrue("At ${scale}x CRT must wrap onto row 2 below LINK", crtLabelBounds.top > linkLabelBounds.bottom)
+
+                posValue.assertNoTextVisualOverflow("POS coordinate 128,128,24 at ${scale}x font scale")
+                balanceValue.assertNoTextVisualOverflow("L$ balance 42,500 at ${scale}x font scale")
             }
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
@@ -540,7 +548,24 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
             val expectedPosLiveCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", "64,193,31")
             val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPosLiveCd)).assertIsDisplayed()
-            val _ = composeRule.onNode(inRailTelemetry and hasText("64,193,31"), useUnmergedTree = true).assertIsDisplayed()
+            val pos64Node = composeRule.onNode(inRailTelemetry and hasText("64,193,31"), useUnmergedTree = true).assertIsDisplayed()
+            pos64Node.assertNoTextVisualOverflow("Pip-Boy rail POS coordinate 64,193,31")
+
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
+            composeRule.waitForIdle()
+
+            val expectedPos128Cd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", "128,128,24")
+            val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPos128Cd)).assertIsDisplayed()
+            val pos128Node = composeRule.onNode(inRailTelemetry and hasText("128,128,24"), useUnmergedTree = true).assertIsDisplayed()
+            pos128Node.assertNoTextVisualOverflow("Pip-Boy rail POS coordinate 128,128,24")
+
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(255f, 255f, 4096f))
+            composeRule.waitForIdle()
+
+            val expectedPosHighCd = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "POS", "255,255,4096")
+            val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPosHighCd)).assertIsDisplayed()
+            val posHighNode = composeRule.onNode(inRailTelemetry and hasText("255,255,4096"), useUnmergedTree = true).assertIsDisplayed()
+            posHighNode.assertNoTextVisualOverflow("Pip-Boy rail POS coordinate 255,255,4096")
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
@@ -548,10 +573,19 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
         }
     }
 
-    private fun readResXml(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+    private fun SemanticsNodeInteraction.assertNoTextVisualOverflow(description: String) {
+        val node = fetchSemanticsNode("Expected text node for $description")
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?: error("Node for $description does not expose SemanticsActions.GetTextLayoutResult")
+        val results = mutableListOf<TextLayoutResult>()
+        val succeeded = action.action?.invoke(results) == true
+        assertTrue("GetTextLayoutResult action must succeed for $description", succeeded)
+        assertTrue("Expected at least one TextLayoutResult for $description", results.isNotEmpty())
+        results.forEachIndexed { index, result ->
+            assertFalse(
+                "$description must not have visual overflow (result #$index, didOverflowWidth=${result.didOverflowWidth}, didOverflowHeight=${result.didOverflowHeight})",
+                result.hasVisualOverflow,
+            )
+        }
     }
 }

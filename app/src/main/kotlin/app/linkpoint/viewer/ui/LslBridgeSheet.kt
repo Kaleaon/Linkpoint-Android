@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +30,7 @@ import app.linkpoint.core.tools.LslBridgeUnavailableReason
 import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -126,13 +124,15 @@ fun LslBridgeControlsContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val ctx = LocalContext.current
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     var copiedFeedback by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -157,8 +157,8 @@ fun LslBridgeControlsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -264,7 +264,7 @@ fun LslBridgeControlsContent(
             )
 
             AdaptiveCompactActionRow(
-                spacing = 8.dp,
+                spacing = density.compactSpacing,
                 primaryAction = { buttonModifier ->
                     ThemedButton(
                         onClick = onReconnect,
@@ -302,8 +302,8 @@ fun LslBridgeControlsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(LocalLinkpointDensity.current.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(density.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))
                         Text(
@@ -315,12 +315,12 @@ fun LslBridgeControlsContent(
                             text = LslClientBridgeController.LINKPOINT_BRIDGE_LSL_SCRIPT.lineSequence()
                                 .take(8)
                                 .joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
                             color = cs.onSurface,
                         )
                         ThemedButton(
                             onClick = {
-                                val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                                 clipboard?.setPrimaryClip(
                                     ClipData.newPlainText(
                                         "Linkpoint LSL Bridge",

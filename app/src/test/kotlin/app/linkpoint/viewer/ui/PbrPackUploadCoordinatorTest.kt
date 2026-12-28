@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.model.AssetUploadQuote
@@ -13,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -312,5 +315,104 @@ class PbrPackUploadCoordinatorTest {
         assertEquals("2.5", us.normalStrengthText)
         assertEquals("0.65", us.roughnessBiasText)
         assertEquals("0.25", us.metallicFactorText)
+    }
+
+    @Test
+    fun `fromSynthesizedMaps respects constrained maxDimension cap`() {
+        val rgba = ByteArray(64 * 64 * 4) { idx -> if (idx % 4 == 3) 255.toByte() else 128.toByte() }
+        val maps = PbrMaterialSynthesizer.synthesize(size = 64, rgbaBottomUp = rgba, params = PbrSynthesisParams())
+        val session = PbrPackUploadSession.fromSynthesizedMaps(
+            packName = "Constrained Stone",
+            maps = maps,
+            maxDimension = 32,
+        )
+        for (slot in PbrPackMapSlot.entries) {
+            val encoded = session.encodedMapsJ2c[slot]
+            assertNotNull("Expected encoded J2C for $slot", encoded)
+            val decoded = J2kDecoder.decode(encoded!!)
+            assertEquals("Width must respect maxDimension for $slot", 32, decoded.width)
+            assertEquals("Height must respect maxDimension for $slot", 32, decoded.height)
+        }
+    }
+
+    @Test
+    fun `fromSynthesizedMaps reuses one shared row-flip scratch buffer across all three maps`() {
+        val size = 32
+        val rgba = ByteArray(size * size * 4) { idx -> if (idx % 4 == 3) 255.toByte() else (idx and 0xFF).toByte() }
+        val maps = PbrMaterialSynthesizer.synthesize(size = size, rgbaBottomUp = rgba, params = PbrSynthesisParams())
+        val observedBuffers = mutableListOf<ByteArray>()
+
+        val session = PbrPackUploadSession.fromSynthesizedMaps(
+            packName = "Shared Scratch Stone",
+            maps = maps,
+            encodeJ2c = { width, height, pixels, options ->
+                val _ = observedBuffers.add(pixels)
+                J2kEncoder.encode(
+                    width = width,
+                    height = height,
+                    components = 4,
+                    pixels = pixels,
+                    options = options,
+                ).bytes
+            },
+        )
+
+        assertEquals(3, observedBuffers.size)
+        assertSame(
+            "Normal map encode must reuse the same row-flip scratch buffer as Base Color",
+            observedBuffers[0],
+            observedBuffers[1],
+        )
+        assertSame(
+            "ORM map encode must reuse the same row-flip scratch buffer as Base Color",
+            observedBuffers[0],
+            observedBuffers[2],
+        )
+        for (slot in PbrPackMapSlot.entries) {
+            assertTrue("Expected non-empty J2C bytes for $slot", session.encodedMapsJ2c[slot]?.isNotEmpty() == true)
+        }
+    }
+
+    @Test
+    fun `invalidateQuotes preserves confirmedTextureIds for partially paid PBR pack sessions`() {
+        val baseId = UUID.randomUUID()
+        val normalId = UUID.randomUUID()
+        val session = sampleSession().copy(
+            confirmedTextureIds = mapOf(
+                PbrPackMapSlot.BASE_COLOR to baseId,
+                PbrPackMapSlot.NORMAL to normalId,
+            ),
+            quotedMaps = mapOf(
+                PbrPackMapSlot.ORM to AssetUploadQuote(
+                    assetType = "texture",
+                    inventoryType = "texture",
+                    assetTypeCode = 0,
+                    invTypeCode = 0,
+                    folderId = UUID.randomUUID(),
+                    name = "ORM",
+                    description = "",
+                    nextOwnerMask = 0,
+                    uploaderUrl = "https://example.invalid/upload/orm",
+                    uploadPrice = 10,
+                ),
+            ),
+            quotedMaterial = AssetUploadQuote(
+                assetType = "material",
+                inventoryType = "material",
+                assetTypeCode = 57,
+                invTypeCode = 25,
+                folderId = UUID.randomUUID(),
+                name = "Mat",
+                description = "",
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload/mat",
+                uploadPrice = 10,
+            ),
+        )
+
+        val invalidated = session.invalidateQuotes()
+        assertEquals(mapOf(PbrPackMapSlot.BASE_COLOR to baseId, PbrPackMapSlot.NORMAL to normalId), invalidated.confirmedTextureIds)
+        assertEquals(listOf(PbrPackMapSlot.ORM), invalidated.remainingTextureSlots)
+        assertTrue(invalidated.hasAllRemainingPayloads)
     }
 }

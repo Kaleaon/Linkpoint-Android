@@ -192,7 +192,7 @@ class EepPhotoLightingUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setRlvaEnabled(false)
-        host.setPhototoolsSkyPreset("Region")
+        host.auroraWeather.setPhototoolsSkyPreset("Region")
 
         var nextUri: Uri? = null
         val registryOwner = fakePhotoPickerRegistryOwner { nextUri }

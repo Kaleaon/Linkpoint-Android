@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
@@ -98,8 +99,7 @@ class ChatScreenRecompositionTest {
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt"),
             ).first { it.exists() }
         return file.readText() + "\n" +
-            listOf("GroupsChat.kt", "GroupChatPanels.kt")
-                .joinToString("\n") { File(file.parentFile, it).readText() }
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
     }
 
     @Test
@@ -164,6 +164,7 @@ class ChatScreenRecompositionTest {
                     groupsChatParentCompositions++
                     if (showRoster) {
                         GroupRosterStateCollector(
+                            residentFallbackLabel = "Resident",
                             lines = lines,
                             friendsFlow = friendsFlow,
                             nearbyFlow = nearbyFlow,

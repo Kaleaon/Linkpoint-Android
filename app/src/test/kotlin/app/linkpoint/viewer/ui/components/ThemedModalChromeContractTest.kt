@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -53,11 +54,24 @@ class ThemedModalChromeContractTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
-        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+    private fun resolveViewerThemeUiDir(): File {
+        val candidates = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    }
+
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+        .distinctBy { it.canonicalFile }
+        .flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+                .toList()
+        }
         .sortedBy { it.first }
-        .toList()
 
     private fun readSourceLines(file: File): List<String> = file.readLines()
 
@@ -192,6 +206,33 @@ class ThemedModalChromeContractTest {
                     tokens.subtitleBackgroundRef,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+                val headerSubtitleBg = when {
+                    tokens.panelStyle.headerBackground == Color.Transparent -> tokens.opaqueSurfaceRef
+
+                    tokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        tokens.panelStyle.headerBackground,
+                        tokens.opaqueSurfaceRef,
+                    )
+
+                    else -> tokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag headerSubtitle vs headerSubtitleBg",
+                    tokens.panelStyle.headerSubtitleColor,
+                    headerSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                if (tokens.panelStyle.headerBackground != Color.Transparent &&
+                    tokens.panelStyle.headerBackground.alpha >= 1f &&
+                    tokens.panelStyle.headerBackground != headerSubtitleBg
+                ) {
+                    assertMinContrast(
+                        "$tag headerSubtitle vs headerBackground",
+                        tokens.panelStyle.headerSubtitleColor,
+                        tokens.panelStyle.headerBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
                 assertMinContrast(
                     "$tag destructiveContent vs destructiveContainer",
                     tokens.destructiveContent,
@@ -206,10 +247,10 @@ class ThemedModalChromeContractTest {
                 )
 
                 val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-                val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
-                if (isBeveled || isStargate || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
+                val isFrameOwned = LookResolver.toolPanelChromeFor(pack).frameOwnsOuterBorder
+                if (isBeveled || isFrameOwned || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
                     assertNull(
-                        "$tag ($treatment) modal must suppress outer Surface border for bevel, Stargate tactical frame, frosted/gloss rim, or borderless tonal hierarchy",
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frame-owned perimeter, frosted/gloss rim, or borderless tonal hierarchy",
                         tokens.border,
                     )
                 } else {
@@ -345,6 +386,22 @@ class ThemedModalChromeContractTest {
                 assertMinContrast("$tag opaque contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                val opaqueHeaderSubtitleBg = when {
+                    opaqueTokens.panelStyle.headerBackground == Color.Transparent -> opaqueTokens.opaqueSurfaceRef
+
+                    opaqueTokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        opaqueTokens.panelStyle.headerBackground,
+                        opaqueTokens.opaqueSurfaceRef,
+                    )
+
+                    else -> opaqueTokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag opaque headerSubtitleColor vs headerSubtitleBg",
+                    opaqueTokens.panelStyle.headerSubtitleColor,
+                    opaqueHeaderSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
                 assertMinContrast("$tag opaque dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag opaque dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
@@ -554,15 +611,14 @@ class ThemedModalChromeContractTest {
 
     @Test
     fun themedModalPrimitivesPreserveAccessibilityAndConfirmDestructiveContract() {
-        val uiDir = resolveUiDir()
-        fun readUiSource(relPath: String): String = File(uiDir, relPath).readText()
+        fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-        val dialogSrc = readUiSource("components/ThemedDialog.kt")
-        val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
-        val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
-        val overlaySrc = readUiSource("components/AccessibleControls.kt") + readUiSource("components/AccessibleModalOverlayHost.kt")
-        val controlsSrc = readUiSource("components/ThemedControls.kt")
-        val eventReminderSrc = readUiSource("EventReminderDialog.kt")
+        val dialogSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val sheetSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val confirmSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val overlaySrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val controlsSrc = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val eventReminderSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         fun assertAllPresent(source: String, requirements: List<Pair<String, String>>) {
             for ((needle, message) in requirements) {
@@ -628,7 +684,7 @@ class ThemedModalChromeContractTest {
                 "LocalPanelHeaderFocusRequester" to "ThemedBottomSheet must provide LocalPanelHeaderFocusRequester when title is null",
                 "title: String," to "ThemedBottomSheet must expose a compile-time-safe titled overload with non-null title: String",
                 "paneTitleText: String," to "ThemedBottomSheet must expose a compile-time-safe untitled overload with non-null paneTitleText: String",
-                "title == null && !delegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
+                "currentTitle == null && !currentDelegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
                 "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
             ),
         )
@@ -782,10 +838,14 @@ class ThemedModalChromeContractTest {
     )
 
     private val coreThemeChromeAllowlist = setOf(
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",
+        "components/ThemedSurfacesAndCards.kt",
         "components/ThemedToolChrome.kt",
     )
 
@@ -808,6 +868,11 @@ class ThemedModalChromeContractTest {
         "PhototoolsLookTab.kt",
         "SecurityBiometricSettingsPanel.kt",
         "AccountMaturitySettingsPanel.kt",
+        "SettingsChatCommandAndAutoReplaceSection.kt",
+        "AutoReplaceSettingsDialogHost.kt",
+        "SettingsOverheadChatBubblesSection.kt",
+        "SettingsHudOverlayLayoutPanel.kt",
+        "SettingsDiagnosticsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 
@@ -1417,8 +1482,8 @@ class ThemedModalChromeContractTest {
                 assertEquals("SWISS floater active=$isActive border width must be 1.dp", 1.dp, floater.borderWidth)
             }
 
-            // Elevated packs (COMPACT, PIP_BOY, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
-            for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            // Elevated packs (COMPACT, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
+            for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
                 val cs = buildLinkpointColorScheme(palette, elevatedPack)
                 val extra = buildLinkpointExtraColors(palette, elevatedPack, cs)
                 val look = LookResolver.resolve(elevatedPack, cs, extra, palette.effects, palette.desktopAdaptation)
@@ -1753,6 +1818,109 @@ class ThemedModalChromeContractTest {
         assertEquals(1, taskbarViolations.size)
         assertTrue(
             taskbarViolations.first().startsWith("DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip"),
+        )
+    }
+
+    @Test
+    fun bevelShadowPolicyOverlaysZeroMaterialDropShadowsWhilePreservingElevatedRoundedBevels() {
+        val typography = Typography()
+        val palette = Palettes.byKey("winamp_classic")
+
+        for (bevelPack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, bevelPack)
+            val extra = buildLinkpointExtraColors(palette, bevelPack, cs)
+            val look = LookResolver.resolve(bevelPack, cs, extra, palette.effects, palette.desktopAdaptation)
+            val modal = modalChromeTokens(
+                pack = bevelPack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+
+            assertEquals("${bevelPack.key} must use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, modal.panelStyle.shadowPolicy)
+            assertFalse("${bevelPack.key} must not rely on flatOverlayChrome to zero bevel shadows", modal.panelStyle.flatOverlayChrome)
+
+            val dialogElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedDialog must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                dialogElevation,
+            )
+
+            val sheetElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = modal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedBottomSheet must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                sheetElevation,
+            )
+
+            val panelAndHudElevation = chromeElevationFor(
+                shadowPolicy = modal.panelStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = false,
+                flatOverlayChrome = modal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = modal.panelStyle.suppressTonalElevation,
+            )
+            assertEquals(
+                "${bevelPack.key} ThemedToolPanel / ThemedHudSurface must resolve 0.dp tonal and 0.dp shadow elevation",
+                ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+                panelAndHudElevation,
+            )
+
+            assertEquals(
+                "${bevelPack.key} legacy resolveDesktopCameraHudShadowElevation must resolve 0.dp",
+                0.dp,
+                resolveDesktopCameraHudShadowElevation(bevelPack.cameraHud, flatOverlayChrome = look.flatOverlayChrome),
+            )
+        }
+
+        // Rounded bevel pack SKEUOMORPH uses ShadowPolicy.ELEVATED and must preserve elevated shadows.
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoCs = buildLinkpointColorScheme(palette, skeuoPack)
+        val skeuoExtra = buildLinkpointExtraColors(palette, skeuoPack, skeuoCs)
+        val skeuoLook = LookResolver.resolve(skeuoPack, skeuoCs, skeuoExtra, palette.effects, palette.desktopAdaptation)
+        val skeuoModal = modalChromeTokens(
+            pack = skeuoPack,
+            accentColor = skeuoCs.primary,
+            colorScheme = skeuoCs,
+            typography = typography,
+            extra = skeuoExtra,
+            resolvedLook = skeuoLook,
+        )
+        assertEquals("SKEUOMORPH must keep ShadowPolicy.ELEVATED", ShadowPolicy.ELEVATED, skeuoModal.panelStyle.shadowPolicy)
+        assertEquals(
+            "SKEUOMORPH ThemedDialog must preserve elevated tonal and shadow elevation",
+            ChromeElevation(tonal = 6.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = skeuoModal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = skeuoModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = skeuoModal.panelStyle.flatOverlayChrome,
+                suppressTonalElevation = skeuoModal.panelStyle.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            "SKEUOMORPH legacy resolveDesktopCameraHudShadowElevation must preserve 6.dp",
+            6.dp,
+            resolveDesktopCameraHudShadowElevation(skeuoPack.cameraHud, flatOverlayChrome = skeuoLook.flatOverlayChrome),
         )
     }
 }
