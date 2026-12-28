@@ -35,7 +35,6 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -426,7 +425,7 @@ class RlvaSharedFolderAndVisionTest {
     fun `viewer session enforces fartouch tplure teleportHome and setenv gates end to end`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -581,7 +580,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -678,7 +677,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -750,7 +749,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -866,7 +865,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -994,7 +993,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1139,7 +1138,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1242,7 +1241,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1291,7 +1290,7 @@ class RlvaSharedFolderAndVisionTest {
     fun `viewer session blocks manual teleports and lures while seated under unsit restriction but allows force teleport`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1575,7 +1574,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1704,7 +1703,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1784,7 +1783,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1871,7 +1870,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1957,7 +1956,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2126,7 +2125,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2295,7 +2294,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,

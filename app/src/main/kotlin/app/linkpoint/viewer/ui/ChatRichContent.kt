@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,13 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.CommentsDisabled
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,7 +47,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -64,23 +58,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
-import app.linkpoint.core.model.Friend
-import app.linkpoint.core.model.GroupChatEntry
-import app.linkpoint.core.model.GroupMember
-import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.LureResponseStatus
-import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ResolvedLure
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
-import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -100,7 +87,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -116,13 +102,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -297,119 +281,6 @@ internal fun buildImThreadSummaries(
 internal fun findHistoryDividerIndex(isHistoricalFlags: List<Boolean>): Int? {
     val lastHistorical = isHistoricalFlags.indexOfLast { it }
     return if (lastHistorical >= 0) lastHistorical else null
-}
-
-internal enum class GroupRosterFilter {
-    ALL,
-    MODERATORS,
-    MUTED,
-}
-
-internal data class GroupRosterParticipant(
-    val id: UUID,
-    val name: String,
-    val isOnline: Boolean,
-    val isNearby: Boolean,
-    val isFriend: Boolean,
-    val isSavedContact: Boolean,
-    val isBlocked: Boolean,
-    val isSelf: Boolean,
-    val messageCount: Int,
-    val isModerator: Boolean = false,
-    val isTextMuted: Boolean = false,
-    val isVoiceMuted: Boolean = false,
-    val isLiveSessionMember: Boolean = false,
-    val roleTitle: String? = null,
-    val isOwner: Boolean = false,
-    val isVoiceSpeaking: Boolean = false,
-)
-
-/**
- * Derives the active Group Participant Roster by merging live simulator session participants
- * (`ChatterBoxSessionAgentListUpdates`) with recent group speakers, enriched with friends,
- * nearby radar avatars, saved contacts, resolved names, personal mute list, group member
- * role/owner metadata, and active voice channel speaking state.
- */
-internal fun buildGroupRosterParticipants(
-    lines: List<GroupChatEntry>,
-    friends: List<Friend>,
-    nearby: List<NearbyAvatar>,
-    contacts: List<Contact>,
-    mutedIds: Set<UUID>,
-    selfId: UUID?,
-    liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
-    knownNames: Map<UUID, String> = emptyMap(),
-    locale: Locale = Locale.getDefault(),
-    context: android.content.Context? = null,
-    groupMembers: List<GroupMember> = emptyList(),
-    voiceParticipants: Map<UUID, VoiceParticipant> = emptyMap(),
-    residentFallback: String = "Resident",
-): List<GroupRosterParticipant> {
-    val friendById = friends.associateBy { it.id }
-    val nearbyById = nearby.associateBy { it.id }
-    val memberById = groupMembers.associateBy { it.agentId }
-    val contactIds = contacts.mapTo(HashSet()) { it.id }
-    val counts = LinkedHashMap<UUID, Int>()
-    val names = LinkedHashMap<UUID, String>()
-
-    for (entry in lines) {
-        val speakerId = entry.fromId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-        counts[speakerId] = (counts[speakerId] ?: 0) + 1
-        val trimmed = entry.fromName.trim()
-        if (trimmed.isNotEmpty() && trimmed != "—" && !names.containsKey(speakerId)) {
-            names[speakerId] = trimmed
-        }
-    }
-
-    val allIds = LinkedHashSet<UUID>(liveParticipants.size + counts.size)
-    for (id in liveParticipants.keys) {
-        if (id != Messages.NULL_UUID) {
-            val _ = allIds.add(id)
-        }
-    }
-    for (id in counts.keys) {
-        val _ = allIds.add(id)
-    }
-
-    return allIds.map { id ->
-        val live = liveParticipants[id]
-        val isLive = live != null
-        val friend = friendById[id]
-        val nearbyAvatar = nearbyById[id]
-        val member = memberById[id]
-        val isNearby = nearbyAvatar != null
-        val resolvedName = live?.name?.takeIf { it.isNotBlank() && it != "—" }
-            ?: names[id]
-            ?: knownNames[id]?.takeIf { it.isNotBlank() && it != "—" }
-            ?: friend?.name?.takeIf { it.isNotBlank() }
-            ?: nearbyAvatar?.name?.takeIf { it.isNotBlank() }
-            ?: context?.getString(app.linkpoint.viewer.R.string.social_people_resident_fallback)
-            ?: residentFallback
-        GroupRosterParticipant(
-            id = id,
-            name = resolvedName,
-            isOnline = isLive || friend?.online == true || isNearby || id == selfId,
-            isNearby = isNearby,
-            isFriend = friend != null,
-            isSavedContact = id.toString() in contactIds,
-            isBlocked = id in mutedIds,
-            isSelf = id == selfId,
-            messageCount = counts[id] ?: 0,
-            isModerator = live?.isModerator == true,
-            isTextMuted = live?.isTextMuted == true,
-            isVoiceMuted = live?.isVoiceMuted == true,
-            isLiveSessionMember = isLive,
-            roleTitle = member?.title?.trim()?.takeIf { it.isNotEmpty() && it != "—" },
-            isOwner = member?.isOwner == true,
-            isVoiceSpeaking = voiceParticipants[id]?.speaking == true,
-        )
-    }.sortedWith(
-        compareByDescending<GroupRosterParticipant> { it.isModerator }
-            .thenByDescending { it.isOnline }
-            .thenByDescending { it.isNearby }
-            .thenBy(LocaleFormatters.stringComparator(locale = locale)) { it.name }
-            .thenBy { it.id },
-    )
 }
 
 internal data class ChatMessageActionTarget(
@@ -1134,505 +1005,6 @@ internal fun ChatMessageActionSheet(
                         style = MaterialTheme.typography.bodyLarge,
                         color = actionColor,
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun GroupRosterPanel(
-    groupName: String,
-    participants: List<GroupRosterParticipant>,
-    onClose: () -> Unit,
-    onOpenProfile: (UUID, String) -> Unit,
-    onToggleBlock: (UUID, String, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    canModerate: Boolean = false,
-    pendingMuteOverrides: Map<UUID, Pair<Boolean, Boolean>> = emptyMap(),
-    moderationError: String? = null,
-    onDismissError: (() -> Unit)? = null,
-    moderationStatus: String? = null,
-    onDismissStatus: (() -> Unit)? = null,
-    onToggleGroupMute: ((UUID, Boolean, Boolean) -> Unit)? = null,
-    canEject: Boolean = false,
-    pendingEjectIds: Set<UUID> = emptySet(),
-    onRequestEject: ((UUID, String) -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val okColor = lp.ok
-    val warnColor = lp.warn
-    var selectedFilter by remember { mutableStateOf(GroupRosterFilter.ALL) }
-
-    val selectedStateDesc = stringResource(R.string.social_chat_group_roster_filter_selected)
-    val notSelectedStateDesc = stringResource(R.string.social_chat_group_roster_filter_not_selected)
-    val stateMutedLabel = stringResource(R.string.social_chat_group_roster_state_muted)
-    val stateUnmutedLabel = stringResource(R.string.social_chat_group_roster_state_unmuted)
-    val stateUpdatingLabel = stringResource(R.string.social_chat_group_roster_state_updating)
-    val statusModerator = stringResource(R.string.social_chat_group_roster_status_moderator)
-    val statusTextMuted = stringResource(R.string.social_chat_group_roster_status_text_muted)
-    val statusVoiceMuted = stringResource(R.string.social_chat_group_roster_status_voice_muted)
-    val statusYou = stringResource(R.string.social_chat_group_roster_status_you)
-    val statusSilent = stringResource(R.string.social_chat_group_roster_status_silent)
-    val statusNearby = stringResource(R.string.social_chat_group_roster_status_nearby)
-    val statusOnline = stringResource(R.string.social_chat_group_roster_status_online)
-    val statusFriend = stringResource(R.string.social_chat_group_roster_status_friend)
-    val statusContact = stringResource(R.string.social_chat_group_roster_status_contact)
-    val statusBlockedPersonally = stringResource(R.string.social_chat_group_roster_status_blocked_personally)
-    val statusActive = stringResource(R.string.social_chat_group_roster_status_active)
-    val openProfileLabel = stringResource(R.string.social_chat_open_profile)
-    val blockPersonallyLabel = stringResource(R.string.social_chat_group_roster_block_personally)
-    val unblockPersonallyLabel = stringResource(R.string.social_chat_group_roster_unblock_personally)
-    val ejectMemberLabel = stringResource(R.string.group_eject_confirm_action)
-    val ownerBadgeLabel = stringResource(R.string.group_member_owner_badge)
-    val speakingBadgeLabel = stringResource(R.string.social_voice_badge_speaking)
-
-    val filteredParticipants = remember(participants, selectedFilter, pendingMuteOverrides) {
-        when (selectedFilter) {
-            GroupRosterFilter.ALL -> participants
-
-            GroupRosterFilter.MODERATORS -> participants.filter { it.isModerator }
-
-            GroupRosterFilter.MUTED -> participants.filter { p ->
-                val pending = pendingMuteOverrides[p.id]
-                val effectiveTextMuted = pending?.first ?: p.isTextMuted
-                val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
-                effectiveTextMuted || effectiveVoiceMuted
-            }
-        }
-    }
-
-    ThemedToolPanel(
-        title = stringResource(R.string.social_chat_group_roster),
-        subtitle = pluralStringResource(R.plurals.social_chat_group_roster_subtitle, participants.size, groupName, participants.size),
-        onClose = onClose,
-        weightBody = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("group_roster_sheet"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 6.dp,
-            ) {
-                val allSelected = selectedFilter == GroupRosterFilter.ALL
-                ThemedChip(
-                    selected = allSelected,
-                    onClick = { selectedFilter = GroupRosterFilter.ALL },
-                    label = { Text(stringResource(R.string.social_chat_group_roster_filter_all)) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (allSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_all"),
-                )
-                val moderatorsSelected = selectedFilter == GroupRosterFilter.MODERATORS
-                ThemedChip(
-                    selected = moderatorsSelected,
-                    onClick = { selectedFilter = GroupRosterFilter.MODERATORS },
-                    label = { Text(stringResource(R.string.social_chat_group_roster_filter_moderators)) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (moderatorsSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_moderators"),
-                )
-                val mutedSelected = selectedFilter == GroupRosterFilter.MUTED
-                ThemedChip(
-                    selected = mutedSelected,
-                    onClick = { selectedFilter = GroupRosterFilter.MUTED },
-                    label = { Text(stringResource(R.string.social_chat_group_roster_filter_muted)) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (mutedSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_muted"),
-                )
-            }
-
-            if (!moderationError.isNullOrBlank()) {
-                ThemedInlineStatusBanner(
-                    message = moderationError,
-                    tone = StatusBadgeTone.ERROR,
-                    trailingAction = onDismissError?.let { dismiss ->
-                        {
-                            ThemedIconButton(
-                                onClick = dismiss,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_roster_error_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("group_roster_error_banner"),
-                )
-            }
-
-            // Mirror c1170 / iOS s2101: eject outcome is dynamic —
-            // failure stays on the assertive error banner above,
-            // success lands here as a neutral polite status with
-            // no bottom action and explicit bodySmall (footnote
-            // analog); tag matches the iOS identifier.
-            if (!moderationStatus.isNullOrBlank()) {
-                ThemedInlineStatusBanner(
-                    message = moderationStatus,
-                    tone = StatusBadgeTone.NEUTRAL,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    trailingAction = onDismissStatus?.let { dismiss ->
-                        {
-                            ThemedIconButton(
-                                onClick = dismiss,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_roster_status_dismiss"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("group_roster_eject_status_banner"),
-                )
-            }
-
-            if (filteredParticipants.isEmpty()) {
-                val emptyText = when (selectedFilter) {
-                    GroupRosterFilter.ALL -> stringResource(R.string.social_chat_group_roster_empty)
-                    GroupRosterFilter.MODERATORS -> stringResource(R.string.social_chat_group_roster_empty_moderators)
-                    GroupRosterFilter.MUTED -> stringResource(R.string.social_chat_group_roster_empty_muted)
-                }
-                Text(
-                    text = emptyText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .testTag("group_roster_empty_state"),
-                )
-            } else {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
-                ) {
-                    val stackRowActions = shouldStackCompactRosterActions(containerWidth = maxWidth, canModerate = canModerate)
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .testTag("group_roster_list"),
-                    ) {
-                        items(filteredParticipants, key = { it.id }) { p ->
-                            val pending = pendingMuteOverrides[p.id]
-                            val isPending = pending != null
-                            val effectiveTextMuted = pending?.first ?: p.isTextMuted
-                            val effectiveVoiceMuted = pending?.second ?: p.isVoiceMuted
-
-                            val statusParts = buildList {
-                                if (p.isModerator) add(statusModerator)
-                                if (effectiveTextMuted) add(statusTextMuted)
-                                if (effectiveVoiceMuted) add(statusVoiceMuted)
-                                if (p.isSelf) add(statusYou)
-                                if (
-                                    p.isLiveSessionMember &&
-                                    p.messageCount == 0 &&
-                                    !p.isModerator &&
-                                    !effectiveTextMuted &&
-                                    !effectiveVoiceMuted &&
-                                    !p.isSelf
-                                ) {
-                                    add(statusSilent)
-                                }
-                                if (p.isNearby) {
-                                    add(statusNearby)
-                                } else if (p.isOnline) {
-                                    add(statusOnline)
-                                }
-                                if (p.isFriend) add(statusFriend)
-                                if (p.isSavedContact && !p.isFriend) add(statusContact)
-                                if (p.isBlocked) add(statusBlockedPersonally)
-                            }
-                            val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
-                            val participantActions: @Composable () -> Unit = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (p.isSelf) {
-                                        ThemedIconButton(
-                                            onClick = { onOpenProfile(p.id, p.name) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTagForPersonId("group_roster_profile", p.id),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Avatar.Profile,
-                                                contentDescription = stringResource(
-                                                    R.string.social_chat_group_roster_open_profile_cd,
-                                                    p.name,
-                                                ),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    } else if ((canModerate && onToggleGroupMute != null) || (canEject && onRequestEject != null)) {
-                                        if (canModerate && onToggleGroupMute != null) {
-                                            val textMuteCd = stringResource(
-                                                if (effectiveTextMuted) {
-                                                    R.string.social_chat_group_roster_unmute_text_cd
-                                                } else {
-                                                    R.string.social_chat_group_roster_mute_text_cd
-                                                },
-                                                p.name,
-                                            )
-                                            val textMuteState = when {
-                                                isPending -> stateUpdatingLabel
-                                                effectiveTextMuted -> stateMutedLabel
-                                                else -> stateUnmutedLabel
-                                            }
-                                            ThemedIconButton(
-                                                onClick = {
-                                                    onToggleGroupMute(p.id, !effectiveTextMuted, effectiveVoiceMuted)
-                                                },
-                                                enabled = !isPending,
-                                                colors = if (effectiveTextMuted) {
-                                                    IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
-                                                        contentColor = warnColor,
-                                                    )
-                                                } else {
-                                                    IconButtonDefaults.iconButtonColors(
-                                                        contentColor = cs.onSurfaceVariant,
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .semantics { stateDescription = textMuteState }
-                                                    .testTagForPersonId("group_roster_mute_text", p.id),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (effectiveTextMuted) {
-                                                        Icons.Filled.CommentsDisabled
-                                                    } else {
-                                                        Icons.Filled.ChatBubbleOutline
-                                                    },
-                                                    contentDescription = textMuteCd,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-
-                                            val voiceMuteCd = stringResource(
-                                                if (effectiveVoiceMuted) {
-                                                    R.string.social_chat_group_roster_unmute_voice_cd
-                                                } else {
-                                                    R.string.social_chat_group_roster_mute_voice_cd
-                                                },
-                                                p.name,
-                                            )
-                                            val voiceMuteState = when {
-                                                isPending -> stateUpdatingLabel
-                                                effectiveVoiceMuted -> stateMutedLabel
-                                                else -> stateUnmutedLabel
-                                            }
-                                            ThemedIconButton(
-                                                onClick = {
-                                                    onToggleGroupMute(p.id, effectiveTextMuted, !effectiveVoiceMuted)
-                                                },
-                                                enabled = !isPending,
-                                                colors = if (effectiveVoiceMuted) {
-                                                    IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
-                                                        contentColor = warnColor,
-                                                    )
-                                                } else {
-                                                    IconButtonDefaults.iconButtonColors(
-                                                        contentColor = cs.onSurfaceVariant,
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .semantics { stateDescription = voiceMuteState }
-                                                    .testTagForPersonId("group_roster_mute_voice", p.id),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (effectiveVoiceMuted) {
-                                                        LinkpointIcons.Media.VoiceMicOff
-                                                    } else {
-                                                        LinkpointIcons.Media.VoiceMic
-                                                    },
-                                                    contentDescription = voiceMuteCd,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                        }
-
-                                        val profileActionTag = personIdTestTag("group_roster_profile", p.id)
-                                        val blockActionTag = personIdTestTag("group_roster_block", p.id)
-                                        val menuActions = buildList {
-                                            add(
-                                                OverflowMenuAction(
-                                                    label = openProfileLabel,
-                                                    icon = LinkpointIcons.Avatar.Profile,
-                                                    testTag = profileActionTag,
-                                                    onClick = { onOpenProfile(p.id, p.name) },
-                                                ),
-                                            )
-                                            add(
-                                                OverflowMenuAction(
-                                                    label = if (p.isBlocked) unblockPersonallyLabel else blockPersonallyLabel,
-                                                    icon = LinkpointIcons.Action.BlockBan,
-                                                    destructive = !p.isBlocked,
-                                                    testTag = blockActionTag,
-                                                    onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
-                                                ),
-                                            )
-                                            if (canEject && onRequestEject != null && !p.isOwner) {
-                                                val ejectActionTag = personIdTestTag("group_roster_eject", p.id)
-                                                add(
-                                                    OverflowMenuAction(
-                                                        label = ejectMemberLabel,
-                                                        icon = LinkpointIcons.Avatar.RemoveBlock,
-                                                        enabled = p.id !in pendingEjectIds,
-                                                        destructive = true,
-                                                        testTag = ejectActionTag,
-                                                        onClick = { onRequestEject(p.id, p.name) },
-                                                    ),
-                                                )
-                                            }
-                                        }
-
-                                        ThemedOverflowActionMenu(
-                                            actions = menuActions,
-                                            contentDescription = stringResource(
-                                                R.string.social_chat_group_roster_more_options_cd,
-                                                p.name,
-                                            ),
-                                            iconTint = cs.onSurfaceVariant,
-                                            triggerTestTag = personIdTestTag("group_roster_more", p.id),
-                                            menuTestTag = personIdTestTag("group_roster_more_menu", p.id),
-                                        )
-                                    } else {
-                                        ThemedIconButton(
-                                            onClick = { onOpenProfile(p.id, p.name) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTagForPersonId("group_roster_profile", p.id),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Avatar.Profile,
-                                                contentDescription = stringResource(
-                                                    R.string.social_chat_group_roster_open_profile_cd,
-                                                    p.name,
-                                                ),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        ThemedIconButton(
-                                            onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTagForPersonId("group_roster_block", p.id),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Action.BlockBan,
-                                                contentDescription = stringResource(
-                                                    if (p.isBlocked) {
-                                                        R.string.social_chat_group_roster_unblock_personally_cd
-                                                    } else {
-                                                        R.string.social_chat_group_roster_block_personally_cd
-                                                    },
-                                                    p.name,
-                                                ),
-                                                tint = if (p.isBlocked) cs.primary else cs.error,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            SafeListItem(
-                                leadingContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                            .background(if (p.isOnline) okColor else cs.outlineVariant),
-                                    )
-                                },
-                                headlineContent = {
-                                    val roleBadgeLabel = p.roleTitle?.trim()?.takeIf { it.isNotEmpty() }
-                                        ?: if (p.isOwner) ownerBadgeLabel else null
-                                    ThemedFlowActionRow(
-                                        horizontalSpacing = 6.dp,
-                                        verticalSpacing = 4.dp,
-                                        itemVerticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = p.name,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (roleBadgeLabel != null) {
-                                            ThemedStatusBadge(
-                                                label = roleBadgeLabel,
-                                                tone = if (p.isOwner) {
-                                                    StatusBadgeTone.PRIMARY
-                                                } else {
-                                                    StatusBadgeTone.NEUTRAL
-                                                },
-                                                modifier = Modifier.testTagForPersonId("group_roster_role", p.id),
-                                            )
-                                        }
-                                        if (p.isVoiceSpeaking) {
-                                            ThemedStatusBadge(
-                                                label = speakingBadgeLabel,
-                                                icon = LinkpointIcons.Media.VoiceMic,
-                                                tone = StatusBadgeTone.POSITIVE,
-                                                modifier = Modifier.testTagForPersonId("group_roster_voice", p.id),
-                                            )
-                                        }
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = subtitleText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingContent = if (stackRowActions) null else participantActions,
-                                bottomContent = if (stackRowActions) {
-                                    {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 4.dp),
-                                            contentAlignment = Alignment.CenterEnd,
-                                        ) {
-                                            participantActions()
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.testTagForPersonId("group_roster_row", p.id),
-                            )
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                    }
                 }
             }
         }
@@ -2678,4 +2050,3 @@ internal fun QueuedChatBubble(
         }
     }
 }
-

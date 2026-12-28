@@ -1439,6 +1439,10 @@ internal class WorldRendererMaterialTextureDelegate(
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
                 )
+                if (staticInstancePool.hasMember(o.localId)) {
+                    destroyAvatarSilhouetteResources(o.localId)
+                    return
+                }
                 val jellyCoreLitChanged = litMaterialSupported &&
                     d.appliedCoreLitGeneration.any { it != currentCoreLitGeneration }
                 val _ = AvatarSilhouetteLifecycle.transitionToJellyDoll(
@@ -1896,7 +1900,7 @@ internal class WorldRendererMaterialTextureDelegate(
         }
     }
 
-    private fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
+    internal fun destroyAvatarSilhouetteResources(avatarLocalId: Long) {
         with(host) {
             destroyAvatarSilhouetteOverlay(avatarLocalId)
             destroyLoadingAvatarSilhouetteMaterial(avatarLocalId)

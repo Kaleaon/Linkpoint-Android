@@ -120,13 +120,50 @@ internal class StaticInstancePool(
                 posXOf = { it.candidate.pos.x },
                 posYOf = { it.candidate.pos.y },
                 posZOf = { it.candidate.pos.z },
-                rotXOf = { it.candidate.rot.x },
-                rotYOf = { it.candidate.rot.y },
-                rotZOf = { it.candidate.rot.z },
-                rotWOf = { it.candidate.rot.w },
-                scaleXOf = { abs(it.candidate.obj.scale.x) },
-                scaleYOf = { abs(it.candidate.obj.scale.y) },
-                scaleZOf = { abs(it.candidate.obj.scale.z) },
+                rotXOf = { item ->
+                    val rot = if (item.candidate.obj.isAvatar) {
+                        StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(item.candidate.rot)
+                    } else {
+                        item.candidate.rot
+                    }
+                    rot.x
+                },
+                rotYOf = { item ->
+                    val rot = if (item.candidate.obj.isAvatar) {
+                        StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(item.candidate.rot)
+                    } else {
+                        item.candidate.rot
+                    }
+                    rot.y
+                },
+                rotZOf = { item ->
+                    val rot = if (item.candidate.obj.isAvatar) {
+                        StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(item.candidate.rot)
+                    } else {
+                        item.candidate.rot
+                    }
+                    rot.z
+                },
+                rotWOf = { item ->
+                    val rot = if (item.candidate.obj.isAvatar) {
+                        StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(item.candidate.rot)
+                    } else {
+                        item.candidate.rot
+                    }
+                    rot.w
+                },
+                scaleXOf = { item ->
+                    val obj = item.candidate.obj
+                    if (obj.isAvatar) StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(obj.scale.z) else abs(obj.scale.x)
+                },
+                scaleYOf = { item ->
+                    val obj = item.candidate.obj
+                    if (obj.isAvatar) StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(obj.scale.z) else abs(obj.scale.y)
+                },
+                scaleZOf = { item ->
+                    val obj = item.candidate.obj
+                    if (obj.isAvatar) StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(obj.scale.z) else abs(obj.scale.z)
+                },
                 faceColorsOf = { it.faceColors },
                 onMemberTransformOrMembershipChanged = { prevX, prevY, prevZ, prevR, hasPrev, newX, newY, newZ, newR, hasNew ->
                     if (checkProjectorFrustums && !batchIntersectsProjector) {
@@ -227,19 +264,30 @@ internal class StaticInstancePool(
         return with(host) {
             val batch = stickyPool.memberToBatch[localId] ?: return@with false
             val idx = stickyPool.memberToIndex[localId] ?: return@with false
-            val sx = abs(o.scale.x)
-            val sy = abs(o.scale.y)
-            val sz = abs(o.scale.z)
+            val effectiveRot = if (o.isAvatar) StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(rot) else rot
+            val sx: Float
+            val sy: Float
+            val sz: Float
+            if (o.isAvatar) {
+                val hScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
+                sx = hScale
+                sy = hScale
+                sz = hScale
+            } else {
+                sx = abs(o.scale.x)
+                sy = abs(o.scale.y)
+                sz = abs(o.scale.z)
+            }
             if (StaticInstancingPolicy.memberTransformInputMatches(
                     stored = batch.memberTransformInputs,
                     index = idx,
                     px = pos.x,
                     py = pos.y,
                     pz = pos.z,
-                    rx = rot.x,
-                    ry = rot.y,
-                    rz = rot.z,
-                    rw = rot.w,
+                    rx = effectiveRot.x,
+                    ry = effectiveRot.y,
+                    rz = effectiveRot.z,
+                    rw = effectiveRot.w,
                     sx = sx,
                     sy = sy,
                     sz = sz,
@@ -253,10 +301,10 @@ internal class StaticInstancePool(
                 px = pos.x,
                 py = pos.y,
                 pz = pos.z,
-                rx = rot.x,
-                ry = rot.y,
-                rz = rot.z,
-                rw = rot.w,
+                rx = effectiveRot.x,
+                ry = effectiveRot.y,
+                rz = effectiveRot.z,
+                rw = effectiveRot.w,
                 sx = sx,
                 sy = sy,
                 sz = sz,
@@ -272,10 +320,10 @@ internal class StaticInstancePool(
                     posX = pos.x,
                     posY = pos.y,
                     posZ = pos.z,
-                    rotX = rot.x,
-                    rotY = rot.y,
-                    rotZ = rot.z,
-                    rotW = rot.w,
+                    rotX = effectiveRot.x,
+                    rotY = effectiveRot.y,
+                    rotZ = effectiveRot.z,
+                    rotW = effectiveRot.w,
                     scaleX = sx,
                     scaleY = sy,
                     scaleZ = sz,

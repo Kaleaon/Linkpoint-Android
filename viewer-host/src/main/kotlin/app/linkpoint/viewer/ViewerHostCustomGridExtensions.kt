@@ -296,6 +296,9 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     val _ = snapshotJournalStore.clearGrid(gridCacheKey)
     val _ = spatialPinStore.clearGrid(gridCacheKey)
     val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
+    }
     val _ = gestureSoundboardStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         val _ = gestureSoundboardStore.clearAccount(accountScope)
@@ -447,6 +450,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = outfitLookbookStore.clearAccount(accountScope)
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
+                                val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                 val _ = gestureSoundboardStore.clearAccount(accountScope)
                                 val _ = trackJournalStore.clearAccount(accountScope)
                                 parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)

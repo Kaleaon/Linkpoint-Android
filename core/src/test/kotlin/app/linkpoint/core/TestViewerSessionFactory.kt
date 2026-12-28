@@ -148,6 +148,7 @@ internal fun createTestViewerSession(
     defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    initialLocalMeshMaxTotalBytes: Long? = null,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -191,6 +192,7 @@ internal fun createTestViewerSession(
         presenceNoticeFormatter = presenceNoticeFormatter,
         initialChatOutboundOptions = initialChatOutboundOptions,
         studioLocalAssets = studioLocalAssets,
+        initialLocalMeshMaxTotalBytes = initialLocalMeshMaxTotalBytes,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

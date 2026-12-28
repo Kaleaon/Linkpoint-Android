@@ -29,7 +29,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -470,7 +469,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesNonLinkItemsAndDeletesOnlyStaleLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val wornRealDress = testItem(
@@ -574,7 +573,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun activeBaseOutfitFolderIdResolvesCofFolderLink(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val folderLink = testItem(
@@ -753,7 +752,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceUpdatesDiffWithoutCreatingNewFolder(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -809,7 +808,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePatchesReorderedLayerDescriptionsWithoutPostOrDelete(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -970,7 +969,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceRejectsCofTrashAndLibraryFolders(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val trashId = UUID.fromString("00000000-0000-4000-8000-000000000010")
@@ -1013,7 +1012,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesExistingLinksOnNetworkError(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1055,7 +1054,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceAbortsWithoutDeletingLinksWhenCofFetchFails(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val calls = CopyOnWriteArrayList<RecordedCall>()
             val shapeTarget = UUID.randomUUID()
             val attachmentTarget = UUID.randomUUID()
@@ -1162,7 +1161,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlacePreservesPartialVersionsAndReportsCountsOnPartialBatchFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1276,7 +1275,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksOnUdpOnlyGridWhenRefreshCannotVerify(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1329,7 +1328,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceCompletesOnIdLess2xxAisResponse(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1440,7 +1439,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     fun updateCurrentOutfitInPlaceAbortsBeforeDeletesOnAis400AndPartialInvalidLinkUuids(): Unit = runBlocking {
         // 1) HTTP 400 on AIS link creation -> Failed, zero deletes.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1474,7 +1473,7 @@ class OutfitsSearchSaveAndQuickStripTest {
 
         // 2) Partial invalid link UUIDs in AIS 200 response -> Failed, zero deletes.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val oldShirtTarget = UUID.randomUUID()
@@ -1513,7 +1512,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun removeAllClothesResultPreservesBodyPartsAndRlvaLocksInSingleBatch(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -1757,7 +1756,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultBatches255ObjectDetachFallsBackAndRespectsRlvaAndHuds(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unresolvedAttachTarget = UUID.randomUUID()
@@ -1857,7 +1856,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceRefreshesTargetFolderAtomicallyWithoutBlankingItems(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1914,7 +1913,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceReturnsSuccessAndPreservesItemsOnRefreshFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val shapeTarget = UUID.randomUUID()
@@ -1961,7 +1960,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultDetachesReconcilerOnlyNonHudAttachments(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val reconcilerBodyId = UUID.randomUUID()
@@ -2035,7 +2034,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultSkipsUnknownCofItemsOnBodyOnlyAndDetachesAllWhenIncludeHudsTrue(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unknownCofTargetId = UUID.randomUUID()
@@ -2115,7 +2114,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultBlocksReconcilerOnlyRlvaLockedAttachment(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val lockedChestId = UUID.randomUUID()
@@ -2143,7 +2142,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultReturnsHudSpecificNotWornWhenOnlyHudsAreWorn(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val cofHudTargetId = UUID.randomUUID()
@@ -2203,7 +2202,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun detachAllAttachmentsResultDeduplicatesReconcilerAgainstSceneTempAndWearables(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -2276,7 +2275,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun saveCurrentOutfitResultSkipsBrokenCyclicAndConfirmedMissingCofLinksAndEmitsInfoNotice(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
@@ -2354,7 +2353,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun updateCurrentOutfitInPlaceSkipsBrokenCyclicAndConfirmedMissingCofLinksPreservesNonLinksAndDeletesStaleLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val keptTargetId = UUID.randomUUID()
@@ -2440,7 +2439,7 @@ class OutfitsSearchSaveAndQuickStripTest {
     @Test
     fun saveCurrentOutfitResultWithAllBrokenCofLinksSendsNoLinkRequestsAndReturnsCleanSuccess(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
