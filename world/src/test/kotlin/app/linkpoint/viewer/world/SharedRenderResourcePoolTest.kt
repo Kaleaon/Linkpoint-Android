@@ -6,6 +6,7 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -15,20 +16,28 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
+import app.linkpoint.viewer.world.shared.OrmRepackKey
+import app.linkpoint.viewer.world.shared.OrmRepackResult
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
+import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.PreparedFilamentPixelFormat
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
+import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureStreamState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +61,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -1930,6 +1940,127 @@ class SharedRenderResourcePoolTest {
             pool.shutdown()
             manualExecutor.shutdown()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearPbrMaterialPackCachesClearsAllThreeCachesAndCancelsInFlightJobs() {
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
+        val inFlightGate = CompletableDeferred<Unit>()
+        try {
+            val unrelatedTextureId = UUID.randomUUID()
+            val rgbaTexture = sampleTexture(dim = 4, fill = 0x55)
+            val _ = pool.putTexture(unrelatedTextureId, rgbaTexture)
+            assertEquals(1, pool.textureCount)
+
+            val specularKey = SplitSpecularKey(
+                specularTextureId = UUID.randomUUID(),
+                specularTextureTransform = TextureTransform(),
+                specularColorTextureId = UUID.randomUUID(),
+                specularColorTextureTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.splitSpecularPackCache.put(
+                specularKey,
+                PackedSpecularResult(
+                    data = rgbaTexture,
+                    bakedTransforms = false,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 64L,
+                ),
+            )
+
+            val transmissionKey = SplitTransmissionThicknessKey(
+                transmissionTextureId = UUID.randomUUID(),
+                transmissionTransform = TextureTransform(),
+                thicknessTextureId = UUID.randomUUID(),
+                thicknessTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val rgTexture = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 2)),
+                isFullyTransparent = false,
+                isTopDown = false,
+                pixelFormat = TexturePixelFormat.RG8,
+            )
+            val _ = pool.splitTransmissionThicknessPackCache.put(
+                transmissionKey,
+                PackedTransmissionThicknessResult(
+                    data = rgTexture,
+                    bakedTransforms = false,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 32L,
+                ),
+            )
+
+            val ormKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val _ = pool.ormRepackPackCache.put(
+                ormKey,
+                OrmRepackResult(
+                    data = rgbaTexture,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 64L,
+                ),
+            )
+
+            val inFlightOrmKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val inFlightStarted = CountDownLatch(1)
+            val inFlightCanceled = CountDownLatch(1)
+            val _ = pool.ormRepackPackCache.getOrEnqueue(
+                key = inFlightOrmKey,
+                fetchUncompressed = { _, _ ->
+                    inFlightStarted.countDown()
+                    try {
+                        inFlightGate.await()
+                        rgbaTexture
+                    } catch (e: CancellationException) {
+                        inFlightCanceled.countDown()
+                        throw e
+                    }
+                },
+            )
+            assertTrue(
+                "In-flight ORM repack job must start before clearPbrMaterialPackCaches()",
+                inFlightStarted.await(5_000L, TimeUnit.MILLISECONDS),
+            )
+
+            pool.clearPbrMaterialPackCaches()
+
+            assertEquals(0, pool.splitSpecularPackCache.size)
+            assertNull(pool.splitSpecularPackCache.get(specularKey))
+            assertEquals(0, pool.splitTransmissionThicknessPackCache.size)
+            assertNull(pool.splitTransmissionThicknessPackCache.get(transmissionKey))
+            assertEquals(0, pool.ormRepackPackCache.size)
+            assertNull(pool.ormRepackPackCache.get(ormKey))
+            assertNull(pool.ormRepackPackCache.get(inFlightOrmKey))
+            assertTrue(
+                "clearPbrMaterialPackCaches() must cancel in-flight ORM repack jobs",
+                inFlightCanceled.await(5_000L, TimeUnit.MILLISECONDS),
+            )
+            assertEquals(
+                "clearPbrMaterialPackCaches() must not evict unrelated pooled textures",
+                1,
+                pool.textureCount,
+            )
+            assertNotNull(pool.peekTexture(unrelatedTextureId))
+        } finally {
+            val _ = inFlightGate.complete(Unit)
+            pool.shutdown()
         }
     }
 }
