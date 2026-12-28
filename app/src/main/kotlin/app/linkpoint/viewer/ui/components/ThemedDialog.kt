@@ -1300,6 +1300,7 @@ internal fun ThemedDialog(
                         glassEnabled = glassEnabled,
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
+                        frameSurfaceBackground = tokens.surfaceColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
