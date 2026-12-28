@@ -1679,7 +1679,37 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         }
     }
     val placement = macroDesktop.desktopCameraHudPlacement
-    if (minimapClusters.mountDesktopCameraHudCluster && placement != null) {
+    val hoistDesktopCameraHud = shouldHoistDesktopCameraHud(
+        hasOverlayBridge = desktopCameraHudOverlayBridge != null,
+        isDesktopFloatersActive = isDesktopFloatersActive,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+    )
+    SyncHoistedDesktopCameraHudBridge(
+        bridge = desktopCameraHudOverlayBridge,
+        hoistActive = hoistDesktopCameraHud,
+        visible = !zenMode && minimapClusters.showDesktopCameraHudContent && placement != null,
+        camMode = camMode,
+        placement = placement,
+        hudScale = hudOverlayLayout.desktopCameraHudScale,
+        onAction = { action ->
+            applyDesktopCameraHudAction(
+                cameraRig = renderer.cameraRig,
+                action = action,
+                avatarYawRadians = host.session.bodyYawRadians,
+            )
+        },
+        onClose = {
+            onDismissDesktopCameraHud()
+            if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
+                requestViewportFocus(clearComposeFocus = true)
+            }
+        },
+        onSizeMeasured = { widthPx, heightPx ->
+            desktopCameraHudWidthPx = widthPx
+            desktopCameraHudHeightPx = heightPx
+        },
+    )
+    if (!hoistDesktopCameraHud && minimapClusters.mountDesktopCameraHudCluster && placement != null) {
         WorldHud2dClusterSlot(
             boxScope = boxScope,
             metrics = state.metrics,
