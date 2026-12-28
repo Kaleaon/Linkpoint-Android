@@ -1705,4 +1705,61 @@ class CompanionSessionManagerTest {
         runCurrent()
         assertEquals(countAfterDisconnect, listener.activeCounts.size)
     }
+
+    @Test
+    fun wakeScheduledAutoReconnectsAndAwaitRefreshesAggregateStateSynchronouslyWithoutRunCurrent() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val elapsed = java.util.concurrent.atomic.AtomicLong(100_000L)
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ -> fakeLoginResult() },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 20_000L },
+            monotonicClock = elapsed::get,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Disconnect Aria at t=100_000ms (deadline = 120_000ms) and Kai at t=110_000ms (deadline = 130_000ms).
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        elapsed.set(110_000L)
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        val initialScheduled = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(120_000L, initialScheduled.scheduledDeadlineElapsedMs)
+
+        // At Aria's deadline, wakeScheduledAutoReconnectsAndAwait() must publish Kai's 130_000ms
+        // deadline synchronously before returning (without a trailing runCurrent()).
+        elapsed.set(120_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        val afterFirstWake = manager.companionAutoReconnectState.value as AutoReconnectState.Scheduled
+        assertEquals(130_000L, afterFirstWake.scheduledDeadlineElapsedMs)
+
+        // At Kai's deadline, waking Kai must clear the Scheduled aggregate state synchronously
+        // before returning (without a trailing runCurrent()).
+        elapsed.set(130_000L)
+        assertTrue(manager.wakeScheduledAutoReconnectsAndAwait(timeoutMs = 3_500L))
+        assertFalse(manager.companionAutoReconnectState.value is AutoReconnectState.Scheduled)
+
+        manager.disconnectAll()
+    }
 }
