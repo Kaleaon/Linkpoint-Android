@@ -609,8 +609,8 @@ fun VoiceControlsSheet(
             routingState = audioRouting,
             headTrackingStatus = headTrackingStatus,
             headTrackedSpatialAudioEnabled = audioSettings.headTrackedSpatialAudio,
-            onSelectRoute = { deviceType ->
-                val _ = host.selectVoiceAudioRoute(deviceType)
+            onSelectRoute = { deviceType, endpointId ->
+                val _ = host.selectVoiceAudioRoute(deviceType, endpointId)
             },
             onRecenterHeadTracking = { host.recenterHeadTracking() },
         )

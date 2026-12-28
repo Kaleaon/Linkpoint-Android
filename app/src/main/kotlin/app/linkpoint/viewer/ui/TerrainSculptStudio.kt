@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
@@ -408,8 +409,7 @@ internal fun TerrainSculptTopStatusPill(
         }
 
         if (!undoFeedback.isNullOrBlank()) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+            ThemedViewportOverlay(
                 shape = look.badgeShape,
                 modifier = Modifier
                     .linkpointPoliteStatus(mergeDescendants = true)

@@ -330,4 +330,123 @@ class InventoryHygieneScannerTest {
         assertTrue(wornEntry.isWornOrHasWornDescendant)
         assertTrue(wornEntry.isLockedFromTrash)
     }
+
+    @Test
+    fun duplicateCopiesRetainBulkMutableDirectAndChainedLinksWhileExcludingProtectedAndFolderLinks() {
+        val folders = baseFolders()
+        val outfitId = UUID.randomUUID()
+        val libSubId = UUID.randomUUID()
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Everyday", typeDefault = 47, version = 1)
+        folders[libSubId] = InventoryFolder(libSubId, libraryRootId, "Starter", typeDefault = -1, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepCopy = item(parentId = clothingId, name = "Neon Boots", assetId = sharedAsset)
+        val surplusCopy = item(parentId = receivedId, name = "Neon Boots Copy", assetId = sharedAsset)
+
+        // Links pointing to keepCopy live in COF and Library: they must still increment reverseLinkCount
+        // for Keep ranking while remaining excluded from retargetableLinks.
+        val keepCofLink1 = item(
+            parentId = cofId,
+            name = "Neon Boots COF 1",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepCopy.id,
+        )
+        val keepCofLink2 = item(
+            parentId = cofId,
+            name = "Neon Boots COF 2",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepCopy.id,
+        )
+        val keepLibLink1 = item(
+            parentId = libSubId,
+            name = "Neon Boots Lib 1",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepCopy.id,
+        )
+        val keepLibLink2 = item(
+            parentId = libSubId,
+            name = "Neon Boots Lib 2",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepCopy.id,
+        )
+        val keepLibLink3 = item(
+            parentId = libSubId,
+            name = "Neon Boots Lib 3",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepCopy.id,
+        )
+
+        // Links pointing to surplusCopy: direct personal link + chained personal link (retargetable),
+        // plus COF, Library, Trash, and ASSET_LINK_FOLDER links (all excluded from retargetableLinks).
+        val directPersonalLink = item(
+            parentId = outfitId,
+            name = "Neon Boots Direct",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopy.id,
+        )
+        val chainedPersonalLink = item(
+            parentId = objectsId,
+            name = "Neon Boots Chained",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = directPersonalLink.id,
+        )
+        val surplusCofLink = item(
+            parentId = cofId,
+            name = "Neon Boots Surplus COF",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopy.id,
+        )
+        val surplusLibLink = item(
+            parentId = libSubId,
+            name = "Neon Boots Surplus Lib",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopy.id,
+        )
+        val surplusTrashLink = item(
+            parentId = trashId,
+            name = "Neon Boots Surplus Trash",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusCopy.id,
+        )
+        val surplusFolderLink = item(
+            parentId = outfitId,
+            name = "Neon Boots Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+            assetId = surplusCopy.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(keepCopy),
+                receivedId to listOf(surplusCopy),
+                outfitId to listOf(directPersonalLink, surplusFolderLink),
+                objectsId to listOf(chainedPersonalLink),
+                cofId to listOf(keepCofLink1, keepCofLink2, surplusCofLink),
+                libSubId to listOf(keepLibLink1, keepLibLink2, keepLibLink3, surplusLibLink),
+                trashId to listOf(surplusTrashLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val report = InventoryHygieneScanner.scan(state = state, isCrawlComplete = true)
+        val group = report.duplicateGroups.single()
+
+        // keepCopy has 5 reverse links (2 COF + 3 Library) vs surplusCopy's 4 (2 personal + 1 COF + 1 Library).
+        assertEquals(keepCopy.id, group.recommendedKeepItemId)
+
+        val keepEntry = group.copies.first { it.item.id == keepCopy.id }
+        assertEquals(5, keepEntry.reverseLinkCount)
+        assertTrue(keepEntry.retargetableLinks.isEmpty())
+
+        val surplusEntry = group.copies.first { it.item.id == surplusCopy.id }
+        assertEquals(4, surplusEntry.reverseLinkCount)
+        assertEquals(
+            setOf(directPersonalLink.id, chainedPersonalLink.id),
+            surplusEntry.retargetableLinks.map { it.id }.toSet(),
+        )
+        assertEquals(2, surplusEntry.retargetableLinks.size)
+    }
 }

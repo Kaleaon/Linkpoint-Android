@@ -2,12 +2,25 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +35,8 @@ import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -151,5 +166,257 @@ class CombatHudAndSettingsComposeRobolectricTest {
 
         assertTrue(appliedSettings != null)
         assertEquals(5f, appliedSettings!!.hpsRegenRate, 0.001f)
+    }
+
+    @Test
+    fun combatStatusSheetExposesHealthProgressSemanticsAndLowHealthIndicator() {
+        var health by mutableFloatStateOf(25f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                CombatStatusSheetContent(
+                    health = health,
+                    regionCombatSettings = RegionCombatSettings(supportsCombat2 = true, loaded = true),
+                    combatLog = emptyList(),
+                    damageAlertSoundOn = true,
+                    healthReductionThreshold = 10,
+                    onToggleDamageAlertSound = {},
+                    onSelectThreshold = {},
+                    onOpenRegionCombatSettings = {},
+                )
+            }
+        }
+
+        val healthBar = composeRule.onNodeWithTag("combat_status_health_bar")
+        val _ = healthBar.assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(25f, 0f..100f)))
+        val lowCd = healthBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+        assertNotNull(lowCd)
+        assertTrue("Expected health bar CD to include percentage: $lowCd", lowCd!!.contains("25%"))
+        assertTrue("Expected low-health bar CD to mention low health: $lowCd", lowCd.contains("low", ignoreCase = true))
+
+        val lowIndicator = composeRule.onNodeWithTag("combat_status_low_health_indicator")
+        val _ = lowIndicator.assertIsDisplayed()
+        val _ = lowIndicator.assertTextContains("Low Health", substring = true)
+
+        // Above low-health threshold (>= 35%): indicator hides and progress updates
+        health = 78f
+        composeRule.waitForIdle()
+
+        val _ = healthBar.assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(78f, 0f..100f)))
+        composeRule.onNodeWithTag("combat_status_low_health_indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun combatStatusSheetExposesHeadingMergedLogRowsPoliteLiveRegionAndAlertControls() {
+        var damageAlertSoundOn by mutableStateOf(true)
+        var threshold by mutableIntStateOf(10)
+
+        val entries = listOf(
+            CombatLogEntry(
+                id = 1L,
+                timestampMs = 1_700_000_000_000L,
+                kind = CombatLogEventKind.RESET,
+                deltaHealth = 0f,
+                resultingHealth = 100f,
+                detail = "Region Reset",
+            ),
+            CombatLogEntry(
+                id = 2L,
+                timestampMs = 1_700_000_060_000L,
+                kind = CombatLogEventKind.COLLISION,
+                deltaHealth = 0f,
+                resultingHealth = 100f,
+                sourceName = "Shield",
+                detail = "Collision",
+            ),
+            CombatLogEntry(
+                id = 3L,
+                timestampMs = 1_700_000_120_000L,
+                kind = CombatLogEventKind.HEAL,
+                deltaHealth = 12f,
+                resultingHealth = 88f,
+                sourceName = "Medkit",
+                detail = "Regen",
+            ),
+            CombatLogEntry(
+                id = 4L,
+                timestampMs = 1_700_000_180_000L,
+                kind = CombatLogEventKind.DAMAGE,
+                deltaHealth = 0f,
+                resultingHealth = 64f,
+                sourceName = "Spike Trap",
+                detail = "Zero-Delta Damage",
+            ),
+            CombatLogEntry(
+                id = 5L,
+                timestampMs = 1_700_000_240_000L,
+                kind = CombatLogEventKind.DEATH,
+                deltaHealth = 0f,
+                resultingHealth = 0f,
+                sourceName = "Lava",
+                detail = "Eliminated",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                CombatStatusSheetContent(
+                    health = 64f,
+                    regionCombatSettings = RegionCombatSettings(supportsCombat2 = true, loaded = true),
+                    combatLog = entries,
+                    damageAlertSoundOn = damageAlertSoundOn,
+                    healthReductionThreshold = threshold,
+                    onToggleDamageAlertSound = { damageAlertSoundOn = it },
+                    onSelectThreshold = { threshold = it },
+                    onOpenRegionCombatSettings = {},
+                )
+            }
+        }
+
+        // Heading semantics on Combat Log section title
+        val _ = composeRule.onNodeWithTag("combat_log_heading").assert(isHeading())
+
+        // Polite live region on newest entry only, NOT on the full combat_log_list container
+        val listLiveRegion = composeRule.onNodeWithTag("combat_log_list")
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
+        assertNull("combat_log_list container must not set liveRegion", listLiveRegion)
+
+        val newestRow = composeRule.onNodeWithTag("combat_log_row_5")
+        val newestNode = newestRow.fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, newestNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        assertTrue("CombatLogRow should merge descendants into one focus stop", newestNode.children.isEmpty())
+        val _ = newestRow.assertTextContains("Death 0 HP", substring = true)
+        val _ = newestRow.assertTextContains("Lava (Eliminated)", substring = true)
+
+        val damageZeroDeltaRow = composeRule.onNodeWithTag("combat_log_row_4")
+        val damageNode = damageZeroDeltaRow.fetchSemanticsNode()
+        assertNull("Older rows must not set liveRegion", damageNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        assertTrue("CombatLogRow should merge descendants into one focus stop", damageNode.children.isEmpty())
+        val _ = damageZeroDeltaRow.assertTextContains("Damage 64 HP", substring = true)
+
+        val _ = composeRule.onNodeWithTag("combat_log_row_3").assertTextContains("Heal +12 HP", substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_2").assertTextContains("Hit", substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_1").assertTextContains("Reset", substring = true)
+
+        // Merged ThemedSwitchRow with Role.Switch
+        val switchRow = composeRule.onNodeWithTag("combat_damage_alert_sound_switch")
+        val _ = switchRow.performScrollTo()
+        val _ = switchRow.assertIsToggleable()
+        val _ = switchRow.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+        val _ = switchRow.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Clicking ThemedSwitchRow should toggle damageAlertSoundOn", damageAlertSoundOn)
+
+        // Re-enable switch so threshold dropdown is enabled
+        val _ = switchRow.performClick()
+        composeRule.waitForIdle()
+        assertTrue(damageAlertSoundOn)
+
+        // Threshold dropdown trigger exposes contentDescription, expandable state, and selected option
+        val thresholdBtn = composeRule.onNodeWithTag("combat_damage_threshold_button")
+        val _ = thresholdBtn.performScrollTo()
+        val thresholdCd = thresholdBtn.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+        assertNotNull(thresholdCd)
+        assertTrue("Threshold button CD should describe threshold: $thresholdCd", thresholdCd!!.contains("10%"))
+        assertEquals(
+            "Collapsed",
+            thresholdBtn.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        val _ = thresholdBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expanded",
+            thresholdBtn.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        val _ = composeRule.onNodeWithTag("combat_threshold_option_10").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("combat_threshold_option_25").assertIsNotSelected()
+    }
+
+    @Test
+    fun combatSettingsDialogExposesAccessibleHeadingSelectableGroupFieldErrorsAndAssertiveBanner() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                CombatSettingsDialogContent(
+                    initialSettings = RegionCombatSettings(
+                        allowDamage = true,
+                        dpsThrottle = 50f,
+                        damageLimit = 100f,
+                        hpsRegenRate = 2f,
+                        invulnerabilityTimeSeconds = 5f,
+                        supportsCombat2 = true,
+                        loaded = true,
+                    ),
+                    canEdit = true,
+                    canManageEstate = true,
+                    onDismiss = {},
+                    onApply = {},
+                )
+            }
+        }
+
+        // Heading on On Death label and SelectableGroup on chip FlowRow
+        val onDeathHeading = composeRule.onNodeWithTag("combat_settings_on_death_heading")
+        val _ = onDeathHeading.performScrollTo()
+        val _ = onDeathHeading.assert(isHeading())
+
+        val onDeathGroup = composeRule.onNodeWithTag("combat_settings_on_death_group")
+        val _ = onDeathGroup.performScrollTo()
+        val _ = onDeathGroup.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        // Enter out-of-range values into all four numeric inputs
+        val dpsInput = composeRule.onNodeWithTag("combat_settings_dps_throttle_input")
+        val _ = dpsInput.performScrollTo()
+        dpsInput.performTextClearance()
+        dpsInput.performTextInput("-1")
+
+        val limitInput = composeRule.onNodeWithTag("combat_settings_damage_limit_input")
+        val _ = limitInput.performScrollTo()
+        limitInput.performTextClearance()
+        limitInput.performTextInput("99999")
+
+        val hpsInput = composeRule.onNodeWithTag("combat_settings_hps_regen_input")
+        val _ = hpsInput.performScrollTo()
+        hpsInput.performTextClearance()
+        hpsInput.performTextInput("999")
+
+        val invulnInput = composeRule.onNodeWithTag("combat_settings_invuln_time_input")
+        val _ = invulnInput.performScrollTo()
+        invulnInput.performTextClearance()
+        invulnInput.performTextInput("999")
+
+        val applyBtn = composeRule.onNodeWithTag("combat_settings_apply_btn")
+        val _ = applyBtn.performScrollTo()
+        val _ = applyBtn.performClick()
+        composeRule.waitForIdle()
+
+        // Assertive live-region banner
+        val banner = composeRule.onNodeWithTag("combat_settings_validation_error")
+        val _ = banner.performScrollTo()
+        val _ = banner.assertIsDisplayed()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            banner.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Per-field SemanticsProperties.Error with range-specific messages
+        val dpsError = dpsInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        assertNotNull(dpsError)
+        assertTrue("Expected DPS range in error: $dpsError", dpsError!!.contains("0 and 10000"))
+
+        val limitError = limitInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        assertNotNull(limitError)
+        assertTrue("Expected damage limit range in error: $limitError", limitError!!.contains("0 and 10000"))
+
+        val hpsError = hpsInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        assertNotNull(hpsError)
+        assertTrue("Expected HPS range in error: $hpsError", hpsError!!.contains("0 and 100"))
+
+        val invulnError = invulnInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
+        assertNotNull(invulnError)
+        assertTrue("Expected invulnerability range in error: $invulnError", invulnError!!.contains("0 and 300"))
     }
 }

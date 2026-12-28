@@ -1268,14 +1268,21 @@ class RlvaEngine(
     fun canModifyOutfit(): Boolean = canAddOutfit() && canRemoveOutfit()
 
     /**
-     * True if attaching items from `#RLV/<folderPath>` is permitted, evaluating bare `@attach=n` /
-     * `@sharedwear=n`, exact-folder `@attach` and `@attachover`, and recursive `@attachall`,
-     * `@attachallover`, and `@sharedwear` ancestor locks.
+     * True if attaching items from `#RLV/<folderPath>` is permitted for [origin].
+     *
+     * Always evaluates bare `@attach=n` / `@attachover=n` / `@attachall=n` / `@attachallover=n`,
+     * exact-folder `@attach` and `@attachover`, and recursive `@attachall` / `@attachallover`
+     * ancestor locks. Global and per-prefix `@sharedwear` locks apply only to
+     * [RlvaMutationOrigin.USER] so scripted `#RLV` commands can still attach unlocked folders.
      */
-    fun canAttachSharedFolder(folderPath: String): Boolean {
+    fun canAttachSharedFolder(
+        folderPath: String,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Boolean {
         if (!enabled) return true
+        val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
         if (
-            isRestricted("sharedwear") ||
+            (enforceManualSharedLocks && isRestricted("sharedwear")) ||
             isRestricted("attach") ||
             isRestricted("attachover") ||
             isRestricted("attachall") ||
@@ -1293,7 +1300,7 @@ class RlvaEngine(
                 if (
                     isRestrictedExact("attachall", prefix) ||
                     isRestrictedExact("attachallover", prefix) ||
-                    isRestrictedExact("sharedwear", prefix)
+                    (enforceManualSharedLocks && isRestrictedExact("sharedwear", prefix))
                 ) {
                     return false
                 }
@@ -1303,24 +1310,29 @@ class RlvaEngine(
     }
 
     /**
-     * True if detaching items from `#RLV/<folderPath>` is permitted, evaluating global
-     * `@sharedunwear=n`, bare `@detachall=n`, exact-folder `@detach`, and recursive `@detachall`
-     * and `@sharedunwear` ancestor locks.
+     * True if detaching items from `#RLV/<folderPath>` is permitted for [origin], evaluating
+     * bare `@detachall=n`, exact-folder `@detach`, recursive `@detachall` ancestor locks, and
+     * (for [RlvaMutationOrigin.USER] only) global and per-prefix `@sharedunwear` locks.
      */
-    fun canDetachSharedFolder(folderPath: String): Boolean = canDetachSharedFolderExcluding(folderPath, emptySet())
+    fun canDetachSharedFolder(
+        folderPath: String,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Boolean = canDetachSharedFolderExcluding(folderPath, emptySet(), origin = origin)
 
     /**
-     * True if detaching items from `#RLV/<folderPath>` is permitted when ignoring restrictions
-     * owned by [excludedObjectIds]. Used by `@detachme=force` so an object bypasses only its own
-     * locks while still respecting `#RLV` folder locks held by other objects.
+     * True if detaching items from `#RLV/<folderPath>` is permitted for [origin] when ignoring
+     * restrictions owned by [excludedObjectIds]. Used by `@detachme=force` so an object bypasses
+     * only its own locks while still respecting `#RLV` folder locks held by other objects.
      */
     fun canDetachSharedFolderExcluding(
         folderPath: String,
         excludedObjectIds: Set<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Boolean {
         if (!enabled) return true
+        val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
         if (
-            isRestrictedKeyExcluding("sharedunwear", excludedObjectIds) ||
+            (enforceManualSharedLocks && isRestrictedKeyExcluding("sharedunwear", excludedObjectIds)) ||
             isRestrictedKeyExcluding("detachall", excludedObjectIds)
         ) {
             return false
@@ -1334,7 +1346,7 @@ class RlvaEngine(
             for (prefix in prefixes) {
                 if (
                     isRestrictedKeyExcluding("detachall:$prefix", excludedObjectIds) ||
-                    isRestrictedKeyExcluding("sharedunwear:$prefix", excludedObjectIds)
+                    (enforceManualSharedLocks && isRestrictedKeyExcluding("sharedunwear:$prefix", excludedObjectIds))
                 ) {
                     return false
                 }
@@ -1343,8 +1355,9 @@ class RlvaEngine(
         return true
     }
 
-    /** True if `#RLV/<folderPath>` has any active attach or detach folder lock. */
-    fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath) || !canDetachSharedFolder(folderPath)
+    /** True if `#RLV/<folderPath>` has any active attach or detach folder lock for manual wearer actions. */
+    fun isFolderLocked(folderPath: String): Boolean = !canAttachSharedFolder(folderPath, RlvaMutationOrigin.USER) ||
+        !canDetachSharedFolder(folderPath, RlvaMutationOrigin.USER)
 
     /** True if any global or folder-targeted `#RLV` shared-folder lock is currently active. */
     fun hasAnySharedFolderLock(): Boolean {
