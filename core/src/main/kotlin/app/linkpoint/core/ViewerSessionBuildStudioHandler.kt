@@ -315,6 +315,7 @@ fun ViewerSession.duplicateObjects(
         )
         return false
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     circuit!!.send(Messages.objectDuplicate(agentId, sessionId, ids, offset, dupFlags = dupFlags, groupId = activeGroup))
     system(if (ids.size == 1) "Duplicated object #${ids.first()}" else "Duplicated ${ids.size} object(s)")
@@ -344,6 +345,7 @@ fun ViewerSession.duplicateObjectsOnRay(
         )
         return false
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     circuit!!.send(
         Messages.objectDuplicateOnRay(
@@ -1707,8 +1709,9 @@ internal fun ViewerSession.queryScriptRunningImpl(objectId: UUID, itemId: UUID) 
     activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
 }
 
-internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean) {
+internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     val expectedCircuit = circuit!!
     val reqAgentId = agentId
@@ -1727,13 +1730,16 @@ internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, ru
             expectedCircuit.send(Messages.getScriptRunning(reqAgentId, reqSessionId, objectId, itemId))
         }
     }
+    return true
 }
 
-internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID) {
+internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
     system("Reset script")
+    return true
 }
 
 /**

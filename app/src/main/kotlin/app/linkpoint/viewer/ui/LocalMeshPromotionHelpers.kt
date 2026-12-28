@@ -20,6 +20,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlinx.coroutines.CancellationException
@@ -181,41 +182,55 @@ internal fun UploadStudioResponsivePanes(
     modifier: Modifier = Modifier,
 ) {
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val sourceScrollState = rememberScrollState()
+    val metadataScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
+    val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
     Box(modifier = modifier) {
-        if (isWide) {
-            Row(
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                    .testTag("upload_studio_two_pane_layout"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                        .shellOverlayBottomPadding(),
-                ) {
+        MovableTwoPaneLayout(
+            primaryContent = { paneModifier ->
+                Box(modifier = paneModifier) {
                     sourcePane()
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                        .shellOverlayBottomPadding(),
-                ) {
+            },
+            secondaryContent = { paneModifier ->
+                Box(modifier = paneModifier) {
                     metadataPane()
                 }
-            }
-        } else {
-            Column(
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                    .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                    .shellOverlayBottomPadding()
-                    .testTag("upload_studio_single_column_layout"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                sourcePane()
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                metadataPane()
+            },
+            layoutKey = isWide,
+        ) { movableSourcePane, movableMetadataPane ->
+            if (isWide) {
+                Row(
+                    modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                        .testTag("upload_studio_two_pane_layout"),
+                    horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                ) {
+                    movableSourcePane(
+                        Modifier
+                            .weight(1.15f)
+                            .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(sourceScrollState))
+                            .shellOverlayBottomPadding(),
+                    )
+                    movableMetadataPane(
+                        Modifier
+                            .weight(0.85f)
+                            .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(metadataScrollState))
+                            .shellOverlayBottomPadding(),
+                    )
+                }
+            } else {
+                Column(
+                    modifier = (if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                        .then(if (unifiedScroll) Modifier else Modifier.verticalScroll(singleColumnScrollState))
+                        .shellOverlayBottomPadding()
+                        .testTag("upload_studio_single_column_layout"),
+                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+                ) {
+                    movableSourcePane(Modifier.fillMaxWidth())
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    movableMetadataPane(Modifier.fillMaxWidth())
+                }
             }
         }
     }

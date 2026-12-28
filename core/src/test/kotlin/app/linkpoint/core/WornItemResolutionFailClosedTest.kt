@@ -20,8 +20,6 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -234,7 +232,7 @@ class WornItemResolutionFailClosedTest {
     @Test
     fun canModifyChecksFailClosedWhenWornItemUnloadedAndUpdateAfterFetchWornWearable() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val fetchCalls = AtomicInteger(0)
             val shapeWearable = LLWearable.createDefault(WearableType.SHAPE, "Authoritative Shape")
             val noModShirtWearable = LLWearable(
@@ -395,7 +393,7 @@ class WornItemResolutionFailClosedTest {
 
         suspend fun runCase(mode: String) {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val secureId = UUID.randomUUID()
                 val fetchCalls = AtomicInteger(0)
                 val isClothing = mode == "saveWearableInPlace"
@@ -526,7 +524,7 @@ class WornItemResolutionFailClosedTest {
 
         suspend fun verifyNoModRejection(itemIsNoMod: Boolean) {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val itemMask = if (itemIsNoMod) noModMask else InventoryItem.PERM_ALL
                 val assetPerms = if (itemIsNoMod) {
                     WearablePermissions()
@@ -673,7 +671,7 @@ class WornItemResolutionFailClosedTest {
     @Test
     fun allThreeSavePathsFailClosedWithoutSyntheticItemWhenFetchFailsAndPreserveSaveAsNew() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val newItemId = UUID.randomUUID()
             val http = object : Http {
@@ -863,7 +861,7 @@ class WornItemResolutionFailClosedTest {
     @Test
     fun resolveAuthoritativeWornItemFollowsLinksViaEnsureLinkTargetsLoaded() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val linkItemId = UUID.fromString("50000000-0000-4000-8000-000000000001")
             val fetchedIds = CopyOnWriteArrayList<UUID>()

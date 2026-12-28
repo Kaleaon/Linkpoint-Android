@@ -1296,6 +1296,9 @@ fun WorldActionSheet(
                         (if (canUnpack) 1 else 0) +
                         (if (showWorldInventoryActions) 2 else 0)
 
+                if (!rlvaAllowsEdit) {
+                    BuildStudioRlvaEditBlockedBanner()
+                }
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_build_inventory),
                     icon = LinkpointIcons.World.BuildTools,
@@ -1428,12 +1431,18 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_action_take_chip),
                                 icon = LinkpointIcons.Inventory.Object,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.takeObject(worldActionRoot.localId)
+                                            ok = session.takeObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_take_sent)
+                                        statusMsg = if (ok) {
+                                            context.getString(R.string.world_action_status_take_sent)
+                                        } else {
+                                            context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
@@ -1441,12 +1450,18 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_action_take_copy_chip),
                                 icon = LinkpointIcons.Action.Copy,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.takeCopyObject(worldActionRoot.localId)
+                                            ok = session.takeCopyObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_take_copy_sent)
+                                        statusMsg = if (ok) {
+                                            context.getString(R.string.world_action_status_take_copy_sent)
+                                        } else {
+                                            context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
@@ -1485,6 +1500,7 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.world_confirm_return_action),
                                 icon = LinkpointIcons.Action.Undo,
                                 accent = cs.error,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDetails = false
                                     showBuyConfirm = false
@@ -1499,6 +1515,7 @@ fun WorldActionSheet(
                                 icon = LinkpointIcons.Action.Trash,
                                 checked = showDeleteConfirm,
                                 accent = cs.error,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = !showDeleteConfirm
                                     if (showDeleteConfirm) {
@@ -1810,14 +1827,20 @@ fun WorldActionSheet(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedButton(
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = false
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.trashObject(worldActionRoot.localId)
+                                            ok = session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
-                                        onDismiss()
+                                        if (ok) {
+                                            statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
+                                            onDismiss()
+                                        } else {
+                                            statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier =
@@ -1827,6 +1850,7 @@ fun WorldActionSheet(
                                     ).testTag("world_delete_move_to_trash"),
                             ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
                             ThemedButton(
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = false
                                     showPermanentDeleteDialog = true
@@ -1987,18 +2011,23 @@ fun WorldActionSheet(
         )
     }
 
-    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions) {
+    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_delete_object_title),
             message = stringResource(R.string.world_confirm_delete_object_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showPermanentDeleteDialog = false
+                var ok = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.deleteObject(worldActionRoot.localId)
+                        ok = session.deleteObject(worldActionRoot.localId)
                     }
                 ) {
-                    onDismiss()
+                    if (ok) {
+                        onDismiss()
+                    } else {
+                        statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
+                    }
                 }
             },
             onDismiss = { showPermanentDeleteDialog = false },
@@ -2006,18 +2035,23 @@ fun WorldActionSheet(
         )
     }
 
-    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions) {
+    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_return_object_title),
             message = stringResource(R.string.world_confirm_return_object_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_return_action),
             onConfirm = {
                 showReturnConfirmDialog = false
+                var ok = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.returnObject(worldActionRoot.localId)
+                        ok = session.returnObject(worldActionRoot.localId)
                     }
                 ) {
-                    statusMsg = context.getString(R.string.world_action_status_return_sent)
+                    statusMsg = if (ok) {
+                        context.getString(R.string.world_action_status_return_sent)
+                    } else {
+                        context.getString(R.string.core_notice_rlva_edit_restricted)
+                    }
                 }
             },
             onDismiss = { showReturnConfirmDialog = false },

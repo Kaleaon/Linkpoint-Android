@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
@@ -1198,6 +1199,7 @@ internal fun PipBoyInventoryInspectorPane(
     val containerModifier = modifier
         .background(cs.surface)
         .testTag(if (isWidePane) "inventory_pipboy_inspector_pane" else "inventory_pipboy_inspector_dock")
+    val fieldsScrollState = rememberScrollState()
 
     Column(modifier = containerModifier) {
         if (!isWidePane) {
@@ -1392,14 +1394,14 @@ internal fun PipBoyInventoryInspectorPane(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(fieldsScrollState)
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                 } else {
                     Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
                         .heightIn(max = compactMaxFieldsHeight)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(fieldsScrollState)
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                 }
 
@@ -2528,165 +2530,128 @@ internal fun PipBoyInventoryTerminalBody(
                             onNotice = showOutfitNotice,
                         )
                     }
-                    if (isWidePipBoy) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1.15f)
-                                    .fillMaxHeight(),
-                            ) {
-                                InventoryContentListSection(
-                                    host = host,
-                                    uiState = uiState,
-                                    enableCrossPaneDrag = enableCrossPaneDrag,
-                                    inv = inv,
-                                    wornWearables = wornWearables,
-                                    wornAttachmentIds = wornAttachmentIds,
-                                    isOutfitMutationBusy = isOutfitMutationBusy,
-                                    listState = listState,
-                                    gridState = gridState,
-                                    path = path,
-                                    libraryPath = libraryPath,
-                                    onPathChange = onPathChange,
-                                    onLibraryPathChange = onLibraryPathChange,
-                                    onNavigateToLocation = onNavigateToLocation,
-                                    filterQuery = filterQuery,
-                                    onFilterQueryChange = onFilterQueryChange,
-                                    nowEpochSec = nowEpochSec,
-                                    isLibraryTab = isLibraryTab,
-                                    filterState = filterState,
-                                    libraryRoot = libraryRoot,
-                                    clearActiveSelection = clearActiveSelection,
-                                    clearSearchAndFilters = clearSearchAndFilters,
-                                    onRetryInventoryLoad = onRetryInventoryLoad,
-                                    selectedTargets = selectedTargets,
-                                    bulkCaps = bulkCaps,
-                                    runBulkOperation = runBulkOperation,
-                                    visible = visible,
-                                    folders = folders,
-                                    items = items,
-                                    handlePrimaryItemTap = onPipBoyItemFocus,
-                                    focusedEntryId = focusedEntryId,
-                                    leadingHeaderItems = leadingHeaderItems,
-                                )
-                            }
-                            ThemedVerticalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
-                            PipBoyInventoryInspectorPane(
-                                target = liveFocusedTarget,
-                                inv = inv,
-                                host = host,
-                                wornWearables = wornWearables,
-                                wornAttachmentIds = wornAttachmentIds,
-                                isConnected = isConnected,
-                                isOutfitSwapBusy = isOutfitSwapBusy,
-                                mutationBusy = mutationBusy,
-                                isWidePane = true,
-                                expanded = true,
-                                onToggleExpanded = {},
-                                onOpenFolder = ::openFolderFromTerminal,
-                                onOpenItem = handlePrimaryItemTap,
-                                onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                onAttachPicker = { item -> attachPickerItem = item },
-                                onWearFolderOutfit = ::wearFolderOutfitFromInspector,
-                                onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
-                                onOpenMoreSheet = { target -> activeSheetTarget = target },
-                                onOutfitNotice = showOutfitNotice,
-                                onOutfitError = showOutfitError,
-                                isOpenSimGrid = isOpenSimGrid,
-                                onEditGesture = { resolved -> editingGestureItem = resolved },
-                                onApplySettingsLocally = onApplySettingsLocallyFromInspector,
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .fillMaxHeight(),
-                            )
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        var bulkBarHeight by remember { mutableStateOf(0.dp) }
+                        val inspectorBudget = computePipBoyCompactInspectorBudget(
+                            availableHeight = maxHeight,
+                            reservedSiblingHeight = bulkBarHeight,
+                        )
+                        val effectiveInspectorExpanded = if (isWidePipBoy) {
+                            true
+                        } else {
+                            pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
                         }
-                    } else {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        ) {
-                            var bulkBarHeight by remember { mutableStateOf(0.dp) }
-                            val inspectorBudget = computePipBoyCompactInspectorBudget(
-                                availableHeight = maxHeight,
-                                reservedSiblingHeight = bulkBarHeight,
-                            )
-                            val effectiveInspectorExpanded =
-                                pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
-                            Column(Modifier.fillMaxSize()) {
-                                InventoryContentListSection(
-                                    host = host,
-                                    uiState = uiState,
-                                    enableCrossPaneDrag = enableCrossPaneDrag,
-                                    inv = inv,
-                                    wornWearables = wornWearables,
-                                    wornAttachmentIds = wornAttachmentIds,
-                                    isOutfitMutationBusy = isOutfitMutationBusy,
-                                    listState = listState,
-                                    gridState = gridState,
-                                    path = path,
-                                    libraryPath = libraryPath,
-                                    onPathChange = onPathChange,
-                                    onLibraryPathChange = onLibraryPathChange,
-                                    onNavigateToLocation = onNavigateToLocation,
-                                    filterQuery = filterQuery,
-                                    onFilterQueryChange = onFilterQueryChange,
-                                    nowEpochSec = nowEpochSec,
-                                    isLibraryTab = isLibraryTab,
-                                    filterState = filterState,
-                                    libraryRoot = libraryRoot,
-                                    clearActiveSelection = clearActiveSelection,
-                                    clearSearchAndFilters = clearSearchAndFilters,
-                                    onRetryInventoryLoad = onRetryInventoryLoad,
-                                    selectedTargets = selectedTargets,
-                                    bulkCaps = bulkCaps,
-                                    runBulkOperation = runBulkOperation,
-                                    visible = visible,
-                                    folders = folders,
-                                    items = items,
-                                    handlePrimaryItemTap = onPipBoyItemFocus,
-                                    focusedEntryId = focusedEntryId,
-                                    leadingHeaderItems = leadingHeaderItems,
-                                    onBulkActionBarHeightChanged = { bulkBarHeight = it },
-                                )
-                                if (!isSplitHostActive) {
-                                    PipBoyInventoryInspectorPane(
-                                        target = liveFocusedTarget,
-                                        inv = inv,
+                        MovableTwoPaneLayout(
+                            primaryContent = { paneModifier ->
+                                Column(modifier = paneModifier) {
+                                    InventoryContentListSection(
                                         host = host,
+                                        uiState = uiState,
+                                        enableCrossPaneDrag = enableCrossPaneDrag,
+                                        inv = inv,
                                         wornWearables = wornWearables,
                                         wornAttachmentIds = wornAttachmentIds,
-                                        isConnected = isConnected,
-                                        isOutfitSwapBusy = isOutfitSwapBusy,
-                                        mutationBusy = mutationBusy,
-                                        isWidePane = false,
-                                        expanded = effectiveInspectorExpanded,
-                                        onToggleExpanded = { pipBoyInspectorExpanded = !pipBoyInspectorExpanded },
-                                        onOpenFolder = ::openFolderFromTerminal,
-                                        onOpenItem = handlePrimaryItemTap,
-                                        onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
-                                        onAttachPicker = { item -> attachPickerItem = item },
-                                        onWearFolderOutfit = ::wearFolderOutfitFromInspector,
-                                        onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
-                                        onOpenMoreSheet = { target -> activeSheetTarget = target },
-                                        onOutfitNotice = showOutfitNotice,
-                                        onOutfitError = showOutfitError,
-                                        isOpenSimGrid = isOpenSimGrid,
-                                        onEditGesture = { resolved -> editingGestureItem = resolved },
-                                        onApplySettingsLocally = onApplySettingsLocallyFromInspector,
-                                        modifier = if (effectiveInspectorExpanded) {
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(max = inspectorBudget.maxDockHeight)
-                                        } else {
-                                            Modifier.fillMaxWidth()
-                                        },
-                                        compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
+                                        isOutfitMutationBusy = isOutfitMutationBusy,
+                                        listState = listState,
+                                        gridState = gridState,
+                                        path = path,
+                                        libraryPath = libraryPath,
+                                        onPathChange = onPathChange,
+                                        onLibraryPathChange = onLibraryPathChange,
+                                        onNavigateToLocation = onNavigateToLocation,
+                                        filterQuery = filterQuery,
+                                        onFilterQueryChange = onFilterQueryChange,
+                                        nowEpochSec = nowEpochSec,
+                                        isLibraryTab = isLibraryTab,
+                                        filterState = filterState,
+                                        libraryRoot = libraryRoot,
+                                        clearActiveSelection = clearActiveSelection,
+                                        clearSearchAndFilters = clearSearchAndFilters,
+                                        onRetryInventoryLoad = onRetryInventoryLoad,
+                                        selectedTargets = selectedTargets,
+                                        bulkCaps = bulkCaps,
+                                        runBulkOperation = runBulkOperation,
+                                        visible = visible,
+                                        folders = folders,
+                                        items = items,
+                                        handlePrimaryItemTap = onPipBoyItemFocus,
+                                        focusedEntryId = focusedEntryId,
+                                        leadingHeaderItems = leadingHeaderItems,
+                                        onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                     )
+                                }
+                            },
+                            secondaryContent = { paneModifier ->
+                                PipBoyInventoryInspectorPane(
+                                    target = liveFocusedTarget,
+                                    inv = inv,
+                                    host = host,
+                                    wornWearables = wornWearables,
+                                    wornAttachmentIds = wornAttachmentIds,
+                                    isConnected = isConnected,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
+                                    mutationBusy = mutationBusy,
+                                    isWidePane = isWidePipBoy,
+                                    expanded = effectiveInspectorExpanded,
+                                    onToggleExpanded = {
+                                        if (!isWidePipBoy) {
+                                            pipBoyInspectorExpanded = !pipBoyInspectorExpanded
+                                        }
+                                    },
+                                    onOpenFolder = ::openFolderFromTerminal,
+                                    onOpenItem = handlePrimaryItemTap,
+                                    onTeleportLandmark = { resolved -> confirmLandmarkTeleport = resolved },
+                                    onAttachPicker = { item -> attachPickerItem = item },
+                                    onWearFolderOutfit = ::wearFolderOutfitFromInspector,
+                                    onRemoveFolderOutfit = ::removeFolderOutfitFromInspector,
+                                    onOpenMoreSheet = { target -> activeSheetTarget = target },
+                                    onOutfitNotice = showOutfitNotice,
+                                    onOutfitError = showOutfitError,
+                                    isOpenSimGrid = isOpenSimGrid,
+                                    onEditGesture = { resolved -> editingGestureItem = resolved },
+                                    onApplySettingsLocally = onApplySettingsLocallyFromInspector,
+                                    modifier = paneModifier,
+                                    compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
+                                )
+                            },
+                            layoutKey = isWidePipBoy,
+                        ) { movableListPane, movableInspectorPane ->
+                            if (isWidePipBoy) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    movableListPane(
+                                        Modifier
+                                            .weight(1.15f)
+                                            .fillMaxHeight(),
+                                    )
+                                    ThemedVerticalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                    movableInspectorPane(
+                                        Modifier
+                                            .weight(0.85f)
+                                            .fillMaxHeight(),
+                                    )
+                                }
+                            } else {
+                                Column(Modifier.fillMaxSize()) {
+                                    movableListPane(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                    )
+                                    if (!isSplitHostActive) {
+                                        movableInspectorPane(
+                                            if (effectiveInspectorExpanded) {
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(max = inspectorBudget.maxDockHeight)
+                                            } else {
+                                                Modifier.fillMaxWidth()
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

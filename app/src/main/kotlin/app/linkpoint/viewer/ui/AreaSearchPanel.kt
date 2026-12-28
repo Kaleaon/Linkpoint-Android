@@ -136,9 +136,15 @@ data class AreaSearchActionCallbacks(
     companion object {
         fun forHost(host: ViewerHost): AreaSearchActionCallbacks = AreaSearchActionCallbacks(
             isConnected = { host.session.state.value == ConnectionState.CONNECTED },
-            onReturnObject = { localId -> host.session.returnObject(localId) },
-            onDeleteObject = { localId -> host.session.deleteObject(localId) },
-            onTakeObject = { localId -> host.session.takeObject(localId) },
+            onReturnObject = { localId ->
+                val _ = host.session.returnObject(localId)
+            },
+            onDeleteObject = { localId ->
+                val _ = host.session.deleteObject(localId)
+            },
+            onTakeObject = { localId ->
+                val _ = host.session.takeObject(localId)
+            },
             onBuyObject = { item ->
                 host.session.buyObjectAsync(
                     localId = item.localId,

@@ -131,6 +131,8 @@ internal fun BuildStudioContentsTab(
     }
     val canControlLiveScripts = canMutateContents && supportsLiveScripts
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
+    val rlvaEditRestrictedMsg = stringResource(R.string.core_notice_rlva_edit_restricted)
+    val lockedReadOnlyMsg = if (backend.isLiveSession && !rlvaAllowsEdit) rlvaEditRestrictedMsg else readOnlyMsg
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
@@ -201,7 +203,7 @@ internal fun BuildStudioContentsTab(
     }
     if (!canModify) {
         LinkpointInlineStatusBanner(
-            feedback = AsyncActionFeedback.Error(readOnlyMsg),
+            feedback = AsyncActionFeedback.Error(lockedReadOnlyMsg),
             onDismiss = null,
             testTag = "contents_read_only_banner",
         )
@@ -303,6 +305,14 @@ internal fun BuildStudioContentsTab(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
+                if (backend.isLiveSession && !rlvaAllowsEdit) {
+                    Text(
+                        text = rlvaEditRestrictedMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier.testTag("contents_scripts_rlva_locked_notice"),
+                    )
+                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -334,7 +344,7 @@ internal fun BuildStudioContentsTab(
                                             failureMessage = it
                                         }
                                         if (!ok) {
-                                            if (failureMessage == null) failureMessage = readOnlyMsg
+                                            if (failureMessage == null) failureMessage = lockedReadOnlyMsg
                                             break
                                         }
                                     }
@@ -1061,7 +1071,7 @@ internal fun BuildStudioContentsTab(
         objId = objId,
         boxName = boxName,
         canModify = canModify,
-        readOnlyMsg = readOnlyMsg,
+        readOnlyMsg = lockedReadOnlyMsg,
         backend = backend,
         onStatus = onStatus,
     )
