@@ -352,6 +352,24 @@ internal fun Modifier.desktopShadow(
 }
 
 /**
+ * Resolves whether desktop chrome controls should stroke a flat interactive hover/press border
+ * via [Modifier.themedInteractiveState]. Suppresses flat borders when a custom frame modifier is
+ * installed or when the active look renders a sharp retro bevel or rounded Skeuomorph tactile
+ * bevel, matching [Modifier.themedInteractiveState]'s default bevel policy.
+ */
+internal fun shouldDrawDesktopChromeInteractiveBorder(
+    look: ResolvedLook,
+    isSharpBevel: Boolean,
+    hasCustomFrameModifier: Boolean,
+): Boolean {
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    return !hasCustomFrameModifier &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        !look.usesSkeuomorphTactileBevel()
+}
+
+/**
  * Shared accessible menu bar header trigger used by [app.linkpoint.viewer.ui.DesktopMenuButtonsRow]
  * and [app.linkpoint.viewer.ui.Win95MenuBarStrip].
  *
@@ -468,7 +486,11 @@ internal fun DesktopMenuBarTrigger(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
@@ -1401,7 +1423,11 @@ internal fun DesktopTaskbarWindowPill(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
@@ -1623,7 +1649,11 @@ internal fun DesktopTaskbarToggleButton(
                 enabled = enabled,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
