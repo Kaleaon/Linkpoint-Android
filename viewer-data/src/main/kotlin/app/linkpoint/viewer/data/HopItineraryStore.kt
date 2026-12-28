@@ -380,7 +380,7 @@ class HopItineraryStore(
             if (snapshot.itineraries.isEmpty() && snapshot.activeItineraryId == null) {
                 if (resolved.primaryFile.exists()) {
                     val _ = resolved.primaryFile.delete()
-                    pruneEmptyParents(resolved.primaryFile.parentFile)
+                    AccountGridStorageHelper.pruneEmptyParents(storageDir, resolved.primaryFile.parentFile)
                 }
                 if (resolved.legacyFile.exists()) {
                     val _ = resolved.legacyFile.delete()
@@ -415,8 +415,7 @@ class HopItineraryStore(
         synchronized(lock) {
             val accountDir = resolved.primaryFile.parentFile
             if (accountDir != null && accountDir != storageDir && accountDir.exists()) {
-                val _ = accountDir.deleteRecursively()
-                pruneEmptyParents(accountDir.parentFile)
+                val _ = AccountGridStorageHelper.clearAccountDir(storageDir, accountDir, pruneEmptyParents = true)
             } else if (resolved.primaryFile.exists()) {
                 val _ = resolved.primaryFile.delete()
             }
@@ -432,12 +431,8 @@ class HopItineraryStore(
      */
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
-        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         synchronized(lock) {
-            val gridDir = File(storageDir, safeGrid)
-            if (gridDir.exists()) {
-                val _ = gridDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearCanonicalGridDir(storageDir, gridCacheKey, rejectBlank = true)
         }
     }
 
@@ -527,32 +522,11 @@ class HopItineraryStore(
             }
         }
         if (moved) {
-            pruneEmptyParents(legacyFile.parentFile)
+            AccountGridStorageHelper.pruneEmptyParents(storageDir, legacyFile.parentFile)
         }
     }
 
-    private fun perGridBytesOnDiskLocked(): Map<String, Long> {
-        if (!storageDir.isDirectory) return emptyMap()
-        val children = storageDir.listFiles() ?: return emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (child in children) {
-            if (!child.isDirectory) continue
-            val grandChildren = child.listFiles() ?: continue
-            val gridKey = GridCacheKey.sanitize(child.name)
-            var gridBytes = 0L
-            for (grandChild in grandChildren) {
-                if (!grandChild.isDirectory) continue
-                val file = File(grandChild, ITINERARIES_FILENAME)
-                if (file.isFile) {
-                    gridBytes += file.length().coerceAtLeast(0L)
-                }
-            }
-            if (gridBytes > 0L) {
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
-            }
-        }
-        return byGrid
-    }
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(storageDir, targetFileName = ITINERARIES_FILENAME)
 
     private fun sharedLegacyBytesOnDiskLocked(): Long {
         if (!storageDir.isDirectory) return 0L
@@ -569,16 +543,6 @@ class HopItineraryStore(
             }
         }
         return total
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        while (current != null && current != storageDir) {
-            val children = current.listFiles()
-            if (children == null || children.isNotEmpty()) break
-            if (!current.delete()) break
-            current = current.parentFile
-        }
     }
 
     @Serializable

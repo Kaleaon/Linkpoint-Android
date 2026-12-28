@@ -181,6 +181,7 @@
     <string name="chat_im_compose_meta_friend_offline">친구 · 오프라인</string>
     <string name="chat_im_compose_meta_friend_online">친구 · 온라인</string>
     <string name="chat_im_compose_meta_nearby_resident">주변 주민</string>
+    <string name="chat_im_compose_search_people_label">주민 검색</string>
     <string name="chat_im_compose_search_people_placeholder">주민 이름 (최소 2자)</string>
     <string name="chat_im_compose_searching">그리드 디렉터리 검색 중…</string>
     <string name="chat_im_compose_subtitle">친구, 주변 주민을 선택하거나 그리드 디렉터리에서 검색하세요</string>
@@ -351,12 +352,17 @@
     <string name="inventory_filter_date_hours">시간</string>
     <string name="inventory_filter_date_newer_than">이후 항목</string>
     <string name="inventory_filter_date_older_than">이전 항목</string>
+    <string name="inventory_filter_empty_folders_always_show">항상 표시</string>
+    <string name="inventory_filter_empty_folders_hide_empty">빈 폴더 숨기기</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">빈 시스템 폴더 표시</string>
+    <string name="inventory_filter_empty_folders_summary">탐색하거나 필터링할 때 빈 폴더가 표시되는 방식을 선택합니다.</string>
     <string name="inventory_filter_links_hide">링크 숨기기</string>
     <string name="inventory_filter_links_only">링크만 표시</string>
     <string name="inventory_filter_links_show">링크 표시</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
     <string name="inventory_filter_section_date">날짜</string>
+    <string name="inventory_filter_section_empty_folders">빈 폴더</string>
     <string name="inventory_filter_section_folder_sorting">폴더 정렬</string>
     <string name="inventory_filter_section_links">링크</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>
@@ -1429,7 +1435,7 @@
     <string name="social_profile_error_send_friend_request">친구 요청을 보낼 수 없습니다.</string>
     <string name="social_profile_error_send_tp_offer">텔레포트 초대를 보낼 수 없습니다.</string>
     <string name="social_profile_error_update_block_status">차단 상태를 업데이트할 수 없습니다.</string>
-    <string name="social_profile_extras_about_bio_second_life_511">생물 (Second Life · %1$s/511)에 관하여</string>
+    <string name="social_profile_extras_about_bio_second_life_511">자기소개 (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">친구 추가</string>
     <string name="social_profile_extras_auto_renew_weekly">매주 자동 갱신</string>
     <string name="social_profile_extras_born">출생 : %1$s</string>
@@ -1439,7 +1445,7 @@
     <string name="social_profile_extras_delete_pick_cd">추천 장소 삭제</string>
     <string name="social_profile_extras_description">의 특징</string>
     <string name="social_profile_extras_edit_own_profile">편집 Own Profile</string>
-    <string name="social_profile_extras_first_life_bio_254">첫번째 생활 생물 (%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">현실 자기소개 (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">퍼스트 라이프 사진</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 스냅샷</string>
@@ -1492,6 +1498,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s에 사용할 수없는 그룹 프로필.</string>
     <string name="social_profile_groups_empty">공개 그룹이 없습니다.</string>
+    <string name="social_profile_groups_empty_title">공개 그룹이 없습니다</string>
     <string name="social_profile_groups_header">퍼블릭 그룹 (%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">그룹을 검사하는 탭</string>
     <string name="social_profile_hidden_from_search">검색에서 숨김</string>
@@ -1945,7 +1952,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">그룹 통화 연결 · %1$d 활성</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">음성 준비 (공간 소포 채널)</string>
+    <string name="social_voice_status_ready_spatial">음성 준비 완료(공간 구획 채널)</string>
     <string name="social_voice_status_ready_webrtc">지역 지원 WebRTC Voice</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">공간 음성 연결됨 · %1$d명 활성</item>

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
@@ -145,16 +146,10 @@ class LookTokenAndControlContractTest {
 
     private fun readAppSource(relPath: String): String {
         val file = File(resolveAppDir(), relPath)
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        if (file.name == "WorldScreen.kt" || file.name == "AppearancePicker.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(relPath)
     }
 
     private fun loadSkinContractsRoot(): JsonObject {
@@ -943,7 +938,15 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun skinNativeControlsHaveZeroMaterial3FallbackBranches() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControlFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+        )
+        val src = skinControlFiles.joinToString("\n") { readAppSource(it) }
         assertFalse("SkinNativeControls must not import Material 3 Switch", src.contains("import androidx.compose.material3.Switch"))
         assertFalse("SkinNativeControls must not import Material 3 Checkbox", src.contains("import androidx.compose.material3.Checkbox"))
         assertFalse("SkinNativeControls must not import Material 3 RadioButton", src.contains("import androidx.compose.material3.RadioButton"))
@@ -991,7 +994,7 @@ class LookTokenAndControlContractTest {
             "components${File.separator}ThemedTextFields.kt",
             "components${File.separator}ThemedSelectionControls.kt",
             "components${File.separator}ThemedDialogsAndMenus.kt",
-            "components${File.separator}SkinNativeControls.kt",
+            "components${File.separator}SkinSliderControl.kt",
         )
 
         val matchedWrapperFiles = mutableSetOf<String>()
@@ -1294,7 +1297,12 @@ class LookTokenAndControlContractTest {
         assertTrue("AppearancePicker must consume LocalLinkpointLook", picker.contains("LocalLinkpointLook"))
         assertTrue("AppearancePicker must consume previewCardChrome", picker.contains("previewCardChrome"))
 
-        val controls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val controls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("SkinNativeControls must consume resolved.controlTrackShape", controls.contains("resolved.controlTrackShape"))
         assertTrue("SkinNativeControls must consume resolved.controlThumbShape", controls.contains("resolved.controlThumbShape"))
         assertTrue("SkinNativeControls must consume resolved.checkboxShape", controls.contains("resolved.checkboxShape"))
@@ -1809,7 +1817,12 @@ class LookTokenAndControlContractTest {
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
         assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
 
-        val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
+        val skinControls = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        ).joinToString("\n") { readAppSource(it) }
         for (prop in listOf("switchStyle", "checkboxStyle", "radioStyle", "sliderThumbStyle")) {
             assertTrue("SkinNativeControls must dispatch exhaustively on profile.$prop", skinControls.contains("when (profile.$prop)"))
         }

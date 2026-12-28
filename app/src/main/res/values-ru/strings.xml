@@ -942,6 +942,7 @@
         <item quantity="other">еще +%1$d</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
+    <string name="group_role_abilities_search_label">Поиск прав роли</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Поиск среди %1$d права…</item>
         <item quantity="few">Поиск среди %1$d прав…</item>
@@ -1066,6 +1067,7 @@
     <string name="hop_itinerary_name_label">Название маршрута</string>
     <string name="hop_itinerary_new_tour">Новый маршрут</string>
     <string name="hop_itinerary_no_stops_hint">Добавляйте остановки из Избранного, Закладок, Истории, ввода SLURL или напоминаний Календаря.</string>
+    <string name="hop_itinerary_no_stops_title">Остановок пока нет</string>
     <string name="hop_itinerary_progress_summary">Посещено: %1$d/%2$d · Отложено: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Маршрут %1$s поставлен в очередь до следующего входа (остановок: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Переименовать маршрут</string>
@@ -1900,6 +1902,9 @@
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
     <string name="my_environments_active_badge">Активно</string>
     <string name="my_environments_empty">В загруженных папках инвентаря не найдено ресурсов настроек EEP.</string>
+    <string name="my_environments_empty_filtered">Нет окружений, соответствующих текущему поиску или фильтру.</string>
+    <string name="my_environments_empty_filtered_title">Подходящие окружения не найдены</string>
+    <string name="my_environments_empty_title">Окружения не найдены</string>
     <string name="my_environments_error_load_failed">Не удалось загрузить актив настроек</string>
     <string name="my_environments_filter_all">Все</string>
     <string name="my_environments_filter_day_cycle">Цикл дня</string>
@@ -2162,6 +2167,17 @@
     <string name="outfits_diagnostics_section_title">Диагностика внешности</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d наряд</item>
+        <item quantity="few">%1$d наряда</item>
+        <item quantity="many">%1$d нарядов</item>
+        <item quantity="other">%1$d наряда</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Все</string>
+    <string name="outfits_folder_tree_back_cd">Назад к %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">В этой папке пока нет нарядов.</string>
+    <string name="outfits_folder_tree_folders_section">Папки (%1$d)</string>
+    <string name="outfits_folder_tree_root">Мои наряды</string>
     <string name="outfits_hygiene_broken_links_row">Неработающие ссылки (%1$d)</string>
     <string name="outfits_hygiene_button">Проверка</string>
     <string name="outfits_hygiene_button_cd">Открыть проверку гардероба</string>

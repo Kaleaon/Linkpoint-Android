@@ -208,6 +208,7 @@ internal fun GroupSearchAndSortControls(
         ThemedTextField(
             value = query,
             onValueChange = onQueryChange,
+            accessibilityLabel = stringResource(R.string.group_search_placeholder),
             placeholder = { Text(stringResource(R.string.group_search_placeholder)) },
             leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {

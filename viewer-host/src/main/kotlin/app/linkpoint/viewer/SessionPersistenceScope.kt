@@ -98,6 +98,9 @@ internal class SessionPersistenceScopeTracker {
         activeScope.set(null)
     }
 
+    /** Atomically captures and invalidates the active session scope, returning the prior scope or `null`. */
+    fun captureAndInvalidate(): SessionPersistenceScope? = activeScope.getAndSet(null)
+
     /** Returns the currently active [SessionPersistenceScope], or `null` when invalidated. */
     fun currentOrNull(): SessionPersistenceScope? = activeScope.get()
 
@@ -138,6 +141,8 @@ internal fun ViewerHost.ensureConnectedPersistenceScope(selfId: UUID?): SessionP
 internal fun ViewerHost.invalidateSessionPersistenceScope() {
     sessionPersistenceScopeTracker.invalidate()
 }
+
+internal fun ViewerHost.captureAndInvalidateSessionPersistenceScope(): SessionPersistenceScope? = sessionPersistenceScopeTracker.captureAndInvalidate()
 
 /**
  * Connected-only persistence scope resolver for async session collectors.

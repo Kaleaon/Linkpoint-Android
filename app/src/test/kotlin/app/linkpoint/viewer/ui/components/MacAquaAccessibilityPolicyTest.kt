@@ -337,6 +337,9 @@ class MacAquaAccessibilityPolicyTest {
                         policy = policy,
                     )
                     assertEquals("$tag toast container must be opaque", 1f, toastGel.base.alpha, 1e-6f)
+                    for (bg in toastEnvelope) {
+                        assertEquals("$tag toast envelope must be opaque", 1f, bg.alpha, 1e-6f)
+                    }
                 }
                 for (bg in toastEnvelope) {
                     check("$tag toast body", toastColors.body, bg, policy.textFloor)

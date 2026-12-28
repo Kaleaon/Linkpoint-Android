@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -229,6 +230,16 @@ internal fun isProfileAdDirty(
         adUseCurrentLoc != adBaselineUseCurrentLoc
     )
 
+internal fun <T> Result<T>.toProfileUserFacingError(
+    context: Context,
+    @StringRes fallbackResId: Int,
+): String {
+    val err = exceptionOrNull()
+    if (err is CancellationException) throw err
+    return err?.toUserFacingError(context, fallbackResId = fallbackResId)
+        ?: context.getString(fallbackResId)
+}
+
 @Composable
 internal fun ProfileAddFriendActionButton(
     host: ViewerHost,
@@ -247,7 +258,7 @@ internal fun ProfileAddFriendActionButton(
                 setStatus(context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle), false)
             } else {
                 setStatus(
-                    res.exceptionOrNull()?.message ?: context.getString(R.string.social_profile_error_send_friend_request),
+                    res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request),
                     true,
                 )
             }

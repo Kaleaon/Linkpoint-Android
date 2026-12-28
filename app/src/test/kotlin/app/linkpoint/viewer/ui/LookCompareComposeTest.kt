@@ -13,7 +13,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -84,6 +87,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1141,5 +1145,204 @@ class LookCompareComposeTest {
         composeRule.waitForIdle()
         assertEquals(0.20f, ratio, 0.001f)
         assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), sounds)
+    }
+
+    @Test
+    fun computeSplitWipeHandleExclusionRectCapsVerticalSpanAndClampsShortContainers() {
+        val tallRect = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 800),
+            maxVerticalHalfSpanPx = 96f,
+        )
+        assertEquals(Rect(left = 0f, top = 304f, right = 96f, bottom = 496f), tallRect)
+
+        val shortRect = computeSplitWipeHandleExclusionRect(
+            stripSize = IntSize(width = 96, height = 64),
+            maxVerticalHalfSpanPx = 96f,
+        )
+        assertEquals(Rect(left = 0f, top = 0f, right = 96f, bottom = 64f), shortRect)
+
+        assertEquals(
+            Rect.Zero,
+            computeSplitWipeHandleExclusionRect(
+                stripSize = IntSize(width = 0, height = 200),
+                maxVerticalHalfSpanPx = 96f,
+            ),
+        )
+        assertEquals(
+            Rect.Zero,
+            computeSplitWipeHandleExclusionRect(
+                stripSize = IntSize(width = 96, height = 200),
+                maxVerticalHalfSpanPx = 0f,
+            ),
+        )
+        assertEquals(
+            Rect.Zero,
+            computeSplitWipeHandleExclusionRect(
+                stripSize = IntSize(width = 96, height = 200),
+                maxVerticalHalfSpanPx = Float.NaN,
+            ),
+        )
+    }
+
+    @Test
+    fun viewportLookCompareOverlayRegistersBoundedSystemGestureExclusionAtBothEdgesAndClearsWhenHidden() {
+        var hostView: View? = null
+        var visible by mutableStateOf(true)
+        var splitRatio by mutableFloatStateOf(CinematicLook.MIN_SPLIT_WIPE_RATIO)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                    ViewportLookCompareOverlay(
+                        visible = visible,
+                        splitRatio = splitRatio,
+                        beforeLabel = "Before",
+                        onSplitRatioChange = { splitRatio = it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+
+        for (targetRatio in listOf(CinematicLook.MIN_SPLIT_WIPE_RATIO, CinematicLook.MAX_SPLIT_WIPE_RATIO)) {
+            composeRule.runOnUiThread { splitRatio = targetRatio }
+            composeRule.waitForIdle()
+
+            val handleBounds = composeRule.onNodeWithTag("viewport_look_compare_handle").getUnclippedBoundsInRoot()
+            val rects = view.systemGestureExclusionRects
+            assertEquals("Expected one exclusion rect at splitRatio=$targetRatio", 1, rects.size)
+            val rect = rects.single()
+
+            val expectedHeightPx = 96f * density
+            val expectedCenterYPx = ((handleBounds.top.value + handleBounds.bottom.value) * 0.5f) * density
+            val actualCenterYPx = (rect.top + rect.bottom) * 0.5f
+            val expectedLeftPx = handleBounds.left.value * density
+            val expectedRightPx = handleBounds.right.value * density
+
+            assertTrue(
+                "Exclusion height (${rect.height() / density}dp) must stay under Android's 200dp cap",
+                rect.height() / density < 200f,
+            )
+            assertTrue(
+                "Expected exclusion height ~96dp (actual=${rect.height() / density}dp) at splitRatio=$targetRatio",
+                abs(rect.height() - expectedHeightPx) <= 2f,
+            )
+            assertTrue(
+                "Expected exclusion rect vertically centered on handle (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+                abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+            )
+            assertTrue(
+                "Expected exclusion rect horizontal bounds to match 48dp handle strip (rect=$rect, handle=$handleBounds)",
+                abs(rect.left - expectedLeftPx) <= 2f && abs(rect.right - expectedRightPx) <= 2f,
+            )
+        }
+
+        composeRule.runOnUiThread { visible = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewport_look_compare_overlay").assertDoesNotExist()
+        assertTrue(
+            "Hidden ViewportLookCompareOverlay must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun snapshotPreviewSplitCurtainRegistersBoundedExclusionClampsShortContainersAndClearsWhenHidden() {
+        var hostView: View? = null
+        var visible by mutableStateOf(true)
+        var splitRatio by mutableFloatStateOf(CinematicLook.MIN_SPLIT_WIPE_RATIO)
+        var containerHeight by mutableStateOf(320.dp)
+        val afterBmp = createBitmap(128, 72, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(210, 140, 80))
+        }
+        val beforeBmp = createBitmap(128, 72, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(120, 120, 120))
+        }
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 360.dp, height = containerHeight)) {
+                        if (visible) {
+                            SnapshotPreviewSplitCurtain(
+                                beforeBitmap = beforeBmp,
+                                afterBitmap = afterBmp,
+                                contentScale = ContentScale.Crop,
+                                splitRatio = splitRatio,
+                                beforeLabel = "Before",
+                                onSplitRatioChange = { splitRatio = it },
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val view = requireNotNull(hostView)
+            val density = composeRule.density.density
+
+            for (targetRatio in listOf(CinematicLook.MIN_SPLIT_WIPE_RATIO, CinematicLook.MAX_SPLIT_WIPE_RATIO)) {
+                composeRule.runOnUiThread { splitRatio = targetRatio }
+                composeRule.waitForIdle()
+
+                val handleBounds = composeRule.onNodeWithTag("snapshot_preview_split_handle").getUnclippedBoundsInRoot()
+                val rects = view.systemGestureExclusionRects
+                assertEquals("Expected one exclusion rect for snapshot curtain at splitRatio=$targetRatio", 1, rects.size)
+                val rect = rects.single()
+
+                val expectedHeightPx = 96f * density
+                val expectedLeftPx = handleBounds.left.value * density
+                val expectedRightPx = handleBounds.right.value * density
+
+                assertTrue(
+                    "Snapshot curtain exclusion height (${rect.height() / density}dp) must stay under 200dp cap",
+                    rect.height() / density < 200f,
+                )
+                assertTrue(
+                    "Expected snapshot curtain exclusion height ~96dp (actual=${rect.height() / density}dp)",
+                    abs(rect.height() - expectedHeightPx) <= 2f,
+                )
+                assertTrue(
+                    "Expected snapshot curtain exclusion rect to align with handle strip (rect=$rect, handle=$handleBounds)",
+                    abs(rect.left - expectedLeftPx) <= 2f && abs(rect.right - expectedRightPx) <= 2f,
+                )
+            }
+
+            // Short container under 96dp tall clamps the exclusion rect cleanly to container bounds.
+            composeRule.runOnUiThread { containerHeight = 64.dp }
+            composeRule.waitForIdle()
+
+            val shortOverlayBounds = composeRule.onNodeWithTag("snapshot_preview_split_overlay").getUnclippedBoundsInRoot()
+            val shortRects = view.systemGestureExclusionRects
+            assertEquals("Expected one exclusion rect in short container", 1, shortRects.size)
+            val shortRect = shortRects.single()
+            val shortContainerHeightPx = (shortOverlayBounds.bottom.value - shortOverlayBounds.top.value) * density
+            assertTrue(
+                "Short container exclusion height (${shortRect.height()}) must clamp to container height ($shortContainerHeightPx)",
+                abs(shortRect.height() - shortContainerHeightPx) <= 2f,
+            )
+            assertTrue(
+                "Short container exclusion top (${shortRect.top}) and bottom (${shortRect.bottom}) must stay within overlay bounds",
+                shortRect.top >= (shortOverlayBounds.top.value * density) - 2f &&
+                    shortRect.bottom <= (shortOverlayBounds.bottom.value * density) + 2f,
+            )
+
+            // Removing the split curtain clears the exclusion rect.
+            composeRule.runOnUiThread { visible = false }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_split_overlay").assertDoesNotExist()
+            assertTrue(
+                "Hidden SnapshotPreviewSplitCurtain must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+                view.systemGestureExclusionRects.isEmpty(),
+            )
+        } finally {
+            if (!afterBmp.isRecycled) afterBmp.recycle()
+            if (!beforeBmp.isRecycled) beforeBmp.recycle()
+        }
     }
 }

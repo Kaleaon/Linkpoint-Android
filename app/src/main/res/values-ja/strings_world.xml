@@ -551,6 +551,7 @@
     <string name="land_watchdog_dismiss_cd">土地クォータ警告を閉じる</string>
     <string name="land_watchdog_edit_lease_title">レンタル契約を編集</string>
     <string name="land_watchdog_empty_state">追跡中のレンタルはまだありません。レンタルボックスに支払うか、期限IMを受信するか、「レンタルを追加」をタップしてください。</string>
+    <string name="land_watchdog_empty_title">追跡中の賃貸契約がありません</string>
     <string name="land_watchdog_error_expiry_format">有効期限には YYYY-MM-DD HH:MM 形式を使用してください。</string>
     <string name="land_watchdog_error_name_required">レンタルボックス名または区画名を入力してください。</string>
     <string name="land_watchdog_field_box_name">レンタルボックス名</string>
@@ -964,6 +965,7 @@
     <string name="teleport_transfer_failed">転送を完了できませんでした</string>
     <string name="teleport_within_region">%1$s 内をテレポート中</string>
     <string name="texture_console_action_copied">コピー済み</string>
+    <string name="texture_console_action_copied_cd">テクスチャ UUID %1$s をコピーしました</string>
     <string name="texture_console_action_copy">コピー</string>
     <string name="texture_console_action_copy_cd">テクスチャ UUID %1$s をコピー</string>
     <string name="texture_console_action_evict">破棄</string>
@@ -1009,9 +1011,6 @@
         <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
     </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">%1$sから受け入れました（%2$d件）。配達は未確認のためインベントリを確認してください。</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$sを開封しました</string>
     <string name="unpack_banner_error_title">%1$sを開封できませんでした</string>
     <string name="unpack_banner_unconfirmed_title">コピー未確認 — ボックスはワールドに残っています</string>
@@ -1037,9 +1036,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">フォルダーを作成して%1$d件のアイテムをコピーしています…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">%1$sから配達されました（%2$d件）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s ボックスをインベントリへ戻しました。</string>
     <string name="unpack_fallback_item">展開済みアイテム</string>
@@ -1268,6 +1264,7 @@
     <string name="world_animation_explorer_title">アニメーションエクスプローラー</string>
     <string name="world_animation_explorer_unknown_source">不明なソース</string>
     <string name="world_ao_add_animation_chip">アニメーションを追加</string>
+    <string name="world_ao_body_attachment_fallback">ボディ装着AO</string>
     <string name="world_ao_client_enabled_summary">スクリプト HUD なしで立ち・歩き・走り・飛行・浮遊・座りを上書きします</string>
     <string name="world_ao_client_enabled_title">クライアント側 AO を有効化</string>
     <string name="world_ao_confirm_delete_set_message">永久に「%1$s」アニメーションオーバーライダーセットとそのスロット割り当てを削除します。</string>
@@ -1332,6 +1329,7 @@
     <string name="world_ao_rename_set_title">AOセット名を変更</string>
     <string name="world_ao_section_animation_slots">アニメーションスロット</string>
     <string name="world_ao_section_sets">AO セット</string>
+    <string name="world_ao_server_override_fallback">サーバー側AO</string>
     <string name="world_ao_shuffle_chip">シャッフル</string>
     <string name="world_ao_sit_mode_always">常に上書き</string>
     <string name="world_ao_sit_mode_always_summary">スクリプト家具やポーズボールでも常に AO の座りポーズを再生します</string>
@@ -1340,6 +1338,7 @@
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
     <string name="world_ao_stop_preview_anim_cd">%1$s のローカルプレビューを停止</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · ボディAO競合（%3$s）</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD競合（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">マウスルック中は一時停止</string>
     <string name="world_ao_subtitle_no_override">アクティブ · %1$s（オーバーライド未割り当て）</string>
@@ -1347,6 +1346,7 @@
         <item quantity="other">オフ · %1$s（%2$d件のアニメ）</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具への着席中は一時停止</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · サーバーAO競合（%3$s）</string>
     <string name="world_ao_subtitle_yielded">%1$s に譲歩中</string>
     <string name="world_ao_subtitle_yielded_furniture">スクリプト家具に譲っています</string>
     <string name="world_ao_subtitle_yielded_furniture_named">%1$s に譲っています</string>
@@ -1354,8 +1354,8 @@
     <string name="world_ao_tab_slots">AOスロット</string>
     <string name="world_ao_transport_idle_format">有効: %1$s</string>
     <string name="world_ao_transport_off">クライアントAO オフ</string>
-    <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
-    <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
+    <string name="world_ao_yield_hud_summary">装着中のHUD、ボディ装着AO、またはサーバー側オーバーライドがアバターを動かす際にクライアントAOを一時停止します</string>
+    <string name="world_ao_yield_hud_title">外部AOに譲る</string>
     <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
     <string name="world_area_search_action_derez">削除</string>
     <string name="world_area_search_action_deselect">選択解除</string>
@@ -1851,6 +1851,7 @@
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
     <string name="world_build_studio_blank">パンフレット</string>
     <string name="world_build_studio_blank_texture_name">空白テクスチャ</string>
+    <string name="world_build_studio_box_select">矩形選択</string>
     <string name="world_build_studio_browse">ブラウザ</string>
     <string name="world_build_studio_bulk_content_perms_all">すべて</string>
     <string name="world_build_studio_bulk_content_perms_apply">一致するアイテムに適用</string>
@@ -1931,9 +1932,14 @@
     <string name="world_build_studio_close">閉じる</string>
     <string name="world_build_studio_copy_all_to_inventory">全てを在庫にコピーする</string>
     <string name="world_build_studio_copy_and_wear">コピー&amp;ウェア</string>
+    <string name="world_build_studio_copy_center">コピーを中央揃え</string>
     <string name="world_build_studio_copy_face">面をコピー</string>
+    <string name="world_build_studio_copy_keep_tool">ツールを維持</string>
+    <string name="world_build_studio_copy_pill_hint">面をタップして選択をコピー</string>
     <string name="world_build_studio_copy_position_cd">位置をコピー</string>
+    <string name="world_build_studio_copy_rotate">コピーを回転</string>
     <string name="world_build_studio_copy_rotation_cd">回転をコピー</string>
+    <string name="world_build_studio_copy_selection">選択をコピー</string>
     <string name="world_build_studio_copy_shape">シェイプをコピー</string>
     <string name="world_build_studio_copy_size_cd">サイズをコピー</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s を持ち物にコピーできませんでした。</string>
@@ -2142,6 +2148,9 @@
     <string name="world_build_studio_mapping">マッピング</string>
     <string name="world_build_studio_mapping_default">デフォルト</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_marquee_none_found">選択枠内に対象オブジェクトがありません</string>
+    <string name="world_build_studio_marquee_pill_drag">ドラッグして矩形選択</string>
+    <string name="world_build_studio_marquee_pill_drag_count">ドラッグして矩形選択 · %1$d件選択中</string>
     <string name="world_build_studio_max_select_distance_label">最大選択距離 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">1 から 256 の値を入力してください</string>
     <string name="world_build_studio_max_select_distance_range_hint">範囲: アバターから 1〜256 m</string>
@@ -2507,12 +2516,17 @@
     <string name="world_build_studio_status_added_item">%1$sを追加しました</string>
     <string name="world_build_studio_status_applied_base_material">%1$sにベースマテリアルを適用しました</string>
     <string name="world_build_studio_status_applied_transform">変形と回転を適用しました</string>
+    <string name="world_build_studio_status_box_select_off">矩形選択をオフにしました</string>
+    <string name="world_build_studio_status_box_select_on">矩形選択が有効 — ビューをドラッグして選択</string>
     <string name="world_build_studio_status_changed_shape">形状を%1$sに変更しました</string>
     <string name="world_build_studio_status_cleared_multi_select">複数選択を解除しました</string>
     <string name="world_build_studio_status_cleared_pbr_override">%1$sのPBRオーバーライドをクリアしました</string>
     <string name="world_build_studio_status_commit_pbr_failed">%1$sの反映に失敗しました。最後に保存した値に戻しました。</string>
     <string name="world_build_studio_status_committed_pbr_override">%1$sにPBRオーバーライドを反映しました</string>
+    <string name="world_build_studio_status_copied_selection">選択を面にコピーしました</string>
     <string name="world_build_studio_status_copied_to_inventory">%1$sをインベントリへコピーしました</string>
+    <string name="world_build_studio_status_copy_selection_off">選択コピーをオフにしました</string>
+    <string name="world_build_studio_status_copy_selection_on">選択コピーが有効 — 面をタップして複製を配置</string>
     <string name="world_build_studio_status_created_new_script">プリムに新しいスクリプトを作成しました</string>
     <string name="world_build_studio_status_delink_requested">リンク解除をリクエストしました</string>
     <string name="world_build_studio_status_duplicated_object">オブジェクトを複製しました</string>
@@ -2760,12 +2774,12 @@
     <string name="world_drop_target_out_of_range">対象のプリムは範囲外です。</string>
     <string name="world_drop_wearing_item">%1$s を着用中。</string>
     <string name="world_eep_editor_4_phase_day_cycle">4相日帰りサイクル</string>
-    <string name="world_eep_editor_apply_to_parcel">小包に適用して下さい</string>
+    <string name="world_eep_editor_apply_to_parcel">区画に適用</string>
     <string name="world_eep_editor_apply_to_region">地域への適用</string>
     <string name="world_eep_editor_confirm_apply">申し込み</string>
     <string name="world_eep_editor_confirm_cancel">キャンセル</string>
-    <string name="world_eep_editor_confirm_parcel_body">EEP環境を「%1$s」に上書きしますか?この小包の他の住民はすぐにこの変更が表示されます。</string>
-    <string name="world_eep_editor_confirm_parcel_title">小包に適用しますか?</string>
+    <string name="world_eep_editor_confirm_parcel_body">区画「%1$s」のEEP環境を上書きしますか？この区画の他の住民にもこの変更がすぐに表示されます。</string>
+    <string name="world_eep_editor_confirm_parcel_title">区画に適用しますか？</string>
     <string name="world_eep_editor_confirm_region_body">地域「%1$s」のEEP環境を上書きしますか?この地域の全ての住民はすぐにこの変化を見ていきます。</string>
     <string name="world_eep_editor_confirm_region_title">地域に申し込む?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint 環境</string>
@@ -2957,6 +2971,10 @@
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
     <string name="world_gestures_done_selecting">完了</string>
+    <string name="world_gestures_empty_active_title">有効なジェスチャーがありません</string>
+    <string name="world_gestures_empty_inventory_search_title">インベントリに一致がありません</string>
+    <string name="world_gestures_empty_inventory_title">インベントリにジェスチャーがありません</string>
+    <string name="world_gestures_empty_search_title">一致するジェスチャーがありません</string>
     <string name="world_gestures_enable_action">ジェスチャーを有効にする</string>
     <string name="world_gestures_enabled_label">ジェスチャー有効</string>
     <string name="world_gestures_fallback_name">ジェスチャー %1$s</string>
@@ -3197,6 +3215,7 @@
     <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
     <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
     <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <string name="world_inspect_attachments_empty_title">装着中のアタッチメントがありません</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
     </plurals>
@@ -3205,6 +3224,7 @@
     <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
     <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_no_matches_title">一致するアタッチメントがありません</string>
     <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
     <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
     <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
@@ -3641,7 +3661,10 @@
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>
     <string name="world_map_landmarks_all">すべて</string>
     <string name="world_map_landmarks_empty">ランドマークはまだ読み込まれていません。現在地をブックマークするか、インベントリのランドマークを開いてください。</string>
+    <string name="world_map_landmarks_empty_favorites">お気に入りのランドマークはまだありません。</string>
     <string name="world_map_landmarks_empty_filtered">「%1$s」に一致するランドマークはありません。</string>
+    <string name="world_map_landmarks_empty_filtered_title">一致するランドマークがありません</string>
+    <string name="world_map_landmarks_empty_title">ランドマークがありません</string>
     <string name="world_map_landmarks_favorites">お気に入り</string>
     <string name="world_map_landmarks_filter">ランドマークを絞り込む…</string>
     <string name="world_map_landmarks_locate">位置を表示</string>

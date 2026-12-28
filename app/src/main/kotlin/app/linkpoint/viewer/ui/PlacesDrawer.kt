@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1514,11 +1515,11 @@ private fun ColumnScope.PlacesFavoritesTabContent(
             onAddToTour = { onAddToTour(item) },
         )
     }
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     if (showTileGrid) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_grid"),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1549,8 +1550,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
         }
     } else {
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1924,11 +1924,11 @@ private fun ColumnScope.PlacesLandmarksTabContent(
             }
         }
     }
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     if (tileView) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_landmarks_grid"),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1993,8 +1993,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
         }
     } else {
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_landmarks_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -2068,9 +2067,9 @@ private fun ColumnScope.PlacesHistoryTabContent(
     onAddHistoryToTour: (TeleportHistoryEntry) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     LazyColumn(
-        modifier = Modifier
-            .weight(1f)
+        modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
             .fillMaxWidth()
             .testTag("places_history_list"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -2086,6 +2085,7 @@ private fun ColumnScope.PlacesHistoryTabContent(
                     .fillMaxWidth()
                     .worldTextInputFocus(host.worldInput)
                     .testTag("places_history_search"),
+                accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),

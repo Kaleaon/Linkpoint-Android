@@ -49,6 +49,7 @@ internal class ViewerSessionAppearanceState(
     val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
     val _selfActiveAnimations = MutableStateFlow<Set<UUID>>(emptySet())
     val _simulatorAnimationEpoch = MutableStateFlow(0L)
+    val localAnimationTracker = LocalAnimationTracker()
     val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
     val outfitMutationStateLock = Any()
     var outfitMutationGeneration = 0L
@@ -128,6 +129,7 @@ internal val ViewerSession.outgoingImTypingPeers get() = appearanceState.outgoin
 internal val ViewerSession._selfAnimationSources get() = appearanceState._selfAnimationSources
 internal val ViewerSession._selfActiveAnimations get() = appearanceState._selfActiveAnimations
 internal val ViewerSession._simulatorAnimationEpoch get() = appearanceState._simulatorAnimationEpoch
+internal val ViewerSession.localAnimationTracker get() = appearanceState.localAnimationTracker
 internal val ViewerSession.outfitMutationStateLock get() = appearanceState.outfitMutationStateLock
 internal var ViewerSession.outfitMutationGeneration: Long
     get() = appearanceState.outfitMutationGeneration

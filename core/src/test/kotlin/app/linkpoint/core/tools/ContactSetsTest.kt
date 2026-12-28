@@ -376,4 +376,58 @@ class ContactSetsTest {
         assertEquals(expectedNote, ContactSets.resolve(cleared, bobId).privateNote)
         assertTrue(ContactSets.resolve(cleared, bobId).isSharedPrivateNote)
     }
+
+    @Test
+    fun restoreAltGroupRestoresTwoAndThreeMemberGroupsAndRejectsStaleConflicts() {
+        val aliceId = UUID.fromString("00000000-0000-0000-0000-000000000031")
+        val bobId = UUID.fromString("00000000-0000-0000-0000-000000000032")
+        val carolId = UUID.fromString("00000000-0000-0000-0000-000000000033")
+        val daveId = UUID.fromString("00000000-0000-0000-0000-000000000034")
+
+        // 2-member group: unlink drops group, restore recreates exact prior group (id, label, primary, members)
+        val twoMember = ContactSets.linkAlt(
+            state = ContactSetState(),
+            residentId = aliceId,
+            altId = bobId,
+            label = "Main Family",
+            id = "grp-two",
+            now = 100L,
+        )
+        val priorTwo = requireNotNull(ContactSets.altGroupFor(twoMember, aliceId))
+        val unlinkedTwo = ContactSets.unlinkAlt(twoMember, aliceId, now = 200L)
+        assertTrue(unlinkedTwo.altGroups.isEmpty())
+
+        val restoredTwo = ContactSets.restoreAltGroup(unlinkedTwo, priorTwo, aliceId, now = 300L)
+        assertEquals(1, restoredTwo.altGroups.size)
+        assertEquals("grp-two", restoredTwo.altGroups[0].id)
+        assertEquals("Main Family", restoredTwo.altGroups[0].label)
+        assertEquals(aliceId.toString(), restoredTwo.altGroups[0].primaryResidentId)
+        assertEquals(listOf(aliceId.toString(), bobId.toString()), restoredTwo.altGroups[0].memberIds)
+
+        // Stale conflict on 2-member restore: if Bob was linked to Dave during undo window, do not overwrite
+        val bobRelinked = ContactSets.linkAlt(unlinkedTwo, bobId, daveId, id = "grp-new", now = 250L)
+        val rejectedTwo = ContactSets.restoreAltGroup(bobRelinked, priorTwo, aliceId, now = 300L)
+        assertEquals(bobRelinked, rejectedTwo)
+
+        // 3-member group: unlink primary reassigns primary, restore brings back original primary & order
+        val threeMember = ContactSets.linkAlt(twoMember, aliceId, carolId, now = 150L)
+        val priorThree = requireNotNull(ContactSets.altGroupFor(threeMember, aliceId))
+        val unlinkedThree = ContactSets.unlinkAlt(threeMember, aliceId, now = 200L)
+        assertEquals(bobId.toString(), unlinkedThree.altGroups[0].primaryResidentId)
+        assertEquals(listOf(bobId.toString(), carolId.toString()), unlinkedThree.altGroups[0].memberIds)
+
+        val restoredThree = ContactSets.restoreAltGroup(unlinkedThree, priorThree, aliceId, now = 300L)
+        assertEquals(aliceId.toString(), restoredThree.altGroups[0].primaryResidentId)
+        assertEquals("Main Family", restoredThree.altGroups[0].label)
+        assertEquals(
+            listOf(aliceId.toString(), bobId.toString(), carolId.toString()),
+            restoredThree.altGroups[0].memberIds,
+        )
+
+        // Stale conflict on 3-member restore: if remaining group was modified (label changed or member added), abort
+        val labelModified = ContactSets.setAltGroupLabel(unlinkedThree, "grp-two", "Renamed", now = 250L)
+        assertEquals(labelModified, ContactSets.restoreAltGroup(labelModified, priorThree, aliceId, now = 300L))
+        val memberAdded = ContactSets.linkAlt(unlinkedThree, bobId, daveId, now = 260L)
+        assertEquals(memberAdded, ContactSets.restoreAltGroup(memberAdded, priorThree, aliceId, now = 300L))
+    }
 }

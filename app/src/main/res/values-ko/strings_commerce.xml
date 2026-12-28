@@ -41,7 +41,7 @@
     <string name="commerce_buy_land_rejected">땅 구입은 막았습니다: %1$s</string>
     <string name="commerce_buy_land_sale_price">판매가격</string>
     <string name="commerce_buy_land_select_group">Eligible 그룹 선택</string>
-    <string name="commerce_buy_land_sent">L$ %1$s에 대한 소포 구매 요청을 보냅니다.</string>
+    <string name="commerce_buy_land_sent">L$ %1$s에 대한 구획 구매 요청을 전송했습니다.</string>
     <string name="commerce_buy_land_shortfall">충분한 균형: L$ %1$s에 의하여 짧은</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s 제곱미터</string>
     <string name="commerce_buy_land_title">구매 토지</string>

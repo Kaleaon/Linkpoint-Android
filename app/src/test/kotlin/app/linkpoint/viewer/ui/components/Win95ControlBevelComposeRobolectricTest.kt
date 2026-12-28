@@ -18,6 +18,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -2339,7 +2340,7 @@ class Win95ControlBevelComposeRobolectricTest {
     fun themedFilledTonalIconButtonRendersSunkenBevelWhenActiveOrPressedAcrossWin95AndWinamp() {
         var activePackKey by mutableStateOf("win95")
         var tonalActive by mutableStateOf(false)
-        var pressOnlyClicks by mutableStateOf(0)
+        var pressOnlyClicks by mutableIntStateOf(0)
 
         composeRule.setContent {
             val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
@@ -2434,7 +2435,7 @@ class Win95ControlBevelComposeRobolectricTest {
         var activePackKey by mutableStateOf("win95")
         var hudActive by mutableStateOf(false)
         var recessedActive by mutableStateOf(false)
-        var disabledClicks by mutableStateOf(0)
+        var disabledClicks by mutableIntStateOf(0)
 
         composeRule.setContent {
             val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
@@ -2742,13 +2743,13 @@ class Win95ControlBevelComposeRobolectricTest {
     @Test
     fun interactiveBevelSurfacesSuppressBordersAndSinkOnPressAcrossWin95AndWinamp() {
         var activePackKey by mutableStateOf("win95")
-        var cardClicks by mutableStateOf(0)
-        var surfaceClicks by mutableStateOf(0)
+        var cardClicks by mutableIntStateOf(0)
+        var surfaceClicks by mutableIntStateOf(0)
         var holdActive by mutableStateOf(false)
-        var holdStarts by mutableStateOf(0)
-        var holdEnds by mutableStateOf(0)
+        var holdStarts by mutableIntStateOf(0)
+        var holdEnds by mutableIntStateOf(0)
         var readerLargeText by mutableStateOf(false)
-        var tileClicks by mutableStateOf(0)
+        var tileClicks by mutableIntStateOf(0)
 
         composeRule.setContent {
             val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
@@ -2758,11 +2759,11 @@ class Win95ControlBevelComposeRobolectricTest {
             ) {
                 val layout = LocalLinkpointLayout.current
                 val look = LocalLinkpointLook.current
-                val cs = MaterialTheme.colorScheme
+                val glassEnabled = LocalGlassEffectsEnabled.current
                 val hubChrome = resolveMoreHubChromeConfig(
                     layout = layout,
                     look = look,
-                    glassEnabled = LocalGlassEffectsEnabled.current,
+                    glassEnabled = glassEnabled,
                 )
                 Column(modifier = Modifier.padding(12.dp)) {
                     ThemedCard(
@@ -2808,7 +2809,7 @@ class Win95ControlBevelComposeRobolectricTest {
                         look = look,
                         hubChrome = hubChrome,
                         tileShape = look.tileShape,
-                        tileSurfaceColor = cs.surfaceContainerHigh,
+                        tileSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         profileAndTileBorder = null,
                         isFrosted = false,
                     )

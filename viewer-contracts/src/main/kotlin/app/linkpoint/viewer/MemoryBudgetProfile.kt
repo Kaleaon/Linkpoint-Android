@@ -10,6 +10,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -29,8 +30,9 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
  *   intermediate 448 MiB effective-heap tier between 4 GiB constrained and 8 GiB+ high-end tiers.
  * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
  *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
- *   cumulative byte-capped JVM heap caches (all 15 caches including `AnimFetcher`,
- *   `LegacyMaterialFetcher`, and `BackgroundAssetCacheEngine`) are bounded to `<= 55%` of the
+ *   cumulative byte-capped JVM heap caches (all 21 caches including `AnimFetcher`,
+ *   `LegacyMaterialFetcher`, `BackgroundAssetCacheEngine`, `LocalTextureRegistry`, and
+ *   `LocalMeshRegistry`) are bounded to `<= 55%` of the
  *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
  *   to keep unified RAM within LMK headroom.
  */
@@ -59,6 +61,7 @@ data class MemoryBudgetProfile(
     val coilMemoryCacheBytes: Long,
     val mapTileCacheBytes: Long = DEFAULT_MAP_TILE_CACHE_BYTES,
     val localTextureCacheBytes: Long = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
+    val localMeshCacheBytes: Long = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES,
     // JVM heap shared render resource pools
     val sharedTexturePoolBytes: Long,
     val sharedGeometryPoolBytes: Long,
@@ -103,7 +106,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 20 independent JVM-heap-resident caches.
+     * Sum of all 21 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -125,6 +128,7 @@ data class MemoryBudgetProfile(
             coilMemoryCacheBytes +
             mapTileCacheBytes +
             localTextureCacheBytes +
+            localMeshCacheBytes +
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes +
             splitSpecularPackCacheBytes +
@@ -257,6 +261,7 @@ data class MemoryBudgetProfile(
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
                     mapTileCacheBytes = DEFAULT_MAP_TILE_CACHE_BYTES,
                     localTextureCacheBytes = LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES,
+                    localMeshCacheBytes = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES,
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
@@ -299,7 +304,7 @@ data class MemoryBudgetProfile(
             // or DeviceTier.CONSTRAINED (e.g. weak GPU on > 4 GiB RAM):
             // cap effective heap by physical RAM class and constrained-tier ceiling so largeHeap
             // and > 4 GiB RAM cannot inflate caches, and allocate 52% of effectiveHeapBytes
-            // across all 15 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
+            // across all 21 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
             val physicalCeiling = physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
@@ -351,8 +356,8 @@ data class MemoryBudgetProfile(
                 (legacyMaterialBudgetBytes / ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES).toInt(),
             ).coerceIn(64, LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
             val backgroundPendingWrite = heapShare(5L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
-            val soundRaw = heapShare(6L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
-            val soundPcm = heapShare(6L, DEFAULT_SOUND_PCM_CACHE_BYTES)
+            val soundRaw = heapShare(5L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val soundPcm = heapShare(5L, DEFAULT_SOUND_PCM_CACHE_BYTES)
             val coilMem = heapShare(6L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
             val mapTiles = heapShare(3L, DEFAULT_MAP_TILE_CACHE_BYTES)
             val localTextureMaxCap = if (isConstrainedTier || isConstrainedPhysicalRam || safeHeapBytes < HIGH_END_HEAP_THRESHOLD_BYTES) {
@@ -361,11 +366,17 @@ data class MemoryBudgetProfile(
                 LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES
             }
             val localTextures = heapShare(3L, localTextureMaxCap)
+            val localMeshMaxCap = if (isConstrainedTier || isConstrainedPhysicalRam || safeHeapBytes < HIGH_END_HEAP_THRESHOLD_BYTES) {
+                LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES
+            } else {
+                LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES
+            }
+            val localMeshes = heapShare(4L, localMeshMaxCap)
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(15L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            val maxSharedGeom = heapShare(14L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val maxSharedTex = heapShare(14L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedGeom = heapShare(13L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val splitSpecularPackBytes = heapShare(2L, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
             val splitSpecularPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES * heapRatio)
                 .toInt()
@@ -494,6 +505,7 @@ data class MemoryBudgetProfile(
                 coilMemoryCacheBytes = coilMem,
                 mapTileCacheBytes = mapTiles,
                 localTextureCacheBytes = localTextures,
+                localMeshCacheBytes = localMeshes,
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
                 sharedRiggedGeometryPoolBytes = sharedRiggedBytes,

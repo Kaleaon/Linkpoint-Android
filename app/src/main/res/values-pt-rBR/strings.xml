@@ -922,6 +922,7 @@
         <item quantity="other">+%1$d mais</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
+    <string name="group_role_abilities_search_label">Pesquisar habilidades do cargo</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar em %1$d permissão…</item>
         <item quantity="many">Buscar em %1$d permissões…</item>
@@ -1041,6 +1042,7 @@
     <string name="hop_itinerary_name_label">Nome do roteiro</string>
     <string name="hop_itinerary_new_tour">Novo roteiro</string>
     <string name="hop_itinerary_no_stops_hint">Adicione paradas de Favoritos, Marcos, Histórico, entrada SLURL ou lembretes do Calendário.</string>
+    <string name="hop_itinerary_no_stops_title">Nenhuma parada ainda</string>
     <string name="hop_itinerary_progress_summary">Visitadas: %1$d/%2$d · Adiadas: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Roteiro %1$s na fila para o próximo login (paradas: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renomear roteiro</string>
@@ -1831,6 +1833,9 @@
     <string name="more_profile_subtitle">Biografia, destaques, grupos e detalhes do residente</string>
     <string name="my_environments_active_badge">Ativo</string>
     <string name="my_environments_empty">Nenhum recurso de ambiente EEP encontrado nas pastas carregadas do inventário.</string>
+    <string name="my_environments_empty_filtered">Nenhum ambiente corresponde à sua busca ou filtro atual.</string>
+    <string name="my_environments_empty_filtered_title">Nenhum ambiente correspondente</string>
+    <string name="my_environments_empty_title">Nenhum ambiente encontrado</string>
     <string name="my_environments_error_load_failed">Falha ao carregar o recurso de configurações</string>
     <string name="my_environments_filter_all">Todos</string>
     <string name="my_environments_filter_day_cycle">Ciclo diário</string>
@@ -2088,6 +2093,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d look</item>
+        <item quantity="many">%1$d looks</item>
+        <item quantity="other">%1$d looks</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Voltar para %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Ainda não há looks nesta pasta.</string>
+    <string name="outfits_folder_tree_folders_section">Pastas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Meus looks</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
@@ -3166,10 +3181,10 @@
     <string name="uri_object_im_owner_label">Proprietário</string>
     <string name="uri_object_im_teleport_cta">Teleportar</string>
     <string name="uri_object_im_view_owner">Perfil</string>
-    <string name="uri_parcel_inspector_loading">Carregando detalhes de encomendas…</string>
+    <string name="uri_parcel_inspector_loading">Carregando detalhes da parcela…</string>
     <string name="uri_parcel_inspector_no_description">Sem descrição.</string>
     <string name="uri_parcel_inspector_title">Informação do Parcel</string>
-    <string name="uri_parcel_inspector_unavailable">Os detalhes do pacote não puderam ser carregados.</string>
+    <string name="uri_parcel_inspector_unavailable">Não foi possível carregar os detalhes da parcela.</string>
     <string name="uri_routine_confirm_body">Confirme antes de executar esta rotina acionada por %1$s:</string>
     <string name="uri_routine_confirm_run">Executar rotina</string>
     <string name="uri_routine_confirm_steps_header">Etapas (%1$d)</string>

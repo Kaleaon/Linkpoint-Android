@@ -882,6 +882,7 @@
         <item quantity="other">他 %1$d 件</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
+    <string name="group_role_abilities_search_label">役割の権限を検索</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d 件の権限を検索…</item>
     </plurals>
@@ -991,6 +992,7 @@
     <string name="hop_itinerary_name_label">ツアー名</string>
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
+    <string name="hop_itinerary_no_stops_title">経由地がありません</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
@@ -1221,7 +1223,7 @@
     <string name="inventory_bulk_verb_restoring">復元中</string>
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
-    <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_bulk_wear_add">着用 / 追加</string>
     <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
     <string name="inventory_clipboard_clear">消去</string>
@@ -1261,7 +1263,7 @@
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
     <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_empty_recent">最近のアイテムはまだインデックス化されていません。</string>
-    <string name="inventory_empty_worn">摩耗性や添付ファイルが見つかりません。</string>
+    <string name="inventory_empty_worn">着用中のウェアラブルや装着品が見つかりません。</string>
     <string name="inventory_filter_animations">アニメーション</string>
     <string name="inventory_filter_clothing">衣類の服</string>
     <string name="inventory_filter_copy">コピー</string>
@@ -1693,6 +1695,9 @@
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="my_environments_active_badge">有効</string>
     <string name="my_environments_empty">読み込み済みのインベントリフォルダーに EEP 環境アセットが見つかりません。</string>
+    <string name="my_environments_empty_filtered">現在の検索やフィルターに一致する環境はありません。</string>
+    <string name="my_environments_empty_filtered_title">一致する環境がありません</string>
+    <string name="my_environments_empty_title">環境が見つかりません</string>
     <string name="my_environments_error_load_failed">設定アセットを読み込めませんでした</string>
     <string name="my_environments_filter_all">すべて</string>
     <string name="my_environments_filter_day_cycle">デイサイクル</string>
@@ -1940,6 +1945,14 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">%1$d件のアウトフィット</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">すべて</string>
+    <string name="outfits_folder_tree_back_cd">%1$sに戻る</string>
+    <string name="outfits_folder_tree_empty_folder">このフォルダにはまだアウトフィットがありません。</string>
+    <string name="outfits_folder_tree_folders_section">フォルダ (%1$d)</string>
+    <string name="outfits_folder_tree_root">マイアウトフィット</string>
     <string name="outfits_hygiene_broken_links_row">リンク切れ（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">ワードローブの整理チェックを開く</string>
@@ -2948,10 +2961,10 @@
     <string name="uri_object_im_owner_label">所有者</string>
     <string name="uri_object_im_teleport_cta">テレポート</string>
     <string name="uri_object_im_view_owner">プロフィール</string>
-    <string name="uri_parcel_inspector_loading">積み荷の小包の細部…</string>
+    <string name="uri_parcel_inspector_loading">区画の詳細を読み込み中…</string>
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
-    <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="uri_parcel_inspector_unavailable">区画の詳細を読み込めませんでした。</string>
     <string name="uri_routine_confirm_body">%1$s から起動されたこのルーチンを実行する前に確認してください:</string>
     <string name="uri_routine_confirm_run">ルーチンを実行</string>
     <string name="uri_routine_confirm_steps_header">ステップ (%1$d)</string>
