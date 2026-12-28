@@ -2314,6 +2314,19 @@
     <string name="outfits_diagnostics_section_title">تشخيصات المظهر</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="zero">%1$d زي</item>
+        <item quantity="one">%1$d زي</item>
+        <item quantity="two">زيّان (%1$d)</item>
+        <item quantity="few">%1$d أزياء</item>
+        <item quantity="many">%1$d زياً</item>
+        <item quantity="other">%1$d زي</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">الكل</string>
+    <string name="outfits_folder_tree_back_cd">العودة إلى %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">لا توجد أزياء في هذا المجلد بعد.</string>
+    <string name="outfits_folder_tree_folders_section">المجلدات (%1$d)</string>
+    <string name="outfits_folder_tree_root">أزيائي</string>
     <string name="outfits_hygiene_broken_links_row">الروابط المعطلة (%1$d)</string>
     <string name="outfits_hygiene_button">تنظيم</string>
     <string name="outfits_hygiene_button_cd">فتح تدقيق خزانة الملابس</string>

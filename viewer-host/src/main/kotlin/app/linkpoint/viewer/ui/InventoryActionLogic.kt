@@ -1345,7 +1345,18 @@ object InventoryActionLogic {
         dominantColorsByFolderId: Map<UUID, List<Int>> = emptyMap(),
         targetColorArgb: Int? = null,
         maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
-    ): List<InventoryFolder> = filterSavedOutfitsImpl(folders = folders, state = state, query = query, tagsByFolderId = tagsByFolderId, selectedTag = selectedTag, dominantColorsByFolderId = dominantColorsByFolderId, targetColorArgb = targetColorArgb, maxColorDeltaE = maxColorDeltaE)
+        relativePathsByFolderId: Map<UUID, String> = emptyMap(),
+    ): List<InventoryFolder> = filterSavedOutfitsImpl(
+        folders = folders,
+        state = state,
+        query = query,
+        tagsByFolderId = tagsByFolderId,
+        selectedTag = selectedTag,
+        dominantColorsByFolderId = dominantColorsByFolderId,
+        targetColorArgb = targetColorArgb,
+        maxColorDeltaE = maxColorDeltaE,
+        relativePathsByFolderId = relativePathsByFolderId,
+    )
 
     /**
      * Filter currently worn [wearables] by case-insensitive substring [query] against item name

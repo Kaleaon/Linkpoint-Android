@@ -315,6 +315,7 @@ fun OutfitLookbookSheet(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var currentCategoryIdRaw by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
     var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
     var showColorMatcher by remember { mutableStateOf(false) }
@@ -410,18 +411,53 @@ fun OutfitLookbookSheet(
         }
     }
 
-    val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()
+    val outfitsSnapshot = remember(inv, myOutfitsId) {
+        val tree = inv.collectPersonalOutfitsTree(myOutfitsId)
+        app.linkpoint.core.model.OutfitsInventorySnapshot(
+            myOutfitsId = myOutfitsId,
+            savedOutfitFolders = tree.wearableOutfitFolders,
+            outfitCategoryFolders = tree.categoryFolders,
+            outfitFolderRelativePaths = tree.relativePathsByFolderId,
+            loadedOutfitCategoryFolderIds = tree.categoryFolders.mapNotNull { node ->
+                node.folder.id.takeIf { it in inv.loaded }
+            }.toSet(),
+        )
+    }
+    val outfitFolders = outfitsSnapshot.savedOutfitFolders
+    val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
+        resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
+    }
+    LaunchedEffect(isConnected, currentCategoryId, outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+        val catId = currentCategoryId ?: return@LaunchedEffect
+        if (isConnected && catId !in outfitsSnapshot.loadedOutfitCategoryFolderIds) {
+            val err = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                host.session.fetchInventoryFolders(listOf(catId))
+            }
+            if (err != null) {
+                status = OutfitStatusMessage(err, isError = true)
+            }
+        }
+    }
+    val breadcrumbTrail = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.breadcrumbTrail(currentCategoryId)
+    }
+    val visibleCategories = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.directChildCategories(currentCategoryId)
+    }
     val availableTags = remember(outfitFolders, outfitTagsByFolder) {
         collectDistinctOutfitTags(outfitFolders.map { outfitTagsByFolder[it.id].orEmpty() })
     }
     val effectiveSelectedTag = remember(selectedTag, availableTags) {
         selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
     }
+    val isSearchOrFilterActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null || pinnedOnly
     val pinnedCount = remember(outfitFolders, pinnedIds) {
         outfitFolders.count { it.id in pinnedIds }
     }
     val visibleOutfits = remember(
-        outfitFolders,
+        outfitsSnapshot,
+        currentCategoryId,
+        isSearchOrFilterActive,
         inv,
         searchQuery,
         pinnedIds,
@@ -431,14 +467,16 @@ fun OutfitLookbookSheet(
         outfitColorsByFolder,
         selectedColorArgb,
     ) {
+        val baseFolders = selectVisibleWearableOutfits(outfitsSnapshot, currentCategoryId, isSearchOrFilterActive)
         val searched = InventoryActionLogic.filterSavedOutfits(
-            folders = outfitFolders,
+            folders = baseFolders,
             state = inv,
             query = searchQuery,
             tagsByFolderId = outfitTagsByFolder,
             selectedTag = effectiveSelectedTag,
             dominantColorsByFolderId = outfitColorsByFolder,
             targetColorArgb = selectedColorArgb,
+            relativePathsByFolderId = outfitsSnapshot.outfitFolderRelativePaths,
         )
         val ordered = if (selectedColorArgb != null) {
             searched
@@ -467,7 +505,7 @@ fun OutfitLookbookSheet(
         closeTestTag = "outfit_lookbook_close",
         closeContentDescription = stringResource(R.string.world_outfit_lookbook_close_cd),
         showBody = expanded,
-        scrollableBody = visibleOutfits.isEmpty(),
+        scrollableBody = visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty()),
         headerActions = {
             ThemedChip(
                 label = stringResource(R.string.outfits_save_as),
@@ -653,6 +691,18 @@ fun OutfitLookbookSheet(
             testTagPrefix = "outfit_lookbook",
         )
 
+        if (breadcrumbTrail.isNotEmpty()) {
+            OutfitsBreadcrumbBar(
+                breadcrumbTrail = breadcrumbTrail,
+                onNavigateRoot = { currentCategoryIdRaw = null },
+                onNavigateUp = {
+                    currentCategoryIdRaw = outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()
+                },
+                onNavigateToCategory = { currentCategoryIdRaw = it.toString() },
+                testTagPrefix = "outfit_lookbook",
+            )
+        }
+
         status?.let { msg ->
             Text(
                 text = msg.text,
@@ -669,7 +719,7 @@ fun OutfitLookbookSheet(
             )
         }
 
-        if (visibleOutfits.isEmpty()) {
+        if (visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -683,13 +733,14 @@ fun OutfitLookbookSheet(
                         when {
                             (searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null) && outfitFolders.isNotEmpty() -> R.string.outfits_no_matching_saved
                             pinnedOnly -> R.string.world_outfit_lookbook_empty_pinned
+                            currentCategoryId != null -> R.string.outfits_folder_tree_empty_folder
                             else -> R.string.world_outfit_lookbook_empty_all
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
-                if (outfitFolders.isEmpty() && !pinnedOnly) {
+                if (outfitFolders.isEmpty() && !pinnedOnly && currentCategoryId == null) {
                     ThemedButton(
                         onClick = {
                             host.subViews.select(app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
@@ -715,6 +766,15 @@ fun OutfitLookbookSheet(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
+                if (!isSearchOrFilterActive && visibleCategories.isNotEmpty()) {
+                    items(visibleCategories, key = { "lookbook_cat_${it.folder.id}" }) { catNode ->
+                        OutfitCategoryFolderCard(
+                            node = catNode,
+                            onOpenFolder = { currentCategoryIdRaw = catNode.folder.id.toString() },
+                            testTagPrefix = "outfit_lookbook",
+                        )
+                    }
+                }
                 items(visibleOutfits, key = { it.id }) { folder ->
                     val isActive = folder.id == activeBaseOutfitId
                     val isPinned = folder.id in pinnedIds
@@ -810,14 +870,33 @@ fun OutfitLookbookSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
-                                    Text(
-                                        text = folder.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                    )
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    ) {
+                                        Text(
+                                            text = folder.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val folderPath = if (isSearchOrFilterActive) {
+                                            outfitsSnapshot.outfitFolderRelativePaths[folder.id]
+                                        } else {
+                                            null
+                                        }
+                                        if (!folderPath.isNullOrBlank()) {
+                                            Text(
+                                                text = folderPath,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.testTag("lookbook_outfit_folder_path_${folder.id}"),
+                                            )
+                                        }
+                                    }
                                     if (isThisOutfitBusy) {
                                         CrystalLoader(
                                             modifier = Modifier

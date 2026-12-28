@@ -149,9 +149,9 @@ internal fun buildRoutineOutfitOptions(
     locale: Locale = Locale.getDefault(),
 ): List<RoutineOutfitOption> {
     val nameComparator = LocaleFormatters.stringComparator(locale = locale)
-    return myOutfitsId
-        ?.let { inventory.children(it) }
-        .orEmpty()
+    return inventory
+        .collectPersonalOutfitsTree(myOutfitsId)
+        .wearableOutfitFolders
         .filter { it.name.isNotBlank() }
         .sortedWith { a, b ->
             val nameA = a.name.trim()
