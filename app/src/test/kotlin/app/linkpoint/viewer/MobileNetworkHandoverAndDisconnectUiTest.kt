@@ -166,10 +166,10 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
         val primitivesSrc =
-            File(
-                rootDir,
+            listOf(
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
-            ).readText()
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
+            ).joinToString("\n") { File(rootDir, it).readText() }
         // ShellTopBarFrame renders ErrorRecoveryBanner(host) in the Scaffold topBar slot and all 4 DesignPackShells mount it.
         assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
         val topBarBannerOccurrences =

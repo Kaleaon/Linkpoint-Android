@@ -1241,11 +1241,56 @@ internal fun InventoryPickerBrowserContent(
                 testTag = "${testTagPrefix}_guard_banner",
             )
         } else {
-            LinkpointInlineStatusBanner(
-                feedback = inlineFeedback,
-                onDismiss = onDismissInlineFeedback,
-                testTag = "${testTagPrefix}_feedback_banner",
-            )
+            // Mirror c1176 / iOS s2110: share feedback migrates
+            // to ThemedInline banner -- dynamic error assertive /
+            // success neutral polite (status never positive), no
+            // bottom action, explicit bodySmall (footnote
+            // analog), feedback_banner testTag kept. Dismiss
+            // stays a trailing 48dp text button; Idle renders
+            // nothing and Running keeps the legacy loading arm.
+            val dismissFeedbackAction: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = onDismissInlineFeedback,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ),
+                ) {
+                    Text(stringResource(R.string.social_info_dismiss))
+                }
+            }
+            when (val feedback = inlineFeedback) {
+                is AsyncActionFeedback.Idle -> Unit
+                is AsyncActionFeedback.Running ->
+                    LinkpointInlineStatusBanner(
+                        feedback = feedback,
+                        onDismiss = onDismissInlineFeedback,
+                        testTag = "${testTagPrefix}_feedback_banner",
+                    )
+                is AsyncActionFeedback.Error ->
+                    ThemedInlineStatusBanner(
+                        message = feedback.message,
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.testTag(
+                            "${testTagPrefix}_feedback_banner",
+                        ),
+                        trailingAction = dismissFeedbackAction,
+                    )
+                is AsyncActionFeedback.Success ->
+                    ThemedInlineStatusBanner(
+                        message = feedback.message,
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag(
+                            "${testTagPrefix}_feedback_banner",
+                        ),
+                        trailingAction = dismissFeedbackAction,
+                    )
+            }
         }
 
         ThemedTextField(
