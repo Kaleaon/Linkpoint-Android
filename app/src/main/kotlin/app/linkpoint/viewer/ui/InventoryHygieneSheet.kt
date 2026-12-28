@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,20 +64,25 @@ import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -234,6 +241,7 @@ internal fun InventoryHygieneSheetContent(
     var isScanning by remember { mutableStateOf(true) }
     var isExecutingAction by remember { mutableStateOf(false) }
     var actionStatusMessage by remember { mutableStateOf<String?>(null) }
+    var actionStatusIsError by remember { mutableStateOf(false) }
 
     var selectedDuplicateIds by rememberSaveable(stateSaver = HygieneUuidSetSaver) {
         mutableStateOf<Set<UUID>>(emptySet())
@@ -442,14 +450,16 @@ internal fun InventoryHygieneSheetContent(
         )
 
         actionStatusMessage?.let { statusMsg ->
-            Text(
-                text = statusMsg,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.primary,
+            ThemedInlineStatusBanner(
+                message = statusMsg,
+                tone = if (actionStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                icon = if (actionStatusIsError) {
+                    LinkpointIcons.Status.BadgeAlert
+                } else {
+                    LinkpointIcons.Status.CheckCircle
+                },
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(bottom = density.compactSpacing)
-                    .linkpointPoliteStatus()
                     .testTag("inventory_hygiene_status_notice"),
             )
         }
@@ -464,6 +474,7 @@ internal fun InventoryHygieneSheetContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
+                    modifier = Modifier.linkpointPoliteStatus(mergeDescendants = true),
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -851,6 +862,7 @@ internal fun InventoryHygieneSheetContent(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (_: Exception) {
+                                            actionStatusIsError = true
                                             actionStatusMessage = actionFailedText
                                         } finally {
                                             isExecutingAction = false
@@ -870,14 +882,17 @@ internal fun InventoryHygieneSheetContent(
                                 scope.launch {
                                     try {
                                         val res = onDeleteLinks(action.links)
-                                        actionStatusMessage = if (res.failedCount == 0) {
-                                            brokenDeletedSuccessTemplate
+                                        if (res.failedCount == 0) {
+                                            actionStatusIsError = false
+                                            actionStatusMessage = brokenDeletedSuccessTemplate
                                         } else {
-                                            actionFailedText
+                                            actionStatusIsError = true
+                                            actionStatusMessage = actionFailedText
                                         }
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (_: Exception) {
+                                        actionStatusIsError = true
                                         actionStatusMessage = actionFailedText
                                     } finally {
                                         isExecutingAction = false
@@ -935,16 +950,18 @@ internal fun InventoryHygieneSheetContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Checkbox) {
-                                retargetLinksOnTrash = !retargetLinksOnTrash
-                            }
+                            .audioToggleable(
+                                value = retargetLinksOnTrash,
+                                role = Role.Checkbox,
+                                onValueChange = { retargetLinksOnTrash = it },
+                            )
                             .testTag("inventory_hygiene_retarget_links_row"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         ThemedCheckbox(
                             checked = retargetLinksOnTrash,
-                            onCheckedChange = { retargetLinksOnTrash = it },
+                            onCheckedChange = null,
                         )
                         Text(
                             text = pluralStringResource(
@@ -1023,6 +1040,7 @@ private fun HygieneCrawlStatusBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus()
                     .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -1052,6 +1070,7 @@ private fun HygieneCrawlStatusBanner(
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Row(
+                    modifier = Modifier.linkpointPoliteStatus(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
@@ -1118,6 +1137,7 @@ private fun DuplicateAssetGroupCard(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = stringResource(
@@ -1180,7 +1200,11 @@ private fun DuplicateCopyRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(role = Role.Checkbox, onClick = onToggle)
+            .audioToggleable(
+                value = selected,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            )
             .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
             .testTag("inventory_hygiene_dup_copy_${copy.item.id}")
     }
@@ -1200,7 +1224,7 @@ private fun DuplicateCopyRow(
         } else {
             ThemedCheckbox(
                 checked = selected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
             )
         }
         Column(
@@ -1310,6 +1334,7 @@ private fun HygieneCrawlBlockedCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = stringResource(R.string.inventory_hygiene_empty_crawl_blocked_body),
@@ -1348,14 +1373,18 @@ private fun EmptyFolderHygieneRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioClickable(role = Role.Checkbox, onClick = onToggle)
+                .audioToggleable(
+                    value = selected,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
                 .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedCheckbox(
                 checked = selected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1454,7 +1483,7 @@ private fun FolderBloatRow(
             }
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
-                contentDescription = stringResource(R.string.inventory_hygiene_jump_to_folder_cd),
+                contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -1486,9 +1515,18 @@ private fun BrokenLinkHygieneRow(
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             if (entry.isDeletableInBulk) {
+                val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+                val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                    action = selectLabel,
+                    entity = entry.linkItem.name,
+                    fallbackEntity = entry.folderBreadcrumb,
+                )
                 ThemedCheckbox(
                     checked = selected,
                     onCheckedChange = { onToggle() },
+                    modifier = Modifier.semantics {
+                        contentDescription = checkboxContentDescription
+                    },
                 )
             } else {
                 Icon(
@@ -1520,18 +1558,15 @@ private fun BrokenLinkHygieneRow(
                     color = cs.secondary,
                 )
             }
-            ThemedIconButton(
+            ThemedEntityIconButton(
+                icon = LinkpointIcons.Nav.ChevronRight,
+                actionLabel = stringResource(R.string.inventory_hygiene_jump_to_item_cd),
+                entityName = entry.linkItem.name,
+                fallbackEntity = entry.folderBreadcrumb,
                 onClick = onJump,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = stringResource(R.string.inventory_hygiene_jump_to_item_cd),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
+            )
         }
     }
 }
@@ -1560,7 +1595,11 @@ private fun DemoHygieneRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioClickable(role = Role.Checkbox, onClick = onToggle)
+                .audioToggleable(
+                    value = selected,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
                 .padding(horizontal = density.cardPadding, vertical = density.compactSpacing)
         }
         Row(
@@ -1578,7 +1617,7 @@ private fun DemoHygieneRow(
             } else {
                 ThemedCheckbox(
                     checked = selected,
-                    onCheckedChange = { onToggle() },
+                    onCheckedChange = null,
                 )
             }
             Icon(

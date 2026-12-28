@@ -1,8 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,14 +24,19 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryHygieneSheetRobolectricTest {
@@ -229,5 +244,522 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(megaId, jumpedFolder?.id)
+    }
+
+    private fun collectDescendants(node: SemanticsNode): List<SemanticsNode> {
+        val result = ArrayList<SemanticsNode>()
+        fun visit(current: SemanticsNode) {
+            for (child in current.children) {
+                val _ = result.add(child)
+                visit(child)
+            }
+        }
+        visit(node)
+        return result
+    }
+
+    private fun countToggleableNodes(root: SemanticsNode): Int {
+        val all = listOf(root) + collectDescendants(root)
+        return all.count { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+    }
+
+    @Test
+    fun mergedCheckboxRowsExposeSingleToggleableNodeAndHeading() {
+        val folders = baseFolders()
+        val jacketsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+        val emptyFolderId = UUID.randomUUID()
+        folders[jacketsId] = InventoryFolder(jacketsId, clothingId, "Jackets", typeDefault = -1, version = 1)
+        folders[outfitId] = InventoryFolder(outfitId, myOutfitsId, "Streetwear", typeDefault = 47, version = 1)
+        folders[emptyFolderId] = InventoryFolder(emptyFolderId, objectsId, "Old Empty Box", typeDefault = -1, version = 1)
+
+        val sharedAsset = UUID.randomUUID()
+        val keepJacket = item(parentId = jacketsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val surplusJacket = item(parentId = receivedId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = true)
+        val noCopyJacket = item(parentId = objectsId, name = "Cyber Jacket", assetId = sharedAsset, canCopy = false)
+        val keepOutfitLink1 = item(
+            parentId = outfitId,
+            name = "Cyber Jacket",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val keepOutfitLink2 = item(
+            parentId = outfitId,
+            name = "Cyber Jacket Alt",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val surplusOutfitLink = item(
+            parentId = outfitId,
+            name = "Cyber Jacket Surplus Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusJacket.id,
+        )
+        val demoItem = item(parentId = objectsId, name = "Neon Boots DEMO")
+        val wornDemoItem = item(parentId = clothingId, name = "Worn Boots DEMO")
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                jacketsId to listOf(keepJacket),
+                receivedId to listOf(surplusJacket),
+                objectsId to listOf(noCopyJacket, demoItem),
+                clothingId to listOf(wornDemoItem),
+                outfitId to listOf(keepOutfitLink1, keepOutfitLink2, surplusOutfitLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = setOf(wornDemoItem.id),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // DuplicateAssetGroupCard title exposes Heading semantics.
+        composeRule.onNodeWithText("Cyber Jacket", substring = true)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        // DuplicateCopyRow exposes Role.Checkbox + ToggleableState on one node with no separate checkbox child.
+        val dupTag = "inventory_hygiene_dup_copy_${surplusJacket.id}"
+        composeRule.onNodeWithTag(dupTag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        assertEquals(1, countToggleableNodes(composeRule.onNodeWithTag(dupTag, useUnmergedTree = true).fetchSemanticsNode()))
+
+        composeRule.onNodeWithTag(dupTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(dupTag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+
+        // Re-select surplusJacket so TrashDuplicates confirmation dialog shows retarget links checkbox row.
+        composeRule.onNodeWithTag(dupTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(dupTag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+
+        // Locked duplicate copy stays non-toggleable.
+        val lockedDupNode = composeRule
+            .onNodeWithTag("inventory_hygiene_dup_copy_locked_${noCopyJacket.id}", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals(0, countToggleableNodes(lockedDupNode))
+
+        // Retarget links checkbox row in TrashDuplicates confirmation dialog is a single merged toggleable node.
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        assertEquals(
+            1,
+            countToggleableNodes(
+                composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row", useUnmergedTree = true)
+                    .fetchSemanticsNode(),
+            ),
+        )
+        composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_cancel").performClick()
+        composeRule.waitForIdle()
+
+        // EmptyFolderHygieneRow exposes a single merged Role.Checkbox toggleable node.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performClick()
+        composeRule.waitForIdle()
+        val emptyCardTag = "inventory_hygiene_empty_row_$emptyFolderId"
+        val emptyCardUnmerged = composeRule.onNodeWithTag(emptyCardTag, useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(1, countToggleableNodes(emptyCardUnmerged))
+        val emptyToggleNode = (listOf(emptyCardUnmerged) + collectDescendants(emptyCardUnmerged))
+            .single { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+        assertEquals(Role.Checkbox, emptyToggleNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(ToggleableState.On, emptyToggleNode.config.getOrNull(SemanticsProperties.ToggleableState))
+        composeRule.onNodeWithText("Old Empty Box", substring = true).performClick()
+        composeRule.waitForIdle()
+        val emptyToggleAfter = (
+            listOf(composeRule.onNodeWithTag(emptyCardTag, useUnmergedTree = true).fetchSemanticsNode()) +
+                collectDescendants(composeRule.onNodeWithTag(emptyCardTag, useUnmergedTree = true).fetchSemanticsNode())
+            ).single { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+        assertEquals(ToggleableState.Off, emptyToggleAfter.config.getOrNull(SemanticsProperties.ToggleableState))
+
+        // DemoHygieneRow exposes a single merged Role.Checkbox toggleable node; locked demo stays non-toggleable.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_demos").performClick()
+        composeRule.waitForIdle()
+        val demoCardTag = "inventory_hygiene_demo_row_${demoItem.id}"
+        val demoCardUnmerged = composeRule.onNodeWithTag(demoCardTag, useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(1, countToggleableNodes(demoCardUnmerged))
+        val demoToggleNode = (listOf(demoCardUnmerged) + collectDescendants(demoCardUnmerged))
+            .single { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+        assertEquals(Role.Checkbox, demoToggleNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(ToggleableState.Off, demoToggleNode.config.getOrNull(SemanticsProperties.ToggleableState))
+        composeRule.onNodeWithText("Neon Boots DEMO", substring = true).performClick()
+        composeRule.waitForIdle()
+        val demoToggleAfter = (
+            listOf(composeRule.onNodeWithTag(demoCardTag, useUnmergedTree = true).fetchSemanticsNode()) +
+                collectDescendants(composeRule.onNodeWithTag(demoCardTag, useUnmergedTree = true).fetchSemanticsNode())
+            ).single { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+        assertEquals(ToggleableState.On, demoToggleAfter.config.getOrNull(SemanticsProperties.ToggleableState))
+
+        val lockedDemoUnmerged = composeRule
+            .onNodeWithTag("inventory_hygiene_demo_row_${wornDemoItem.id}", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals(0, countToggleableNodes(lockedDemoUnmerged))
+    }
+
+    @Test
+    fun brokenLinkRowExposesEntityScopedCheckboxAndJumpLabels() {
+        val folders = baseFolders()
+        val namedBrokenLink = item(
+            parentId = objectsId,
+            name = "Broken Dress Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+        val blankNameBrokenLink = item(
+            parentId = objectsId,
+            name = "",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+        val cofBrokenLink = item(
+            parentId = cofId,
+            name = "Protected COF Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                objectsId to listOf(namedBrokenLink, blankNameBrokenLink),
+                cofId to listOf(cofBrokenLink),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        var jumpedItem: InventoryItem? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = { jumpedItem = it },
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_broken").performClick()
+        composeRule.waitForIdle()
+
+        // Named broken link checkbox has entity-scoped label and toggles independently.
+        val namedCheckbox = composeRule.onNodeWithContentDescription("Select, Broken Dress Link")
+        namedCheckbox
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .performClick()
+        composeRule.waitForIdle()
+        namedCheckbox.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+
+        // Blank-name broken link checkbox falls back to folderBreadcrumb.
+        val blankRowNode = composeRule
+            .onNodeWithTag("inventory_hygiene_broken_row_${blankNameBrokenLink.id}", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val blankCheckboxNode = collectDescendants(blankRowNode)
+            .single { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
+        val blankCheckboxLabel = blankCheckboxNode.config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+            .orEmpty()
+        assertTrue("Expected fallback Select label containing Objects, got: $blankCheckboxLabel", blankCheckboxLabel.startsWith("Select, ") && blankCheckboxLabel.contains("Objects"))
+
+        // Jump buttons expose entity-scoped labels.
+        composeRule.onNodeWithTag("inventory_hygiene_broken_jump_${namedBrokenLink.id}")
+            .assertContentDescriptionEquals("Jump to item in inventory, Broken Dress Link")
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(namedBrokenLink.id, jumpedItem?.id)
+
+        val blankJumpNode = composeRule
+            .onNodeWithTag("inventory_hygiene_broken_jump_${blankNameBrokenLink.id}")
+            .fetchSemanticsNode()
+        val blankJumpLabel = blankJumpNode.config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+            .orEmpty()
+        assertTrue(
+            "Expected fallback jump label containing Objects, got: $blankJumpLabel",
+            blankJumpLabel.startsWith("Jump to item in inventory, ") && blankJumpLabel.contains("Objects"),
+        )
+
+        // Protected COF broken link stays non-toggleable.
+        val cofRowNode = composeRule
+            .onNodeWithTag("inventory_hygiene_broken_row_${cofBrokenLink.id}", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals(0, countToggleableNodes(cofRowNode))
+    }
+
+    @Test
+    fun actionStatusBannerSwitchesBetweenAssertiveErrorAndPoliteSuccess() {
+        val folders = baseFolders()
+        val brokenLink = item(
+            parentId = objectsId,
+            name = "Broken Hat Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = UUID.randomUUID(),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(objectsId to listOf(brokenLink)),
+            loaded = folders.keys.toSet(),
+        )
+
+        var deleteOutcome: () -> LinkBulkOperationResult = {
+            LinkBulkOperationResult(requestedCount = 1, succeededCount = 0, failedCount = 1, cancelled = false, mutatedItemIds = emptySet())
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { deleteOutcome() },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_broken").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Select, Broken Hat Link").performClick()
+        composeRule.waitForIdle()
+
+        // Failure with failedCount > 0 uses LiveRegionMode.Assertive.
+        composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        // Success uses LiveRegionMode.Polite.
+        deleteOutcome = {
+            LinkBulkOperationResult(requestedCount = 1, succeededCount = 1, failedCount = 0, cancelled = false, mutatedItemIds = setOf(brokenLink.id))
+        }
+        composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Exception failure switches back to LiveRegionMode.Assertive.
+        deleteOutcome = { throw IllegalStateException("network failure") }
+        composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_status_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+    }
+
+    @Test
+    fun initialScanningRowExposesPoliteLiveRegion() {
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val pausedDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                // Intentionally hold scan in pending state to inspect the initial scanning indicator.
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = pausedDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Scanning inventory…")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun crawlBannersExposePoliteLiveRegionsAndBlockedHeading() {
+        val folders = baseFolders()
+        val unloadedFolderId = UUID.randomUUID()
+        folders[unloadedFolderId] = InventoryFolder(unloadedFolderId, objectsId, "Unloaded Box", typeDefault = -1, version = 1)
+        val incompleteState = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys - unloadedFolderId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = incompleteState,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false, loadedFolders = 7, totalFolders = 8),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val incompleteBanner = composeRule
+            .onNodeWithTag("inventory_hygiene_crawl_banner", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val politeNodes = collectDescendants(incompleteBanner)
+            .filter { it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite }
+        assertTrue("Expected polite live region inside incomplete crawl banner", politeNodes.isNotEmpty())
+
+        // Scan remaining button must NOT be merged into a live region.
+        val scanBtnNode = composeRule.onNodeWithTag("inventory_hygiene_scan_remaining_btn").fetchSemanticsNode()
+        assertNull(scanBtnNode.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // HygieneCrawlBlockedCard title exposes Heading semantics.
+        composeRule.onNodeWithTag("inventory_hygiene_tab_empty").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Empty-folder sweep paused")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun completeCrawlBannerIsPoliteAndFolderBloatRowOmitsDuplicateChevronSpeech() {
+        val folders = baseFolders()
+        val megaId = UUID.randomUUID()
+        folders[megaId] = InventoryFolder(megaId, objectsId, "Mega Props", typeDefault = -1, version = 1)
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                megaId to listOf(
+                    item(parentId = megaId, name = "Chair 1"),
+                    item(parentId = megaId, name = "Chair 2"),
+                ),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, _ -> },
+                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val completeBanner = composeRule
+            .onNodeWithTag("inventory_hygiene_crawl_banner", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val politeNodes = collectDescendants(completeBanner)
+            .filter { it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite }
+        assertTrue("Expected polite live region inside complete crawl banner", politeNodes.isNotEmpty())
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_bloat").performClick()
+        composeRule.waitForIdle()
+
+        val bloatNode = composeRule
+            .onNodeWithTag("inventory_hygiene_bloat_row_$megaId", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val allContentDescriptions = (listOf(bloatNode) + collectDescendants(bloatNode))
+            .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        assertFalse(
+            "FolderBloatRow must not include duplicate chevron contentDescription, got: $allContentDescriptions",
+            allContentDescriptions.any { it.contains("Open folder in inventory", ignoreCase = true) },
+        )
     }
 }
