@@ -34,11 +34,11 @@ core/src/test/kotlin/app/linkpoint/core/GroupRosterCoalescingTest.kt 12
 core/src/test/kotlin/app/linkpoint/core/HttpResponseCapTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/InventoryBatchFetchTest.kt 27
 core/src/test/kotlin/app/linkpoint/core/InventoryBoundedCrawlAndEvictionTest.kt 10
-core/src/test/kotlin/app/linkpoint/core/InventoryPushAndFetchRefreshTest.kt 8
+core/src/test/kotlin/app/linkpoint/core/InventoryPushAndFetchRefreshTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/InventoryScriptAndWearableCreationTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/LLWearableCodecAndUploadTest.kt 12
 core/src/test/kotlin/app/linkpoint/core/LandmarkResolutionTest.kt 14
-core/src/test/kotlin/app/linkpoint/core/LegacyMaterialAndAlphaResolverTest.kt 8
+core/src/test/kotlin/app/linkpoint/core/LegacyMaterialAndAlphaResolverTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/LibraryAutoCopyBeforeWearTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/LindenPaymentTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/LocalGridServerTest.kt 14
@@ -52,7 +52,6 @@ core/src/test/kotlin/app/linkpoint/core/MultiLayerBomWearablesTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/NotecardSafetyAndInventoryActionsTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/NotificationCenterAndLoadUrlTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/OfflineTeleportPrecheckTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/OutfitMutationSerializationAndBusyGuardTest.kt 9
 core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt 48
 core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt 24
 core/src/test/kotlin/app/linkpoint/core/ParcelCommerceTest.kt 1
@@ -79,14 +78,13 @@ core/src/test/kotlin/app/linkpoint/core/ShapeSaveAndBakeStatusTest.kt 24
 core/src/test/kotlin/app/linkpoint/core/ShapeSaveSessionTest.kt 12
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/SoundAssetTest.kt 10
-core/src/test/kotlin/app/linkpoint/core/StackedWearablesTest.kt 8
 core/src/test/kotlin/app/linkpoint/core/TeleportSessionLifecycleTest.kt 16
 core/src/test/kotlin/app/linkpoint/core/TextureFetcherConcurrencyTest.kt 13
 core/src/test/kotlin/app/linkpoint/core/UdpAssetUploadAndWearableSaveTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/UnreadAndPeerNameTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/UrlConnectionHttpDeadlineTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/UuidNamesBatchingTest.kt 2
-core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 9
+core/src/test/kotlin/app/linkpoint/core/ViewerParityTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ViewerSessionResetTest.kt 20
 core/src/test/kotlin/app/linkpoint/core/WearableUdpPersistenceTest.kt 18
 core/src/test/kotlin/app/linkpoint/core/WearingLinkResolutionSessionTest.kt 13
@@ -94,7 +92,7 @@ core/src/test/kotlin/app/linkpoint/core/WorldMapProtocolAndLandmarksTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/WorldObjectInteractionTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/image/LocalTextureRegistryTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/image/TextureDimensionCapAndDecodeGateTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/image/TextureFetcherRuntimeLimitsTest.kt 9
+core/src/test/kotlin/app/linkpoint/core/image/TextureFetcherRuntimeLimitsTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryBulkOperationsTest.kt 22
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryMutationsSessionTest.kt 79
 core/src/test/kotlin/app/linkpoint/core/inventory/InventoryPermissionsAndPropertiesTest.kt 1
