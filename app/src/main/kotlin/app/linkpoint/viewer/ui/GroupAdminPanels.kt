@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -84,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1409,10 +1411,15 @@ internal fun RoleEditorDialog(
                 )
             }
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                // Mirror c1177 / iOS s2108: role-editor validation
+                // error migrates to ThemedInline banner -- error
+                // assertive, no bottom action, explicit bodySmall
+                // (footnote analog), group_role_editor_error
+                // testTag kept.
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_role_editor_error"),
                 )
