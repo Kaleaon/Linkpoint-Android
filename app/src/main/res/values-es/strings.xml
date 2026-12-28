@@ -2289,6 +2289,7 @@
     <string name="phototools_show_ui_summary">Incluir superposiciones del visor y el saldo de L$ en capturas 2D</string>
     <string name="phototools_status_capturing_2d">Capturando instantánea 2D…</string>
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">Guardado %1$s (%2$d×%3$d, limitado por el dispositivo)</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
     <string name="phototools_status_upload_failed">Descarga fallada: %1$s</string>
     <string name="phototools_video_audio_mute">Silenciar</string>

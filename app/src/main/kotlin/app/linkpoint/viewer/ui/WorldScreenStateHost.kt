@@ -1330,6 +1330,7 @@ internal class WorldScreenState(
                 if (suppressHuds || suppressSplitForCapture || captureViewerUi) {
                     delay(80)
                 }
+                var clampedDimensions: Pair<Int, Int>? = null
                 runPhototools2dSnapshot(
                     format = format,
                     resolution = resolution,
@@ -1358,13 +1359,45 @@ internal class WorldScreenState(
                             thermalProtectionActive = thermalProtectionActive,
                             showUiInSnapshot = captureViewerUi,
                             hostWindowView = hostWindowView,
+                            offscreenCaptureProvider = if (
+                                !captureViewerUi &&
+                                renderer.isOffscreenSnapshotEligible()
+                            ) {
+                                { width, height ->
+                                    renderer.captureOffscreenSnapshotBitmap(
+                                        width = width,
+                                        height = height,
+                                        preferredColorSpace = preferredColorSpace,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            maxOffscreenDimensionPx = renderer.resolveMaxOffscreenSnapshotDimensionPx()
+                                .takeIf { it > 0 }
+                                ?: SnapshotCapture.MAX_CUSTOM_DIMENSION_STANDARD_PX,
+                            onResolutionClamped = { _, _, actualW, actualH ->
+                                clampedDimensions = actualW to actualH
+                            },
                         )
                     },
                     onCapturingChanged = { capturingPhoto = it },
                     onHaptic = performHaptic,
                     onStatus = { captureStatus = it },
                     statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
-                    statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
+                    statusSaved = { saved ->
+                        val clamped = clampedDimensions
+                        if (clamped != null) {
+                            ctx.getString(
+                                R.string.phototools_status_saved_2d_clamped,
+                                saved,
+                                clamped.first,
+                                clamped.second,
+                            )
+                        } else {
+                            ctx.getString(R.string.phototools_status_saved_2d, saved)
+                        }
+                    },
                     statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
                     onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
                 )

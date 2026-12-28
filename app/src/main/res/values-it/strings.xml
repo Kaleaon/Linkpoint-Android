@@ -2289,6 +2289,7 @@
     <string name="phototools_show_ui_summary">Includi sovrapposizioni del viewer e saldo L$ negli scatti 2D</string>
     <string name="phototools_status_capturing_2d">Acquisizione istantanea 2D…</string>
     <string name="phototools_status_saved_2d">%1$s salvata in Pictures/Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">%1$s salvata (%2$d×%3$d, limitata dal dispositivo)</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>
     <string name="phototools_status_upload_failed">Caricamento non riuscito: %1$s</string>
     <string name="phototools_video_audio_mute">Muto</string>

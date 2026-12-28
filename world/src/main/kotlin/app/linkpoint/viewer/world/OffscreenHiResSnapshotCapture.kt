@@ -1,0 +1,369 @@
+package app.linkpoint.viewer.world
+
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import androidx.core.graphics.createBitmap
+import app.linkpoint.core.DeviceTier
+import com.google.android.filament.Camera
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.RenderTarget
+import com.google.android.filament.Texture
+import com.google.android.filament.View
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+
+/** Reason why a snapshot capture routed to the `PixelCopy` fallback instead of offscreen Filament rendering. */
+enum class OffscreenSnapshotFallbackReason {
+    UI_OVERLAY_REQUESTED,
+    PASSTHROUGH_ACTIVE,
+    RENDERER_UNSUPPORTED,
+    INVALID_DIMENSIONS,
+    WITHIN_VIEWPORT_DIMENSIONS,
+}
+
+/**
+ * Pure-Kotlin routing and dimension-clamping plan for high-resolution offscreen Filament snapshots.
+ */
+data class OffscreenSnapshotCapturePlan(
+    val useOffscreen: Boolean,
+    val renderWidth: Int,
+    val renderHeight: Int,
+    val clampedTargetWidth: Int,
+    val clampedTargetHeight: Int,
+    val requestedWidth: Int,
+    val requestedHeight: Int,
+    val clampedByDeviceLimit: Boolean,
+    val effectiveMaxDimensionPx: Int,
+    val fallbackReason: OffscreenSnapshotFallbackReason?,
+)
+
+/**
+ * Pure-Kotlin policy helpers for high-resolution offscreen Filament snapshot routing,
+ * GPU/memory dimension clamping, and bottom-up RGBA8 readback decoding.
+ */
+object OffscreenHiResSnapshotPolicy {
+
+    /** Safe offscreen render ceiling on low-RAM / constrained devices (<= 4 GiB or `isLowRamDevice`). */
+    const val LOW_RAM_OFFSCREEN_MAX_DIMENSION_PX: Int = 2048
+
+    /** Safe offscreen render ceiling on standard / high-RAM devices (> 4 GiB). */
+    const val HIGH_RAM_OFFSCREEN_MAX_DIMENSION_PX: Int = SnapshotCapture.MAX_CUSTOM_DIMENSION_STANDARD_PX
+
+    /** Physical RAM threshold (4 GiB) below/at which offscreen snapshots clamp to 2048px. */
+    const val LOW_RAM_THRESHOLD_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+    /**
+     * Resolve the maximum safe offscreen snapshot edge dimension in pixels from the GPU's
+     * maximum supported 2D texture dimension (`GL_MAX_TEXTURE_SIZE`) and device RAM/tier limits.
+     */
+    fun resolveMaxOffscreenDimensionPx(
+        gpuMaxTextureSizePx: Int,
+        deviceTier: DeviceTier,
+        totalPhysicalRamBytes: Long,
+        isLowRamDevice: Boolean,
+    ): Int {
+        val isMemoryConstrained = isLowRamDevice ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+            (totalPhysicalRamBytes in 1L..LOW_RAM_THRESHOLD_BYTES)
+        val memoryCeiling = if (isMemoryConstrained) {
+            LOW_RAM_OFFSCREEN_MAX_DIMENSION_PX
+        } else {
+            HIGH_RAM_OFFSCREEN_MAX_DIMENSION_PX
+        }
+        val gpuCeiling = if (gpuMaxTextureSizePx > 0) {
+            gpuMaxTextureSizePx
+        } else {
+            HIGH_RAM_OFFSCREEN_MAX_DIMENSION_PX
+        }
+        return minOf(memoryCeiling, gpuCeiling).coerceAtLeast(SnapshotCapture.MIN_CUSTOM_DIMENSION_PX)
+    }
+
+    /**
+     * Clamp `[requestedWidth] x [requestedHeight]` so its longest edge does not exceed
+     * [maxDimensionPx] while preserving the exact aspect ratio.
+     *
+     * Returns `(clampedWidth, clampedHeight, wasClamped)`.
+     */
+    fun clampDimensionsPreservingAspect(
+        requestedWidth: Int,
+        requestedHeight: Int,
+        maxDimensionPx: Int,
+    ): Triple<Int, Int, Boolean> {
+        if (requestedWidth <= 0 || requestedHeight <= 0) {
+            return Triple(0, 0, false)
+        }
+        val limit = maxDimensionPx.coerceAtLeast(SnapshotCapture.MIN_CUSTOM_DIMENSION_PX)
+        val longest = maxOf(requestedWidth, requestedHeight)
+        if (longest <= limit) {
+            return Triple(requestedWidth, requestedHeight, false)
+        }
+        val scale = limit.toDouble() / longest.toDouble()
+        val clampedW = (requestedWidth * scale).roundToInt().coerceIn(1, limit)
+        val clampedH = (requestedHeight * scale).roundToInt().coerceIn(1, limit)
+        return Triple(clampedW, clampedH, true)
+    }
+
+    /**
+     * Decide whether a 2D snapshot should render through a dedicated offscreen Filament
+     * `RenderTarget` pass or fall back to live-surface `PixelCopy`.
+     */
+    fun planCapture(
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+        resolution: SnapshotResolution,
+        customSize: CustomSnapshotSize? = null,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        showUiInSnapshot: Boolean = false,
+        passthroughActive: Boolean = false,
+        offscreenCaptureSupported: Boolean = true,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        maxOffscreenDimensionPx: Int = HIGH_RAM_OFFSCREEN_MAX_DIMENSION_PX,
+    ): OffscreenSnapshotCapturePlan {
+        val safeMax = maxOffscreenDimensionPx.coerceAtLeast(SnapshotCapture.MIN_CUSTOM_DIMENSION_PX)
+        if (liveViewportWidth <= 0 || liveViewportHeight <= 0) {
+            return OffscreenSnapshotCapturePlan(
+                useOffscreen = false,
+                renderWidth = 0,
+                renderHeight = 0,
+                clampedTargetWidth = 0,
+                clampedTargetHeight = 0,
+                requestedWidth = 0,
+                requestedHeight = 0,
+                clampedByDeviceLimit = false,
+                effectiveMaxDimensionPx = safeMax,
+                fallbackReason = OffscreenSnapshotFallbackReason.INVALID_DIMENSIONS,
+            )
+        }
+        val (requestedW, requestedH) = SnapshotImageProcessing.computeTargetDimensions(
+            srcWidth = liveViewportWidth,
+            srcHeight = liveViewportHeight,
+            resolution = resolution,
+            deviceTier = deviceTier,
+            customSize = customSize,
+        )
+        fun fallback(reason: OffscreenSnapshotFallbackReason): OffscreenSnapshotCapturePlan = OffscreenSnapshotCapturePlan(
+            useOffscreen = false,
+            renderWidth = liveViewportWidth,
+            renderHeight = liveViewportHeight,
+            clampedTargetWidth = requestedW,
+            clampedTargetHeight = requestedH,
+            requestedWidth = requestedW,
+            requestedHeight = requestedH,
+            clampedByDeviceLimit = false,
+            effectiveMaxDimensionPx = safeMax,
+            fallbackReason = reason,
+        )
+        if (showUiInSnapshot) return fallback(OffscreenSnapshotFallbackReason.UI_OVERLAY_REQUESTED)
+        if (passthroughActive) return fallback(OffscreenSnapshotFallbackReason.PASSTHROUGH_ACTIVE)
+        if (!offscreenCaptureSupported) return fallback(OffscreenSnapshotFallbackReason.RENDERER_UNSUPPORTED)
+        if (requestedW <= liveViewportWidth && requestedH <= liveViewportHeight) {
+            return fallback(OffscreenSnapshotFallbackReason.WITHIN_VIEWPORT_DIMENSIONS)
+        }
+
+        val (clampedW, clampedH, wasClamped) = clampDimensionsPreservingAspect(
+            requestedWidth = requestedW,
+            requestedHeight = requestedH,
+            maxDimensionPx = safeMax,
+        )
+        val (renderW, renderH) = when (framingMode) {
+            SnapshotFramingMode.CROP -> clampedW to clampedH
+
+            SnapshotFramingMode.FIT -> {
+                val fit = SnapshotImageProcessing.computeFitPlacement(
+                    srcWidth = liveViewportWidth,
+                    srcHeight = liveViewportHeight,
+                    targetWidth = clampedW,
+                    targetHeight = clampedH,
+                )
+                fit.width to fit.height
+            }
+        }
+        if (renderW <= liveViewportWidth && renderH <= liveViewportHeight) {
+            return fallback(OffscreenSnapshotFallbackReason.WITHIN_VIEWPORT_DIMENSIONS)
+        }
+        return OffscreenSnapshotCapturePlan(
+            useOffscreen = true,
+            renderWidth = renderW,
+            renderHeight = renderH,
+            clampedTargetWidth = clampedW,
+            clampedTargetHeight = clampedH,
+            requestedWidth = requestedW,
+            requestedHeight = requestedH,
+            clampedByDeviceLimit = wasClamped,
+            effectiveMaxDimensionPx = safeMax,
+            fallbackReason = null,
+        )
+    }
+
+    /**
+     * Pure-Kotlin Filament renderer state check for on-demand offscreen high-resolution capture.
+     */
+    fun isRenderStateEligible(
+        started: Boolean,
+        destroyed: Boolean,
+        teardownAbandoned: Boolean,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        stereoPreviewEnabled: Boolean,
+        cubemapCaptureActive: Boolean,
+        externalDisplayOnlyMode: Boolean,
+        externalViewportWidth: Int = viewportWidth,
+        externalViewportHeight: Int = viewportHeight,
+        isSoftwareGlRenderer: Boolean = false,
+    ): Boolean {
+        val activeW = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
+        val activeH = if (externalDisplayOnlyMode) externalViewportHeight else viewportHeight
+        if (!started || destroyed || teardownAbandoned || isSoftwareGlRenderer) return false
+        if (activeW <= 0 || activeH <= 0) return false
+        if (stereoPreviewEnabled || cubemapCaptureActive) return false
+        return true
+    }
+
+    /**
+     * Convert tightly packed RGBA8 bytes returned by Filament `Renderer.readPixels` into Android
+     * `ARGB_8888` pixel ints. Flips rows vertically when [isBottomUp] is `true` (Filament
+     * `readPixels` bottom-left origin convention).
+     */
+    fun decodeRgba8ToArgbPixels(
+        rgbaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        isBottomUp: Boolean = true,
+    ): IntArray {
+        require(width > 0 && height > 0) { "Dimensions must be positive (${width}x$height)" }
+        val expectedBytes = width * height * 4
+        require(rgbaBytes.size >= expectedBytes) {
+            "RGBA8 buffer too small: ${rgbaBytes.size} < $expectedBytes"
+        }
+        val argb = IntArray(width * height)
+        val rowStride = width * 4
+        for (dstY in 0 until height) {
+            val srcY = if (isBottomUp) height - 1 - dstY else dstY
+            var srcOffset = srcY * rowStride
+            var dstOffset = dstY * width
+            for (x in 0 until width) {
+                val r = rgbaBytes[srcOffset].toInt() and 0xFF
+                val g = rgbaBytes[srcOffset + 1].toInt() and 0xFF
+                val b = rgbaBytes[srcOffset + 2].toInt() and 0xFF
+                val a = rgbaBytes[srcOffset + 3].toInt() and 0xFF
+                argb[dstOffset] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                srcOffset += 4
+                dstOffset++
+            }
+        }
+        return argb
+    }
+
+    /**
+     * Build an Android [Bitmap] (`ARGB_8888`, preserving [preferredColorSpace] when supplied)
+     * from tightly packed Filament RGBA8 readback bytes.
+     */
+    fun decodeRgba8ToBitmap(
+        rgbaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        preferredColorSpace: ColorSpace? = null,
+        isBottomUp: Boolean = true,
+    ): Bitmap {
+        val pixels = decodeRgba8ToArgbPixels(rgbaBytes, width, height, isBottomUp)
+        val bitmap = if (preferredColorSpace != null) {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return bitmap
+    }
+}
+
+internal class OffscreenSnapshotGpuResources(
+    val colorTexture: Texture,
+    val depthTexture: Texture,
+    val renderTarget: RenderTarget,
+    val offscreenView: View,
+    val cameraEntity: Int,
+) : HdrCaptureResourceHandle {
+    private val releaseGuard = HdrCaptureReleaseGuard()
+
+    override val isReleased: Boolean
+        get() = releaseGuard.isReleased
+
+    override fun markAbandoned() {
+        releaseGuard.markAbandoned()
+    }
+
+    fun release(engine: Engine, textureDestroyer: FilamentTextureDestroyer) {
+        val _ = releaseGuard.releaseOnce {
+            val _ = runCatching {
+                offscreenView.colorGrading = null
+                offscreenView.scene = null
+                offscreenView.camera = null
+                offscreenView.renderTarget = null
+                engine.destroyView(offscreenView)
+            }
+            val _ = runCatching { engine.destroyRenderTarget(renderTarget) }
+            val _ = runCatching { engine.destroyCameraComponent(cameraEntity) }
+            val _ = runCatching { EntityManager.get().destroy(cameraEntity) }
+            textureDestroyer.enqueue(colorTexture)
+            textureDestroyer.enqueue(depthTexture)
+        }
+    }
+}
+
+internal class PendingHiResSnapshotRequest(
+    val width: Int,
+    val height: Int,
+    val preferredColorSpace: ColorSpace?,
+    private val onComplete: (Bitmap?) -> Unit,
+) {
+    val cancelled = AtomicBoolean(false)
+    private val completed = AtomicBoolean(false)
+
+    fun finish(bitmap: Bitmap?) {
+        if (completed.compareAndSet(false, true)) {
+            onComplete(bitmap)
+        } else if (bitmap != null && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+    }
+}
+
+/**
+ * Executes the completion and cleanup lifecycle for an asynchronous offscreen high-resolution
+ * snapshot `readRenderTargetPixels` callback. Always clears the direct readback buffer in
+ * `finally`, schedules native Filament cleanup on the engine thread via [scheduleNativeCleanup],
+ * and skips native Filament destruction whenever [teardownAbandoned] is `true`.
+ */
+internal fun <T : HdrCaptureResourceHandle, B> finishOffscreenSnapshotReadbackCallback(
+    cancelled: Boolean,
+    destroyed: Boolean,
+    teardownAbandoned: () -> Boolean,
+    hasBuffer: Boolean,
+    decodeBitmap: () -> B?,
+    finishRequest: (B?) -> Unit,
+    clearBuffer: () -> Unit,
+    tracker: HdrCaptureResourceTracker<T>,
+    handle: T,
+    scheduleNativeCleanup: (() -> Unit) -> Unit,
+    releaseNative: (T) -> Unit,
+) {
+    try {
+        if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
+            finishRequest(null)
+        } else {
+            finishRequest(decodeBitmap())
+        }
+    } catch (_: Throwable) {
+        finishRequest(null)
+    } finally {
+        clearBuffer()
+        if (teardownAbandoned()) {
+            tracker.finishHandle(handle, teardownAbandoned = true, releaseNative = releaseNative)
+        } else {
+            scheduleNativeCleanup {
+                tracker.finishHandle(handle, teardownAbandoned(), releaseNative)
+            }
+        }
+    }
+}

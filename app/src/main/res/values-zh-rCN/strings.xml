@@ -2117,6 +2117,7 @@
     <string name="phototools_show_ui_summary">在 2D 快照中包含查看器界面和 L$ 余额</string>
     <string name="phototools_status_capturing_2d">抓取 2D 快照…</string>
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
+    <string name="phototools_status_saved_2d_clamped">已保存 %1$s（%2$d×%3$d，已按设备上限调整）</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
     <string name="phototools_video_audio_mute">静音</string>

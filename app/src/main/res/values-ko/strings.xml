@@ -2117,6 +2117,7 @@
     <string name="phototools_show_ui_summary">2D 스냅샷에 뷰어 오버레이 및 L$ 잔액 포함</string>
     <string name="phototools_status_capturing_2d">2D 스냅 샷을 캡처 …</string>
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">%1$s 저장됨 (%2$d×%3$d, 기기 한도로 제한됨)</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
     <string name="phototools_status_upload_failed">업로드 실패: %1$s</string>
     <string name="phototools_video_audio_mute">음소거</string>

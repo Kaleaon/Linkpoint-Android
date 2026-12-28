@@ -2203,6 +2203,7 @@
     <string name="phototools_show_ui_summary">Viewer-Overlays und L$-Guthaben in 2D-Schnappschüssen einschließen</string>
     <string name="phototools_status_capturing_2d">2D-Snapshot aufnehmen…</string>
     <string name="phototools_status_saved_2d">Speicherte %1$s in Bilder / Linkpoint</string>
+    <string name="phototools_status_saved_2d_clamped">%1$s gespeichert (%2$d×%3$d, auf Gerätelimit begrenzt)</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
     <string name="phototools_status_upload_failed">Upload fehlgeschlagen: %1$s</string>
     <string name="phototools_video_audio_mute">Stumm</string>
