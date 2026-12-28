@@ -13,6 +13,7 @@ import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.AttachmentScriptEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 import java.util.UUID
 
 /** Target budget presets for one-tap reversible Crowd Diet shedding. */
@@ -180,6 +182,7 @@ object CrowdDietPlanner {
         complexityReport: AvatarComplexityReport?,
         scriptReport: AttachmentResourcesReport?,
         isDetachBlockedByRlva: (itemId: UUID?, localId: Long?, pointId: Int) -> String? = { _, _, _ -> null },
+        locale: Locale = Locale.getDefault(),
     ): CrowdDietPlan {
         val scriptEntries = scriptReport?.attachments.orEmpty()
         val scriptByObjectId = HashMap<UUID, AttachmentScriptEntry>(scriptEntries.size)
@@ -201,7 +204,7 @@ object CrowdDietPlanner {
                 ""
             }
             val displayName = att.displayName?.takeIf { it.isNotBlank() }
-                ?: pointLabel.ifBlank { "Attachment" }
+                ?: pointLabel
             val matchedScript = att.fullId?.let(scriptByObjectId::get)
                 ?: att.attachItemId?.let(scriptByObjectId::get)
                 ?: scriptByPointAndName[normalizeKey(pointLabel) to normalizeKey(displayName)]
@@ -238,19 +241,22 @@ object CrowdDietPlanner {
             )
         }
 
+        val nameComparator = LocaleCollation.stringComparator(locale)
         val ranked = when (preset) {
             CrowdDietPreset.UNDER_80K_ARC -> candidates.sortedWith(
                 compareByDescending<CrowdDietCandidate> { it.combinedRankScore }
                     .thenByDescending { it.arcScore }
                     .thenByDescending { it.scriptMemoryBytes }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name }
+                    .thenBy { it.name },
             )
 
             CrowdDietPreset.TRIM_HEAVY_SCRIPTS -> candidates.sortedWith(
                 compareByDescending<CrowdDietCandidate> { it.scriptMemoryBytes > 0L }
                     .thenByDescending { it.scriptMemoryBytes }
                     .thenByDescending { it.arcScore }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name }
+                    .thenBy { it.name },
             )
         }
 
@@ -418,13 +424,7 @@ class CrowdDietController(
         )
 
         if (plan.candidatesToShed.isEmpty()) {
-            val lockedSlots = plan.lockedCandidates.map { cand ->
-                TryOnBlockedSlot(
-                    slotLabel = cand.pointLabel.ifBlank { cand.name },
-                    reason = cand.rlvaBlockReason ?: "Detaching is restricted by RLVa",
-                    pointId = cand.pointId.takeIf { it > 0 },
-                )
-            }
+            val lockedSlots = lockedSlotsFrom(plan.lockedCandidates)
             val notice = when {
                 lockedSlots.isNotEmpty() && plan.exceedsSelectedTarget -> formatBlockedNotice(lockedSlots, isRestore = false)
 
@@ -493,13 +493,7 @@ class CrowdDietController(
             throw t
         }
 
-        val preLockedSlots = plan.lockedCandidates.map { cand ->
-            TryOnBlockedSlot(
-                slotLabel = cand.pointLabel.ifBlank { cand.name },
-                reason = cand.rlvaBlockReason ?: "Detaching is restricted by RLVa",
-                pointId = cand.pointId.takeIf { it > 0 },
-            )
-        }
+        val preLockedSlots = lockedSlotsFrom(plan.lockedCandidates)
         val allBlocked = (batchResult.blockedSlots + preLockedSlots).distinctBy { it.pointId ?: it.slotLabel }
 
         val newlyShed = reversibleCandidates.filter { cand ->
@@ -593,7 +587,6 @@ class CrowdDietController(
             return@withLock TryOnRevertResult()
         }
         if (!gateway.isConnected()) {
-            val msg = "Not connected to Second Life"
             _state.value = current.copy(
                 lastNotice = UiText.StringResource(
                     ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED),
@@ -601,7 +594,6 @@ class CrowdDietController(
                 lastNoticeIsError = true,
             )
             return@withLock TryOnRevertResult(
-                failureMessage = msg,
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
@@ -716,6 +708,14 @@ class CrowdDietController(
         }
     }
 
+    private fun lockedSlotsFrom(lockedCandidates: List<CrowdDietCandidate>): List<TryOnBlockedSlot> = lockedCandidates.map { cand ->
+        TryOnBlockedSlot(
+            slotLabel = cand.pointLabel.ifBlank { cand.name },
+            reason = cand.rlvaBlockReason ?: ViewerHostStringKey.CROWD_DIET_RLVA_DETACH_RESTRICTED.fallbackText,
+            pointId = cand.pointId.takeIf { it > 0 },
+        )
+    }
+
     private fun formatBlockedNotice(
         blockedSlots: List<TryOnBlockedSlot>,
         isRestore: Boolean,
@@ -726,7 +726,8 @@ class CrowdDietController(
             when {
                 wearableType != null -> UiText.StringResource(ViewerHostBridge.wearableTypeLabelRes(wearableType))
                 pointId != null -> ViewerHostBridge.attachmentPointLabelUiText(pointId)
-                else -> UiText.DynamicString(slot.slotLabel)
+                slot.slotLabel.isNotBlank() -> UiText.DynamicString(slot.slotLabel)
+                else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_ATTACHMENT_POINT_GENERIC))
             }
         }.distinct()
         val joinedSlots = slotLabels.reduce { acc, item ->

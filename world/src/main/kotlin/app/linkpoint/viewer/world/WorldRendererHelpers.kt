@@ -160,6 +160,95 @@ private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
 }
 
 /**
+ * Returns `true` when a face must rebind due to a screen-space refraction (`prim_lit_refract`)
+ * tier or eligibility transition.
+ *
+ * Ineligible faces (HUD, fullbright, unlit, unlit-only renderer, non-positive/non-finite
+ * transmission) and non-refractable alpha paths (hidden, masked, highlight-transparent) never
+ * request an upgrade to `prim_lit_refract`, preventing repeated rebinds on steady-state passes.
+ */
+internal fun shouldRebindForRefractTierChange(
+    hud: Boolean,
+    fullbright: Boolean,
+    isUnlit: Boolean,
+    allowLit: Boolean,
+    transmissionFactor: Float,
+    appliedShaderPath: String,
+    allowLitRefraction: Boolean,
+): Boolean {
+    val appliedRefract = appliedShaderPath == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    val refractEligible = !hud &&
+        !fullbright &&
+        !isUnlit &&
+        allowLit &&
+        transmissionFactor.isFinite() &&
+        transmissionFactor > 0f
+    if (!refractEligible) return appliedRefract
+    if (appliedRefract) return !allowLitRefraction
+    if (!allowLitRefraction) return false
+    return when (appliedShaderPath) {
+        "",
+        "hidden",
+        "hidden_avatar_reveal_gate",
+        WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT,
+        "prim_mask",
+        "prim_lit_mask",
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        -> false
+
+        else -> true
+    }
+}
+
+/**
+ * Returns `true` when a BoM skin attachment face must rebind between standard lit (`prim_lit` /
+ * `prim_lit_mask`) and dedicated subsurface skin (`avatar_skin_sss` / `avatar_skin_sss_mask`)
+ * shaders due to optional material attachment, thermal/tier changes, or eligibility changes.
+ */
+internal fun shouldRebindForBomSkinSssTierChange(
+    bomSkinSssEligible: Boolean,
+    appliedShaderPath: String,
+    allowOpaqueSubsurface: Boolean,
+    allowMaskedSubsurface: Boolean,
+): Boolean {
+    val appliedBomSss = appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
+        appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+    return (!bomSkinSssEligible && appliedBomSss) || (
+        bomSkinSssEligible && (
+            (appliedShaderPath == "prim_lit" && allowOpaqueSubsurface) ||
+                (appliedShaderPath == "prim_lit_mask" && allowMaskedSubsurface) ||
+                (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !allowOpaqueSubsurface) ||
+                (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !allowMaskedSubsurface)
+            )
+        )
+}
+
+/**
+ * Shared shader-tier change predicate used by both the pre-fetch and post-fetch early-return
+ * guards in `WorldRendererMaterialTextureDelegate.refreshTextures` so resident faces never skip
+ * shader rebinding when an optional material warms up or a runtime tier changes.
+ */
+internal fun hasRefreshFaceShaderTierChange(
+    gateStateChanged: Boolean,
+    mirrorTierChanged: Boolean,
+    refractTierChanged: Boolean,
+    bomSkinSssTierChanged: Boolean,
+    coreLitMaterialChanged: Boolean,
+    localProbeBucketChanged: Boolean,
+    extProbeUpgradePending: Boolean,
+    blendTierChanged: Boolean,
+): Boolean = gateStateChanged ||
+    mirrorTierChanged ||
+    refractTierChanged ||
+    bomSkinSssTierChanged ||
+    coreLitMaterialChanged ||
+    localProbeBucketChanged ||
+    extProbeUpgradePending ||
+    blendTierChanged
+
+/**
  * Whether PBR emissive textures are allowed for a face.
  *
  * HUD prims are always exempt from secondary-map stripping so HUD UI elements retain their
@@ -350,6 +439,7 @@ internal fun resolveStaticGeometryKey(
     meshLod: String?,
     heightmap: Heightmap? = null,
 ): SharedGeometryKey? {
+    if (o.isAvatar) return SharedGeometryKey.AvatarJellyDollSilhouette
     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
     if (PCode.isFoliage(o.pcode)) {
         val detailTier = MeshLod.detailFromName(meshLod) ?: 3
@@ -390,12 +480,16 @@ fun computeWorldObjectSignature(
     pbrOverridesHash: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
     foliageTerrainKey: Long = 0L,
+    isJellyDolled: Boolean = false,
 ): Int {
     // System avatars keep a stable entity signature across appearance changes; baked textures
     // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
+    // JellyDoll state IS included so transitioning between full-detail and silhouette triggers
+    // clean renderable replacement.
     if (o.isAvatar) {
         val gpuFlag = if (gpuSkinningEnabled) 1 else 0
-        return 0x41564154 xor gpuFlag
+        val jellyFlag = if (isJellyDolled) 2 else 0
+        return 0x41564154 xor gpuFlag xor jellyFlag
     }
     var h = o.params.hashCode()
     h = h * 31 + o.pcode

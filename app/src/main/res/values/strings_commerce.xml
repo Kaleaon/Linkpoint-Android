@@ -62,13 +62,20 @@
     <string name="commerce_grid_search_activated_tag">Activated tag for %1$s</string>
     <string name="commerce_grid_search_apply_filters">Apply Filters</string>
     <string name="commerce_grid_search_badge_auction">Auction</string>
+    <string name="commerce_grid_search_badge_auto_renew">Auto-renew</string>
     <string name="commerce_grid_search_badge_for_sale">For Sale</string>
+    <string name="commerce_grid_search_badge_live_now">Live now</string>
     <string name="commerce_grid_search_badge_member">Member</string>
     <string name="commerce_grid_search_badge_offered">Offered</string>
+    <string name="commerce_grid_search_badge_starting_soon">Starting soon</string>
+    <string name="commerce_grid_search_badge_today">Today</string>
+    <string name="commerce_grid_search_badge_tomorrow">Tomorrow</string>
     <string name="commerce_grid_search_cancel">Cancel</string>
     <string name="commerce_grid_search_category_any">Any</string>
     <string name="commerce_grid_search_category_chip">Category: %1$s</string>
+    <string name="commerce_grid_search_classified_created">Created %1$s</string>
     <string name="commerce_grid_search_classified_details_unavailable">Classified details unavailable</string>
+    <string name="commerce_grid_search_classified_expires">Expires %1$s</string>
     <string name="commerce_grid_search_clear">Clear search</string>
     <string name="commerce_grid_search_clear_action">Clear</string>
     <string name="commerce_grid_search_confirm_join_l">Confirm Join (L$%1$s)</string>
@@ -111,6 +118,7 @@
     <string name="commerce_grid_search_land_type">Land Type</string>
     <string name="commerce_grid_search_land_type_estate">Estate</string>
     <string name="commerce_grid_search_land_type_mainland">Mainland</string>
+    <string name="commerce_grid_search_linden_price" translatable="false">L$%1$s</string>
     <string name="commerce_grid_search_listing_fee">Listing fee: %1$s</string>
     <string name="commerce_grid_search_loading">Loading</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>

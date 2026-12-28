@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,19 +12,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class LslScriptEditorLogicTest {
 
-    private fun readEditorSource(): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-        )
-        return candidates.firstOrNull { it.isFile }?.readText()
-            ?: error("Could not locate LslScriptEditorDialog.kt from ${File(".").absolutePath}")
-    }
+    private fun readEditorSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
     @Test
     fun canSaveBlocksWhileLoadingSavingOrLoadErrorPresent() {
@@ -161,6 +154,42 @@ class LslScriptEditorLogicTest {
         store.clear()
         assertEquals(0, store.entryCount)
         assertEquals(0, store.retainedBytes)
+    }
+
+    @Test
+    fun scriptEditorDraftStoreBindAccountPreservesSameAccountAndClearsDifferentAccount() {
+        val store = ScriptEditorDraftStore(maxEntries = 4, maxTotalBytes = 1024)
+        val itemA = UUID.randomUUID()
+        val itemB = UUID.randomUUID()
+
+        store.bindAccount("agni:alice.resident")
+        store.put(itemA, "default { state_entry() {} }")
+        val initialBytes = store.retainedBytes
+        assertTrue(initialBytes > 0)
+
+        // Blank account keys are ignored without clearing existing drafts
+        store.bindAccount("   ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Re-binding the same normalized account key preserves drafts and retainedBytes
+        store.bindAccount("  agni:alice.resident  ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(1, store.entryCount)
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Binding a different account clears all drafts and resets retainedBytes to zero
+        store.bindAccount("osgrid:bob.resident")
+        assertNull(store.get(itemA))
+        assertEquals(0, store.entryCount)
+        assertEquals(0, store.retainedBytes)
+
+        // Subsequent clear() resets bound account so a future bind does not spuriously wipe new drafts
+        store.clear()
+        store.put(itemB, "integer x = 1;")
+        store.bindAccount("agni:alice.resident")
+        assertEquals("integer x = 1;", store.get(itemB))
+        assertEquals(1, store.entryCount)
     }
 
     @Test

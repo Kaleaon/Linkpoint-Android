@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
@@ -53,10 +55,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -67,44 +69,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class FilamentSharedCoreTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldModeBanners.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun nativeBufferPoolBucketsAndReusesPowerOfTwoSlabs() {
@@ -691,7 +656,10 @@ class FilamentSharedCoreTest {
 
         val renderThread = Thread {
             try {
-                startGate.await()
+                assertTrue(
+                    "Timed out waiting for startGate",
+                    startGate.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 var nowNanos = 1_000_000_000L
                 val remotePool = (1..12).map { idx ->
                     SimObject(
@@ -727,7 +695,10 @@ class FilamentSharedCoreTest {
 
         val uiThread = Thread {
             try {
-                startGate.await()
+                assertTrue(
+                    "Timed out waiting for startGate",
+                    startGate.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                )
                 for (i in 0 until iterations) {
                     if (i % 15 == 14) {
                         coordinator.requestSelfSkeletonReset(selfId)
@@ -821,10 +792,10 @@ class FilamentSharedCoreTest {
 
     @Test
     fun avatarRendererAndGlesSharePoseCoordinatorPoserWiringAndJellyDollGuard() {
-        val sharedCoordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseCoordinator.kt")
-        val avatarRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/AvatarRenderer.kt")
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val sharedCoordinator = loadPackage("world", "app.linkpoint.viewer.world.shared")
+        val avatarRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertFalse("SharedAvatarPoseCoordinator must stay free of Filament imports", sharedCoordinator.contains("com.google.android.filament"))
         assertFalse("SharedAvatarPoseCoordinator must stay free of OpenGL ES imports", sharedCoordinator.contains("android.opengl"))
@@ -855,12 +826,12 @@ class FilamentSharedCoreTest {
 
     @Test
     fun filamentAndGlesEnginesShareUnifiedCoreWarmupAndFallbackUi() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val geometry = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Geometry.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val geometry = loadPackage("world", "app.linkpoint.viewer.world")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue("WorldRenderer must use SharedSceneCuller", worldRenderer.contains("SharedSceneCuller.collectCandidates("))
         assertTrue("WorldRenderer must use LocalLightBudgeter", worldRenderer.contains("LocalLightBudgeter.selectTopLightsInto("))
@@ -1087,7 +1058,7 @@ class FilamentSharedCoreTest {
 
     @Test
     fun glesWorldRendererInvalidatesRetainedDrawCacheOnBomHiddenSlotChanges() {
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must invalidate retainedDrawCache when refreshHiddenClassicSlots reports changes",
             glesRenderer.contains("avatarTracker.refreshHiddenClassicSlots(") &&
@@ -1213,7 +1184,7 @@ class FilamentSharedCoreTest {
 
     @Test
     fun worldRendererTracksMaterialCompletionsAndFlexiOwnerAvatarIds() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer must track lastMaterialCompletionVersion in doFrame and reset it in destroy",
             worldRenderer.contains("internal var lastMaterialCompletionVersion = -1L") &&
@@ -1771,16 +1742,43 @@ class FilamentSharedCoreTest {
         assertSame(morphAfterVp2, st.shapeMorph)
         assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
         assertEquals(revAfterVp2, st.poseRevision)
+
+        // Adjacent signed bytes differing by -1 and +31 have the same polynomial hash.
+        // A collision still changes height and must invalidate the cached morph and pose.
+        val vpCollision = vp2.copyOf()
+        vpCollision[VisualParams.IDX_HEIGHT] = 239.toByte()
+        vpCollision[VisualParams.IDX_HEIGHT + 1] = 159.toByte()
+        assertEquals(vp2.contentHashCode(), vpCollision.contentHashCode())
+        assertFalse(vp2.contentEquals(vpCollision))
+        scene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = vpCollision,
+            appearanceVersion = 4,
+            cofVersion = 4,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertNotEquals(morphAfterVp2.heightScale, st.shapeMorph.heightScale)
+        assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
+        assertEquals(revAfterVp2 + 1L, st.poseRevision)
     }
 
     @Test
     fun hudMaterialsAreIsolatedFromWorldLightingAndWaterFog() {
-        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val materialsSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         // Materials.face accepts hud flag, forces fullbright, initializes neutral lighting, and disables blend water fog.
-        val faceBody = materialsSrc.substringAfter("fun face(").substringBefore("fun faceLit(")
-        assertTrue("Materials.face must accept hud: Boolean = false", faceBody.contains("hud: Boolean = false"))
+        val faceBody = materialsSrc.substringAfter("fun Materials.faceImpl(").substringBefore("internal fun Materials.faceLitBlendImpl(")
+        assertTrue("Materials.face must accept hud: Boolean = false", materialsSrc.contains("hud: Boolean = false"))
         assertTrue("Materials.face must pass hud to UnlitMaterialKey.of", faceBody.contains("hud = hud"))
         assertTrue(
             "Materials.face must force uFullbright = 1f for HUDs, fullbright, and KHR_materials_unlit",
@@ -1792,15 +1790,41 @@ class FilamentSharedCoreTest {
         assertTrue("Materials must use -1e6f sentinel for disabled HUD water fog", materialsSrc.contains("NO_WATER_FOG_HEIGHT: Float = -1e6f"))
 
         // Materials.relight and Materials.refog must skip HUD keys.
-        val relightBody = materialsSrc.substringAfter("fun relight(l: Lighting)").substringBefore("private fun applyCachedLitGlobals(")
+        val relightBody = materialsSrc.substringAfter("fun Materials.relightImpl(l: Lighting)").substringBefore("internal fun Materials.applyCachedLitGlobals(")
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
-        val refogBody = materialsSrc.substringAfter("fun refog(l: Lighting)").substringBefore("private fun applyFogParams(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
+        val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
+        for (snippet in listOf(
+            "UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(",
+            "isHud = { it.hud }",
+            "applyWaterFog = { applyFogParams(it, l) }",
+        )) {
+            assertTrue("Materials.refog must delegate HUD water-fog filtering ($snippet)", refogBody.contains(snippet))
+        }
+        val waterFogTargets = mutableListOf<String>()
+        val activeUnlit = linkedMapOf(
+            true to "hud-face",
+            false to "world-face",
+        )
+        UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+            activeUnlitEntries = activeUnlit.entries,
+            isHud = { it },
+            retiredUnlitInstances = emptyList(),
+            staticBatchUnlitInstances = emptyList(),
+            unlitTerrainInstance = null,
+            particleInstances = emptyList(),
+            isAlive = { true },
+            applyWaterFog = { waterFogTargets.add(it) },
+        )
+        assertEquals(
+            "broadcastWaterFogToUnlitAndParticles must skip HUD entries and fog non-HUD entries",
+            listOf("world-face"),
+            waterFogTargets,
+        )
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
-        val retireBody = materialsSrc.substringAfter("private fun retireFromCache(").substringBefore("fun retireIsolated(")
+        val retireBody = materialsSrc.substringAfter("internal fun Materials.retireFromCache(").substringBefore("internal fun Materials.retireIsolatedImpl(")
         assertTrue("retireFromCache must keep HUD instances in retiredInstances", retireBody.contains("retiredInstances.add(mi)"))
         assertTrue(
             "retireFromCache must exclude key.hud from retiredUnlitInstances and retiredUnlitBlendInstances",

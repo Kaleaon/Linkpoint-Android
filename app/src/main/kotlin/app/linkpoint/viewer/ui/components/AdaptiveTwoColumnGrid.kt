@@ -2,8 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -26,7 +25,7 @@ import app.linkpoint.viewer.ui.resolveAdaptiveColumnCount
 @Composable
 internal fun <T> AdaptiveTwoColumnGrid(
     items: List<T>,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
@@ -34,7 +33,7 @@ internal fun <T> AdaptiveTwoColumnGrid(
     itemContent: @Composable (item: T, itemModifier: Modifier) -> Unit,
 ) {
     val effectiveFontScale = currentEffectiveFontScale()
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val columns = resolveAdaptiveColumnCount(
             containerWidth = maxWidth,
             effectiveFontScale = effectiveFontScale,
@@ -42,28 +41,21 @@ internal fun <T> AdaptiveTwoColumnGrid(
             minTwoColumnWidth = minTwoColumnWidth,
             collapseFontScale = collapseFontScale,
         )
-        Column(
+        // Keep each item's composition and focus target in the same slot when a live
+        // width/font-scale change moves the item between rows. Switching Column/Row
+        // subtrees would dispose the focused control on a fold or split-pane resize.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            maxItemsInEachRow = columns,
         ) {
-            if (columns == 1) {
-                for (item in items) {
-                    itemContent(item, Modifier.fillMaxWidth())
-                }
-            } else {
-                for (rowItems in items.chunked(columns)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-                    ) {
-                        for (item in rowItems) {
-                            itemContent(item, Modifier.weight(1f))
-                        }
-                        if (rowItems.size < columns) {
-                            Spacer(Modifier.weight((columns - rowItems.size).toFloat()))
-                        }
-                    }
-                }
+            for (item in items) {
+                itemContent(item, Modifier.weight(1f))
+            }
+            val remainder = items.size % columns
+            if (remainder != 0) {
+                Spacer(Modifier.weight((columns - remainder).toFloat()))
             }
         }
     }

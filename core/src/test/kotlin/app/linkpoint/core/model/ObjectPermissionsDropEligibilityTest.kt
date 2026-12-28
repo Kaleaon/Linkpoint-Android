@@ -75,8 +75,8 @@ class ObjectPermissionsDropEligibilityTest {
         )
         assertEquals(ObjectPermissionsLogic.TaskDropTargetOwnership.METADATA_PENDING, pendingNoMeta.ownership)
         assertNull(pendingNoMeta.recipientOwnerId)
-        assertFalse(pendingNoMeta.requiresTransferPermission)
-        assertFalse(pendingNoMeta.requiresRlvaShareCheck)
+        assertTrue(pendingNoMeta.requiresTransferPermission)
+        assertTrue(pendingNoMeta.requiresRlvaShareCheck)
 
         val pendingNullAgent = ObjectPermissionsLogic.classifyTaskDropTarget(
             objectProperties = ObjectInspectInfo(
@@ -88,7 +88,8 @@ class ObjectPermissionsDropEligibilityTest {
             agentId = null,
         )
         assertEquals(ObjectPermissionsLogic.TaskDropTargetOwnership.METADATA_PENDING, pendingNullAgent.ownership)
-        assertFalse(pendingNullAgent.requiresTransferPermission)
+        assertTrue(pendingNullAgent.requiresTransferPermission)
+        assertTrue(pendingNullAgent.requiresRlvaShareCheck)
     }
 
     @Test
@@ -120,7 +121,7 @@ class ObjectPermissionsDropEligibilityTest {
             )
         }
 
-        // @share=n blocks group-owned and third-party targets, but allows self-owned and metadata-pending.
+        // @share=n blocks any target not verified as self-owned.
         assertEquals(
             ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE,
             ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
@@ -131,7 +132,7 @@ class ObjectPermissionsDropEligibilityTest {
             ),
         )
         assertEquals(
-            ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.TaskDropEligibility.RLVA_SHARE_RESTRICTED,
             ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
                 target = pendingTarget,
                 canOwnerTransfer = false,
@@ -158,7 +159,25 @@ class ObjectPermissionsDropEligibilityTest {
             ),
         )
 
-        // Transfer permission is required for group-owned and third-party targets when RLVa allows drop.
+        // Transfer permission is required for all non-self targets when RLVa allows drop.
+        assertEquals(
+            ObjectPermissionsLogic.TaskDropEligibility.NO_TRANSFER_PERMISSION,
+            ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
+                target = pendingTarget,
+                canOwnerTransfer = false,
+                rlvaAllowsRez = true,
+                rlvaAllowsShare = true,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE,
+            ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
+                target = pendingTarget,
+                canOwnerTransfer = true,
+                rlvaAllowsRez = true,
+                rlvaAllowsShare = true,
+            ),
+        )
         assertEquals(
             ObjectPermissionsLogic.TaskDropEligibility.NO_TRANSFER_PERMISSION,
             ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(

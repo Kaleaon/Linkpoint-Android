@@ -719,7 +719,16 @@ object LocalSimPhysics {
             (if ((flags and (AgentControl.LEFT_NEG or AgentControl.NUDGE_LEFT_NEG)) != 0L) 1f else 0f)
         val up = (if ((flags and (AgentControl.UP_POS or AgentControl.NUDGE_UP_POS)) != 0L) 1f else 0f) -
             (if ((flags and (AgentControl.UP_NEG or AgentControl.NUDGE_UP_NEG)) != 0L) 1f else 0f)
-        val flying = (flags and AgentControl.FLY) != 0L
+        val prevHalfH = state.halfHeight
+        val mustStayCrouched = if (state.crouching) {
+            val currentSupport = computeSupportHeight(state.x, state.y, state.z, prevHalfH, terrainHeight, colliders)
+            val currentCeiling = computeCeilingHeight(state.x, state.y, state.z, prevHalfH, colliders)
+            max(currentSupport, state.z - prevHalfH) + 2f * STANDING_HALF_HEIGHT > currentCeiling
+        } else {
+            false
+        }
+        val wantFly = (flags and AgentControl.FLY) != 0L
+        val flying = wantFly && !mustStayCrouched
         val fast = input.alwaysRun ||
             (flags and (AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP)) != 0L
 
@@ -733,7 +742,6 @@ object LocalSimPhysics {
         val worldDirX = normForward * cosY - normStrafe * sinY
         val worldDirY = normForward * sinY + normStrafe * cosY
 
-        val prevHalfH = state.halfHeight
         var grounded = state.grounded
         var crouching = state.crouching
         var vz = state.vz
@@ -747,13 +755,6 @@ object LocalSimPhysics {
             val wantJump = (flags and (AgentControl.UP_POS or AgentControl.NUDGE_UP_POS)) != 0L
             wantCrouch = (flags and (AgentControl.UP_NEG or AgentControl.NUDGE_UP_NEG)) != 0L
             if (grounded) {
-                val mustStayCrouched = if (state.crouching && !wantCrouch) {
-                    val currentSupport = computeSupportHeight(state.x, state.y, state.z, prevHalfH, terrainHeight, colliders)
-                    val currentCeiling = computeCeilingHeight(state.x, state.y, state.z, prevHalfH, colliders)
-                    currentSupport + 2f * STANDING_HALF_HEIGHT > currentCeiling
-                } else {
-                    false
-                }
                 if (wantJump && !mustStayCrouched) {
                     vz = JUMP_VELOCITY
                     grounded = false
@@ -763,7 +764,7 @@ object LocalSimPhysics {
                     vz = 0f
                 }
             } else {
-                crouching = false
+                crouching = mustStayCrouched
                 vz = (vz - GRAVITY * dt).coerceAtLeast(-MAX_FALL_SPEED)
             }
         }
@@ -870,8 +871,10 @@ object LocalSimPhysics {
             requiredHeight = 2f * halfH,
         )
         val supportHeight = supportSurface.height
-        if (!flying && grounded && !wantCrouch && (state.crouching || crouching)) {
-            crouching = supportHeight + 2f * STANDING_HALF_HEIGHT > ceilingHeight
+        if (!flying && (state.crouching || crouching)) {
+            val postureBaseZ = max(supportHeight, state.z - prevHalfH)
+            val mustStayCrouchedAtTarget = postureBaseZ + 2f * STANDING_HALF_HEIGHT > ceilingHeight
+            crouching = (grounded && wantCrouch) || mustStayCrouchedAtTarget
             halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
         }
         val floorZ = supportHeight + halfH

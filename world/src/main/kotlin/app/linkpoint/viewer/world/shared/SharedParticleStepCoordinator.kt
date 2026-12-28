@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -46,6 +47,7 @@ class SharedParticleStepCoordinator(
     private val emitterFactory: (ParticleParams) -> ParticleEmitter = { ParticleEmitter(it) },
 ) {
     private class CachedEmitter(
+        val objectId: UUID?,
         var paramsHash: Int,
         var params: ParticleParams,
         val emitter: ParticleEmitter,
@@ -212,6 +214,8 @@ class SharedParticleStepCoordinator(
                     continue
                 }
 
+                val existing = emitters[o.localId]
+                val existingMatchesObject = existing != null && existing.objectId == o.fullId
                 if (isolatedId != o.localId &&
                     !isSelfAtt &&
                     frustumCuller != null &&
@@ -225,19 +229,41 @@ class SharedParticleStepCoordinator(
                         val spanDx = resolvedTarget.x - wt.first.x
                         val spanDy = resolvedTarget.y - wt.first.y
                         val spanDz = resolvedTarget.z - wt.first.z
-                        val cullRadius = 0.5f * sqrt(spanDx * spanDx + spanDy * spanDy + spanDz * spanDz) + baseRadius
+                        val margin = computeTargetedCullMargin(
+                            params = p,
+                            baseRadius = baseRadius,
+                            maxRadius = maxParticleDist,
+                        )
+                        val cullRadius = 0.5f * sqrt(spanDx * spanDx + spanDy * spanDy + spanDz * spanDz) + margin
                         frustumCuller.intersectsSphere(Vec3(midX, midY, midZ), cullRadius)
                     } else {
-                        frustumCuller.intersectsSphere(wt.first, baseRadius)
+                        val liveExtent = if (existingMatchesObject) {
+                            existing.emitter.maxLiveDistanceFrom(wt.first.x, wt.first.y, wt.first.z)
+                        } else {
+                            0f
+                        }
+                        val cloudRadius = computeParticleCloudRadius(
+                            params = p,
+                            wind = wind,
+                            baseRadius = baseRadius,
+                            liveExtent = liveExtent,
+                            maxRadius = maxParticleDist,
+                        )
+                        frustumCuller.intersectsSphere(wt.first, cloudRadius)
                     }
-                    if (!visible) continue
+                    if (!visible) {
+                        if (existingMatchesObject) {
+                            seen += o.localId
+                        }
+                        continue
+                    }
                 }
 
                 seen += o.localId
                 val key = p.hashCode()
-                var cached = emitters[o.localId]
-                if (cached == null) {
-                    cached = CachedEmitter(key, p, emitterFactory(p))
+                var cached = existing
+                if (cached == null || cached.objectId != o.fullId) {
+                    cached = CachedEmitter(o.fullId, key, p, emitterFactory(p))
                     emitters[o.localId] = cached
                 } else if (cached.paramsHash != key || cached.params != p) {
                     cached.emitter.updateParams(p)
@@ -370,6 +396,75 @@ class SharedParticleStepCoordinator(
                 }
             }
             return ids ?: emptySet()
+        }
+
+        /**
+         * Compute a conservative finite bounding-sphere radius for a non-targeted particle cloud
+         * from its [ParticleParams], active region [wind], source prim [baseRadius], and any
+         * cached emitter [liveExtent], clamped to [maxRadius] (or [baseRadius] if larger).
+         */
+        internal fun computeParticleCloudRadius(
+            params: ParticleParams,
+            wind: Vec3,
+            baseRadius: Float,
+            liveExtent: Float = 0f,
+            maxRadius: Float = PARTICLE_DISTANCE,
+        ): Float {
+            val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
+            val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
+            val age = safeNonNegative(params.partMaxAge).toDouble()
+            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val maxSpeed = maxOf(safeAbs(params.burstSpeedMin), safeAbs(params.burstSpeedMax)).toDouble()
+            val accMag = safeVec3Length(params.partAcceleration)
+            val windTravel = if (params.wind) safeVec3Length(wind) * age else 0.0
+            val spriteHalfDiag = computeSpriteHalfDiagonal(params)
+            val parametricRadius = burstRadius + maxSpeed * age + 0.5 * accMag * age * age + windTravel + spriteHalfDiag
+            val liveRadius = safeNonNegative(liveExtent).toDouble() + spriteHalfDiag
+            val combined = maxOf(safeBase.toDouble(), parametricRadius, liveRadius)
+            return if (combined.isFinite()) combined.coerceAtMost(upperBound.toDouble()).toFloat() else upperBound
+        }
+
+        /**
+         * Compute a conservative finite padding radius around a targeted emitter's source-to-target
+         * segment sphere, accounting for source prim [baseRadius], burst spawn radius, and sprite
+         * half-diagonal scale.
+         */
+        internal fun computeTargetedCullMargin(
+            params: ParticleParams,
+            baseRadius: Float,
+            maxRadius: Float = PARTICLE_DISTANCE,
+        ): Float {
+            val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
+            val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
+            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val spriteHalfDiag = computeSpriteHalfDiagonal(params)
+            val margin = safeBase.toDouble() + burstRadius + spriteHalfDiag
+            return if (margin.isFinite()) margin.coerceAtMost(upperBound.toDouble()).toFloat() else upperBound
+        }
+
+        private fun computeSpriteHalfDiagonal(params: ParticleParams): Double {
+            val maxScaleX = if (params.interpScale) {
+                maxOf(safeAbs(params.startScaleX), safeAbs(params.endScaleX))
+            } else {
+                safeAbs(params.startScaleX)
+            }.toDouble()
+            val maxScaleY = if (params.interpScale) {
+                maxOf(safeAbs(params.startScaleY), safeAbs(params.endScaleY))
+            } else {
+                safeAbs(params.startScaleY)
+            }.toDouble()
+            return 0.5 * sqrt(maxScaleX * maxScaleX + maxScaleY * maxScaleY)
+        }
+
+        private fun safeNonNegative(value: Float): Float = if (value.isFinite() && value > 0f) value else 0f
+
+        private fun safeAbs(value: Float): Float = if (value.isFinite()) abs(value) else 0f
+
+        private fun safeVec3Length(v: Vec3): Double {
+            val x = if (v.x.isFinite()) v.x.toDouble() else 0.0
+            val y = if (v.y.isFinite()) v.y.toDouble() else 0.0
+            val z = if (v.z.isFinite()) v.z.toDouble() else 0.0
+            return sqrt(x * x + y * y + z * z)
         }
 
         /**
