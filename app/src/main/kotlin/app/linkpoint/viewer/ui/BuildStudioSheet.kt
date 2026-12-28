@@ -703,7 +703,7 @@ fun BuildStudioSheet(
             notecardError = if (e is IllegalStateException && !session.rlva.canViewNote()) {
                 resources.getString(R.string.core_notice_rlva_viewnote_restricted)
             } else {
-                e.toUserFacingError(errorContext, fallbackMessage = notecardLoadFailedMsg)
+                e.toUserFacingError(context, fallbackMessage = notecardLoadFailedMsg)
             }
         } finally {
             notecardLoading = false
@@ -1884,6 +1884,7 @@ fun BuildStudioSheet(
                     objectId = objId,
                 )
             },
+            translationController = host.chatTranslationController,
         )
     }
 

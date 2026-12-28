@@ -186,11 +186,13 @@ object FilamentRenderPolicy {
         baseSunIntensity: Float,
         lightningBoost: Float = 0f,
         maxIntensity: Float = 240_000f,
+        visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
     ): Float = resolveSunLightIntensityImpl(
         sky = sky,
         baseSunIntensity = baseSunIntensity,
         lightningBoost = lightningBoost,
         maxIntensity = maxIntensity,
+        visualComfort = visualComfort,
     )
 
     /**
@@ -267,6 +269,7 @@ object FilamentRenderPolicy {
         toneMapper: ToneMapperCurve = ToneMapperCurve.NEUTRAL,
         bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
         bloomLensFlare: Boolean = false,
+        visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
     ): FilamentPostProcessPlan = resolvePostProcessImpl(
         glowOn = glowOn,
         auroraSettings = auroraSettings,
@@ -276,6 +279,7 @@ object FilamentRenderPolicy {
         toneMapper = toneMapper,
         bloomAnamorphism = bloomAnamorphism,
         bloomLensFlare = bloomLensFlare,
+        visualComfort = visualComfort,
     )
 
     /**

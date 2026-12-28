@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
-import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport

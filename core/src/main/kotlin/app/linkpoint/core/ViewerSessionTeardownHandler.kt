@@ -277,7 +277,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     _dialogs.value = emptyList()
     clearDialogHistoryAndMacros(fromDisconnect = false)
     _scriptPermissions.value = emptyList()
-    _scriptDebugState.value = scriptDebugStore.clearAll()
+    _scriptDebugState.value = scriptDebugStore.clearAll(clearHistory = true)
     _regionDebugConsoleState.value = regionDebugConsoleStore.reset()
     overheadChatBuffer.clear()
     _experiencePermissions.value = emptyList()

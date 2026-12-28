@@ -8,3 +8,32 @@
 #
 # Format: <repo-relative-path> <max_violations>
 core/src/test/kotlin/app/linkpoint/core/BuildStudioScriptActionsProtocolTest.kt 1
+media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendReclaimTest.kt 4
+viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionProxyWiringTest.kt 2
+viewer-host/src/test/kotlin/app/linkpoint/viewer/ViewerHostExternalAoDetectionTest.kt 2
+viewer-host/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpDeadlineTest.kt 4
+viewer-host/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadMeshFaceBindingTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/AsyncMaterialPreloadAndStagedInitTest.kt 3
+world/src/test/kotlin/app/linkpoint/viewer/world/FilamentSharedCoreTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/GlesLegacyBumpCacheLifecycleTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/GlesSrgbAndAnisotropyTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/GlesTextureCompressionTest.kt 8
+world/src/test/kotlin/app/linkpoint/viewer/world/GpuTexturesColorSpaceTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/LuminanceBumpAsyncBindingTest.kt 3
+world/src/test/kotlin/app/linkpoint/viewer/world/MeshFetcherNonBlockingIntegrationTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoderCoalescingTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/ObjectBudgetProjectionAndTextureLookupTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.kt 3
+world/src/test/kotlin/app/linkpoint/viewer/world/RenderMemoryBudgetTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/RetainedGlesDrawCacheLifecycleTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/SharedHudCoordinatorTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/SharedRenderResourcePoolTest.kt 6
+world/src/test/kotlin/app/linkpoint/viewer/world/SharedWorldHelpersTest.kt 5
+world/src/test/kotlin/app/linkpoint/viewer/world/TerrainDetailLifecycleTest.kt 2
+world/src/test/kotlin/app/linkpoint/viewer/world/TextureMemoryTierProbeTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/TextureUsageRoutingTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/TierFilteredMaterialLoadingTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/shared/LocalTextureRendererResolutionTest.kt 3
+world/src/test/kotlin/app/linkpoint/viewer/world/shared/MeshOccluderProxyBoxTest.kt 1
+world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt 54

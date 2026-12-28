@@ -7,9 +7,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
@@ -52,9 +50,9 @@ internal fun canPackTransmissionThicknessTransforms(
 ): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
 
 private fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
-        transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
-        transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-        transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
+    transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
+    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
+    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
 
 internal fun SplitTransmissionThicknessKey.hasUnsupportedTransforms(): Boolean = !canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)
 
