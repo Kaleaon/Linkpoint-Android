@@ -186,4 +186,26 @@ class BenchmarkReporterTest {
         val flushed = blackhole.flush()
         assertTrue("Expected blackhole accumulator to change after consuming values", flushed != initial)
     }
+
+    @Test
+    fun recordSamplesPreservesNonZeroP95AndMaxWhenOnePassAllocates() {
+        BenchmarkReporter.recordSamples(
+            suite = "ParticlesBenchmarkTest",
+            metric = "steady_state_alloc_bytes_budget_256",
+            unit = "bytes",
+            samples = listOf(0.0, 0.0, 256.0),
+        )
+
+        val reportFile = File(tempDir, "ParticlesBenchmarkTest.json")
+        assertTrue("Expected JSON report file to exist", reportFile.isFile)
+        val root = Json.parseToJsonElement(reportFile.readText(Charsets.UTF_8)).jsonObject
+        val rec = root["cases"]!!.jsonArray[0].jsonObject
+        assertEquals(3, rec["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(0.0, rec["min"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(0.0, rec["p05"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(0.0, rec["median"]!!.jsonPrimitive.double, 1e-6)
+        // n = 3 sorted [0.0, 0.0, 256.0]: pos = 0.95 * 2 = 1.9 -> 0.0 + 0.9 * (256.0 - 0.0) = 230.4
+        assertEquals(230.4, rec["p95"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(256.0, rec["max"]!!.jsonPrimitive.double, 1e-6)
+    }
 }

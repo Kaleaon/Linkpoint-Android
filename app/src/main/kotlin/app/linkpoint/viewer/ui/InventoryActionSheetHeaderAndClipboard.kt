@@ -3,10 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -171,7 +168,7 @@ internal fun InventoryActionSheetDestructiveActions(
             headlineContent = { Text(stringResource(R.string.social_info_move_to_trash), color = MaterialTheme.colorScheme.error) },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteOutline,
+                    LinkpointIcons.Action.DeleteOutline,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -203,7 +200,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -219,7 +216,7 @@ internal fun InventoryActionSheetDestructiveActions(
             },
             leadingContent = {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error,
                 )
@@ -312,7 +309,7 @@ internal fun InventoryChangeThumbnailActionRow(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }

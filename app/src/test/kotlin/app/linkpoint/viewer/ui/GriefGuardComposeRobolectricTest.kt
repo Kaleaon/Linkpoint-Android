@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,11 +12,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardSpamChannel
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.GriefPanicShieldState
@@ -142,7 +143,7 @@ class GriefGuardComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val abuseTarget by host.abuseReportTarget.collectAsState()
+                val abuseTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
                 GriefGuardQuarantineTraySheet(
                     panicShield = GriefPanicShieldState(active = true),
                     griefGuardState = guardState,
@@ -366,5 +367,164 @@ class GriefGuardComposeRobolectricTest {
         } finally {
             Locale.setDefault(previousLocale)
         }
+    }
+
+    @Test
+    fun griefGuardCommunicationFloodLabelsAndUnblockAllWorkInEnglish() {
+        val previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            val reasons = mutableListOf<String>()
+            val details = mutableListOf<String>()
+            var unblockAllClicks = 0
+            val dialogIncident = GriefGuardIncident(
+                id = 11L,
+                targetId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011"),
+                targetType = AssetBlacklistType.OBJECT,
+                offenderName = "Griefer Resident",
+                objectName = "Vendor Bot #4",
+                reason = GriefGuardAnomalyKind.SCRIPT_DIALOG_FLOOD,
+                detail = GriefGuardIncidentDetail.EventFlood(
+                    eventCount = 12,
+                    windowSeconds = 2L,
+                    channel = GriefGuardSpamChannel.SCRIPT_DIALOG,
+                ),
+                timestampMs = 1_000L,
+                regionName = "Sandbox Island",
+                position = Vec3(128f, 94f, 23f),
+            )
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    reasons.clear()
+                    details.clear()
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.CHAT_FLOOD)
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.IM_FLOOD)
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.SCRIPT_DIALOG_FLOOD)
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.OFFER_FLOOD)
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.TELEPORT_LURE_FLOOD)
+                    reasons += griefGuardReasonLabel(GriefGuardAnomalyKind.NEWLINE_FLOOD)
+
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.EventFlood(10, 2L, GriefGuardSpamChannel.CHAT),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.EventFlood(10, 2L, GriefGuardSpamChannel.IM),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.EventFlood(12, 2L, GriefGuardSpamChannel.SCRIPT_DIALOG),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.EventFlood(11, 2L, GriefGuardSpamChannel.OFFER),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.EventFlood(10, 2L, GriefGuardSpamChannel.TELEPORT_LURE),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.NewlineFlood(94, GriefGuardSpamChannel.CHAT),
+                    )
+                    details += griefGuardDetailLabel(
+                        GriefGuardIncidentDetail.NewlineFlood(80, GriefGuardSpamChannel.IM),
+                    )
+
+                    GriefGuardQuarantineTraySheet(
+                        panicShield = GriefPanicShieldState(active = false),
+                        griefGuardState = GriefGuardState(
+                            incidents = listOf(dialogIncident),
+                            latestBannerIncident = dialogIncident,
+                        ),
+                        onSetPanicShieldActive = {},
+                        onRestoreIncident = {},
+                        onPromotePermanent = {},
+                        onReportAbuse = {},
+                        onUnblockAll = { unblockAllClicks++ },
+                    )
+                }
+            }
+
+            assertEquals(
+                listOf(
+                    "Chat flood",
+                    "IM flood",
+                    "Script dialog flood",
+                    "Inventory offer flood",
+                    "Teleport lure flood",
+                    "Newline flood",
+                ),
+                reasons,
+            )
+            assertEquals(
+                listOf(
+                    "10 messages/2s",
+                    "10 IMs/2s",
+                    "12 dialogs/2s",
+                    "11 offers/2s",
+                    "10 lures/2s",
+                    "94 newlines in local chat",
+                    "80 newlines in IM",
+                ),
+                details,
+            )
+
+            val unblockBtn = composeRule.onNodeWithTag("grief_guard_unblock_all_button")
+            val _ = unblockBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+            assertEquals(1, unblockAllClicks)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun settingsAntiSpamSectionUpdatesPrefsAndLiveGriefGuardConfig() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.griefGuard.onSessionOrRegionReset()
+
+        // Quarantine one source to verify Unblock All Spam button clears it.
+        val spammer = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
+        assertTrue(
+            host.griefGuard.recordCommunicationEvent(
+                channel = GriefGuardSpamChannel.CHAT,
+                sourceId = spammer,
+                sourceName = "Spammer",
+                messageText = "\n".repeat(90),
+            ).blocked,
+        )
+        assertTrue(host.griefGuard.isQuarantined(spammer))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    SettingsAntiSpamSection(host = host)
+                }
+            }
+        }
+
+        // Toggle Check Own Objects -> persists and updates live GriefGuardCoordinator immediately.
+        assertFalse(host.griefGuard.antiSpamConfig.includeOwnObjects)
+        val _ = composeRule.onNodeWithTag("settings_anti_spam_own_objects_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.antiSpamIncludeOwnObjects.value)
+        assertTrue(host.griefGuard.antiSpamConfig.includeOwnObjects)
+
+        // Tap Unblock All Spam -> clears session spam quarantine.
+        val _ = composeRule.onNodeWithTag("settings_anti_spam_unblock_all_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.griefGuard.isQuarantined(spammer))
+
+        // Toggle master anti-spam switch off -> updates live GriefGuardCoordinator immediately.
+        val _ = composeRule.onNodeWithTag("settings_anti_spam_enabled_toggle").performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.antiSpamEnabled.value)
+        assertFalse(host.griefGuard.antiSpamConfig.enabled)
+
+        // Restore defaults for subsequent tests.
+        val _ = composeRule.onNodeWithTag("settings_anti_spam_enabled_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_anti_spam_own_objects_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.griefGuard.antiSpamConfig.enabled)
+        assertFalse(host.griefGuard.antiSpamConfig.includeOwnObjects)
     }
 }

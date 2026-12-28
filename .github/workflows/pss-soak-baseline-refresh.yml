@@ -2,8 +2,8 @@ name: PSS Soak Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 05:00 UTC to generate a fresh candidate PSS soak baseline artifact on main.
-    - cron: '0 5 * * *'
+    # Mon/Wed/Fri at 05:00 UTC to generate a fresh candidate PSS soak baseline artifact on main.
+    - cron: '0 5 * * 1,3,5'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
@@ -35,6 +35,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -77,61 +78,34 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
-      - name: Restore Gradle configuration cache (pss-soak)
-        id: restore-config-cache
-        uses: ./.github/actions/setup-gradle-config-cache
-        with:
-          scope: pss-soak
-          key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
         timeout-minutes: 55
         run: |
           set -euo pipefail
-          snapshot_config_cache() {
-            if [ -d .gradle/configuration-cache ]; then
-              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
-            fi
-          }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           mkdir -p build/reports
           rm -f build/reports/pss-soak-gradle.log
-          GRADLE_RC=0
-          set +e
           ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest \
             -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
             --no-daemon \
             --stacktrace 2>&1 | tee build/reports/pss-soak-gradle.log
-          GRADLE_RC=${PIPESTATUS[0]}
-          set -e
-          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
-          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
-            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -206,18 +180,9 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
           if-no-files-found: ignore
 
-      - name: Save Gradle configuration cache (pss-soak)
-        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.pss-soak-tests.outputs.save_config_cache == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .gradle/configuration-cache
-            ~/.gradle/caches/*/dependencies-accessors
-          key: ${{ steps.restore-config-cache.outputs.cache-key }}
-
       - name: Check local ccache (app-instrumentation)
         id: check-ccache
-        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
@@ -228,8 +193,8 @@ jobs:
           fi
 
       - name: Save ccache (app-instrumentation)
-        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
