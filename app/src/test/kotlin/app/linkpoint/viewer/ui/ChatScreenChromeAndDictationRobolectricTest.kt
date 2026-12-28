@@ -6,7 +6,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -168,8 +170,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(360.dp).fillMaxSize()) {
-                    ChatScreen(host)
+                Column(Modifier.width(360.dp).fillMaxSize()) {
+                    SubViewBarHost(host = host, screenKey = ScreenSubViewRegistry.SCREEN_CHAT)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        ChatScreen(host)
+                    }
                 }
             }
         }
@@ -259,8 +264,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.width(411.dp).fillMaxSize()) {
-                    ChatScreen(host)
+                Column(Modifier.width(411.dp).fillMaxSize()) {
+                    SubViewBarHost(host = host, screenKey = ScreenSubViewRegistry.SCREEN_CHAT)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        ChatScreen(host)
+                    }
                 }
             }
         }
@@ -912,22 +920,22 @@ class ChatScreenChromeAndDictationRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Top chrome, Direct Messages header, and filter bar start at top of the folded IM LazyColumn.
+        // Standalone topChromeBar is removed from ChatScreen (merged into SubViewBarHost);
+        // Direct Messages header and filter bar start at top of the folded IM LazyColumn.
         val _ = composeRule.onNodeWithTag("im_inbox_list").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_chrome_more_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_inbox_new_message_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("im_inbox_list")
             .performScrollToNode(hasTestTag("im_inbox_search_input"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("im_inbox_search_input").assertIsDisplayed()
 
-        // Scrolling down exposes the oldest IM thread and scrolls folded chrome/filter bar away.
+        // Scrolling down exposes the oldest IM thread and scrolls filter bar away.
         val oldestPeerId = peers.first().first
         val _ = composeRule.onNodeWithTag("im_inbox_list")
             .performScrollToNode(hasTestTag("im_thread_row_$oldestPeerId"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("im_thread_row_$oldestPeerId").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_chrome_more_button").assertDoesNotExist()
         composeRule.onNodeWithTag("im_inbox_search_input").assertDoesNotExist()
 
         // Scroll back to filter bar, enter unmatched query, verify empty filter state renders inside LazyColumn and can be cleared.

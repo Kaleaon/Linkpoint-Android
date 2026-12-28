@@ -663,8 +663,12 @@ internal fun ViewerSession.syncEffectiveDoNotDisturb() {
 }
 
 internal fun ViewerSession.advanceSimulatorAnimationEpoch() {
-    _simulatorAnimationEpoch.update { it + 1L }
-    scene.advanceAnimationEpoch()
+    // Epoch transition is linearized with one-shot dispatch, including the
+    // AgentMovementComplete path that doesn't explicitly reset the coordinator.
+    localOneShotAnimationCoordinator.reset {
+        _simulatorAnimationEpoch.update { it + 1L }
+        scene.advanceAnimationEpoch()
+    }
 }
 
 /**
@@ -1001,7 +1005,6 @@ internal fun ViewerSession.createLocalOneShotAnimationCoordinator(): LocalOneSho
         val fetcher = animFetcher
         fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
     },
-    onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
     delayFn = oneShotAnimationDelay,
 )
 

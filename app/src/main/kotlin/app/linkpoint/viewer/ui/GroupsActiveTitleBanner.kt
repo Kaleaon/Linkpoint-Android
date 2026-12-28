@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -220,7 +217,7 @@ internal fun GroupsActiveTitleBanner(
             ) {
                 ThemedChip(
                     label = stringResource(R.string.group_action_create_group),
-                    icon = Icons.Filled.AddCircleOutline,
+                    icon = LinkpointIcons.Action.AddCircleOutline,
                     onClick = onCreateGroup,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -229,7 +226,7 @@ internal fun GroupsActiveTitleBanner(
                 if (activeGroupId != null) {
                     ThemedChip(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
-                        icon = Icons.Filled.Badge,
+                        icon = LinkpointIcons.Avatar.Badge,
                         onClick = onClearActiveGroup,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -360,7 +357,7 @@ internal fun GroupListCard(
                             R.string.social_info_set_tag
                         },
                     ),
-                    icon = Icons.Filled.Badge,
+                    icon = LinkpointIcons.Avatar.Badge,
                     checked = isTagActive,
                     onClick = onToggleActiveTag,
                     modifier = Modifier

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.media.AudioDeviceInfo
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -23,10 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +67,6 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -118,9 +113,6 @@ import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.voice.VoiceAudioRoute
-import app.linkpoint.viewer.voice.VoiceAudioRouteKind
-import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 
@@ -2555,173 +2547,6 @@ fun ChatVoiceBar(
                 modifier = Modifier.padding(horizontal = horizontalBarPadding, vertical = 4.dp),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
                 testTag = "chat_voice_bar_feedback_banner",
-            )
-        }
-    }
-}
-
-@Composable
-internal fun VoiceAudioOutputAndHeadTrackingSection(
-    routingState: VoiceAudioRoutingState,
-    headTrackingStatus: HeadTrackingStatus,
-    headTrackedSpatialAudioEnabled: Boolean,
-    onSelectRoute: (Int) -> Unit,
-    onRecenterHeadTracking: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val routes = routingState.availableRoutes.ifEmpty {
-        listOf(
-            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, VoiceAudioRouteKind.SPEAKER),
-            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, VoiceAudioRouteKind.EARPIECE),
-        )
-    }
-    val activeDeviceType = routingState.activeRoute?.deviceType
-        ?: if (routingState.defaultHandheldSpeaker) {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        } else {
-            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-        }
-    val isVoiceHeadTrackingActive = headTrackingStatus.supportedByOs &&
-        headTrackedSpatialAudioEnabled &&
-        routingState.isHeadsetActive &&
-        headTrackingStatus.active
-
-    val headTrackingStatusText = when {
-        !headTrackingStatus.supportedByOs ->
-            stringResource(R.string.social_voice_head_tracking_requires_android_13)
-
-        !headTrackedSpatialAudioEnabled ->
-            stringResource(R.string.social_voice_head_tracking_disabled)
-
-        !routingState.isHeadsetActive ->
-            stringResource(R.string.social_voice_head_tracking_paused_handheld)
-
-        headTrackingStatus.active ->
-            stringResource(R.string.social_voice_head_tracking_active)
-
-        else ->
-            stringResource(R.string.social_voice_head_tracking_no_sensor)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("voice_audio_output_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = stringResource(R.string.social_voice_audio_output_title),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-        )
-
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("voice_audio_output_row"),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-        ) {
-            routes.forEach { route ->
-                val label = when (route.kind) {
-                    VoiceAudioRouteKind.SPEAKER ->
-                        stringResource(R.string.social_voice_route_speaker)
-
-                    VoiceAudioRouteKind.EARPIECE ->
-                        stringResource(R.string.social_voice_route_earpiece)
-
-                    VoiceAudioRouteKind.BLUETOOTH ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_bluetooth)
-
-                    VoiceAudioRouteKind.HEARING_AID ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_hearing_aid)
-
-                    VoiceAudioRouteKind.WIRED_HEADSET ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_wired_headset)
-
-                    VoiceAudioRouteKind.USB_HEADSET ->
-                        route.productName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.social_voice_route_usb_headset)
-                }
-                val icon = when (route.kind) {
-                    VoiceAudioRouteKind.SPEAKER -> LinkpointIcons.Media.VolumeOn
-
-                    VoiceAudioRouteKind.EARPIECE -> LinkpointIcons.Comms.VoiceCall
-
-                    VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
-
-                    VoiceAudioRouteKind.HEARING_AID -> Icons.Filled.Hearing
-
-                    VoiceAudioRouteKind.WIRED_HEADSET,
-                    VoiceAudioRouteKind.USB_HEADSET,
-                    -> Icons.Filled.Headset
-                }
-                ThemedChip(
-                    label = label,
-                    icon = icon,
-                    selected = route.deviceType == activeDeviceType,
-                    role = Role.RadioButton,
-                    onClick = { onSelectRoute(route.deviceType) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("voice_audio_route_chip_${route.kind.name.lowercase()}"),
-                )
-            }
-        }
-
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            shape = LocalLinkpointLook.current.cardShape,
-            containerColor = cs.surfaceContainer,
-            borderColor = cs.outlineVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_head_tracking_card"),
-        ) {
-            AdaptiveCompactEntityHeader(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                leading = {
-                    Icon(
-                        imageVector = Icons.Filled.Hearing,
-                        contentDescription = null,
-                        tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.social_voice_head_tracking_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.microSpacing))
-                    Text(
-                        text = headTrackingStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus().testTag("voice_head_tracking_status"),
-                    )
-                },
-                trailing = {
-                    ThemedButton(
-                        onClick = onRecenterHeadTracking,
-                        enabled = isVoiceHeadTrackingActive,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("voice_head_tracking_recenter_button"),
-                    ) {
-                        Text(text = stringResource(R.string.social_voice_head_tracking_recenter), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
             )
         }
     }
