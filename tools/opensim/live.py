@@ -7,6 +7,8 @@ Automated live tests against a REAL OpenSim, no manual steps.
     python3 tools/opensim/live.py --all-profiles       # run all four canonical workload profiles sequentially
     python3 tools/opensim/live.py --include-probes # also run experimental simulator probes (e.g. MaterialIdsOpenSimLiveTest)
     python3 tools/opensim/live.py --big            # also downloads (cached) and loads a real-world OAR, then runs the big-content test
+    python3 tools/opensim/live.py --resolve-dist     # print OpenSim distribution metadata (and write GITHUB_OUTPUT if set), then exit
+    python3 tools/opensim/live.py --prepare-dist     # download and SHA-256 verify the OpenSim distribution archive, then exit
     python3 tools/opensim/live.py --prepare-big-oar  # download/verify the big real-world OAR and generate its .ids sidecar, then exit
     python3 tools/opensim/live.py --prefetch-big-oar # alias for --prepare-big-oar
     python3 tools/opensim/live.py --check-big-oar-source # verify cached big OAR or reachable mirror/part URLs, then exit
@@ -165,12 +167,68 @@ PROBE_LIVE_TESTS = [
 ]
 WORKLOAD_BENCHMARK_TEST = "app.linkpoint.core.OpenSimWorkloadBenchmarkTest"
 DEFAULT_WORKLOAD_SEED = 1337
-CANONICAL_WORKLOAD_PROFILES = (
-    "sparse-baseline",
-    "dense-pbr",
-    "crowded-avatars",
-    "teleport-churn",
+CANONICAL_WORKLOADS_PATH = os.path.join(ROOT, "tools", "ci", "canonical_workloads.json")
+CANONICAL_WORKLOADS_SCHEMA_VERSION = 1
+EXECUTION_MODE_HEADLESS_JVM_PROTOCOL = "headless-jvm-protocol"
+EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING = "android-device-frame-timing"
+
+_CANONICAL_REGION_TEMPLATES = (
+    (REGION, "11111111-2222-3333-4444-aaaaaaaaaaaa"),
+    (NEIGHBOUR, "11111111-2222-3333-4444-bbbbbbbbbbbb"),
+    ("Churn Isle", "11111111-2222-3333-4444-cccccccccccc"),
 )
+
+
+def load_canonical_workloads(path=None):
+    manifest_path = CANONICAL_WORKLOADS_PATH if path is None else path
+    with open(manifest_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict) or data.get("schemaVersion") != CANONICAL_WORKLOADS_SCHEMA_VERSION:
+        raise ValueError(
+            f"invalid canonical workloads manifest {manifest_path!r}: "
+            f"expected schemaVersion={CANONICAL_WORKLOADS_SCHEMA_VERSION}"
+        )
+    tiers = data.get("tiers")
+    if not isinstance(tiers, list) or not tiers:
+        raise ValueError(f"canonical workloads manifest {manifest_path!r} must define a non-empty 'tiers' list")
+    for tier in tiers:
+        if not isinstance(tier, dict) or not isinstance(tier.get("id"), str) or not tier["id"].strip():
+            raise ValueError(f"canonical workloads manifest {manifest_path!r} contains a tier missing a valid 'id'")
+        dims = tier.get("textureDimensions")
+        if (
+            not isinstance(dims, list)
+            or not dims
+            or any(isinstance(d, bool) or not isinstance(d, int) or d <= 0 or (d & (d - 1)) != 0 for d in dims)
+            or dims != sorted(set(dims))
+        ):
+            raise ValueError(
+                f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define strictly ascending "
+                f"positive power-of-two 'textureDimensions' (got {dims!r})"
+            )
+    return data
+
+
+def compute_tier_fingerprints(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    fingerprints = {}
+    for tier in data["tiers"]:
+        canonical = json.dumps(tier, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        fingerprints[tier["id"]] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return fingerprints
+
+
+def compute_manifest_sha256(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _canonical_tiers_by_id(manifest=None):
+    data = load_canonical_workloads() if manifest is None else manifest
+    return {tier["id"]: tier for tier in data["tiers"]}
+
+
+CANONICAL_WORKLOAD_PROFILES = tuple(tier["id"] for tier in load_canonical_workloads()["tiers"])
 
 def default_regions(udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
     return [
@@ -196,51 +254,55 @@ def default_accounts():
         (USER2, PASSWORD2, "friend@example.com"),
     ]
 
-def resolve_profile_spec(profile_name, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
-    if profile_name not in CANONICAL_WORKLOAD_PROFILES:
+
+def _build_profile_regions(region_count, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP):
+    if region_count < 1:
+        raise ValueError(f"region_count must be >= 1 (got {region_count!r})")
+    base_regions = default_regions(udp_port, neighbour_udp)
+    regions = []
+    next_extra_udp = max(udp_port, neighbour_udp) + 1
+    for idx in range(region_count):
+        if idx < len(base_regions):
+            regions.append(dict(base_regions[idx]))
+        else:
+            if idx < len(_CANONICAL_REGION_TEMPLATES):
+                name, region_uuid = _CANONICAL_REGION_TEMPLATES[idx]
+            else:
+                name = f"Workload Isle {idx}"
+                region_uuid = f"11111111-2222-3333-4444-{idx + 1:012x}"
+            regions.append({
+                "name": name,
+                "uuid": region_uuid,
+                "location": f"{1000 + idx},1000",
+                "udp_port": next_extra_udp,
+                "region_index": idx,
+            })
+            next_extra_udp += 1
+    return regions
+
+
+def _build_profile_accounts(account_count):
+    if account_count < 1:
+        raise ValueError(f"account_count must be >= 1 (got {account_count!r})")
+    accounts = list(default_accounts())[:account_count]
+    for crowd_idx in range(1, max(0, account_count - len(accounts)) + 1):
+        pass_idx = len(accounts) + 1
+        accounts.append((f"Linky Crowd{crowd_idx}", f"testpass{pass_idx}", f"crowd{crowd_idx}@example.com"))
+    return accounts
+
+
+def resolve_profile_spec(profile_name, udp_port=UDP_PORT, neighbour_udp=NEIGHBOUR_UDP, manifest=None):
+    tiers = _canonical_tiers_by_id(manifest)
+    if profile_name not in tiers:
         sys.exit(
-            f"unknown workload profile {profile_name!r}; expected one of: {', '.join(CANONICAL_WORKLOAD_PROFILES)}"
+            f"unknown workload profile {profile_name!r}; expected one of: {', '.join(tiers.keys())}"
         )
-    if profile_name == "sparse-baseline":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": default_accounts(),
-        }
-    if profile_name == "dense-pbr":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": default_accounts(),
-        }
-    if profile_name == "crowded-avatars":
-        return {
-            "name": profile_name,
-            "regions": [default_regions(udp_port, neighbour_udp)[0]],
-            "accounts": [
-                (USER, PASSWORD, "linky@example.com"),
-                (USER2, PASSWORD2, "friend@example.com"),
-                ("Linky Crowd1", "testpass3", "crowd1@example.com"),
-                ("Linky Crowd2", "testpass4", "crowd2@example.com"),
-                ("Linky Crowd3", "testpass5", "crowd3@example.com"),
-                ("Linky Crowd4", "testpass6", "crowd4@example.com"),
-            ],
-        }
-    # teleport-churn: three adjacent regions with distinct texture sets
-    third_udp = max(udp_port, neighbour_udp) + 1
+    tier = tiers[profile_name]
     return {
         "name": profile_name,
-        "regions": [
-            *default_regions(udp_port, neighbour_udp),
-            {
-                "name": "Churn Isle",
-                "uuid": "11111111-2222-3333-4444-cccccccccccc",
-                "location": "1002,1000",
-                "udp_port": third_udp,
-                "region_index": 2,
-            },
-        ],
-        "accounts": default_accounts(),
+        "regions": _build_profile_regions(int(tier["regionCount"]), udp_port=udp_port, neighbour_udp=neighbour_udp),
+        "accounts": _build_profile_accounts(int(tier["opensimAccountCount"])),
+        "tier": dict(tier),
     }
 
 def log(*a): print("[live]", *a, flush=True)
@@ -626,7 +688,7 @@ class OpenSim:
         self.pos = 0
 
     def configure(self):
-        archive = download(DIST, os.path.join(self.cache, f"opensim-{VERSION}.zip"), expected_sha256=DIST_SHA256)
+        archive = download(DIST, dist_archive_path(cache=self.cache), expected_sha256=DIST_SHA256)
         safe_extract_zip(archive, self.work)
         if not os.path.exists(self.bin) and os.path.exists(os.path.join(self.work, "bin")):
             self.bin = os.path.join(self.work, "bin")
@@ -880,6 +942,55 @@ def check_big_oar_source(cache=None):
     all_checked = list(part_urls) + list(urls)
     sys.exit(_format_download_failure(dest, all_checked, errors, remediation=BIG_OAR_FAILURE_REMEDIATION))
 
+def dist_archive_path(cache=None):
+    """Return the canonical cached archive path for the pinned OpenSim distribution."""
+    target_cache = CACHE if cache is None else cache
+    return os.path.join(target_cache, f"opensim-{VERSION}.zip")
+
+def resolve_dist_metadata(cache=None, dist_url=None, dist_sha256=None):
+    """Resolve version, SHA-256, cache key, and archive path for the OpenSim distribution."""
+    url = DIST if dist_url is None else dist_url
+    expected = (DIST_SHA256 if dist_sha256 is None else dist_sha256).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        sys.exit(
+            f"missing or invalid expected SHA-256 for {url}: {dist_sha256 if dist_sha256 is not None else DIST_SHA256!r} "
+            "(set OPENSIM_DIST_SHA256)"
+        )
+    match = re.search(r"/releases/download/([^/]+)/", url)
+    raw_tag = match.group(1) if match else "custom"
+    release_tag = re.sub(r"[^A-Za-z0-9._-]+", "-", raw_tag).strip("-") or "custom"
+    cache_key = f"opensim-dist-{VERSION}-{release_tag}-{expected[:8]}"
+    return {
+        "version": VERSION,
+        "sha256": expected,
+        "cache_key": cache_key,
+        "archive_path": dist_archive_path(cache=cache),
+    }
+
+def resolve_dist(cache=None, github_output=None):
+    """Print OpenSim distribution metadata and append it to GITHUB_OUTPUT when configured."""
+    meta = resolve_dist_metadata(cache=cache)
+    lines = [
+        f"version={meta['version']}",
+        f"sha256={meta['sha256']}",
+        f"cache_key={meta['cache_key']}",
+        f"archive_path={meta['archive_path']}",
+    ]
+    out_path = os.environ.get("GITHUB_OUTPUT", "") if github_output is None else github_output
+    if out_path:
+        with open(out_path, "a", encoding="utf-8") as fh:
+            for line in lines:
+                fh.write(line + "\n")
+    for line in lines:
+        print(line, flush=True)
+    return meta
+
+def prepare_dist(cache=None):
+    """Download and SHA-256 verify the pinned OpenSim distribution archive."""
+    archive = download(DIST, dist_archive_path(cache=cache), expected_sha256=DIST_SHA256)
+    log(f"OpenSim {VERSION} distribution ready: {archive}")
+    return archive
+
 def prepare_big_oar(cache=None):
     """Download, SHA-256 verify, and build the .ids asset index for the big real-world OAR."""
     oar_path = download_big_oar(cache=cache)
@@ -902,6 +1013,8 @@ def build_arg_parser():
     ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
+    ap.add_argument("--resolve-dist", action="store_true", help="print OpenSim distribution metadata (and write GITHUB_OUTPUT if set), then exit without booting OpenSim")
+    ap.add_argument("--prepare-dist", action="store_true", help="download and SHA-256 verify the OpenSim distribution archive, then exit without booting OpenSim")
     ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
     ap.add_argument("--check-big-oar-source", action="store_true", help="verify cached big OAR or reachable mirror/part URLs, then exit without booting OpenSim")
     ap.add_argument("--big", action="store_true")
@@ -1054,6 +1167,12 @@ def run_workload_profile(profile_name, args, work_dir=None):
 
 def main(argv=None):
     a = build_arg_parser().parse_args(argv)
+    if a.resolve_dist:
+        resolve_dist()
+        return 0
+    if a.prepare_dist:
+        prepare_dist()
+        return 0
     if a.check_big_oar_source:
         check_big_oar_source()
         return 0
@@ -1076,7 +1195,14 @@ def main(argv=None):
     if a.all_profiles:
         report_dir = os.path.abspath(a.report_dir) if a.report_dir else os.path.join(WORK, "reports")
         os.makedirs(report_dir, exist_ok=True)
-        summary = {"seed": a.seed, "profiles": {}}
+        manifest = load_canonical_workloads()
+        summary = {
+            "manifestVersion": manifest["schemaVersion"],
+            "manifestSha256": compute_manifest_sha256(manifest),
+            "executionMode": EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+            "seed": a.seed,
+            "profiles": {},
+        }
         overall_rc = 0
         for profile_name in CANONICAL_WORKLOAD_PROFILES:
             rc, report_path, report_data = run_workload_profile(

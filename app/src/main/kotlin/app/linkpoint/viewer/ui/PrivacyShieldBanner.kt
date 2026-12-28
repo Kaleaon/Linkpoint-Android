@@ -135,7 +135,7 @@ internal fun PrivacyShieldScreenshotBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.65f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
         modifier = modifier
             .then(
                 if (applyTopInsetPadding) {

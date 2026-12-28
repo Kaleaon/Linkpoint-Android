@@ -282,6 +282,12 @@ internal class GlesLocalProbeCapturePass(
     fun readyTextureFor(probeLocalId: Long): Int = scheduler.readyTextureFor(probeLocalId) ?: 0
 
     /**
+     * Read-only check indicating whether [texId] is currently a live cached probe cubemap (not
+     * evicted, retired, or released), without mutating LRU access order.
+     */
+    fun isCachedTexture(texId: Int): Boolean = texId != 0 && scheduler.containsCachedTexture(texId)
+
+    /**
      * Read-only predicate matching [LocalProbeCaptureScheduler.willCaptureFace] that reports
      * whether calling [stepAndRender] on the current frame will render a 3D scene face into the
      * probe staging cubemap without mutating scheduler or LRU cache state.

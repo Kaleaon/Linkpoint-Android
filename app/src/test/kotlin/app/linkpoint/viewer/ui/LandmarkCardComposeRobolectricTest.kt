@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -293,7 +294,7 @@ class LandmarkCardComposeRobolectricTest {
             isObject = false,
             isHistorical = false,
         )
-        var activeTab by mutableStateOf(0)
+        var activeTab by mutableIntStateOf(0)
         var savedLocations by mutableStateOf(host.recentTeleportLocations.value)
 
         composeRule.setContent {

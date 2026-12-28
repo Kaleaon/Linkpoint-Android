@@ -1,13 +1,28 @@
 package app.linkpoint.viewer.voice
 
+import android.content.Intent
+import android.view.KeyEvent
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.handleActivityPaused
 import app.linkpoint.viewer.handleWindowFocusChanged
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.SplitCockpitPane
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.resolveOpenDockedPaneSound
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class HardwarePttKeyRouterTest {
 
     @Test
@@ -586,5 +601,218 @@ class HardwarePttKeyRouterTest {
         assertEquals(HardwarePttHapticCue.MIC_CLOSE, btUpOnlyAfterReset.hapticCue)
         assertFalse(pttActive)
         assertEquals(3, toggleCalls)
+    }
+
+    @Test
+    fun dispatchHardwarePttKeyEventEmitsToggleAudioAndSilencesRepeatsAndSuppressedKeys() {
+        val voiceScope = CoroutineScope(SupervisorJob())
+        try {
+            val router = HardwarePttKeyRouter()
+            val voice = createConnectedSpatialVoiceController(voiceScope, toggleMode = false)
+            val sounds = mutableListOf<UiInteractionSound>()
+
+            assertTrue(
+                dispatchHardwarePttKeyEvent(
+                    event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN),
+                    router = router,
+                    binding = HardwarePttBinding.VOLUME_DOWN,
+                    voice = voice,
+                    suppressForUi = false,
+                    hapticView = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+            // Auto-repeated ACTION_DOWN is consumed silently without duplicating TOGGLE_ON.
+            assertTrue(
+                dispatchHardwarePttKeyEvent(
+                    event = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN, 1),
+                    router = router,
+                    binding = HardwarePttBinding.VOLUME_DOWN,
+                    voice = voice,
+                    suppressForUi = false,
+                    hapticView = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+            assertTrue(
+                dispatchHardwarePttKeyEvent(
+                    event = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN),
+                    router = router,
+                    binding = HardwarePttBinding.VOLUME_DOWN,
+                    voice = voice,
+                    suppressForUi = false,
+                    hapticView = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+            // Suppressed UI events pass through silently.
+            sounds.clear()
+            assertFalse(
+                dispatchHardwarePttKeyEvent(
+                    event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN),
+                    router = router,
+                    binding = HardwarePttBinding.VOLUME_DOWN,
+                    voice = voice,
+                    suppressForUi = true,
+                    hapticView = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(emptyList<UiInteractionSound>(), sounds)
+        } finally {
+            voiceScope.cancel()
+        }
+    }
+
+    @Test
+    fun dispatchHardwarePttMediaButtonEventEmitsToggleAudioAndSilencesRepeats() {
+        val voiceScope = CoroutineScope(SupervisorJob())
+        try {
+            val router = HardwarePttKeyRouter()
+            val voice = createConnectedSpatialVoiceController(voiceScope, toggleMode = false)
+            val sounds = mutableListOf<UiInteractionSound>()
+
+            val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = downIntent,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+            val repeatIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 2),
+            )
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = repeatIntent,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+            val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+            assertTrue(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = upIntent,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+            // Non-headset media buttons pass through silently.
+            sounds.clear()
+            val playPauseIntent = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+            )
+            assertFalse(
+                dispatchHardwarePttMediaButtonEvent(
+                    mediaButtonIntent = playPauseIntent,
+                    router = router,
+                    binding = HardwarePttBinding.HEADSET_HOOK,
+                    voice = voice,
+                    context = null,
+                    hapticsEnabled = false,
+                    performUiAudio = { sounds += it },
+                ),
+            )
+            assertEquals(emptyList<UiInteractionSound>(), sounds)
+        } finally {
+            voiceScope.cancel()
+        }
+    }
+
+    @Test
+    fun resolveOpenDockedPaneSoundSelectsDrawerTabAndSelectionCues() {
+        assertEquals(
+            UiInteractionSound.DRAWER_OPEN,
+            resolveOpenDockedPaneSound(
+                wasZenMode = true,
+                wasSplitCockpitEnabled = true,
+                currentPane = SplitCockpitPane.SEARCH,
+                targetPane = SplitCockpitPane.SEARCH,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.DRAWER_OPEN,
+            resolveOpenDockedPaneSound(
+                wasZenMode = false,
+                wasSplitCockpitEnabled = false,
+                currentPane = SplitCockpitPane.SEARCH,
+                targetPane = SplitCockpitPane.SEARCH,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.TAB_SWITCH,
+            resolveOpenDockedPaneSound(
+                wasZenMode = false,
+                wasSplitCockpitEnabled = true,
+                currentPane = SplitCockpitPane.CHAT,
+                targetPane = SplitCockpitPane.SEARCH,
+            ),
+        )
+        assertEquals(
+            UiInteractionSound.SELECTION_TICK,
+            resolveOpenDockedPaneSound(
+                wasZenMode = false,
+                wasSplitCockpitEnabled = true,
+                currentPane = SplitCockpitPane.SEARCH,
+                targetPane = SplitCockpitPane.SEARCH,
+            ),
+        )
+    }
+
+    private fun createConnectedSpatialVoiceController(
+        scope: CoroutineScope,
+        toggleMode: Boolean,
+    ): VoiceController {
+        val voice = VoiceController(UrlConnectionHttp(), scope) { emptyMap() }
+        voice.setPttEnabled(true)
+        voice.setPttToggleMode(toggleMode)
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(voice) as MutableStateFlow<VoiceSessionState>
+        stateFlow.value = VoiceSessionState.CONNECTED
+        val spatialField = VoiceController::class.java.getDeclaredField("_isSpatialChannel")
+        spatialField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val spatialFlow = spatialField.get(voice) as MutableStateFlow<Boolean>
+        spatialFlow.value = true
+        return voice
     }
 }

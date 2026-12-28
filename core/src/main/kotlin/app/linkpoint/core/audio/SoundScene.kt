@@ -76,7 +76,32 @@ data class ActiveSoundInfo(
     val elevationRad: Float = 0f,
     val sourceCategory: SoundSourceCategory = SoundSourceCategory.OBJECT,
     val nonSpatial: Boolean = false,
-)
+) {
+    /** Stable session-scoped mixer key: emitter [objectId] when attached to an object, falling back to [soundId]. */
+    val sourceKey: UUID get() = objectId?.takeIf { it != NULL_UUID } ?: soundId
+
+    private companion object {
+        private val NULL_UUID = UUID(0L, 0L)
+    }
+}
+
+/**
+ * Immutable snapshot of session-scoped per-source 3D audio overrides (local client only; never sent
+ * to the simulator mute list).
+ */
+data class SoundSourceOverrides(
+    val gains: Map<UUID, Float> = emptyMap(),
+    val muted: Set<UUID> = emptySet(),
+) {
+    /** Effective gain multiplier in `0f..1f` for [sourceKey] (defaults to `1f`). */
+    fun gainFor(sourceKey: UUID): Float = gains[sourceKey] ?: 1f
+
+    /** Whether [sourceKey] is currently silenced by a local session mute. */
+    fun isMuted(sourceKey: UUID): Boolean = sourceKey in muted
+
+    /** True when at least one per-source gain adjustment or session mute override is active. */
+    val hasOverrides: Boolean get() = gains.isNotEmpty() || muted.isNotEmpty()
+}
 
 /** High-level emitter category for Sound Explorer filtering. */
 enum class SoundSourceCategory {
@@ -264,6 +289,8 @@ class SoundScene(
     private val attachedQueues = LinkedHashMap<UUID, ArrayDeque<SoundEvent.Attached>>()
     private val attached = LinkedHashMap<UUID, AttachedEntry>()
     private val gainChanges = LinkedHashMap<UUID, Float>()
+    private val sourceGains = LinkedHashMap<UUID, Float>()
+    private val sessionMutedSources = LinkedHashSet<UUID>()
     private val history = ArrayDeque<SoundHistoryEntry>()
     private var paused: Boolean = false
 
@@ -271,12 +298,96 @@ class SoundScene(
 
     @Volatile private var _soundHistory: List<SoundHistoryEntry> = emptyList()
 
+    @Volatile private var _sourceOverrides: SoundSourceOverrides = SoundSourceOverrides()
+
     @Volatile private var knownLocalHudIds: Set<UUID> = emptySet()
 
     val activeChannels: Int get() = synchronized(lock) { channels.size }
     val activeSources: List<ActiveSoundInfo> get() = _activeSources
     val soundHistory: List<SoundHistoryEntry> get() = _soundHistory
+    val sourceOverrides: SoundSourceOverrides get() = _sourceOverrides
     internal val pendingShotCount: Int get() = synchronized(lock) { shots.size }
+
+    /**
+     * Sets a session-scoped per-source gain multiplier in `0f..1f` for [sourceKey] (object UUID,
+     * falling back to sound UUID for unattached one-shots). Passing a positive gain also clears
+     * any active session mute on [sourceKey] so dragging a slider restores audio immediately.
+     */
+    fun setSourceGain(sourceKey: UUID, gain: Float) {
+        if (!gain.isFinite()) return
+        val clamped = gain.coerceIn(0f, 1f)
+        synchronized(lock) {
+            if (clamped >= 1f - SOURCE_GAIN_UNITY_EPSILON) {
+                val _ = sourceGains.remove(sourceKey)
+            } else {
+                putBounded(sourceGains, sourceKey, clamped)
+            }
+            if (clamped > 0f) {
+                val _ = sessionMutedSources.remove(sourceKey)
+            }
+            publishSourceOverridesLocked()
+        }
+    }
+
+    /** Sets or clears local session mute for [sourceKey] without modifying simulator mute lists. */
+    fun setSessionMuted(sourceKey: UUID, muted: Boolean) {
+        synchronized(lock) {
+            if (muted) {
+                val _ = sessionMutedSources.remove(sourceKey)
+                val _ = sessionMutedSources.add(sourceKey)
+                while (sessionMutedSources.size > MAX_METADATA_ENTRIES) {
+                    val it = sessionMutedSources.iterator()
+                    if (it.hasNext()) {
+                        val _ = it.next()
+                        it.remove()
+                    }
+                }
+            } else {
+                val _ = sessionMutedSources.remove(sourceKey)
+            }
+            publishSourceOverridesLocked()
+        }
+    }
+
+    /** Toggles local session mute for [sourceKey] and returns the new muted state. */
+    fun toggleSessionMute(sourceKey: UUID): Boolean = synchronized(lock) {
+        val nextMuted = sourceKey !in sessionMutedSources
+        if (nextMuted) {
+            val _ = sessionMutedSources.add(sourceKey)
+            while (sessionMutedSources.size > MAX_METADATA_ENTRIES) {
+                val it = sessionMutedSources.iterator()
+                if (it.hasNext()) {
+                    val _ = it.next()
+                    it.remove()
+                }
+            }
+        } else {
+            val _ = sessionMutedSources.remove(sourceKey)
+        }
+        publishSourceOverridesLocked()
+        nextMuted
+    }
+
+    /** Clears all session-scoped per-source gain multipliers and session mutes. */
+    fun resetSourceOverrides() {
+        synchronized(lock) {
+            if (sourceGains.isEmpty() && sessionMutedSources.isEmpty()) return
+            sourceGains.clear()
+            sessionMutedSources.clear()
+            _sourceOverrides = SoundSourceOverrides()
+        }
+    }
+
+    private fun publishSourceOverridesLocked() {
+        _sourceOverrides = if (sourceGains.isEmpty() && sessionMutedSources.isEmpty()) {
+            SoundSourceOverrides()
+        } else {
+            SoundSourceOverrides(
+                gains = LinkedHashMap(sourceGains),
+                muted = LinkedHashSet(sessionMutedSources),
+            )
+        }
+    }
 
     fun onEvent(e: SoundEvent) {
         val blacklisted = blacklistedSoundIds()
@@ -507,6 +618,8 @@ class SoundScene(
                 attached.clear()
                 attachedQueues.clear()
                 gainChanges.clear()
+                sourceGains.clear()
+                sessionMutedSources.clear()
                 playedOnce.clear()
                 manuallyStoppedObjectSounds.clear()
                 stoppedObjectSounds.clear()
@@ -514,6 +627,7 @@ class SoundScene(
                 history.clear()
                 _activeSources = emptyList()
                 _soundHistory = emptyList()
+                _sourceOverrides = SoundSourceOverrides()
             }
             dispatchBackendOps(ops)
         }
@@ -555,6 +669,7 @@ class SoundScene(
                     val selfLocalId = localAvatarId()?.let { scene.findByFullId(it)?.localId }
                     val localHudSnapshot = HashSet<UUID>()
                     val wanted = ArrayList<Candidate>()
+                    val silencedBySession = ArrayList<ActiveSoundInfo>()
 
                     // ---- object sounds: AttachedSound events take precedence over stale SimObject.sound updates
                     val seen = HashSet<UUID>()
@@ -582,10 +697,49 @@ class SoundScene(
                         }
                         if (manuallyStoppedObjectSounds[id] == soundId) return
                         val pos = scene.worldTransform(o)?.first ?: return
-                        val gain = (gainChanges[id] ?: baseGain)
+                        val rawGain = (gainChanges[id] ?: baseGain)
+                        val sourceMuted = id in sessionMutedSources
+                        val sourceMultiplier = sourceGains[id] ?: 1f
+                        val gain = if (sourceMuted) 0f else rawGain * sourceMultiplier
                         val activeChannel = channels[Key.Obj(id)]
                         val stillPlayingOneShot = activeChannel != null && activeChannel.soundId == soundId
                         if (!loops && playedOnce[id] == soundId && !stillPlayingOneShot) return
+                        if (sourceMuted || sourceMultiplier <= 0f) {
+                            // Keep locally silenced in-range emitters visible in activeSources so the
+                            // Live Spatial Mixer can unmute or raise them without consuming a backend channel.
+                            if (!telemetryOnly || !nonSpatial) {
+                                val baselineAudible = if (nonSpatial) {
+                                    nonSpatialParams(rawGain, effectiveMaster).audible
+                                } else {
+                                    scale(SpatialAudio.spatialize(listener, pos, rawGain, radius), effectiveMaster).audible
+                                }
+                                if (baselineAudible) {
+                                    val baselinePose = if (nonSpatial) {
+                                        SpatialSourcePose(listener.position, 0f, 0f, 0f, 0f)
+                                    } else {
+                                        SpatialAudio.computeSourcePose(listener, pos, rawGain, radius, masterVolume = effectiveMaster)
+                                            ?: SpatialSourcePose(pos, 0f, (pos - listener.position).length(), 0f, 0f)
+                                    }
+                                    val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                                        ?: "Object ${id.toString().take(8)}"
+                                    val category = classifySourceCategory(o, scene, id, o.ownerId)
+                                    silencedBySession += ActiveSoundInfo(
+                                        objectId = id,
+                                        ownerId = o.ownerId,
+                                        soundId = soundId,
+                                        label = label,
+                                        distanceMeters = baselinePose.distance,
+                                        loudness = 0f,
+                                        looping = loops,
+                                        azimuthRad = baselinePose.azimuthRad,
+                                        elevationRad = baselinePose.elevationRad,
+                                        sourceCategory = category,
+                                        nonSpatial = nonSpatial,
+                                    )
+                                }
+                            }
+                            return
+                        }
                         if (telemetryOnly) {
                             if (nonSpatial) return
                             val pose = SpatialAudio.computeSourcePose(
@@ -737,6 +891,14 @@ class SoundScene(
                             shotIter.remove()
                             continue
                         }
+                        val sourceKey = sh.objectId?.takeIf { it != NULL_UUID } ?: sh.soundId
+                        val sourceMuted = sourceKey in sessionMutedSources
+                        val sourceMultiplier = sourceGains[sourceKey] ?: 1f
+                        if (sourceMuted || sourceMultiplier <= 0f) {
+                            shotIter.remove()
+                            continue
+                        }
+                        val effectiveShotGain = sh.gain * sourceMultiplier
                         if (telemetryOnly) {
                             if (nonSpatial) {
                                 shotIter.remove()
@@ -745,7 +907,7 @@ class SoundScene(
                             val pose = SpatialAudio.computeSourcePose(
                                 listener = listener,
                                 source = sh.position,
-                                gain = sh.gain,
+                                gain = effectiveShotGain,
                                 masterVolume = effectiveMaster,
                             )
                             if (pose == null) {
@@ -761,9 +923,9 @@ class SoundScene(
                             continue
                         }
                         val p = if (nonSpatial) {
-                            nonSpatialParams(sh.gain, effectiveMaster)
+                            nonSpatialParams(effectiveShotGain, effectiveMaster)
                         } else {
-                            scale(SpatialAudio.spatialize(listener, sh.position, sh.gain), effectiveMaster)
+                            scale(SpatialAudio.spatialize(listener, sh.position, effectiveShotGain), effectiveMaster)
                         }
                         if (!p.audible) {
                             shotIter.remove()
@@ -776,7 +938,7 @@ class SoundScene(
                         val pose = if (nonSpatial) {
                             SpatialSourcePose(listener.position, p.loudness, 0f, 0f, 0f)
                         } else {
-                            SpatialAudio.computeSourcePose(listener, sh.position, sh.gain, masterVolume = effectiveMaster)
+                            SpatialAudio.computeSourcePose(listener, sh.position, effectiveShotGain, masterVolume = effectiveMaster)
                                 ?: SpatialSourcePose(sh.position, p.loudness, p.distance, 0f, 0f)
                         }
                         val label = shObj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty)
@@ -803,16 +965,23 @@ class SoundScene(
                         if (!nonSpatial && panicMuteNonHud) {
                             continue
                         }
+                        val sourceKey = sh.objectId?.takeIf { it != NULL_UUID } ?: sh.soundId
+                        val sourceMuted = sourceKey in sessionMutedSources
+                        val sourceMultiplier = sourceGains[sourceKey] ?: 1f
+                        if (sourceMuted || sourceMultiplier <= 0f) {
+                            continue
+                        }
+                        val effectiveShotGain = sh.gain * sourceMultiplier
                         val p = if (nonSpatial) {
-                            nonSpatialParams(sh.gain, effectiveMaster)
+                            nonSpatialParams(effectiveShotGain, effectiveMaster)
                         } else {
-                            scale(SpatialAudio.spatialize(listener, sh.position, sh.gain), effectiveMaster)
+                            scale(SpatialAudio.spatialize(listener, sh.position, effectiveShotGain), effectiveMaster)
                         }
                         if (!p.audible) continue
                         val pose = if (nonSpatial) {
                             SpatialSourcePose(listener.position, p.loudness, 0f, 0f, 0f)
                         } else {
-                            SpatialAudio.computeSourcePose(listener, sh.position, sh.gain, masterVolume = effectiveMaster)
+                            SpatialAudio.computeSourcePose(listener, sh.position, effectiveShotGain, masterVolume = effectiveMaster)
                                 ?: SpatialSourcePose(sh.position, p.loudness, p.distance, 0f, 0f)
                         }
                         val label = shObj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty)
@@ -903,8 +1072,9 @@ class SoundScene(
                             }
                         }
                     }
-                    _activeSources = chosen.map { c ->
-                        ActiveSoundInfo(
+                    val activeList = ArrayList<ActiveSoundInfo>(chosen.size + silencedBySession.size)
+                    for (c in chosen) {
+                        activeList += ActiveSoundInfo(
                             objectId = c.objectId,
                             ownerId = c.ownerId,
                             soundId = c.soundId,
@@ -918,6 +1088,10 @@ class SoundScene(
                             nonSpatial = c.nonSpatial,
                         )
                     }
+                    if (silencedBySession.isNotEmpty()) {
+                        activeList.addAll(silencedBySession)
+                    }
+                    _activeSources = activeList
                     publishHistoryLocked()
                 }
             }
@@ -1058,6 +1232,7 @@ class SoundScene(
         const val MAX_METADATA_ENTRIES = 512
         const val MAX_QUEUED_SOUNDS_PER_OBJECT = 8
         const val DEFAULT_MAX_HISTORY_ENTRIES = 100
+        private const val SOURCE_GAIN_UNITY_EPSILON = 1e-4f
         private const val MAX_PARENT_DEPTH = 8
         private val NULL_UUID = UUID(0L, 0L)
     }
