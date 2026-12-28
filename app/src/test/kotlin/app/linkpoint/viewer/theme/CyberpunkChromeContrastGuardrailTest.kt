@@ -29,6 +29,7 @@ import app.linkpoint.viewer.ui.resolveFloaterSurfaceBorder
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastSurfaceAlpha
+import app.linkpoint.viewer.ui.resolveShellTabBadgeColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
@@ -100,8 +101,57 @@ class CyberpunkChromeContrastGuardrailTest {
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             )
 
-            // 3. CyberpunkShell inactive tab border vs surfaceContainer
+            // 3. CyberpunkShell inactive tab border, label, and icon vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
+            checkContrast(
+                failures,
+                "$tag inactive tab label",
+                shellChrome.inactiveTabLabel,
+                cs.surfaceContainer,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag inactive tab icon",
+                shellChrome.inactiveTabIcon,
+                cs.surfaceContainer,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            // 3b. CyberpunkShell header title and subtitle vs surfaceContainerLow, plus active unread badge
+            checkContrast(
+                failures,
+                "$tag header title",
+                shellChrome.headerTitle,
+                cs.surfaceContainerLow,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag header subtitle",
+                shellChrome.headerSubtitle,
+                cs.surfaceContainerLow,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            val activeBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = true,
+                activeTabContainerColor = shellChrome.activeTabContainer,
+            )
+            checkContrast(
+                failures,
+                "$tag active unread badge container",
+                activeBadge.container,
+                shellChrome.activeTabContainer,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag active unread badge content",
+                activeBadge.content,
+                activeBadge.container,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
 
             // 4. CyberpunkShell rail edge, compact merged rail header, and top bar dividers vs adjacent surfaces
             checkContrast(failures, "$tag rail / compact header divider", shellChrome.railDivider, cs.surfaceContainerLowest)
@@ -429,6 +479,7 @@ class CyberpunkChromeContrastGuardrailTest {
             "royals",
             "amber",
             "midcentury",
+            "pipboy",
             "cassette",
             "charcoal",
             "bauhaus",
@@ -470,6 +521,35 @@ class CyberpunkChromeContrastGuardrailTest {
             assertTrue(
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.inactiveTabBorder, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey inactive tab label contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.inactiveTabLabel, cs.surfaceContainer) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$paletteKey inactive tab icon contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(shellChrome.inactiveTabIcon, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey header title contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.headerTitle, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "$paletteKey header subtitle contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(shellChrome.headerSubtitle, cs.surfaceContainerLow) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val activeBadge = resolveShellTabBadgeColors(
+                colorScheme = cs,
+                active = true,
+                activeTabContainerColor = shellChrome.activeTabContainer,
+            )
+            assertTrue(
+                "$paletteKey active unread badge container contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(activeBadge.container, shellChrome.activeTabContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey active unread badge content contrast must be >= 4.5:1",
+                ColorContrast.contrastRatio(activeBadge.content, activeBadge.container) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertEquals(
                 "$paletteKey compact/rail divider must be opaque",
@@ -1398,6 +1478,53 @@ class CyberpunkChromeContrastGuardrailTest {
                     shellChrome.inactiveTabBorder,
                     cs.surfaceContainer,
                     ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell inactiveTabLabel",
+                    shellChrome.inactiveTabLabel,
+                    cs.surfaceContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell inactiveTabIcon",
+                    shellChrome.inactiveTabIcon,
+                    cs.surfaceContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell headerTitle",
+                    shellChrome.headerTitle,
+                    cs.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell headerSubtitle",
+                    shellChrome.headerSubtitle,
+                    cs.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                val activeBadge = resolveShellTabBadgeColors(
+                    colorScheme = cs,
+                    active = true,
+                    activeTabContainerColor = shellChrome.activeTabContainer,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell active unread badge container",
+                    activeBadge.container,
+                    shellChrome.activeTabContainer,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell active unread badge content",
+                    activeBadge.content,
+                    activeBadge.container,
+                    ColorContrast.WCAG_AA_TEXT,
                 )
                 checkContrast(
                     failures,
