@@ -38,9 +38,6 @@ core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 295
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2545
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2261
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2578
-core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
-core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
-core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3013
 core/src/main/kotlin/app/linkpoint/core/scene/CameraRig.kt 2695
 core/src/main/kotlin/app/linkpoint/core/scene/PrimToColladaExporter.kt 2477
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 2667
