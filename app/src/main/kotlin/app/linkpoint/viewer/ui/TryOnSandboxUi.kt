@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -90,6 +91,14 @@ internal fun TryOnSandboxBannerHost(
 ) {
     val recompositionObserver = LocalOutfitsRecompositionObserver.current
     recompositionObserver?.onTryOnSandboxBannerHostComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    var diffSheetExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(inventoryLocked) {
+        if (inventoryLocked) {
+            diffSheetExpanded = false
+        }
+    }
+    if (inventoryLocked) return
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -97,7 +106,6 @@ internal fun TryOnSandboxBannerHost(
     val activeUndoExecutor = undoExecutor ?: remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    var diffSheetExpanded by remember { mutableStateOf(false) }
     var handoffBusy by remember { mutableStateOf(false) }
 
     val session = tryOnSession
@@ -372,7 +380,7 @@ internal fun TryOnFloatingBar(
     val expandCd = stringResource(R.string.try_on_bar_expand_cd, state.activeDemoName)
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = modifier
@@ -731,16 +739,15 @@ internal fun TryOnDiffBottomSheet(
                 )
 
                 // Footer actions
-                Row(
+                AdaptiveActionButtonGroup(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
+                    horizontalSpacing = densityTokens.listSpacing,
+                ) { itemModifier ->
                     ThemedButton(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_diff_revert_button"),
                     ) {
@@ -754,8 +761,7 @@ internal fun TryOnDiffBottomSheet(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = itemModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_diff_keep_button"),
                     ) {
@@ -819,7 +825,10 @@ private fun TryOnAttachmentDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -911,7 +920,10 @@ private fun TryOnWearableDiffRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .padding(
-                start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                end = 6.dp,
+                top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,

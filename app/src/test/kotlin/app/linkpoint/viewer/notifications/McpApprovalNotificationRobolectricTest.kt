@@ -40,6 +40,7 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notifyMcpApprovals
 import app.linkpoint.viewer.localizedCategoryLabel
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes

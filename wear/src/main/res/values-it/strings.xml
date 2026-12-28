@@ -14,6 +14,11 @@
     <string name="wear_action_sync">Sincronizza</string>
     <string name="wear_action_teleport_home">Teletrasporta a casa</string>
     <string name="wear_action_unmute">Riattiva mic.</string>
+    <string name="wear_audio_phone_muted">Disattivato sul telefono</string>
+    <string name="wear_audio_sounds_muted">Suoni orologio disattivati</string>
+    <string name="wear_audio_sounds_on">Suoni orologio attivi</string>
+    <string name="wear_audio_tap_to_mute">Tocca per silenziare</string>
+    <string name="wear_audio_tap_to_unmute">Tocca per riattivare</string>
     <string name="wear_camera_capturing">Acquisizione…</string>
     <string name="wear_camera_countdown">Scatto tra %1$d…</string>
     <string name="wear_camera_error_viewport">Apri prima la vista 3D sul telefono</string>

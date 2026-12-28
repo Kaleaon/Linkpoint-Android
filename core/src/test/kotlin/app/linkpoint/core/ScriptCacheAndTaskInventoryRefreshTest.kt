@@ -21,7 +21,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -123,7 +122,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending before the 250 ms delay elapses",
@@ -162,7 +161,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after disconnect",
@@ -196,7 +195,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after circuit switches",
@@ -278,7 +277,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertNull("Masked BoM sentinel must be normalized to null", res.newAssetId)
                 assertNull(
                     "Masked BoM sentinel must never be written to assetDiskCache",
-                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${AvatarTextureSlots.BOM_HEAD}"),
+                    diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}${AvatarTextureSlots.BOM_HEAD}"),
                 )
                 assertEquals(
                     "Refresh should be delayed, not immediate",
@@ -286,7 +285,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS)
                 scheduler.runCurrent()
 
                 val reqPkt = sim.awaitState(what = "fallback RequestTaskInventory") { f ->
@@ -295,7 +294,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
                 assertNull(
                     "Old assetId should not be cached under new key",
-                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}$oldAssetId"),
+                    diskCache.get("${LSL_SCRIPT_CACHE_KEY_PREFIX}$oldAssetId"),
                 )
             } finally {
                 session.logout()
@@ -362,7 +361,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertFalse(res.compiled)
                 assertNull(res.newAssetId)
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Failed save must not schedule RequestTaskInventory",
@@ -492,7 +491,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         )
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = sc,
@@ -617,7 +616,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         )
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = sc,
@@ -653,12 +652,22 @@ class ScriptCacheAndTaskInventoryRefreshTest {
             val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val session = createTestViewerSession(http = stubHttp(), scope = sc)
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
 
                 val localId = 3030L
                 val taskId = UUID.randomUUID()
-                val folderId = UUID.randomUUID()
                 session.scene.putForTest(SimObject(localId = localId, fullId = taskId, ownerId = sim.agent))
                 sim.packets.clear()
 
@@ -679,7 +688,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending 1 ms before final debounce window ends",
@@ -693,7 +702,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
                 }
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Rapid batch copies for the same localId must coalesce into exactly one RequestTaskInventory",
@@ -715,13 +724,24 @@ class ScriptCacheAndTaskInventoryRefreshTest {
             val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
             val session = createTestViewerSession(http = stubHttp(), scope = sc)
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
                 sim.packets.clear()
 
                 session.copyTaskInventoryToFolder(
                     localId = 4040L,
-                    folderId = UUID.randomUUID(),
+                    folderId = folderId,
                     itemId = UUID.randomUUID(),
                 )
                 val _ = sim.awaitState(what = "MoveTaskInventory before logout") { f ->
@@ -729,7 +749,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after disconnect",
@@ -752,13 +772,24 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
-                session.connect(login(sim))
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                session.connect(
+                    login(
+                        sim = sim,
+                        inventoryRootId = rootId.toString(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                            InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                        ),
+                    ),
+                )
                 val _ = session.region.awaitState(what = "region connected") { it != null }
                 sim.packets.clear()
 
                 session.copyTaskInventoryToFolder(
                     localId = 5050L,
-                    folderId = UUID.randomUUID(),
+                    folderId = folderId,
                     itemId = UUID.randomUUID(),
                 )
                 val _ = sim.awaitState(what = "MoveTaskInventory before circuit swap") { f ->
@@ -767,7 +798,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must not be sent after circuit switches",
@@ -832,7 +863,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     sim.packets.count { it.first == Msg.RequestTaskInventory },
                 )
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "RequestTaskInventory must still be pending 1 ms before debounce delay ends",
@@ -847,7 +878,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
                 assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
                 assertEquals(
                     "10 rapid copyInventoryToTask calls for the same prim must send exactly one RequestTaskInventory",
@@ -955,7 +986,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     )
                 }
 
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
                 scheduler.runCurrent()
                 assertEquals(
                     "Folder refresh must not fire before debounce delay elapses",
@@ -965,7 +996,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 scheduler.advanceTimeBy(1L)
                 scheduler.runCurrent()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
                 scheduler.runCurrent()
 
                 assertEquals(
@@ -1050,7 +1081,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 session.logout()
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
 
                 assertEquals(
@@ -1132,7 +1163,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
 
                 val originalCircuit = session.circuit
                 session.circuit = replacementCircuit
-                scheduler.advanceTimeBy(ViewerSession.TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
                 scheduler.runCurrent()
 
                 assertEquals(
@@ -1280,7 +1311,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                     },
                 )
 
-                // 3. Self-owned and metadata-pending prims permit no-transfer items when RLVa is unrestricted.
+                // 3. Only verified self-owned prims permit no-transfer items.
                 sim.packets.clear()
                 session.copyInventoryToTask(1001L, noTransferItem)
                 val _ = sim.awaitState(what = "UpdateTaskInventory for self-owned no-transfer") { f ->
@@ -1288,10 +1319,14 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 }
 
                 sim.packets.clear()
-                session.copyInventoryToTask(1004L, noTransferItem)
-                val _ = sim.awaitState(what = "UpdateTaskInventory for metadata-pending no-transfer") { f ->
-                    f.packets.firstOrNull { it.first == Msg.UpdateTaskInventory }
+                var pendingThrew = false
+                try {
+                    session.copyInventoryToTask(1004L, noTransferItem)
+                } catch (_: IllegalArgumentException) {
+                    pendingThrew = true
                 }
+                assertTrue("Unknown ownership cannot exempt no-transfer items", pendingThrew)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
 
                 // 4. RLVa @rez=n blocks drops even on self-owned prims.
                 session.setRlvaEnabled(true)
@@ -1345,6 +1380,16 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                         (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaShareRestricted
                     },
                 )
+
+                sim.packets.clear()
+                var pendingShareBlocked = false
+                try {
+                    session.copyInventoryToTask(1004L, transferableItem)
+                } catch (_: IllegalArgumentException) {
+                    pendingShareBlocked = true
+                }
+                assertTrue("Unknown ownership cannot exempt share restrictions", pendingShareBlocked)
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
 
                 // Self-owned drop still succeeds under @share=n.
                 sim.packets.clear()

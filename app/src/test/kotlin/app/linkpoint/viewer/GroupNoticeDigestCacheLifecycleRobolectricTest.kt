@@ -9,6 +9,9 @@ import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.upsertSavedAccount
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -33,7 +36,7 @@ class GroupNoticeDigestCacheLifecycleRobolectricTest {
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         // awaitGridCacheIdle() only joins host-scope jobs and takes the grid-cache
         // mutex, so awaiting it directly is a suspending gate; no real IO dispatcher.
-        val _ = runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {

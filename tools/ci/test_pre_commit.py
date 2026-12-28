@@ -398,6 +398,31 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
 
+    def test_non_ascii_helper_path_with_quotepath_enabled_runs_python_unit_tests(self) -> None:
+        repo = self._create_git_fixture()
+        self._git(repo, "config", "core.quotePath", "true")
+        staged_rel = "tools/ci/caf\u00e9_helper.py"
+        target = repo / staged_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("# non-ASCII helper change\n", encoding="utf-8")
+        self._git(repo, "add", staged_rel)
+
+        # Confirm Git actually quotes the path under default diff when core.quotePath=true.
+        quoted_diff = self._git(repo, "diff", "--cached", "--name-only").stdout.strip()
+        self.assertTrue(
+            quoted_diff.startswith('"') and quoted_diff.endswith('"'),
+            msg=f"Expected Git to quote non-ASCII staged path, got: {quoted_diff!r}",
+        )
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        runs = (repo / ".python-test-runs.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(runs), ["tools/ci", "tools/opensim"])
+
     def test_unrelated_kotlin_commit_skips_python_unit_tests_and_runs_gradle(self) -> None:
         repo = self._create_git_fixture()
         # Make both Python test suites fail to prove unrelated Kotlin commits skip them.
@@ -553,6 +578,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 for expected in (
                     "spotlessCheck",
                     ":build-logic:test",
+                    ":wear-contract:test",
                     ":core:test",
                     ":core:settingsTest",
                     ":core:compileBenchmarkTestKotlin",
@@ -560,13 +586,17 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                     ":mockgrid:test",
                     ":app:verifyDesignTokensParity",
                     ":app:testNativeTexcomp",
+                    ":app:testNativeOcclusion",
                     ":app:testNativeJ2k",
                     ":app:testNativeVorbis",
+                    ":viewer-host:testDebugUnitTest",
                     ":app:testDebugUnitTest",
                     ":app:compileDebugAndroidTestKotlin",
                     ":app:checkDebugAarMetadata",
                     ":app:checkReleaseAarMetadata",
+                    ":viewer-host:lintDebug",
                     ":app:lintDebug",
+                    ":viewer-host:lintRelease",
                     ":app:lintRelease",
                     "--dependency-verification=strict",
                     "--build-cache",
@@ -651,6 +681,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "build.gradle.kts",
             "build.gradle",
             "gradle/libs.versions.toml",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin.kt",
         ):
             with self.subTest(formatter_config=rel_path):
                 repo = self._create_git_fixture()
@@ -750,6 +781,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/theme/Colors.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/layout/HudLayout.kt",
+            "app/src/main/design-tokens/canonical-tokens.json",
             "app/src/main/res/values/colors.xml",
             "app/src/test/kotlin/app/linkpoint/viewer/ui/ExampleSnapshotTest.kt",
             "app/src/test/snapshots/example_snapshot.png",
@@ -758,6 +790,9 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "viewer-contracts/src/main/kotlin/app/linkpoint/contracts/ExampleContract.kt",
             "world/src/main/kotlin/app/linkpoint/world/ExampleWorld.kt",
             "viewer-data/src/main/kotlin/app/linkpoint/data/ExampleData.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/mediaaudio/ExampleAudio.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ExampleHost.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
         )
         for rel_path in trigger_paths:
             with self.subTest(staged_path=rel_path):
@@ -789,6 +824,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "core/src/main/kotlin/Example.kt",
             "mockgrid/src/main/kotlin/Example.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "wear-contract/src/test/kotlin/app/linkpoint/core/wear/WearDataLayerContractTest.kt",
         )
         for rel_path in non_ui_paths:
             with self.subTest(staged_path=rel_path):
@@ -820,6 +856,25 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "./gradlew :app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true --dependency-verification=strict",
             result.stderr,
         )
+
+    def test_roborazzi_fails_open_when_classifier_errors(self) -> None:
+        repo = self._create_git_fixture()
+        (repo / "tools/ci/detect_ci_changes.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+        kt_file = repo / "core/src/main/kotlin/Example.kt"
+        kt_file.parent.mkdir(parents=True, exist_ok=True)
+        kt_file.write_text("class Example\n", encoding="utf-8")
+        self._git(repo, "add", "core/src/main/kotlin/Example.kt")
+
+        result = self._run_pre_commit_without_matc(repo)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("failing open and running :app:verifyRoborazziDebug", result.stderr)
+        gradle_calls = (repo / ".gradlew-calls.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(gradle_calls), 2)
+        self.assertIn(":app:verifyRoborazziDebug", gradle_calls[0].split())
 
 
 if __name__ == "__main__":

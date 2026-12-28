@@ -17,10 +17,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -314,7 +311,7 @@ class RlvaConventionTest {
     @Test
     fun `ViewerSession dispatches converted setrot via forcedYawEvents and routes local tpto bypassing tploc`() = runBlocking {
         RlvaFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp(),
@@ -361,7 +358,7 @@ class RlvaConventionTest {
     @Test
     fun `ViewerSession routes remote tpto through startTeleportSession and settleChildren bypassing tploc`() = runBlocking {
         RlvaFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp(),
@@ -552,6 +549,13 @@ class RlvaConventionTest {
         assertFalse("objectA's unrelated @tplm=n must remain active", engine.canTeleportLandmark())
         assertFalse("objectA's unrelated @sendchat=n must remain active", engine.canSendChat())
         assertTrue("Unrelated @clear=FLY must preserve objectA's vision sphere", engine.visionSphereState().active)
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+
+        // A nonmatching filter must not relax the still-active vision sphere's limits or tint.
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear=nonexistent_sphere").isEmpty())
+        assertTrue(engine.visionSphereState().active)
+        assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
+        assertTrue(engine.processCommand(objectA, "CollarA", "@clear:setsphere_distmax").isEmpty())
         assertEquals(5f, engine.visionSphereState().distMaxMeters, 0.001f)
 
         // Substring @clear=tp removes tplm and tploc on objectA, preserving objectB's tplm and objectA's other locks

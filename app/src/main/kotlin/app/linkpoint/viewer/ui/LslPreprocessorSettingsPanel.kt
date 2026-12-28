@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -11,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,9 +24,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -51,19 +57,42 @@ internal fun LslPreprocessorSettingsPanel(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val config by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
     var folderNotice by remember { mutableStateOf<String?>(null) }
+    var pendingSelectionVersion by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingFolderUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var permissionRevision by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionRevision++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val configuredFolderUri = config.localIncludeFolderUri?.takeIf(String::isNotBlank)
+    val isFolderPermissionRevoked = remember(configuredFolderUri, permissionRevision) {
+        configuredFolderUri != null && !host.hasPersistedLslIncludeFolderPermission(configuredFolderUri)
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
+        val expectedVersion = pendingSelectionVersion
+        val expectedFolderUri = pendingFolderUri
+        pendingSelectionVersion = null
+        pendingFolderUri = null
+        permissionRevision++
         if (treeUri != null) {
-            val _ = runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
+            val result = if (expectedVersion != null) {
+                host.setLslLocalIncludeFolder(treeUri, expectedVersion, expectedFolderUri)
+            } else {
+                Result.failure(IllegalStateException("Local include folder picker was superseded"))
             }
-            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = treeUri.toString()) }
-            folderNotice = null
+            folderNotice = when {
+                result.isSuccess -> null
+                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                else -> context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+            }
         }
     }
 
@@ -136,7 +165,7 @@ internal fun LslPreprocessorSettingsPanel(
 
             ThemedSectionTitle(stringResource(R.string.settings_lsl_preproc_local_folder_title))
             Text(
-                text = config.localIncludeFolderUri?.takeIf(String::isNotBlank)
+                text = configuredFolderUri
                     ?: stringResource(R.string.settings_lsl_preproc_local_folder_not_set),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
@@ -152,7 +181,11 @@ internal fun LslPreprocessorSettingsPanel(
             ) {
                 ThemedButton(
                     onClick = {
+                        pendingSelectionVersion = host.captureLslFolderSelectionVersion()
+                        pendingFolderUri = host.lslPreprocessorConfig.value.localIncludeFolderUri
                         val _ = folderPickerLauncher.safeLaunch(null) {
+                            pendingSelectionVersion = null
+                            pendingFolderUri = null
                             folderNotice = context.getString(R.string.picker_file_unavailable)
                         }
                     },
@@ -169,11 +202,18 @@ internal fun LslPreprocessorSettingsPanel(
                     )
                 }
 
-                if (!config.localIncludeFolderUri.isNullOrBlank()) {
+                if (configuredFolderUri != null) {
                     ThemedButton(
                         onClick = {
-                            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
-                            folderNotice = null
+                            pendingSelectionVersion = null
+                            pendingFolderUri = null
+                            val result = host.clearLslLocalIncludeFolder()
+                            permissionRevision++
+                            folderNotice = when {
+                                result.isSuccess -> null
+                                result.exceptionOrNull() is LslFolderPersistenceUncertainException -> context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                                else -> context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
+                            }
                         },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
@@ -192,6 +232,14 @@ internal fun LslPreprocessorSettingsPanel(
             folderNotice?.let { notice ->
                 ThemedInlineStatusText(
                     text = notice,
+                    modifier = Modifier.testTag("settings_lsl_preproc_folder_notice"),
+                )
+            }
+
+            if (isFolderPermissionRevoked) {
+                ThemedInlineStatusText(
+                    text = stringResource(R.string.settings_lsl_preproc_local_folder_permission_revoked),
+                    modifier = Modifier.testTag("settings_lsl_preproc_folder_revoked_notice"),
                 )
             }
         }
