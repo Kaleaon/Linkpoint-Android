@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -443,5 +444,78 @@ class DiagnosticsTelemetryUiTest {
         val _ = composeRule.onNodeWithTag("diagnostics_prim_capacity_meter")
             .assertIsDisplayed()
             .assertRangeInfoEquals(ProgressBarRangeInfo(0f, 0f..20_000f, 20))
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun breakdownSectionStaysSingleColumnInBookPostureCompactHeightAndHostSplit() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 768),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 840f, heightDp = 768f, posture = bookPosture)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 844f, heightDp = 384f)
+        val flatWideLayout = classifyWindowLayout(widthDp = 1280f, heightDp = 800f)
+        val visibleHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        val collapsedHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = false
+            isSplitDetailPaneActive = false
+        }
+
+        val layoutState = androidx.compose.runtime.mutableStateOf(bookLayout)
+        val splitSelectionState = androidx.compose.runtime.mutableStateOf<NonWorldSplitSelectionState?>(collapsedHostSplit)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutState.value,
+                LocalNonWorldSplitSelection provides splitSelectionState.value,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.width(720.dp)) {
+                        DiagnosticsTelemetryBreakdownSection(
+                            simTelemetry = SimTelemetry(),
+                            networkTelemetry = null,
+                            region = null,
+                            circuitRemote = null,
+                            nowMs = 100_000L,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // BOOK posture with collapsed host side pane stays single-column.
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertDoesNotExist()
+
+        // Compact-height landscape viewport stays single-column.
+        composeRule.runOnIdle {
+            layoutState.value = compactHeightLayout
+            splitSelectionState.value = null
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertDoesNotExist()
+
+        // Wide flat viewport with active host split secondary pane stays single-column.
+        composeRule.runOnIdle {
+            layoutState.value = flatWideLayout
+            splitSelectionState.value = visibleHostSplit
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertDoesNotExist()
+
+        // Wide flat viewport with collapsed host split restores two-column breakdown.
+        composeRule.runOnIdle {
+            splitSelectionState.value = collapsedHostSplit
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("diagnostics_breakdown_two_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics_breakdown_single_column").assertDoesNotExist()
     }
 }

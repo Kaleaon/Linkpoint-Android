@@ -12,9 +12,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -46,7 +43,7 @@ class MockGridNetworkResilienceTest {
             assertEquals(0L, grid.throttledHttpBytesTotal.get())
 
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -94,7 +91,7 @@ class MockGridNetworkResilienceTest {
             httpCapabilityDelayMs = injectedHttpDelayMs,
         ).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -153,7 +150,7 @@ class MockGridNetworkResilienceTest {
     fun deterministicBurstPacketDropRecoversReliablePacketAndReportsPacketLossRatio(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -206,7 +203,7 @@ class MockGridNetworkResilienceTest {
     @Test
     fun sustainedBurstDropExceedingMaxResendsEmitsLostAndRaisesPacketLossRatio(): Unit = runBlocking {
         MockGrid().start().use { grid ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val circuit = Circuit(
                 scope = scope,
                 remote = InetSocketAddress("127.0.0.1", grid.udpPort),
@@ -331,7 +328,7 @@ class MockGridNetworkResilienceTest {
             networkFaultProfile = MockNetworkFaultProfile.wifi(seed = 101L),
         ).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -385,7 +382,7 @@ class MockGridNetworkResilienceTest {
             networkFaultProfile = MockNetworkFaultProfile.lte(seed = 202L),
         ).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -438,7 +435,7 @@ class MockGridNetworkResilienceTest {
             networkFaultProfile = MockNetworkFaultProfile.congested5G(seed = 303L),
         ).start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,

@@ -630,6 +630,88 @@ class AppSearchIndexManager constructor(
         }
     }
 
+    /**
+     * Returns the count of indexed system-search documents either for [gridCacheKey] (when
+     * non-null) or across all grids (when `null`).
+     */
+    suspend fun indexedDocumentCount(
+        gridCacheKey: String? = null,
+        expectedGeneration: Long = closeGeneration.get(),
+    ): Int = withContext(ioDispatcher) {
+        if (gridCacheKey != null && gridCacheKey.isBlank()) return@withContext 0
+        withActiveSession(expectedGeneration, 0) { active ->
+            val normalizedGrid = gridCacheKey?.let(GridCacheKey::sanitize)
+            val namespacesToCount = LinkedHashSet<String>()
+            val needsLegacyScan: Boolean
+            synchronized(stateLock) {
+                ensureScopeRegistryLoadedLocked()
+                for (scope in registeredScopes) {
+                    if (normalizedGrid == null || AppSearchNamespaces.matchesGridCacheKey(scope, normalizedGrid)) {
+                        val _ = namespacesToCount.addAll(AppSearchNamespaces.allNamespacesForAccount(scope))
+                    }
+                }
+                needsLegacyScan = !legacyNamespaceScanCompleted
+            }
+
+            var scannedLegacy = false
+            val discoveredScopes = LinkedHashSet<String>()
+            if (needsLegacyScan) {
+                val scannedDocs = try {
+                    val docs = active.search("", emptyList(), LEGACY_NAMESPACE_SCAN_LIMIT)
+                    scannedLegacy = true
+                    docs
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                for (doc in scannedDocs) {
+                    val scope = AppSearchNamespaces.extractAccountScopeFromNamespace(doc.namespace) ?: continue
+                    val sanitized = AppSearchNamespaces.sanitizeScope(scope)
+                    val _ = discoveredScopes.add(sanitized)
+                    if (normalizedGrid == null || AppSearchNamespaces.matchesGridCacheKey(sanitized, normalizedGrid)) {
+                        val _ = namespacesToCount.add(doc.namespace)
+                        val _ = namespacesToCount.addAll(AppSearchNamespaces.allNamespacesForAccount(sanitized))
+                    }
+                }
+            }
+
+            if (scannedLegacy) {
+                synchronized(stateLock) {
+                    ensureScopeRegistryLoadedLocked()
+                    var registryDirty = false
+                    if (discoveredScopes.isNotEmpty() && registeredScopes.addAll(discoveredScopes)) {
+                        registryDirty = true
+                    }
+                    if (!legacyNamespaceScanCompleted) {
+                        legacyNamespaceScanCompleted = true
+                        registryDirty = true
+                    }
+                    if (registryDirty) {
+                        persistScopeRegistryLocked()
+                    }
+                }
+            }
+
+            var total = 0
+            for (namespace in namespacesToCount) {
+                val cachedCount = synchronized(stateLock) { namespaceSnapshots[namespace]?.size }
+                if (cachedCount != null) {
+                    total += cachedCount
+                } else {
+                    total += try {
+                        active.queryDocumentIds(namespace).size
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        0
+                    }
+                }
+            }
+            total
+        }
+    }
+
     /** Queries indexed documents, optionally filtered to a single account scope. */
     suspend fun search(
         query: String,

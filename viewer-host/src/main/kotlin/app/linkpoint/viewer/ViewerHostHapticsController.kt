@@ -3,14 +3,20 @@ package app.linkpoint.viewer
 import android.app.Application
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.gamepadRumbleEnabled
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsEnabled
+import app.linkpoint.viewer.data.worldHapticsIntensity
+import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,14 +34,14 @@ class ViewerHostHapticsController(
     private val displayPowerMonitorProvider: () -> DevicePowerDisplayMonitor,
     private val batterySaverEnabledProvider: () -> Boolean,
     private val appInForegroundProvider: () -> Boolean,
-) {
-    val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
-    val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
-    val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
-    val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
-    val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
-    val musicBeatHapticsEnabled = MutableStateFlow(prefs.musicBeatHapticsEnabled)
-    val musicBeatHapticsIntensity = MutableStateFlow(prefs.musicBeatHapticsIntensity)
+) : HapticsFacade {
+    override val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+    override val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
+    override val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
+    override val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
+    override val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
+    override val musicBeatHapticsEnabled = MutableStateFlow(prefs.musicBeatHapticsEnabled)
+    override val musicBeatHapticsIntensity = MutableStateFlow(prefs.musicBeatHapticsIntensity)
 
     @Volatile
     private var worldHapticsRef: WorldHapticEngine? = null
@@ -121,44 +127,48 @@ class ViewerHostHapticsController(
         }
     }
 
-    fun setHapticFeedbackEnabled(enabled: Boolean) {
+    override fun setHapticFeedbackEnabled(enabled: Boolean) {
+        val changed = hapticFeedbackEnabled.value != enabled
         prefs.hapticFeedbackEnabled = enabled
         hapticFeedbackEnabled.value = enabled
         if (!enabled) worldHaptics.cancelAll()
+        if (changed) {
+            val _ = WearPresencePublisher.publishAudioPreferencesUpdate(app)
+        }
     }
 
-    fun setWorldHapticsEnabled(enabled: Boolean) {
+    override fun setWorldHapticsEnabled(enabled: Boolean) {
         prefs.worldHapticsEnabled = enabled
         worldHapticsEnabled.value = enabled
         if (!enabled) worldHaptics.cancelAll()
     }
 
-    fun setGamepadRumbleEnabled(enabled: Boolean) {
+    override fun setGamepadRumbleEnabled(enabled: Boolean) {
         prefs.gamepadRumbleEnabled = enabled
         gamepadRumbleEnabled.value = enabled
         if (!enabled) worldHaptics.cancelAll()
     }
 
-    fun setWorldHapticsIntensity(intensity: Float) {
+    override fun setWorldHapticsIntensity(intensity: Float) {
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.worldHapticsIntensity = clamped
         worldHapticsIntensity.value = clamped
         if (clamped <= 0f) worldHaptics.cancelAll()
     }
 
-    fun setWorldHapticsQuietMode(enabled: Boolean) {
+    override fun setWorldHapticsQuietMode(enabled: Boolean) {
         prefs.worldHapticsQuietMode = enabled
         worldHapticsQuietMode.value = enabled
         if (enabled) worldHaptics.cancelAll()
     }
 
-    fun setMusicBeatHapticsEnabled(enabled: Boolean) {
+    override fun setMusicBeatHapticsEnabled(enabled: Boolean) {
         prefs.musicBeatHapticsEnabled = enabled
         musicBeatHapticsEnabled.value = enabled
         if (!enabled) worldHaptics.cancelAll()
     }
 
-    fun setMusicBeatHapticsIntensity(intensity: Float) {
+    override fun setMusicBeatHapticsIntensity(intensity: Float) {
         val clamped = intensity.coerceIn(0f, 1f)
         prefs.musicBeatHapticsIntensity = clamped
         musicBeatHapticsIntensity.value = clamped

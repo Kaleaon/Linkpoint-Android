@@ -32,8 +32,10 @@ import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.wearable.DataMap
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1353,5 +1355,624 @@ class WearDataLayerBridgeTest {
         assertTrue(outfitResult.executed)
         assertEquals(listOf(folderId to true), handledOutfits)
         assertEquals(3, companionSyncCount)
+    }
+
+    @Test
+    fun `snapshot mapper redacts unread IMs and nearby radar under Privacy Shield and RLVa shownames`() {
+        val peer1 = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val peer2 = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val chat = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = peer1,
+                fromName = "Alice Resident",
+                text = "Secret meeting at Ahern",
+                sessionId = sessionId,
+                outgoing = false,
+                timestampMs = 5_000L,
+                peerName = "Alice Resident",
+            ),
+        )
+        val nearby = listOf(
+            NearbyAvatar(peer1, "Alice Resident", 10, 10, 20, 8.0),
+            NearbyAvatar(peer2, null, 12, 12, 20, 15.0),
+        )
+
+        val shieldPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = true,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+        val shieldIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = chat,
+            unreadImCounts = mapOf(sessionId to 3),
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(shieldIms.connected)
+        assertTrue(shieldIms.threads.isEmpty())
+
+        val shieldRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(shieldRadar.connected)
+        assertTrue(shieldRadar.avatars.isEmpty())
+        assertEquals(0, shieldRadar.totalCount)
+
+        val rlvaHideNamesPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = false,
+            canShowLocation = true,
+        )
+        val rlvaIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = chat,
+            unreadImCounts = mapOf(sessionId to 3),
+            privacyPolicy = rlvaHideNamesPolicy,
+        )
+        assertTrue(rlvaIms.connected)
+        assertEquals(1, rlvaIms.threads.size)
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, rlvaIms.threads.single().peerName)
+        assertEquals("Secret meeting at Ahern", rlvaIms.threads.single().lastMessagePreview)
+        assertEquals(3, rlvaIms.threads.single().unreadCount)
+
+        val rlvaRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = rlvaHideNamesPolicy,
+        )
+        assertTrue(rlvaRadar.connected)
+        assertEquals(2, rlvaRadar.totalCount)
+        assertEquals(
+            listOf(
+                WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+                WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
+            ),
+            rlvaRadar.avatars.map { it.displayName },
+        )
+    }
+
+    @Test
+    fun `snapshot mapper redacts all six PendingOffer variants under Privacy Shield, RLVa shownames, and RLVa showloc`() {
+        val lureId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val friendId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val invId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val groupOfferId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val tpReqId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val confId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val senderId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val groupId = UUID.fromString("88888888-8888-8888-8888-888888888888")
+
+        val allOffers = listOf(
+            PendingOffer.Lure(id = lureId, fromName = "Alice", text = "Join me at Secret Island (128, 128, 25)"),
+            PendingOffer.Friend(id = friendId, fromName = "Bob", text = "Be friends?"),
+            PendingOffer.InventoryOffer(
+                id = invId,
+                fromName = "Carol",
+                text = "Gift Box",
+                fromId = senderId,
+                assetType = 6,
+                isTaskOffer = false,
+            ),
+            PendingOffer.GroupInvitation(
+                id = groupOfferId,
+                fromName = "Dave",
+                text = "Join Builders VIP",
+                groupId = groupId,
+                groupName = "Builders VIP",
+                membershipFee = 150,
+            ),
+            PendingOffer.TeleportRequest(
+                id = tpReqId,
+                fromName = "Eve",
+                text = "Teleport me to Morris (42, 99, 22)",
+                fromId = senderId,
+            ),
+            PendingOffer.ConferenceInvitation(
+                id = confId,
+                fromName = "Frank",
+                text = "Join squad conference",
+                sessionId = confId,
+                sessionName = "Squad Chat",
+            ),
+        )
+
+        // Privacy Shield suppresses all offers while keeping connected = true.
+        val shieldSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = true),
+        )
+        assertTrue(shieldSnap.connected)
+        assertTrue(shieldSnap.offers.isEmpty())
+        assertEquals(0, shieldSnap.totalCount)
+
+        // RLVa @shownames redacts resident names in fromName and detailLabel without leaking sender names.
+        val hideNamesSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = false,
+                canShowLocation = true,
+            ),
+        )
+        assertTrue(hideNamesSnap.connected)
+        assertEquals(6, hideNamesSnap.totalCount)
+        assertEquals("Resident", hideNamesSnap.offers[0].fromName)
+        assertEquals("Join me at Secret Island (128, 128, 25)", hideNamesSnap.offers[0].messagePreview)
+        assertEquals("Resident", hideNamesSnap.offers[1].fromName)
+        assertEquals("Be friends?", hideNamesSnap.offers[1].messagePreview)
+        assertEquals("Resident", hideNamesSnap.offers[2].fromName)
+        assertEquals("Object", hideNamesSnap.offers[2].detailLabel)
+        assertEquals("Builders VIP", hideNamesSnap.offers[3].fromName)
+        assertEquals("Resident", hideNamesSnap.offers[3].detailLabel)
+        assertEquals("Resident", hideNamesSnap.offers[4].fromName)
+        assertEquals("Teleport me to Morris (42, 99, 22)", hideNamesSnap.offers[4].messagePreview)
+        assertEquals("Squad Chat", hideNamesSnap.offers[5].fromName)
+        assertEquals("Resident", hideNamesSnap.offers[5].detailLabel)
+
+        // RLVa @showloc redacts location details in lure and teleport request previews.
+        val hideLocSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = true,
+                canShowLocation = false,
+            ),
+        )
+        assertEquals("Alice", hideLocSnap.offers[0].fromName)
+        assertEquals("", hideLocSnap.offers[0].messagePreview)
+        assertEquals("Bob", hideLocSnap.offers[1].fromName)
+        assertEquals("Be friends?", hideLocSnap.offers[1].messagePreview)
+        assertEquals("Eve", hideLocSnap.offers[4].fromName)
+        assertEquals("", hideLocSnap.offers[4].messagePreview)
+        assertEquals("Frank", hideLocSnap.offers[5].detailLabel)
+
+        // Both @shownames and @showloc active (Privacy Shield off) keeps offers but redacts names and locations.
+        val bothRlvaSnap = WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = ConnectionState.CONNECTED,
+            offers = allOffers,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = false,
+                canShowNames = false,
+                canShowLocation = false,
+            ),
+        )
+        assertEquals(6, bothRlvaSnap.totalCount)
+        assertEquals("Resident", bothRlvaSnap.offers[0].fromName)
+        assertEquals("", bothRlvaSnap.offers[0].messagePreview)
+        assertEquals("Resident", bothRlvaSnap.offers[4].fromName)
+        assertEquals("", bothRlvaSnap.offers[4].messagePreview)
+        val serializedJson = bothRlvaSnap.toJsonString()
+        for (secret in listOf("Alice", "Bob", "Carol", "Dave", "Eve", "Frank", "Secret Island", "Morris")) {
+            assertFalse("Redacted offers JSON must not contain $secret", serializedJson.contains(secret))
+        }
+    }
+
+    @Test
+    fun `companion publisher forceImmediate replaces cached snapshots and publishAllLatest replays redacted payloads`() {
+        var now = 40_000L
+        val dispatched = mutableListOf<Triple<String, DataMap, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            dispatched += Triple(path, dataMap, urgent)
+        }
+
+        val plaintextIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Alice",
+                    lastMessagePreview = "Top secret IM",
+                    unreadCount = 1,
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        val plaintextRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Bob", 5.0)),
+            totalCount = 1,
+        )
+        val plaintextOffers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = "22222222-2222-2222-2222-222222222222",
+                    kind = WearOfferKind.LURE,
+                    fromName = "Carol",
+                    messagePreview = "Come to Secret Island",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, plaintextIms))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, plaintextRadar))
+        assertTrue(WearCompanionPublisher.publishPendingOffers(context, plaintextOffers))
+        dispatched.clear()
+
+        // Within all throttle windows (+100ms), privacy transition with forceImmediate = true publishes immediately as urgent.
+        now += 100L
+        val redactedIms = WearImUnreadSnapshot(connected = true, threads = emptyList())
+        val redactedRadar = WearRadarSnapshot(connected = true, avatars = emptyList(), totalCount = 0)
+        val redactedOffers = WearOffersSnapshot(connected = true, offers = emptyList(), totalCount = 0)
+
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, redactedIms, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, redactedRadar, forceImmediate = true))
+        assertTrue(WearCompanionPublisher.publishPendingOffers(context, redactedOffers, forceImmediate = true))
+        assertEquals(3, dispatched.size)
+        assertTrue(dispatched.all { it.third })
+
+        // Replaying via publishAllLatest emits only the redacted cached snapshots.
+        dispatched.clear()
+        now += 100L
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(3, dispatched.size)
+        val replayedIms = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val replayedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        val replayedOffers = WearCompanionDataMapCodec.offersFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
+        )
+        assertTrue(replayedIms.connected && replayedIms.threads.isEmpty())
+        assertTrue(replayedRadar.connected && replayedRadar.avatars.isEmpty() && replayedRadar.totalCount == 0)
+        assertTrue(replayedOffers.connected && replayedOffers.offers.isEmpty() && replayedOffers.totalCount == 0)
+    }
+
+    @Test
+    fun `companion replay cannot overwrite radar and offer redaction interleaved with earlier replay channel`() {
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var redactDuringReplay = false
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, data, _ ->
+            dispatched += path to data
+            if (redactDuringReplay && path == WearDataLayerPaths.IM_UNREAD_DATA_PATH) {
+                redactDuringReplay = false
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context,
+                    WearRadarSnapshot(connected = true, avatars = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context,
+                    WearOffersSnapshot(connected = true, offers = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+            }
+        }
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, WearImUnreadSnapshot(connected = true, threads = emptyList())))
+        assertTrue(
+            WearCompanionPublisher.publishNearbyRadar(
+                context,
+                WearRadarSnapshot(connected = true, avatars = listOf(WearNearbyAvatar("fixture-avatar", "Fixture", 5.0)), totalCount = 1),
+            ),
+        )
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(
+                    connected = true,
+                    offers = listOf(
+                        WearPendingOfferItem(
+                            id = "fixture-offer",
+                            kind = WearOfferKind.LURE,
+                            fromName = "Fixture",
+                            messagePreview = "Fixture location",
+                        ),
+                    ),
+                    totalCount = 1,
+                ),
+            ),
+        )
+        dispatched.clear()
+        redactDuringReplay = true
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertFalse(redactDuringReplay)
+
+        // The first replay's later paths must use the newly redacted values.
+        val radarUpdates = dispatched.filter { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }
+        val offerUpdates = dispatched.filter { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }
+        assertTrue(radarUpdates.isNotEmpty() && offerUpdates.isNotEmpty())
+        assertTrue(radarUpdates.all { WearCompanionDataMapCodec.radarFromDataMap(it.second).avatars.isEmpty() })
+        assertTrue(offerUpdates.all { WearCompanionDataMapCodec.offersFromDataMap(it.second).offers.isEmpty() })
+
+        dispatched.clear()
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertTrue(
+            WearCompanionDataMapCodec.radarFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+            ).avatars.isEmpty(),
+        )
+        assertTrue(
+            WearCompanionDataMapCodec.offersFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
+            ).offers.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `canSendWearImReply blocks replies under Privacy Shield or RLVa sendim restriction`() {
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = true))
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = false))
+        assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = true))
+        assertFalse(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = true, canSendIm = false))
+        assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = false, canSendIm = true))
+        assertFalse(canSendWearImReply(privacyShieldActive = true, rlvaEnabled = true, canSendIm = true))
+    }
+
+    @Test
+    fun `codec and publisher propagate phone UI sound and haptic preference flags`() {
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+        )
+        val map = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = snapshot,
+            updatedAtMs = 50_000L,
+            uiSoundsEnabled = false,
+            hapticFeedbackEnabled = false,
+        )
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(map.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+
+        val publishedMaps = mutableListOf<Pair<DataMap, Boolean>>()
+        var uiSoundsOn = true
+        var hapticsOn = true
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.uiSoundsEnabledProvider = { uiSoundsOn }
+        WearPresencePublisher.hapticFeedbackEnabledProvider = { hapticsOn }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            publishedMaps += dataMap to urgent
+        }
+
+        ViewerService.isRunning = true
+        val _ = SessionPresenceStore.publish(context, snapshot, forceImmediate = true)
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, publishedMaps.size)
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, false))
+        assertTrue(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, false))
+
+        // Flip phone audio & haptic preferences and trigger immediate publish.
+        uiSoundsOn = false
+        hapticsOn = false
+        assertTrue(WearPresencePublisher.publishAudioPreferencesUpdate(context))
+        assertEquals(2, publishedMaps.size)
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true))
+        assertFalse(publishedMaps.last().first.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true))
+        assertTrue(publishedMaps.last().second)
+    }
+
+    @Test
+    fun `remote snapshot capture plays SNAPSHOT_SHUTTER on capture success and skips when viewport is inactive`() = runTest {
+        val playedSounds = mutableListOf<Pair<UiSoundEffect, Boolean>>()
+        val statuses = mutableListOf<WearCameraStatusSnapshot>()
+
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "Linkpoint_01.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertEquals(listOf(UiSoundEffect.SNAPSHOT_SHUTTER to false), playedSounds)
+        assertEquals(
+            listOf(
+                WearCameraCaptureState.CAPTURING,
+                WearCameraCaptureState.SAVED,
+            ),
+            statuses.map { it.state },
+        )
+        assertEquals("Linkpoint_01.jpg", statuses.last().fileName)
+
+        // Inactive viewport initially skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var captureCalled = false
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { false },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(listOf(WearCameraCaptureState.ERROR), statuses.map { it.state })
+        assertEquals("Viewport inactive", statuses.single().errorMessage)
+
+        // Viewport becoming inactive after countdown skips capture and shutter sound.
+        playedSounds.clear()
+        statuses.clear()
+        var viewportChecks = 0
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 3,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { ++viewportChecks == 1 },
+            captureJpegBytes = {
+                captureCalled = true
+                byteArrayOf(1, 2, 3)
+            },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertFalse(captureCalled)
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
+
+        // Empty JPEG bytes skips shutter sound and publishes ERROR.
+        playedSounds.clear()
+        statuses.clear()
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { ByteArray(0) },
+            onPlayUiSound = { effect, respectDnd -> playedSounds += effect to respectDnd },
+            saveJpegBytes = { "unused.jpg" },
+            publishCameraStatus = { statuses += it },
+        )
+
+        assertTrue(playedSounds.isEmpty())
+        assertEquals(
+            listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
+            statuses.map { it.state },
+        )
+    }
+
+    @Test
+    fun `watchConnected StateFlow stays synchronized across connect, disconnect, probe, and resetForTesting`() {
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchConnected()
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchDisconnected()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        // Positive node probe transitions watchConnected to true.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, _, _ -> }
+        var probeCallback: ((Boolean) -> Unit)? = null
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCallback = onResult
+        }
+        assertFalse(WearPresencePublisher.ensureWatchConnectedOrProbe(context))
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        probeCallback!!.invoke(true)
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        // resetForTesting restores watchConnected to false.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+    }
+
+    @Test
+    fun `publishAllLatest pulls fresh snapshots from registered providers and skips redundant normalization`() {
+        var now = 80_000L
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var imProviderCalls = 0
+        var radarProviderCalls = 0
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+
+        val freshIm = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Resident",
+                    lastMessagePreview = "Fresh IM",
+                    unreadCount = 1,
+                    timestampMs = 2_000L,
+                ),
+            ),
+        ).normalized()
+        val freshRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Resident", 3.5)),
+            totalCount = 1,
+        ).normalized()
+
+        WearCompanionPublisher.unreadImsProvider = {
+            imProviderCalls++
+            freshIm
+        }
+        WearCompanionPublisher.nearbyRadarProvider = {
+            radarProviderCalls++
+            freshRadar
+        }
+
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(1, imProviderCalls)
+        assertEquals(1, radarProviderCalls)
+        assertEquals(2, dispatched.size)
+        val publishedIm = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val publishedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        assertEquals("Resident", publishedIm.threads.single().peerName)
+        assertEquals("Resident", publishedRadar.avatars.single().displayName)
+
+        // resetForTesting clears providers so no stale callbacks leak between tests.
+        WearCompanionPublisher.resetForTesting()
+        assertNull(WearCompanionPublisher.unreadImsProvider)
+        assertNull(WearCompanionPublisher.nearbyRadarProvider)
+        assertNull(WearCompanionPublisher.routinesProvider)
+        assertNull(WearCompanionPublisher.pendingOffersProvider)
+        assertNull(WearCompanionPublisher.savedOutfitsProvider)
+    }
+
+    @Test
+    fun `publishPaletteUpdate immediately dispatches active paletteKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 2,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "dracula" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishPaletteUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("dracula", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
     }
 }

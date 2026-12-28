@@ -36,7 +36,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
-import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -236,7 +236,7 @@ open class ViewerService : Service() {
     var lastCompanionCount: Int = 0
 
     @Volatile
-    var lastPerformanceDeckStatus: String? = null
+    var lastLiveSetNotificationState: LiveSetNotificationState? = null
 
     @Volatile
     var lastPrivacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED
@@ -464,7 +464,7 @@ open class ViewerService : Service() {
             lastConnectionState != ConnectionState.LOGGING_OUT
         ) || lastCompanionCount > 0
 
-    private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
+    private fun isAgentPaused(): Boolean = resolveHost()?.isEffectiveAgentPaused() == true
 
     private fun isVoiceContinuityActive(): Boolean = resolveHost()?.session?.voice?.voiceContinuityActive?.value == true ||
         lastVoiceActive ||
@@ -650,10 +650,10 @@ open class ViewerService : Service() {
 
     open fun hasLiveHost(): Boolean = resolveHost() != null
 
-    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.hasActiveCompanionSessions() ?: (lastCompanionCount > 0)
+    open fun hasActiveCompanionSessions(): Boolean = resolveHost()?.companionSessionManager?.let { it.hasActiveCompanionSessions() || it.hasActiveAutoReconnect() } ?: (lastCompanionCount > 0)
 
     open fun invokeHostLogout() {
-        resolveHost()?.logout()
+        resolveHost()?.disconnectAllSessions()
     }
 
     open fun invokeHostForegroundServiceTimeout(
@@ -753,7 +753,7 @@ open class ViewerService : Service() {
         eventCountdownState = lastEventCountdownState,
         teleportRallyState = lastTeleportRallyState,
         companionCount = lastCompanionCount,
-        performanceDeckStatus = lastPerformanceDeckStatus,
+        liveSetNotificationState = lastLiveSetNotificationState,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
         privacyPolicy = resolveEffectivePrivacyPolicy(),
@@ -1130,12 +1130,6 @@ open class ViewerService : Service() {
                 }
             }
             scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
-                if (hasActiveCompanionSessions()) {
-                    logWarning(
-                        "Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
-                    )
-                    return@scheduleDisconnectFallback
-                }
                 logWarning("Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
                 publishOfflinePresence()
                 releaseLocks()
@@ -1252,10 +1246,8 @@ open class ViewerService : Service() {
         } else {
             host?.companionSessionManager?.activeSessionCount() ?: lastCompanionCount
         }
-        val performanceDeckStatus = if (safeIntent.hasExtra(EXTRA_PERFORMANCE_DECK_STATUS)) {
-            safeIntent.getStringExtra(EXTRA_PERFORMANCE_DECK_STATUS)?.takeIf { it.isNotBlank() }
-        } else {
-            host?.performanceDeckNotificationSummary() ?: lastPerformanceDeckStatus
+        val liveSetNotificationState = safeIntent.readLiveSetNotificationExtrasOr {
+            host?.performanceDeckNotificationState() ?: lastLiveSetNotificationState
         }
         val privacyPolicy = if (safeIntent.hasExtra(EXTRA_HIDE_NAMES) || safeIntent.hasExtra(EXTRA_HIDE_LOCATION)) {
             NotificationPrivacyPolicy(
@@ -1281,7 +1273,7 @@ open class ViewerService : Service() {
         lastSpokenReadoutActive = spokenReadoutActive
         lastSpokenReadoutMuted = spokenReadoutMuted
         lastCompanionCount = companionCount
-        lastPerformanceDeckStatus = performanceDeckStatus
+        lastLiveSetNotificationState = liveSetNotificationState
         lastPrivacyPolicy = privacyPolicy
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
@@ -1359,7 +1351,6 @@ open class ViewerService : Service() {
         const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
         const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
         const val EXTRA_COMPANION_COUNT = "companion_count"
-        const val EXTRA_PERFORMANCE_DECK_STATUS = "performance_deck_status"
         const val EXTRA_HIDE_NAMES = "privacy_hide_names"
         const val EXTRA_HIDE_LOCATION = "privacy_hide_location"
         const val DEFAULT_STATUS = "Connected"
@@ -1794,7 +1785,7 @@ open class ViewerService : Service() {
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
             teleportRallyState: TeleportRallyLiveUpdateState? = null,
             companionCount: Int = 0,
-            performanceDeckStatus: String? = null,
+            liveSetNotificationState: LiveSetNotificationState? = null,
             privacyPolicy: NotificationPrivacyPolicy = NotificationPrivacyPolicy.UNRESTRICTED,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
@@ -1809,6 +1800,7 @@ open class ViewerService : Service() {
             } else {
                 null
             }
+            val liveSetStatusText = formatLiveSetNotificationStatus(localized, liveSetNotificationState)
             val liveUpdateSpec = LiveUpdateNotificationSupport.resolveSpec(
                 context = localized,
                 sdkInt = sdkInt,
@@ -1852,7 +1844,7 @@ open class ViewerService : Service() {
                     speakerActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_SPEAKER)),
                     earpieceActionLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ACTION_EARPIECE)),
                     companionStatusText = companionStatusText,
-                    performanceDeckStatusText = performanceDeckStatus,
+                    performanceDeckStatusText = liveSetStatusText,
                 )
                 val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
@@ -1919,6 +1911,11 @@ open class ViewerService : Service() {
                 disconnectIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            val disconnectActionLabel = localized.getString(
+                ViewerHostBridge.stringRes(
+                    if (companionCount > 0) ViewerHostStringKey.SERVICE_ACTION_DISCONNECT_ALL else ViewerHostStringKey.SERVICE_ACTION_DISCONNECT,
+                ),
+            )
             val statusOverride = statusText?.takeIf {
                 it.isNotBlank() && it != DEFAULT_STATUS && it != DISCONNECTING_STATUS
             }
@@ -1968,8 +1965,8 @@ open class ViewerService : Service() {
                         teleportState?.formatContentText(localized)
                             ?: info.formatContentText(connStrings)
                     }
-                    val withDeck = if (!performanceDeckStatus.isNullOrBlank()) {
-                        "$base • $performanceDeckStatus"
+                    val withDeck = if (!liveSetStatusText.isNullOrBlank()) {
+                        "$base • $liveSetStatusText"
                     } else {
                         base
                     }
@@ -2013,7 +2010,7 @@ open class ViewerService : Service() {
                         )
                         .addAction(
                             android.R.drawable.ic_menu_close_clear_cancel,
-                            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                            disconnectActionLabel,
                             disconnectPending,
                         )
                 }
@@ -2036,7 +2033,7 @@ open class ViewerService : Service() {
                         )
                         .addAction(
                             android.R.drawable.ic_menu_close_clear_cancel,
-                            localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                            disconnectActionLabel,
                             disconnectPending,
                         )
                 }
@@ -2074,7 +2071,7 @@ open class ViewerService : Service() {
                             .addAction(readoutMuteIcon, readoutMuteLabel, toggleReadoutMutePi)
                             .addAction(
                                 android.R.drawable.ic_menu_close_clear_cancel,
-                                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                                disconnectActionLabel,
                                 disconnectPending,
                             )
                     } else {
@@ -2087,7 +2084,7 @@ open class ViewerService : Service() {
                             )
                             .addAction(
                                 android.R.drawable.ic_menu_close_clear_cancel,
-                                localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SERVICE_ACTION_DISCONNECT)),
+                                disconnectActionLabel,
                                 disconnectPending,
                             )
                     }
@@ -2120,8 +2117,8 @@ open class ViewerService : Service() {
             clearNowPlaying: Boolean = false,
             clearVoiceCallLabel: Boolean = false,
             companionCount: Int? = null,
-            performanceDeckStatus: String? = null,
-            clearPerformanceDeckStatus: Boolean = false,
+            liveSetNotificationState: LiveSetNotificationState? = null,
+            clearLiveSetNotificationState: Boolean = false,
             privacyPolicy: NotificationPrivacyPolicy? = null,
         ): Boolean {
             if (!isRunning) return false
@@ -2151,10 +2148,10 @@ open class ViewerService : Service() {
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
             val resolvedCompanionCount = (companionCount ?: instance?.lastCompanionCount ?: 0).coerceAtLeast(0)
-            val resolvedPerformanceDeckStatus = when {
-                clearPerformanceDeckStatus -> null
-                performanceDeckStatus != null -> performanceDeckStatus.takeIf { it.isNotBlank() }
-                else -> instance?.lastPerformanceDeckStatus
+            val resolvedLiveSetNotificationState = when {
+                clearLiveSetNotificationState -> null
+                liveSetNotificationState != null -> liveSetNotificationState.takeIf { it.active }
+                else -> instance?.lastLiveSetNotificationState
             }
             val resolvedPrivacyPolicy = privacyPolicy
                 ?: instance?.resolveEffectivePrivacyPolicy()
@@ -2196,13 +2193,14 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = effectiveMedia
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
+                val previousCompanionCount = instance.lastCompanionCount
                 instance.lastCompanionCount = resolvedCompanionCount
-                if (resolvedCompanionCount > 0 ||
+                if (resolvedCompanionCount > previousCompanionCount ||
                     (resolvedState != ConnectionState.DISCONNECTED && resolvedState != ConnectionState.LOGGING_OUT)
                 ) {
                     instance.cancelDisconnectFallback()
                 }
-                instance.lastPerformanceDeckStatus = resolvedPerformanceDeckStatus
+                instance.lastLiveSetNotificationState = resolvedLiveSetNotificationState
                 if (privacyPolicy != null) {
                     instance.lastPrivacyPolicy = privacyPolicy
                 }
@@ -2238,8 +2236,36 @@ open class ViewerService : Service() {
                 voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
                 companionCount = resolvedCompanionCount,
+                liveSetNotificationState = resolvedLiveSetNotificationState,
                 privacyPolicy = resolvedPrivacyPolicy,
             )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        private fun syncSessionNotification(
+            context: Context,
+            updateInstance: ViewerService.(nowMs: Long) -> Boolean,
+            buildFallbackNotification: (nowMs: Long) -> Notification,
+        ): Boolean {
+            if (!isRunning) return false
+            val instance = activeInstance
+            val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
+            if (instance != null) {
+                if (!instance.updateInstance(nowMs)) return true
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = buildFallbackNotification(nowMs)
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
             return true
@@ -2253,39 +2279,29 @@ open class ViewerService : Service() {
             context: Context,
             active: Boolean,
             muted: Boolean,
-        ): Boolean {
-            if (!isRunning) return false
-            val instance = activeInstance
-            if (instance != null) {
-                if (instance.lastSpokenReadoutActive == active && instance.lastSpokenReadoutMuted == muted) {
-                    return true
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { _ ->
+                if (lastSpokenReadoutActive == active && lastSpokenReadoutMuted == muted) {
+                    false
+                } else {
+                    lastSpokenReadoutActive = active
+                    lastSpokenReadoutMuted = muted
+                    true
                 }
-                instance.lastSpokenReadoutActive = active
-                instance.lastSpokenReadoutMuted = muted
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+            },
+            buildFallbackNotification = { _ ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    spokenReadoutActive = active,
+                    spokenReadoutMuted = muted,
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                spokenReadoutActive = active,
-                spokenReadoutMuted = muted,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes cross-region teleport progress with the running [ViewerService] notification
@@ -2295,36 +2311,28 @@ open class ViewerService : Service() {
         fun syncTeleportState(
             context: Context,
             teleportSession: TeleportSessionState?,
-        ): Boolean {
-            if (!isRunning) return false
-            val resolvedTeleport = TeleportLiveUpdateState.fromSessionState(teleportSession)
-            val instance = activeInstance
-            if (instance != null) {
-                if (instance.lastTeleportState == resolvedTeleport) return true
-                instance.lastTeleportState = resolvedTeleport
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { _ ->
+                val resolvedTeleport = TeleportLiveUpdateState.fromSessionState(teleportSession)
+                if (lastTeleportState == resolvedTeleport) {
+                    false
+                } else {
+                    lastTeleportState = resolvedTeleport
+                    true
+                }
+            },
+            buildFallbackNotification = { _ ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    teleportState = TeleportLiveUpdateState.fromSessionState(teleportSession),
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                teleportState = resolvedTeleport,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes active simulator region restart countdown state with the running
@@ -2333,39 +2341,30 @@ open class ViewerService : Service() {
         fun syncRegionRestartState(
             context: Context,
             restartState: RegionRestartState?,
-        ): Boolean {
-            if (!isRunning) return false
-            val instance = activeInstance
-            val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
-            val resolvedRestart = RegionRestartLiveUpdateState.fromSessionState(restartState, nowMs)
-            if (instance != null) {
-                if (instance.lastRegionRestartState == resolvedRestart) return true
-                instance.lastRegionRestartState = resolvedRestart
-                instance.scheduleRegionRestartExpiry(resolvedRestart)
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { nowMs ->
+                val resolvedRestart = RegionRestartLiveUpdateState.fromSessionState(restartState, nowMs)
+                if (lastRegionRestartState == resolvedRestart) {
+                    false
+                } else {
+                    lastRegionRestartState = resolvedRestart
+                    scheduleRegionRestartExpiry(resolvedRestart)
+                    true
+                }
+            },
+            buildFallbackNotification = { nowMs ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    regionRestartState = RegionRestartLiveUpdateState.fromSessionState(restartState, nowMs),
+                    nowMs = nowMs,
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                regionRestartState = resolvedRestart,
-                nowMs = nowMs,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes active group teleport rally arrival progress with the running
@@ -2374,35 +2373,27 @@ open class ViewerService : Service() {
         fun syncTeleportRallyState(
             context: Context,
             rallyState: TeleportRallyLiveUpdateState?,
-        ): Boolean {
-            if (!isRunning) return false
-            val instance = activeInstance
-            if (instance != null) {
-                if (instance.lastTeleportRallyState == rallyState) return true
-                instance.lastTeleportRallyState = rallyState
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { _ ->
+                if (lastTeleportRallyState == rallyState) {
+                    false
+                } else {
+                    lastTeleportRallyState = rallyState
+                    true
+                }
+            },
+            buildFallbackNotification = { _ ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    teleportRallyState = rallyState,
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                teleportRallyState = rallyState,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes background box unpack or asset upload progress with the running
@@ -2411,35 +2402,27 @@ open class ViewerService : Service() {
         fun syncBackgroundTaskProgress(
             context: Context,
             taskState: BackgroundTaskLiveUpdateState?,
-        ): Boolean {
-            if (!isRunning) return false
-            val instance = activeInstance
-            if (instance != null) {
-                if (instance.lastBackgroundTaskState == taskState) return true
-                instance.lastBackgroundTaskState = taskState
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { _ ->
+                if (lastBackgroundTaskState == taskState) {
+                    false
+                } else {
+                    lastBackgroundTaskState = taskState
+                    true
+                }
+            },
+            buildFallbackNotification = { _ ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    backgroundTaskState = taskState,
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                backgroundTaskState = taskState,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes a fired RSVP event reminder countdown with the running [ViewerService]
@@ -2448,39 +2431,30 @@ open class ViewerService : Service() {
         fun syncEventReminderCountdown(
             context: Context,
             reminder: ScheduledEventReminder?,
-        ): Boolean {
-            if (!isRunning) return false
-            val instance = activeInstance
-            val nowMs = instance?.currentTimeMillis() ?: System.currentTimeMillis()
-            val resolvedEvent = EventCountdownLiveUpdateState.fromReminder(reminder, nowMs)
-            if (instance != null) {
-                if (instance.lastEventCountdownState == resolvedEvent) return true
-                instance.lastEventCountdownState = resolvedEvent
-                instance.scheduleEventCountdownExpiry(resolvedEvent)
-                if (instance.incomingCallRinging) return true
-                val notification = instance.buildNotification(
-                    context = instance,
-                    statusText = instance.lastStatusText,
-                    voiceActive = instance.lastVoiceActive,
-                    mediaActive = instance.lastMediaActive,
-                    nowPlaying = instance.lastNowPlaying,
+        ): Boolean = syncSessionNotification(
+            context = context,
+            updateInstance = { nowMs ->
+                val resolvedEvent = EventCountdownLiveUpdateState.fromReminder(reminder, nowMs)
+                if (lastEventCountdownState == resolvedEvent) {
+                    false
+                } else {
+                    lastEventCountdownState = resolvedEvent
+                    scheduleEventCountdownExpiry(resolvedEvent)
+                    true
+                }
+            },
+            buildFallbackNotification = { nowMs ->
+                createSessionNotification(
+                    context = context,
+                    statusText = DEFAULT_STATUS,
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    eventCountdownState = EventCountdownLiveUpdateState.fromReminder(reminder, nowMs),
+                    nowMs = nowMs,
                 )
-                instance.postNotificationInPlace(notification)
-                return true
-            }
-            val notification = createSessionNotification(
-                context = context,
-                statusText = DEFAULT_STATUS,
-                voiceActive = false,
-                mediaActive = false,
-                nowPlaying = null,
-                eventCountdownState = resolvedEvent,
-                nowMs = nowMs,
-            )
-            val nm = context.getSystemService(NotificationManager::class.java)
-            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
-            return true
-        }
+            },
+        )
 
         /**
          * Synchronizes voice and parcel media state with the running [ViewerService].

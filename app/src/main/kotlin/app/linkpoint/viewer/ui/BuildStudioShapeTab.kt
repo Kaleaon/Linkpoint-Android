@@ -4,9 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,14 +23,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.FoliageMeshGenerator
+import app.linkpoint.core.scene.LocalMeshRegistry
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -112,6 +122,70 @@ internal object BuildStudioShapeLogic {
     fun decodeMirrorFlag(sculpt: SculptInfo?): Boolean = sculpt != null && (sculpt.type and LL_SCULPT_FLAG_MIRROR) != 0
 
     fun decodeInvertFlag(sculpt: SculptInfo?): Boolean = sculpt != null && (sculpt.type and LL_SCULPT_FLAG_INVERT) != 0
+
+    fun isNilUuid(uuid: UUID?): Boolean = uuid == null || (uuid.mostSignificantBits == 0L && uuid.leastSignificantBits == 0L)
+
+    fun isValidSculptInfo(sculpt: SculptInfo?): Boolean = sculpt != null && sculpt.kind == SculptKind.SCULPT && !isNilUuid(sculpt.assetId)
+
+    sealed interface CopyShapeResult {
+        data class Copied(val clipboard: BuildShapeClipboard) : CopyShapeResult
+
+        data object MeshUnsupported : CopyShapeResult
+
+        data object InvalidSculptMap : CopyShapeResult
+    }
+
+    data class PasteShapePlan(
+        val params: PrimParams,
+        val targetSculpt: SculptInfo?,
+        val shouldUpdateSculpt: Boolean,
+    )
+
+    fun copyShape(
+        shapeParams: PrimParams,
+        isSculptMode: Boolean,
+        sculptInfo: SculptInfo?,
+        sculptUuidInput: String,
+        sculptStitching: Int,
+        sculptMirror: Boolean,
+        sculptInvert: Boolean,
+        isMeshObject: Boolean,
+    ): CopyShapeResult {
+        if (isMeshObject || sculptInfo?.kind == SculptKind.MESH) {
+            return CopyShapeResult.MeshUnsupported
+        }
+        if (!isSculptMode) {
+            return CopyShapeResult.Copied(BuildShapeClipboard(params = shapeParams, sculpt = null))
+        }
+        val parsedId = BuildStudioTextureLogic.parseRequiredUuid(sculptUuidInput)
+        val resolvedSculpt = if (!isNilUuid(parsedId)) {
+            SculptInfo(
+                assetId = parsedId!!,
+                type = encodeSculptType(
+                    stitchingCode = sculptStitching,
+                    mirror = sculptMirror,
+                    invert = sculptInvert,
+                ),
+            )
+        } else {
+            sculptInfo?.takeIf(::isValidSculptInfo)
+        } ?: return CopyShapeResult.InvalidSculptMap
+        return CopyShapeResult.Copied(BuildShapeClipboard(params = shapeParams, sculpt = resolvedSculpt))
+    }
+
+    fun planPasteShape(
+        clipboard: BuildShapeClipboard,
+        currentSculpt: SculptInfo?,
+    ): PasteShapePlan? {
+        val params = clipboard.params ?: return null
+        val targetSculpt = clipboard.sculpt?.takeIf(::isValidSculptInfo)
+        val shouldUpdateSculpt = targetSculpt != null || currentSculpt?.kind == SculptKind.SCULPT
+        return PasteShapePlan(
+            params = params,
+            targetSculpt = targetSculpt,
+            shouldUpdateSculpt = shouldUpdateSculpt,
+        )
+    }
 }
 
 @Composable
@@ -122,6 +196,8 @@ internal fun BuildStudioShapeTab(
     onShapeParamsChange: (PrimParams) -> Unit,
     sculptInfo: SculptInfo? = selectedObject.sculpt,
     onSculptInfoChange: (SculptInfo?) -> Unit = {},
+    shapeClipboard: BuildShapeClipboard? = null,
+    onShapeClipboardChange: ((BuildShapeClipboard) -> Unit)? = null,
     isConnected: Boolean = backend.canMutate,
     canModifyObject: Boolean = true,
     readOnlyMsg: String = stringResource(R.string.world_build_studio_features_read_only),
@@ -136,8 +212,117 @@ internal fun BuildStudioShapeTab(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
 
+    var localShapeClipboard by remember { mutableStateOf(BuildShapeClipboard()) }
+    val effectiveShapeClipboard = shapeClipboard
+        ?: if (host != null) {
+            host.buildShapeClipboard.collectAsStateWithLifecycle().value
+        } else {
+            localShapeClipboard
+        }
+    val updateShapeClipboard: (BuildShapeClipboard) -> Unit = { next ->
+        when {
+            onShapeClipboardChange != null -> onShapeClipboardChange(next)
+            host != null -> host.buildShapeClipboard.value = next
+            else -> localShapeClipboard = next
+        }
+    }
+
     val isMeshObject = selectedObject.sculpt?.kind == SculptKind.MESH || sculptInfo?.kind == SculptKind.MESH
-    val canEdit = isConnected && canModifyObject && !isMeshObject
+    val isFoliageObject = PCode.isFoliage(selectedObject.pcode)
+    val canEdit = isConnected && canModifyObject && !isMeshObject && !isFoliageObject
+
+    if (isFoliageObject) {
+        val isGrass = PCode.isGrass(selectedObject.pcode)
+        val kindLabel = stringResource(
+            if (isGrass) {
+                R.string.world_build_studio_shape_foliage_kind_grass
+            } else {
+                R.string.world_build_studio_shape_foliage_kind_tree
+            },
+        )
+        val speciesName = if (isGrass) {
+            FoliageMeshGenerator.grassSpecies(selectedObject.treeSpecies).name
+        } else {
+            FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).name
+        }
+        val canopyStyleLabel = if (isGrass) {
+            stringResource(R.string.world_build_studio_shape_foliage_canopy_ground_cover)
+        } else {
+            stringResource(FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).canopyStyle.labelRes())
+        }
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_foliage_info_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_read_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_kind_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = kindLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_kind"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_foliage_species_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = speciesName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_species"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_canopy_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = canopyStyleLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_canopy"),
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
     var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {
@@ -168,6 +353,85 @@ internal fun BuildStudioShapeTab(
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
     val sculptPickerTitle = stringResource(R.string.world_build_studio_sculpt_map_picker_title)
     val sculptUpdatedMsg = stringResource(R.string.world_build_studio_sculpt_status_updated)
+    val shapeCopiedStatus = stringResource(R.string.world_build_studio_shape_copied_status)
+    val shapePastedStatus = stringResource(R.string.world_build_studio_shape_pasted_status)
+    val shapeCopyMeshUnsupportedMsg = stringResource(R.string.world_build_studio_shape_copy_mesh_unsupported)
+    val shapeCopyInvalidSculptMsg = stringResource(R.string.world_build_studio_shape_copy_invalid_sculpt)
+    var showLocalMeshManager by remember(selectedObject.localId) { mutableStateOf(false) }
+    val hasLocalMeshOverride = (selectedObject.sculpt?.assetId ?: sculptInfo?.assetId)?.let(
+        LocalMeshRegistry::isLocalMeshId,
+    ) == true
+
+    if (host != null) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_local_mesh_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_local_mesh_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = if (hasLocalMeshOverride) {
+                        stringResource(R.string.world_local_mesh_override_active_hint)
+                    } else {
+                        stringResource(R.string.world_local_mesh_entry_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                ) {
+                    ThemedButton(
+                        onClick = { showLocalMeshManager = true },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_shape_open_local_mesh_button"),
+                    ) {
+                        Text(text = stringResource(R.string.world_local_mesh_open_action))
+                    }
+                    if (hasLocalMeshOverride) {
+                        ThemedButton(
+                            onClick = {
+                                if (host.localMeshController.clearLocalMeshOverride(selectedObject.localId)) {
+                                    onStatus(
+                                        resources.getString(R.string.world_local_mesh_cleared_status),
+                                        false,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_shape_clear_local_mesh_button"),
+                        ) {
+                            Text(text = stringResource(R.string.world_local_mesh_clear_action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLocalMeshManager && host != null) {
+        LocalMeshManagerSheet(
+            host = host,
+            onDismiss = { showLocalMeshManager = false },
+            initialTargetMode = LocalMeshTargetMode.SELECTED_PRIM,
+            initialTargetLocalId = selectedObject.localId,
+        )
+    }
 
     if (isMeshObject) {
         ThemedCard(
@@ -193,6 +457,120 @@ internal fun BuildStudioShapeTab(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(density.listSpacing),
+            )
+        }
+    }
+
+    AdaptiveActionButtonGroup(
+        horizontalSpacing = density.listSpacing,
+    ) { buttonModifier ->
+        ThemedButton(
+            enabled = !isMeshObject,
+            onClick = {
+                when (
+                    val result = BuildStudioShapeLogic.copyShape(
+                        shapeParams = shapeParams,
+                        isSculptMode = isSculptMode,
+                        sculptInfo = sculptInfo,
+                        sculptUuidInput = sculptUuid,
+                        sculptStitching = sculptStitching,
+                        sculptMirror = sculptMirror,
+                        sculptInvert = sculptInvert,
+                        isMeshObject = isMeshObject,
+                    )
+                ) {
+                    is BuildStudioShapeLogic.CopyShapeResult.Copied -> {
+                        updateShapeClipboard(result.clipboard)
+                        onStatus(shapeCopiedStatus, false)
+                    }
+
+                    BuildStudioShapeLogic.CopyShapeResult.MeshUnsupported -> {
+                        onStatus(shapeCopyMeshUnsupportedMsg, true)
+                    }
+
+                    BuildStudioShapeLogic.CopyShapeResult.InvalidSculptMap -> {
+                        sculptUuidError = invalidUuidMsg
+                        onStatus(shapeCopyInvalidSculptMsg, true)
+                    }
+                }
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = buttonModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_copy_shape"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Copy,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_build_studio_copy_shape),
+                modifier = Modifier.padding(start = density.compactSpacing),
+            )
+        }
+        ThemedButton(
+            enabled = canEdit && effectiveShapeClipboard.hasShape,
+            onClick = {
+                val plan = BuildStudioShapeLogic.planPasteShape(
+                    clipboard = effectiveShapeClipboard,
+                    currentSculpt = sculptInfo,
+                ) ?: return@ThemedButton
+                val shouldUpdateShape = !plan.shouldUpdateSculpt ||
+                    plan.params != selectedObject.params ||
+                    plan.params != shapeParams
+                val shapeOk = if (shouldUpdateShape) {
+                    backend.updateObjectShape(
+                        selectedObject.localId,
+                        plan.params,
+                        onError = { onStatus(it, true) },
+                    )
+                } else {
+                    true
+                }
+                if (shapeOk) {
+                    val sculptOk = if (plan.shouldUpdateSculpt) {
+                        backend.updateObjectSculpt(
+                            selectedObject.localId,
+                            plan.targetSculpt,
+                            onError = { onStatus(it, true) },
+                        )
+                    } else {
+                        true
+                    }
+                    if (sculptOk) {
+                        isSculptMode = plan.targetSculpt != null
+                        sculptUuid = plan.targetSculpt?.assetId?.toString().orEmpty()
+                        pickedSculptName = null
+                        sculptUuidError = null
+                        sculptStitching = BuildStudioShapeLogic.decodeStitchingCode(plan.targetSculpt)
+                        sculptMirror = BuildStudioShapeLogic.decodeMirrorFlag(plan.targetSculpt)
+                        sculptInvert = BuildStudioShapeLogic.decodeInvertFlag(plan.targetSculpt)
+                        if (plan.shouldUpdateSculpt) {
+                            onSculptInfoChange(plan.targetSculpt)
+                        }
+                        onRecordShapeEdit?.invoke(
+                            plan.params,
+                            if (plan.shouldUpdateSculpt) plan.targetSculpt else sculptInfo,
+                        )
+                        onShapeParamsChange(plan.params)
+                        onStatus(shapePastedStatus, false)
+                    }
+                }
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = buttonModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_paste_shape"),
+        ) {
+            Icon(
+                imageVector = BuildStudioPasteIcon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.world_build_studio_paste_shape),
+                modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
     }

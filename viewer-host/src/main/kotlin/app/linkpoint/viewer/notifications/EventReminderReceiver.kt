@@ -12,6 +12,7 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

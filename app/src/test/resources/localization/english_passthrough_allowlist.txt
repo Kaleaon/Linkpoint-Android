@@ -36,6 +36,7 @@ string:calendar_duration_minutes_chip
 string:chat_ai_catchup_line
 string:chat_ai_digest_bullet_speaker_turn
 string:settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot
+string:commerce_grid_search_linden_price
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
@@ -198,6 +199,9 @@ string:world_map_coord_z
 string:world_map_mini_north
 string:world_map_photo_memory_slurl_label
 string:world_minimap_north_up_short
+string:world_parcel_budget_unit_kb
+string:world_parcel_budget_unit_li
+string:world_parcel_budget_unit_mb
 string:world_phototools_dof_distance_meters
 string:world_phototools_unit_candela
 string:world_phototools_unit_ev
@@ -214,6 +218,7 @@ string:world_world_performance_memory_gpu_pss
 string:world_xray_pill_arc
 string:world_xray_pill_arc_jellydoll
 string:snapshot_preview_postcard_to_placeholder
+string:snapshot_preview_dest_flickr
 string:inventory_pipboy_cmd_sort_alpha
 string:world_inline_gfx_fps_label
 string:avatar_render_settings_filter_jellydoll
@@ -251,11 +256,16 @@ string:ar_inspector_lod_label
 string:ar_inspector_metric_callout_format
 string:performance_deck_linden_amount
 string:performance_deck_supporter_meta
+string:world_build_studio_measure_deltas
 [values-es]
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
 string:enum_attachment_point_pelvis
+string:region_debug_console_copy_error_line
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -310,6 +320,7 @@ string:offline_grid_oar_preview_prims
 string:parcel_audio_bar_badge_error
 string:parcel_audio_bar_badge_error
 string:parcel_prim_usage_label
+string:region_debug_console_error_badge
 string:settings_graphics_aa_title
 string:settings_graphics_vsync_badge_adapt
 string:settings_graphics_vsync_badge_eco
@@ -339,7 +350,6 @@ string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
 string:tab_chat
-string:tab_inventory_rail
 string:world_build_studio_media_controls_mini
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
@@ -356,6 +366,7 @@ string:world_phototools_dof_mode_auto
 string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
+string:world_build_studio_measure_avatar_toggle
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
 string:world_touch_cockpit_tab_chat
@@ -401,7 +412,11 @@ string:world_build_studio_features_physics_material_metal
 string:spatial_pin_color_coral
 string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[one]
+string:settings_nav_layout_preset_social
 [values-pt-rBR]
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_item
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
@@ -518,8 +533,6 @@ string:social_profile_extras_web
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:world_action_sheet_hit_face_uv_st
 string:world_build_studio_face_indexed
 string:world_build_studio_media_controls_mini
@@ -538,6 +551,7 @@ string:world_phototools_dof_mode_manual
 string:world_phototools_quality_aa_label
 string:world_quick_prefs_joystick_horizontal_section
 string:world_shared_media_face_chip
+string:world_build_studio_measure_avatar_toggle
 string:world_sound_explorer_category_avatar
 string:world_touch_cockpit_tab_chat
 string:world_touch_cockpit_tab_phototools
@@ -594,7 +608,17 @@ string:spatial_pin_drop_chip
 plurals:offline_hub_field_notes_pin_count_format[many]
 plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
+string:settings_nav_layout_preset_social
 [values-fr]
+string:settings_proxy_other_direct
+string:settings_proxy_port_label
+string:settings_proxy_status_badge_direct
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:texture_console_priority_distant
+string:texture_console_sort_distance
+string:world_quick_prefs_edit_sections_header
+string:world_sound_radar_unknown_speaker
 string:enum_bom_channel_short_aux1
 string:enum_bom_channel_short_aux2
 string:enum_bom_channel_short_aux3
@@ -758,8 +782,6 @@ string:social_people_message
 string:social_people_message
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_transactions
 string:tab_transactions
 string:upload_kind_animation_folder
@@ -803,6 +825,7 @@ string:world_quick_prefs_joystick_horizontal_section
 string:world_quick_prefs_joystick_horizontal_section
 string:world_quick_prefs_sky_preset_portrait
 string:world_quick_prefs_sky_preset_portrait
+string:world_build_studio_measure_avatar_toggle
 string:world_sound_explorer_category_avatar
 string:world_sound_explorer_category_avatar
 string:world_sound_explorer_filter_avatars
@@ -906,8 +929,16 @@ string:spatial_pin_category_photo
 string:spatial_pin_color_cyan
 string:spatial_pin_color_violet
 string:world_build_default_perms_category_scripts
+string:settings_nav_layout_preset_social
+string:settings_nav_layout_destinations_title
 [values-de]
+string:settings_proxy_host_label
+string:settings_proxy_port_label
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
+string:world_parcel_budget_unit_prim
 string:enum_bom_channel_short_left_arm
 string:world_build_studio_filter_limit_distance_on_chip
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -1184,8 +1215,6 @@ string:tab_chat
 string:tab_chat
 string:tab_chat
 string:tab_chat_compact
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_outfits
 string:tab_outfits
 string:world_action_render_override_auto
@@ -1254,6 +1283,7 @@ string:world_quick_prefs_joystick_horizontal_section
 string:world_quick_prefs_joystick_horizontal_section
 string:world_quick_prefs_sky_preset_region
 string:world_quick_prefs_sky_preset_region
+string:world_build_studio_measure_avatar_toggle
 string:world_sound_explorer_category_avatar
 string:world_sound_explorer_category_avatar
 string:world_sound_media_kind_audio
@@ -1336,7 +1366,14 @@ string:world_build_default_perms_category_uploads
 plurals:offline_hub_field_notes_pin_count_format[one]
 plurals:offline_hub_field_notes_pin_count_format[other]
 [values-it]
+string:settings_proxy_host_label
+string:settings_proxy_password_label
+string:shell_login_proxy
+string:texture_console_priority_avatar
+string:world_quick_prefs_section_privacy
+string:world_sound_radar_unknown_speaker
 string:bom_wardrobe_type_mesh
+string:world_parcel_budget_unit_prim
 plurals:social_chat_landmark_avatars
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -1521,7 +1558,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on
@@ -1561,7 +1597,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on
@@ -1679,6 +1714,7 @@ plurals:service_status_companion_alts_online[many]
 plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
+string:world_build_studio_measure_avatar_toggle
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint

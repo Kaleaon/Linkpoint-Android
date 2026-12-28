@@ -14,6 +14,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -73,13 +74,22 @@ class OpenSimLiveSessionTest {
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
-        val loginStartNs = System.nanoTime()
-        s.connect(loginPatiently(http))
-        val loginNanos = System.nanoTime() - loginStartNs
-        val handshakeStartNs = System.nanoTime()
-        val _ = eventually(what = "region handshake") { s.region.value?.takeIf { !it.name.isNullOrEmpty() } }
-        val regionHandshakeNanos = System.nanoTime() - handshakeStartNs
-        return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        try {
+            val loginStartNs = System.nanoTime()
+            val result = loginPatiently(http)
+            var loginNanos = 0L
+            val regionHandshakeNanos = measureConnectionArrivalNanos(
+                state = s.region,
+                arrived = { !it?.name.isNullOrEmpty() },
+            ) {
+                s.connect(result)
+                loginNanos = System.nanoTime() - loginStartNs
+            }
+            return Live(http, scope, s, notices, loginNanos = loginNanos, regionHandshakeNanos = regionHandshakeNanos)
+        } catch (e: Throwable) {
+            scope.cancel()
+            throw e
+        }
     }
 
     /** Runs [body] on a connected session with structured latency/packet-loss telemetry and budget enforcement. */
@@ -398,7 +408,30 @@ class OpenSimLiveSessionTest {
 
     @Test fun theParcelsMusicAndMediaArriveFromOpenSim() = withLiveMetrics("theParcelsMusicAndMediaArriveFromOpenSim") { l, _ ->
         val s = l.s
-        val parcel = eventually(what = "parcel properties") { s.parcel.value?.takeIf { it.name.contains("Linkpoint media") || it.musicUrl.isNotBlank() } }
+        val matchesExpectedParcel: (ParcelInfo?) -> ParcelInfo? = {
+            it?.takeIf { p -> p.name.contains("Linkpoint media") || p.musicUrl.isNotBlank() }
+        }
+        val initialParcel = runCatching {
+            eventually(timeoutMs = 5_000, what = "initial parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }.getOrNull()
+        val parcel = initialParcel ?: run {
+            val pos = s.agentPosition.value
+            val x = pos?.x?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val y = pos?.y?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val cell = ParcelSelectionBounds.fromDragPoints(x, y, x, y)
+            assertTrue(
+                "explicit CURRENT_PARCEL_REFRESH request should be transmitted while connected",
+                s.requestParcelProperties(
+                    west = cell.west,
+                    south = cell.south,
+                    east = cell.east,
+                    north = cell.north,
+                    snapSelection = false,
+                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                ),
+            )
+            eventually(what = "parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }
         println("LIVE parcel: name='${parcel.name}' music='${parcel.musicUrl}' media='${parcel.mediaUrl}'")
         assertEquals("http://radio.test/linkpoint-stream.mp3", parcel.musicUrl)
         val media = eventually(what = "parcel media") { s.parcelMedia.value }

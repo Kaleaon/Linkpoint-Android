@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -27,13 +29,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Progress state for the Inventory boxed-object and in-world Quick Unpacker flows. */
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
-    data class Working(val itemName: String, val stepLabel: UiText) : UnpackProgressState()
+    data class Working(
+        val itemName: String,
+        val stepLabel: UiText,
+        val moveConfirmation: BulkUnpackMoveConfirmation? = null,
+    ) : UnpackProgressState()
     data class Done(
         val itemName: String,
         val summary: UiText,
@@ -48,8 +55,24 @@ sealed class UnpackProgressState {
         val reason: UiText,
         val boxLocalId: Long,
         val hasNoCopyContents: Boolean = false,
+        val recoveryFence: TaskInventoryTransferFence? = null,
     ) : UnpackProgressState()
     data class Error(val itemName: String, val reason: UiText) : UnpackProgressState()
+}
+
+/** One-shot decision for one loaded batch; never persisted or reused by a later unpack. */
+class BulkUnpackMoveConfirmation internal constructor(val itemCount: Int) {
+    private val decision = CompletableDeferred<Boolean>()
+
+    fun respond(approved: Boolean) {
+        val _ = decision.complete(approved)
+    }
+
+    internal suspend fun awaitApproval(): Boolean = try {
+        withTimeoutOrNull(60_000L) { decision.await() } == true
+    } finally {
+        decision.cancel()
+    }
 }
 
 /** Typed outcome for copying or moving a single item from an in-world object's task inventory into Inventory. */
@@ -64,9 +87,12 @@ sealed class TaskItemCopyResult {
     data class Error(val itemName: String, val reason: UiText) : TaskItemCopyResult()
 }
 
+data class BoxUnpackSceneContext(val agentId: UUID, val sessionId: UUID, val regionHandle: Long)
+
 /**
  * Narrow session boundary used by [BoxUnpackCoordinator].
- * Intentionally omits destructive object deletion so automated unpack flows can never delete resident boxes.
+ * Automated cleanup only requests a take into Inventory for an exact same-session, same-region
+ * object. It never deletes a resident's box on the strength of cached inventory or a local ID.
  */
 interface BoxUnpackGateway {
     fun isConnected(): Boolean
@@ -81,15 +107,20 @@ interface BoxUnpackGateway {
     fun resolveInventoryItem(item: InventoryItem): InventoryItem = item
     fun isWritableUnpackParent(item: InventoryItem): Boolean = true
     fun receivedItemsOrObjectsFolderId(): UUID
+    fun objectsFolderId(): UUID? = null
     fun canRez(): Boolean = true
+    fun canOpenInventory(): Boolean = true
+    fun canEditObject(localId: Long, objectId: UUID? = null): Boolean = true
     fun rezInventoryItem(item: InventoryItem): Vec3
     fun inspectObject(localId: Long)
     fun requestTaskInventory(localId: Long)
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID
     suspend fun removeInventoryFolderAsync(folderId: UUID)
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence?
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID)
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false)
-    fun takeObject(localId: Long)
+    fun sceneContext(): BoxUnpackSceneContext?
+    fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult
     suspend fun tryOnFolderOutfitItemsResult(folderId: UUID, demoName: String): OutfitActionResult = wearFolderOutfitItemsResult(folderId)
 }
@@ -103,6 +134,9 @@ data class BoxUnpackTiming(
     val verifyPollIntervalMs: Long = 500L,
     val verifyIdleTimeoutMs: Long = 4_000L,
     val verifyMaxTimeoutMs: Long = 30_000L,
+    val returnDeliveryTimeoutMs: Long = 2_000L,
+    val returnPollIntervalMs: Long = 400L,
+    val returnMaxTimeoutMs: Long = 3_500L,
 )
 
 data class BoxUnpackMessages(
@@ -150,6 +184,22 @@ class BoxUnpackCoordinator(
         _unpackProgress.value = UnpackProgressState.Idle
     }
 
+    /** Consume only the displayed recovery card, and never act on an expired simulator handle. */
+    fun recoverUnconfirmed(expected: UnpackProgressState.Unconfirmed, action: (Long) -> Unit) {
+        if (_unpackProgress.value !== expected || isBusy()) return
+        val fence = expected.recoveryFence
+        if (fence?.isCurrent() != true) {
+            val _ = _unpackProgress.compareAndSet(
+                expected,
+                UnpackProgressState.Error(expected.itemName, UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), expected.itemName)),
+            )
+            return
+        }
+        if (!_unpackProgress.compareAndSet(expected, UnpackProgressState.Idle)) return
+        // Recheck immediately before handing off to the existing target validation.
+        if (fence.isCurrent()) action(expected.boxLocalId)
+    }
+
     fun reset() {
         val jobToCancel = synchronized(activeJobLock) {
             val current = activeJob
@@ -158,13 +208,6 @@ class BoxUnpackCoordinator(
         }
         jobToCancel?.cancel()
         _unpackProgress.value = UnpackProgressState.Idle
-    }
-
-    fun recordDelivery(itemName: String, summary: UiText) {
-        synchronized(activeJobLock) {
-            if (activeJob?.isActive == true) return
-        }
-        _unpackProgress.value = UnpackProgressState.Done(itemName, summary)
     }
 
     /**
@@ -199,12 +242,15 @@ class BoxUnpackCoordinator(
         tryOn: Boolean = false,
     ) {
         val objId = obj.fullId
+            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
         val boxName = displayName?.takeIf { it.isNotBlank() }
             ?: objId?.let { gateway.objectProperties()[it]?.name }?.takeIf { it.isNotBlank() }
             ?: messages.unpackedObjectFallback()
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_READING_NAMED_BOX_CONTENTS), boxName),
+            targetLocalId = obj.localId,
+            targetObjectId = objId,
         ) {
             runRezzedObjectUnpack(obj, boxName, alsoWear = alsoWear || tryOn, tryOn = tryOn)
         }
@@ -224,6 +270,18 @@ class BoxUnpackCoordinator(
         val itemName = item.name.ifBlank { messages.itemFallback() }
         val objId = obj.fullId
             ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
+        if (!gateway.canOpenInventory()) {
+            return TaskItemCopyResult.PermissionDenied(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+            )
+        }
+        if (!gateway.canEditObject(localId = obj.localId, objectId = objId)) {
+            return TaskItemCopyResult.PermissionDenied(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+            )
+        }
         val objectProperties = objId?.let { gateway.objectProperties()[it] }
         val eligibility = ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
             objectProperties = objectProperties,
@@ -291,6 +349,8 @@ class BoxUnpackCoordinator(
         itemName: String,
         initialStepLabel: UiText,
         requireCanRez: Boolean = false,
+        targetLocalId: Long = 0L,
+        targetObjectId: UUID? = null,
         block: suspend () -> Unit,
     ) {
         val jobToStart: Job = synchronized(activeJobLock) {
@@ -304,10 +364,24 @@ class BoxUnpackCoordinator(
                 )
                 return
             }
+            if (!gateway.canOpenInventory()) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                )
+                return
+            }
             if (requireCanRez && !gateway.canRez()) {
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
                     UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED)),
+                )
+                return
+            }
+            if (!gateway.canEditObject(localId = targetLocalId, objectId = targetObjectId)) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
                 )
                 return
             }
@@ -342,15 +416,29 @@ class BoxUnpackCoordinator(
         boxName: String,
         alsoTryOn: Boolean = false,
     ) {
+        val initialResolvedItem = gateway.resolveInventoryItem(item)
+        val isNoCopySourceBox = initialResolvedItem.assetType != AT_LINK && !initialResolvedItem.canOwnerCopy
+        val rezContext = gateway.sceneContext()
+        if (rezContext == null) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_CONNECTED)),
+            )
+            return
+        }
         val beforeLocalIds = gateway.sceneSnapshot().map { it.localId }.toSet()
         val selfId = gateway.selfId()
         val rezTarget = gateway.rezInventoryItem(item)
 
         var rezzedObj: SimObject? = null
-        var boxReturned = false
+        var boxCleanedUp = false
+        var moveBatchPlanned = false
+        var moveFenceForCleanup: TaskInventoryTransferFence? = null
+        var moveDispatchMayHaveStarted = false
         val inspectedLocalIds = HashSet<Long>()
 
         fun findRezzedBoxCandidate(inspectCandidates: Boolean = false): SimObject? {
+            if (gateway.sceneContext() != rezContext) return null
             val candidates = gateway.sceneSnapshot().filter { obj ->
                 obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
             }
@@ -386,11 +474,17 @@ class BoxUnpackCoordinator(
             }
         }
 
-        fun returnBoxToInventory(localId: Long) {
-            if (!boxReturned) {
-                boxReturned = true
-                val _ = runCatching { gateway.takeObject(localId) }
-            }
+        fun cleanupRezzedBox(target: SimObject): Boolean {
+            if (boxCleanedUp) return false
+            boxCleanedUp = true
+            val fullId = target.fullId ?: return false
+            if (gateway.sceneContext() != rezContext || fullId == ZERO_UUID) return false
+            val current = gateway.sceneSnapshot().firstOrNull { it.localId == target.localId } ?: return false
+            if (current.fullId != fullId || current.parentId != 0L || current.isAvatar) return false
+            val owner = current.ownerId ?: gateway.objectProperties()[fullId]?.ownerId
+            if (owner != rezContext.agentId) return false
+            // The gateway rechecks the live circuit, scene identity and owner immediately before sending.
+            return runCatching { gateway.takeObjectIfCurrent(target.localId, fullId, rezContext) }.getOrDefault(false)
         }
 
         try {
@@ -420,29 +514,43 @@ class BoxUnpackCoordinator(
             gateway.inspectObject(targetObj.localId)
             val loadResult = loadTaskInventory(targetObj, reuseCached = false)
             if (loadResult.failureReason != null) {
-                returnBoxToInventory(targetObj.localId)
+                val requestedReturn = cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), loadResult.failureReason),
+                    if (requestedReturn) {
+                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), loadResult.failureReason)
+                    } else {
+                        UiText.DynamicString(loadResult.failureReason)
+                    },
                 )
                 return
             }
 
             val resolvedContents = loadResult.items
             if (resolvedContents == null) {
-                returnBoxToInventory(targetObj.localId)
+                val requestedReturn = cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_TIMEOUT_READING_RETURNED), boxName),
+                    UiText.StringResource(
+                        ViewerHostBridge.stringRes(
+                            if (requestedReturn) ViewerHostStringKey.UNPACK_TIMEOUT_READING_RETURNED else ViewerHostStringKey.UNPACK_TIMEOUT_READING,
+                        ),
+                        boxName,
+                    ),
                 )
                 return
             }
 
             if (resolvedContents.isEmpty()) {
-                returnBoxToInventory(targetObj.localId)
+                val requestedReturn = cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED), boxName),
+                    UiText.StringResource(
+                        ViewerHostBridge.stringRes(
+                            if (requestedReturn) ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED else ViewerHostStringKey.UNPACK_NO_COPYABLE,
+                        ),
+                        boxName,
+                    ),
                 )
                 return
             }
@@ -459,20 +567,55 @@ class BoxUnpackCoordinator(
                 activeGroupId = gateway.activeGroupId(),
             )
             if (!eligibility.hasEligibleItems) {
-                returnBoxToInventory(targetObj.localId)
+                val requestedReturn = cleanupRezzedBox(targetObj)
                 val reason = if (eligibility.skippedNotOwnerCount > 0 && eligibility.skippedNoCopyCount == 0) {
                     UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NOT_OWNER), boxName)
                 } else {
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED), boxName)
+                    UiText.StringResource(
+                        ViewerHostBridge.stringRes(
+                            if (requestedReturn) ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED else ViewerHostStringKey.UNPACK_NO_COPYABLE,
+                        ),
+                        boxName,
+                    )
                 }
                 _unpackProgress.value = UnpackProgressState.Error(boxName, reason)
                 return
             }
 
+            if (!gateway.canOpenInventory()) {
+                val _ = cleanupRezzedBox(targetObj)
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                )
+                return
+            }
+            if (!gateway.canEditObject(localId = targetObj.localId, objectId = resolvedFullId)) {
+                val _ = cleanupRezzedBox(targetObj)
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+                )
+                return
+            }
             val eligibleContents = eligibility.eligibleItems
             val expectedCount = eligibleContents.size
             val movedItemCount = eligibility.movableCount
             val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
+            val recoveryFence = resolvedFullId?.let { gateway.captureTaskInventoryTransferFence(targetObj.localId, it) }
+            val moveFence = recoveryFence.takeIf { movedItemCount > 0 }
+            moveBatchPlanned = movedItemCount > 0
+            moveFenceForCleanup = moveFence
+            if (!approveBulkMove(boxName, movedItemCount, targetObj.localId, resolvedFullId, moveFence)) {
+                if (moveFence?.isCurrent() == true) {
+                    val _ = cleanupRezzedBox(targetObj)
+                }
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED)),
+                )
+                return
+            }
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
                 UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_CREATING_FOLDER_AND_COPYING), expectedCount, expectedCount),
@@ -487,18 +630,25 @@ class BoxUnpackCoordinator(
             } catch (err: CancellationException) {
                 throw err
             } catch (_: Exception) {
-                returnBoxToInventory(targetObj.localId)
+                val canReturnBox = moveFence == null || moveFence.isCurrent()
+                val requestedReturn = canReturnBox && cleanupRezzedBox(targetObj)
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
-                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), messages.folderCreateFailed(boxName)),
+                    if (requestedReturn) {
+                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_FAILED_RETURNED), messages.folderCreateFailed(boxName))
+                    } else {
+                        messages.folderCreateFailed(boxName)
+                    },
                 )
                 return
             }
 
+            moveDispatchMayHaveStarted = moveBatchPlanned
             val verification = copyAndVerifyDelivery(
                 boxLocalId = targetObj.localId,
                 destFolderId = destFolderId,
                 contents = eligibleContents,
+                moveFence = moveFence,
                 onProgress = { verified, expected ->
                     _unpackProgress.value = UnpackProgressState.Working(
                         boxName,
@@ -511,12 +661,33 @@ class BoxUnpackCoordinator(
                 },
             )
 
+            if (moveFence?.isCurrent() == false) {
+                // Do not publish an actionable local-ID-only recovery card for another simulator.
+                _unpackProgress.value = UnpackProgressState.Error(
+                    boxName,
+                    UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), boxName),
+                )
+                return
+            }
+
             if (verification.verifiedCount >= expectedCount) {
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
                     UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_RETURNING_BOX)),
                 )
-                returnBoxToInventory(targetObj.localId)
+                val boxReturnedToInventory: Boolean
+                val resolvedSourceBoxItemId: UUID?
+                if (isNoCopySourceBox) {
+                    var requestedReturn = false
+                    resolvedSourceBoxItemId = takeNoCopyBoxAndCaptureReturnedId(
+                        boxName = boxName,
+                        takeBox = { cleanupRezzedBox(targetObj).also { requestedReturn = it } },
+                    )
+                    boxReturnedToInventory = requestedReturn
+                } else {
+                    boxReturnedToInventory = cleanupRezzedBox(targetObj)
+                    resolvedSourceBoxItemId = item.id
+                }
                 if (alsoTryOn) {
                     val tryOnResult = try {
                         gateway.tryOnFolderOutfitItemsResult(destFolderId, boxName)
@@ -539,12 +710,12 @@ class BoxUnpackCoordinator(
                                     movedCount = movedItemCount,
                                     skippedCount = skippedItemCount,
                                     boxName = boxName,
-                                    boxReturned = true,
+                                    boxReturned = boxReturnedToInventory,
                                     wornCount = worn,
                                 ),
                                 destFolderId = destFolderId,
                                 unpackedItemCount = verification.verifiedCount,
-                                sourceBoxItemId = item.id,
+                                sourceBoxItemId = resolvedSourceBoxItemId,
                                 movedItemCount = movedItemCount,
                                 skippedItemCount = skippedItemCount,
                             )
@@ -572,19 +743,20 @@ class BoxUnpackCoordinator(
                             movedCount = movedItemCount,
                             skippedCount = skippedItemCount,
                             boxName = boxName,
-                            boxReturned = true,
+                            boxReturned = boxReturnedToInventory,
                             wornCount = 0,
                         ),
                         destFolderId = destFolderId,
                         unpackedItemCount = verification.verifiedCount,
-                        sourceBoxItemId = item.id,
+                        sourceBoxItemId = resolvedSourceBoxItemId,
                         movedItemCount = movedItemCount,
                         skippedItemCount = skippedItemCount,
                     )
                 }
                 onUnpackSucceeded()
             } else {
-                if (verification.verifiedCount == 0) {
+                // A timed-out no-copy move can arrive after verification stops. Never remove its destination.
+                if (verification.verifiedCount == 0 && movedItemCount == 0) {
                     try {
                         gateway.removeInventoryFolderAsync(destFolderId)
                     } catch (err: CancellationException) {
@@ -605,17 +777,22 @@ class BoxUnpackCoordinator(
                     ),
                     boxLocalId = targetObj.localId,
                     hasNoCopyContents = hasNoCopyContents,
+                    recoveryFence = recoveryFence,
                 )
             }
         } catch (err: CancellationException) {
-            if (!boxReturned && gateway.isConnected()) {
+            // Once any irreversible transfer might have reached the simulator, leave the box
+            // and destination intact. Even before dispatch, never take a box through a stale fence.
+            if (!boxCleanedUp && gateway.isConnected() && !moveDispatchMayHaveStarted &&
+                (!moveBatchPlanned || moveFenceForCleanup?.isCurrent() == true)
+            ) {
                 val matchedObj = rezzedObj ?: try {
                     findRezzedBoxCandidate(inspectCandidates = false)
                 } catch (_: Exception) {
                     null
                 }
                 if (matchedObj != null) {
-                    returnBoxToInventory(matchedObj.localId)
+                    val _ = cleanupRezzedBox(matchedObj)
                 } else {
                     withContext(NonCancellable) {
                         refreshNoCopySourceFolder()
@@ -624,6 +801,76 @@ class BoxUnpackCoordinator(
             }
             throw err
         }
+    }
+
+    private suspend fun takeNoCopyBoxAndCaptureReturnedId(
+        boxName: String,
+        takeBox: () -> Boolean,
+    ): UUID? = coroutineScope {
+        val targetFolderId = gateway.objectsFolderId()?.takeIf { it != ZERO_UUID }
+        val existingItemIds = targetFolderId?.let { gateway.folderItemIds(it) }.orEmpty()
+        val liveDeliveredId = CompletableDeferred<UUID>()
+
+        val deliveryWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            gateway.inventoryDeliveries.collect { event ->
+                val matchingObjects = event.items.filter { deliveredItem ->
+                    deliveredItem.assetType == AT_OBJECT &&
+                        deliveredItem.id !in existingItemIds &&
+                        (targetFolderId == null || deliveredItem.parentId == targetFolderId)
+                }
+                val matched = matchingObjects.firstOrNull { it.name.equals(boxName, ignoreCase = true) }
+                    ?: matchingObjects.firstOrNull()
+                if (matched != null) {
+                    val _ = liveDeliveredId.complete(matched.id)
+                }
+            }
+        }
+
+        var resolvedId: UUID? = null
+        try {
+            if (runCatching(takeBox).getOrDefault(false)) {
+                resolvedId = withTimeoutOrNull(timing.returnDeliveryTimeoutMs) {
+                    liveDeliveredId.await()
+                }
+                if (resolvedId == null && targetFolderId != null) {
+                    val fallbackBudgetMs = (timing.returnMaxTimeoutMs - timing.returnDeliveryTimeoutMs).coerceAtLeast(0L)
+                    var elapsedFallbackMs = 0L
+                    var done = false
+                    while (!done) {
+                        try {
+                            gateway.fetchInventoryFolder(targetFolderId, force = true)
+                        } catch (err: CancellationException) {
+                            throw err
+                        } catch (_: Exception) {
+                            // Best-effort folder refresh; keep polling until bounded timeout expires.
+                        }
+
+                        if (liveDeliveredId.isCompleted) {
+                            resolvedId = liveDeliveredId.await()
+                            done = true
+                        } else {
+                            val newlyArrivedIds = gateway.folderItemIds(targetFolderId) - existingItemIds
+                            val diffMatch = newlyArrivedIds.firstOrNull()
+                            if (diffMatch != null) {
+                                resolvedId = diffMatch
+                                done = true
+                            } else {
+                                val stepMs = timing.returnPollIntervalMs.coerceAtMost(fallbackBudgetMs - elapsedFallbackMs)
+                                if (stepMs <= 0L) {
+                                    done = true
+                                } else {
+                                    delay(stepMs)
+                                    elapsedFallbackMs += stepMs
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            deliveryWatcher.cancel()
+        }
+        resolvedId
     }
 
     private suspend fun runRezzedObjectUnpack(
@@ -692,10 +939,37 @@ class BoxUnpackCoordinator(
             return
         }
 
+        if (!gateway.canOpenInventory()) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+            )
+            return
+        }
+        if (!gateway.canEditObject(localId = obj.localId, objectId = resolvedObj.fullId)) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
+            )
+            return
+        }
+
         val eligibleContents = eligibility.eligibleItems
         val expectedCount = eligibleContents.size
         val movedItemCount = eligibility.movableCount
         val skippedItemCount = eligibility.skippedNotOwnerCount + eligibility.skippedNoCopyCount
+        val moveFence = if (movedItemCount > 0) {
+            resolvedObj.fullId?.let { gateway.captureTaskInventoryTransferFence(obj.localId, it) }
+        } else {
+            null
+        }
+        if (!approveBulkMove(boxName, movedItemCount, obj.localId, resolvedObj.fullId, moveFence)) {
+            _unpackProgress.value = UnpackProgressState.Error(
+                boxName,
+                UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_CANCELLED)),
+            )
+            return
+        }
         _unpackProgress.value = UnpackProgressState.Working(
             boxName,
             UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPYING_TO_INVENTORY), expectedCount, expectedCount),
@@ -717,6 +991,7 @@ class BoxUnpackCoordinator(
             boxLocalId = obj.localId,
             destFolderId = destFolderId,
             contents = eligibleContents,
+            moveFence = moveFence,
             onProgress = { verified, expected ->
                 _unpackProgress.value = UnpackProgressState.Working(
                     boxName,
@@ -729,13 +1004,16 @@ class BoxUnpackCoordinator(
             },
         )
 
-        if (verification.verifiedCount == 0) {
-            try {
-                gateway.removeInventoryFolderAsync(destFolderId)
-            } catch (err: CancellationException) {
-                throw err
-            } catch (_: Exception) {
-                // Best-effort rollback; preserve the original unpack error below.
+        if (verification.verifiedCount == 0 || moveFence?.isCurrent() == false) {
+            // A late no-copy delivery may still target this folder; deleting it risks item loss.
+            if (movedItemCount == 0) {
+                try {
+                    gateway.removeInventoryFolderAsync(destFolderId)
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    // Best-effort rollback; preserve the original unpack error below.
+                }
             }
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
@@ -890,9 +1168,12 @@ class BoxUnpackCoordinator(
         boxLocalId: Long,
         destFolderId: UUID,
         contents: List<TaskInventoryItem>,
+        moveFence: TaskInventoryTransferFence? = null,
         onProgress: ((verifiedCount: Int, expectedCount: Int) -> Unit)? = null,
     ): DeliveryVerificationResult = coroutineScope {
         val expectedCount = contents.size
+        fun interrupted() = DeliveryVerificationResult(verifiedCount = 0, expectedCount = expectedCount, fetchFailed = true)
+        if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
         val existingItemIds = gateway.folderItemIds(destFolderId)
         val deliveredIdsInDestFolder = ConcurrentHashMap.newKeySet<UUID>()
 
@@ -913,10 +1194,15 @@ class BoxUnpackCoordinator(
 
         try {
             for (entry in contents) {
-                gateway.copyTaskInventoryToFolder(boxLocalId, destFolderId, entry.itemId)
+                if (moveFence != null) {
+                    if (!moveFence.copyToFolder(destFolderId, entry.itemId)) return@coroutineScope interrupted()
+                } else {
+                    gateway.copyTaskInventoryToFolder(boxLocalId, destFolderId, entry.itemId)
+                }
                 delay(timing.copyItemDelayMs)
             }
 
+            if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
             var verifiedCount = currentVerifiedCount()
             if (verifiedCount >= expectedCount) {
                 return@coroutineScope DeliveryVerificationResult(
@@ -936,6 +1222,7 @@ class BoxUnpackCoordinator(
             while (elapsedMs < timing.verifyMaxTimeoutMs && idleMs < timing.verifyIdleTimeoutMs) {
                 delay(timing.verifyPollIntervalMs)
                 elapsedMs += timing.verifyPollIntervalMs
+                if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
                 try {
                     gateway.fetchInventoryFolder(destFolderId)
                     lastFetchFailed = false
@@ -945,6 +1232,7 @@ class BoxUnpackCoordinator(
                     lastFetchFailed = true
                 }
 
+                if (moveFence?.isCurrent() == false) return@coroutineScope interrupted()
                 verifiedCount = currentVerifiedCount()
                 if (verifiedCount >= expectedCount) {
                     return@coroutineScope DeliveryVerificationResult(
@@ -971,6 +1259,29 @@ class BoxUnpackCoordinator(
         } finally {
             deliveryWatcher.cancel()
         }
+    }
+
+    private fun isCurrentUnpackTarget(localId: Long, fullId: UUID?): Boolean =
+        fullId != null && gateway.sceneSnapshot().any { it.localId == localId && it.fullId == fullId }
+
+    private suspend fun approveBulkMove(
+        boxName: String,
+        movedCount: Int,
+        localId: Long,
+        fullId: UUID?,
+        moveFence: TaskInventoryTransferFence?,
+    ): Boolean {
+        if (movedCount == 0) return true
+        val account = gateway.selfId() ?: return false
+        if (moveFence == null || !moveFence.isCurrent() || !isCurrentUnpackTarget(localId, fullId)) return false
+        val confirmation = BulkUnpackMoveConfirmation(movedCount)
+        _unpackProgress.value = UnpackProgressState.Working(
+            boxName,
+            UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_MOVE_CONFIRM_TITLE)),
+            moveConfirmation = confirmation,
+        )
+        return confirmation.awaitApproval() && gateway.isConnected() && gateway.selfId() == account &&
+            moveFence.isCurrent() && isCurrentUnpackTarget(localId, fullId)
     }
 
     private fun formatUnpackDoneSummary(
@@ -1114,6 +1425,7 @@ class BoxUnpackCoordinator(
 }
 
 private val ZERO_UUID: UUID = UUID(0L, 0L)
+private const val AT_OBJECT: Int = 6
 private const val AT_LINK: Int = 24
 
 /**

@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,7 +66,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -359,6 +357,7 @@ internal fun WornHudPanel(
         if (canReattach(option)) HudReattachAvailability.Available else HudReattachAvailability.NotInInventory
     },
     canDropHud: (HudOption) -> Boolean = { true },
+    rlvaAllowsRez: Boolean = true,
     onDropHud: (HudOption) -> Unit = {},
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
@@ -684,14 +683,14 @@ internal fun WornHudPanel(
                                 if (canDropHud(option)) {
                                     ThemedButton(
                                         onClick = { pendingDropHud = option },
-                                        enabled = canMutateAttachments,
+                                        enabled = canMutateAttachments && rlvaAllowsRez,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                             .testTag("world_hud_drop_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.ArrowDownward,
+                                            LinkpointIcons.Nav.ArrowDownward,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -710,7 +709,7 @@ internal fun WornHudPanel(
                                         .testTag("world_hud_detach_${option.localId}"),
                                 ) {
                                     Icon(
-                                        Icons.Filled.RemoveCircleOutline,
+                                        LinkpointIcons.Action.RemoveCircle,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -861,7 +860,10 @@ internal fun WornHudPanel(
         if (detachedHuds.isNotEmpty()) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             Text(
-                text = "${stringResource(R.string.world_hud_detached_section).uppercase(Locale.getDefault())} (${detachedHuds.size})",
+                text = "${stringResource(R.string.world_hud_detached_section).uppercase(
+                    LocalConfiguration.current.locales.get(0)
+                        ?: LocaleFormatters.defaultLocale(),
+                )} (${detachedHuds.size})",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,
@@ -965,8 +967,10 @@ internal fun WornHudPanel(
     }
 
     pendingDropHud?.let { target ->
+        val isStillWorn = wornHuds.any { it.localId == target.localId }
         DropHudConfirmDialog(
             hudName = target.label,
+            confirmEnabled = canMutateAttachments && rlvaAllowsRez && isStillWorn && canDropHud(target),
             confirmTestTag = "world_hud_drop_confirm",
             cancelTestTag = "world_hud_drop_cancel",
             onConfirm = {
@@ -1013,6 +1017,7 @@ internal fun WornHudPanel(
 @Composable
 internal fun DropHudConfirmDialog(
     hudName: String,
+    confirmEnabled: Boolean = true,
     confirmTestTag: String,
     cancelTestTag: String,
     onConfirm: () -> Unit,
@@ -1032,6 +1037,7 @@ internal fun DropHudConfirmDialog(
         confirmButton = {
             ThemedButton(
                 onClick = onConfirm,
+                enabled = confirmEnabled,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(confirmTestTag),

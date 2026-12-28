@@ -120,6 +120,19 @@ object McpRuntime {
         _relayState.value = next
     }
 
+    fun resetForTesting() {
+        _status.value = McpRuntimeStatus.Stopped
+        _relayState.value = McpRelayConnectionState()
+        policyController = null
+        sessionBridge = null
+        quickRoutineRunner = null
+        routinesProvider = { app.linkpoint.core.mcp.BuiltInRoutines.ALL }
+        appFunctionsEnabledProvider = { true }
+        externalRoutineIntentEnabledProvider = { false }
+        externalRoutineTriggerTokenProvider = { "" }
+        isSessionConnected = { false }
+    }
+
     fun resolveDeviceTierDefaults(context: Context): DeviceTierDefaults = ViewerHostBridge.deviceTierDefaults(context)
         ?: DeviceTierDefaults.STANDARD
 }
