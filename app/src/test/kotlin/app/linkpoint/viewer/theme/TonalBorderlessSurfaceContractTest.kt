@@ -1132,6 +1132,27 @@ class TonalBorderlessSurfaceContractTest {
                         )
                     }
 
+                    CardStyle.QUIET -> {
+                        assertEquals("${pack.key}/$tone must route to CARD role for bottom hairline", ThemedSurfaceRole.CARD, style.role)
+                        assertEquals(
+                            "${pack.key}/$tone must preserve semantic borderColor for CardStyle.QUIET",
+                            expectedColors.borderColor,
+                            style.borderColor,
+                        )
+                        val surfaceStyle = resolveThemedSurfaceStyle(
+                            look = resolved,
+                            colorScheme = cs,
+                            role = style.role,
+                            shape = style.shape,
+                            containerColor = style.containerColor,
+                            borderColor = style.borderColor,
+                        )
+                        assertNull(
+                            "${pack.key}/$tone ThemedSurface border must be null for CardStyle.QUIET",
+                            surfaceStyle.border,
+                        )
+                    }
+
                     else -> {
                         assertEquals("${pack.key}/$tone must use TILE role", ThemedSurfaceRole.TILE, style.role)
                         assertEquals(
