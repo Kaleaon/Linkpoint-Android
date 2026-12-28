@@ -551,13 +551,21 @@ private fun VoiceCaptionModelDownloadBanner(
                 color = cs.onSurface,
             )
             if (prompt.isLowStorage) {
-                Text(
-                    text = stringResource(R.string.social_voice_captions_model_download_low_storage),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointAssertiveAlert()
-                        .testTag("voice_captions_model_download_low_storage"),
+                // Mirror c1201: low-storage download note ->
+                // ThemedInline ERROR assertive, incumbent bodySmall
+                // explicit, existing string/tag kept, no bottom
+                // action (dismiss chip remains sibling; confirm
+                // stays hidden while low on storage).
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.social_voice_captions_model_download_low_storage,
+                    ),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag(
+                        "voice_captions_model_download_low_storage",
+                    ),
                 )
             } else if (prompt.wifiOnlyEnabled && prompt.isMeteredConnection) {
                 // Mirror c1200: metered-connection download note ->
