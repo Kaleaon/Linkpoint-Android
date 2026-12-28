@@ -167,6 +167,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Intercambiar</string>
     <string name="contact_sheet_swap_pick_prompt">Toca otro recuadro para intercambiarlo con %1$s</string>
+    <string name="contact_sheet_swap_source_state">Seleccionado para intercambiar</string>
     <string name="contact_sheet_switch_angle_labels">Etiquetas de ángulo</string>
     <string name="contact_sheet_switch_postcard_footer">Pie de postal</string>
     <string name="contact_sheet_switch_transparent_cutout">Recorte transparente</string>
@@ -2795,6 +2796,7 @@
     <string name="service_action_skip_readout">Omitir lectura</string>
     <string name="service_action_unmute_readout">Activar lectura</string>
     <string name="service_channel">Conexión</string>
+    <string name="service_live_updates_channel">Actualizaciones en vivo</string>
     <string name="service_title">Linkpoint está conectado</string>
     <string name="settings_backup_auto_backup_summary">Incluye preferencias no secretas del visor en la copia de seguridad automática cifrada de Android y la transferencia de dispositivos. Desactívalo para mantener los ajustes locales y conservar la exportación manual.</string>
     <string name="settings_backup_auto_backup_title">Copia de seguridad automática de Android</string>

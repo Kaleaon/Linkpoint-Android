@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -131,6 +130,7 @@ internal fun AlphaBodyMapSheet(
     previewDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onPushAlphaPreviewMasks: (Map<Int, J2kImage>) -> Unit = host.appearanceBomPreview::setEphemeralAlphaMaskPreviews,
     onClearAlphaPreviewMasks: () -> Unit = host.appearanceBomPreview::clearEphemeralAlphaMaskPreviews,
+    onAlphaPreviewSessionActive: (Boolean) -> Unit = host.appearanceBomPreview::setAlphaPreviewSessionActive,
     requestUploadQuoteAction: suspend (String) -> AssetUploadQuote? = { name ->
         runCatching { host.session.requestTextureUploadQuote(name = name) }
             .onFailure { if (it is CancellationException) throw it }
@@ -237,7 +237,9 @@ internal fun AlphaBodyMapSheet(
 
     // Always restore prior avatar appearance & evict temporary preview textures on dismiss
     DisposableEffect(Unit) {
+        onAlphaPreviewSessionActive(true)
         onDispose {
+            onAlphaPreviewSessionActive(false)
             onClearAlphaPreviewMasks()
         }
     }
@@ -362,8 +364,7 @@ internal fun AlphaBodyMapSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Canvas controls: Front/Back segmented toggle + Mirror L/R switch

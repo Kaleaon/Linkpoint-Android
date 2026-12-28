@@ -159,6 +159,7 @@
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">交换</string>
     <string name="contact_sheet_swap_pick_prompt">点击另一格以与 %1$s 交换位置</string>
+    <string name="contact_sheet_swap_source_state">已选择用于交换</string>
     <string name="contact_sheet_switch_angle_labels">角度标签</string>
     <string name="contact_sheet_switch_postcard_footer">明信片页脚</string>
     <string name="contact_sheet_switch_transparent_cutout">透明抠图</string>
@@ -2565,6 +2566,7 @@
     <string name="service_action_skip_readout">跳过朗读</string>
     <string name="service_action_unmute_readout">取消静音朗读</string>
     <string name="service_channel">连接</string>
+    <string name="service_live_updates_channel">实时更新</string>
     <string name="service_title">Linkpoint 已连接</string>
     <string name="settings_backup_auto_backup_summary">将非机密客户端偏好设置包含在加密的 Android 自动备份和设备传输中。关闭后设置仅保留在本地，同时保留手动导出功能。</string>
     <string name="settings_backup_auto_backup_title">Android 自动备份设置</string>

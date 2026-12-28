@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -63,6 +64,10 @@ class BoxUnpackCoordinatorRlvaTest {
         override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = taskInvs.toMap()
         override val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = deliveriesFlow
         override fun folderItemIds(folderId: UUID): Set<UUID> = emptySet()
+        override fun captureTaskInventoryTransferFence(
+            localId: Long,
+            objectId: UUID,
+        ): ViewerSession.TaskInventoryTransferFence? = null
         override fun receivedItemsOrObjectsFolderId(): UUID = receivedFolder
         override fun canOpenInventory(): Boolean = canOpenInventoryAllowed
         override fun canEditObject(localId: Long, objectId: UUID?): Boolean = onCanEditObject?.invoke(localId, objectId) ?: canEditAllowed

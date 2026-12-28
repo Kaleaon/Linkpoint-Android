@@ -901,6 +901,7 @@ class ThemedModalChromeContractTest {
         "NotificationCenterUi.kt",
         "PlacesDrawer.kt",
         "PlacesDrawerTabs.kt",
+        "PlacesFavoritesTab.kt",
         "PlacesHistoryTab.kt",
         "PlacesDestinationsTab.kt",
         "PlacesDrawerLandmarkComponents.kt",
