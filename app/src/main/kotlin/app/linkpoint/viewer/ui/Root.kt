@@ -1351,6 +1351,7 @@ internal fun Main(
     val automationBanner by host.automationBannerState.collectAsStateWithLifecycle()
     val automationStopLabel = stringResource(R.string.quick_routines_stop_button)
     val automationUndoLabel = stringResource(R.string.automation_undo_button)
+    val venueKeepLabel = stringResource(R.string.venue_profile_banner_keep)
 
     LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning) {
         val current = automationBanner ?: return@LaunchedEffect
@@ -1362,10 +1363,18 @@ internal fun Main(
                 onUndo = { host.stopQuickRoutine() },
             )
         } else if (current.canUndo) {
+            val actionLabel = if (
+                current.isVenueProfile &&
+                current.actionLabel == app.linkpoint.viewer.ParcelVenueProfileController.ACTION_KEEP
+            ) {
+                venueKeepLabel
+            } else {
+                automationUndoLabel
+            }
             val _ = app.linkpoint.viewer.ui.components.showUndoSnackbar(
                 hostState = snack,
                 message = current.message,
-                undoLabel = automationUndoLabel,
+                undoLabel = actionLabel,
                 onUndo = { host.undoLastAutomationExecution() },
             )
         }

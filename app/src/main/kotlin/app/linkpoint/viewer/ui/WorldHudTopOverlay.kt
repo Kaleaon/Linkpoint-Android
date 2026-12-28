@@ -156,6 +156,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
     val cs = MaterialTheme.colorScheme
+    val venueProfileState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -254,6 +255,32 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         )
                     }
                 }
+            }
+            if (venueProfileState.currentLocation?.parcel != null || activeTool == ActiveWorldTool.VENUE_PROFILE) {
+                val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
+                    venueProfileState.isProfileApplied ||
+                    (venueProfileState.savedProfile != null && venueProfileState.savedProfile?.paused != true)
+                val venueChipCd = stringResource(R.string.world_hud_venue_chip_cd)
+                ThemedHudChip(
+                    label = stringResource(R.string.world_hud_venue_chip),
+                    icon = LinkpointIcons.World.LandmarkPin,
+                    checked = venueActive,
+                    accent = cs.primary,
+                    playInteractionSound = false,
+                    onClick = {
+                        selectedPick = null
+                        camControlsExpanded = false
+                        activeTool = if (activeTool == ActiveWorldTool.VENUE_PROFILE) {
+                            ActiveWorldTool.NONE
+                        } else {
+                            ActiveWorldTool.VENUE_PROFILE
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                        .semantics { contentDescription = venueChipCd }
+                        .testTag("world_venue_profile_chip"),
+                )
             }
             if (parcelAllowsDamage) {
                 CombatHealthHudChip(

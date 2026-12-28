@@ -100,7 +100,7 @@ fun startMcpForegroundService(
     }
 }
 
-/** Non-blocking banner state surfaced when an automatic rule runs or completes with Undo. */
+/** Non-blocking banner state surfaced when an automatic rule or venue profile runs/reverts. */
 data class AutomationBannerState(
     val executionId: Long,
     val ruleName: String,
@@ -108,6 +108,8 @@ data class AutomationBannerState(
     val message: String,
     val canUndo: Boolean,
     val isRunning: Boolean,
+    val actionLabel: String? = null,
+    val isVenueProfile: Boolean = false,
 )
 
 /** Snapshot of restorable local viewer settings captured right before a routine executes. */
@@ -844,6 +846,11 @@ class ViewerHostMcpController(
     }
 
     fun undoLastAutomationExecution() {
+        val currentBanner = host.automationBannerStateFlow.value
+        if (currentBanner?.isVenueProfile == true) {
+            val _ = host.parcelVenueProfileController.undoOrKeepBannerAction()
+            return
+        }
         val snapshot = lastUndoSnapshot ?: return
         lastUndoSnapshot = null
         restoreUndoSnapshot(snapshot)

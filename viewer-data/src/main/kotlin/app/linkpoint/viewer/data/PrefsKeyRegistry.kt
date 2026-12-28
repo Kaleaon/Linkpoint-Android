@@ -608,6 +608,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec("recent_teleports_", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CONTACTS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),

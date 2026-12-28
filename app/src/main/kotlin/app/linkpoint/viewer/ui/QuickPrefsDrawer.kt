@@ -728,6 +728,7 @@ fun QuickPrefsDrawer(
 
                         QuickPrefsLayoutSettings.SECTION_PARCEL -> {
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_parcel_section))
+                            ParcelVenueQuickPrefsCard(host = host)
                             ThemedSwitchRow(
                                 title = stringResource(R.string.world_quick_prefs_property_lines),
                                 checked = showPropertyLines,
