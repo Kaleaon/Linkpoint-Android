@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.FilterChipDefaults
@@ -20,13 +22,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
@@ -50,18 +57,32 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.ui.components.FROSTED_TEXT_FIELD_WELL_TAG
+import app.linkpoint.viewer.ui.components.FrostedControlSurfaceMode
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveFrostedControlCornerSpec
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurfaceMode
+import app.linkpoint.viewer.ui.components.resolveFrostedIconButtonBorderColor
+import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedIconButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedAssistChipColors
 import app.linkpoint.viewer.ui.components.resolveThemedFilterChipColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -70,6 +91,7 @@ import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -779,5 +801,503 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun frostedControlsGateLiquidGlassShadersWhenNestedInFrostedBackdropHost() {
+        assertEquals(
+            FrostedControlSurfaceMode.STANDALONE_GLASS,
+            resolveFrostedControlSurfaceMode(SurfaceTreatment.FROSTED, glassEnabled = true, inFrostedHost = false),
+        )
+        assertEquals(
+            FrostedControlSurfaceMode.NESTED_INSET,
+            resolveFrostedControlSurfaceMode(SurfaceTreatment.FROSTED, glassEnabled = true, inFrostedHost = true),
+        )
+        assertEquals(
+            FrostedControlSurfaceMode.OPAQUE_FALLBACK,
+            resolveFrostedControlSurfaceMode(SurfaceTreatment.FROSTED, glassEnabled = false, inFrostedHost = false),
+        )
+        assertEquals(
+            FrostedControlSurfaceMode.OPAQUE_FALLBACK,
+            resolveFrostedControlSurfaceMode(SurfaceTreatment.FROSTED, glassEnabled = false, inFrostedHost = true),
+        )
+        for (nonFrosted in listOf(
+            SurfaceTreatment.STANDARD,
+            SurfaceTreatment.GLOSS,
+            SurfaceTreatment.AQUA_PORCELAIN,
+            SurfaceTreatment.BEVEL,
+        )) {
+            assertEquals(
+                FrostedControlSurfaceMode.NONE,
+                resolveFrostedControlSurfaceMode(nonFrosted, glassEnabled = true, inFrostedHost = true),
+            )
+        }
+
+        val palette = Palettes.byKey("liquid_glass")
+        var inFrostedHost by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var outlinedClicks by mutableIntStateOf(0)
+        var query by mutableStateOf("Sandbox")
+        var filterSelected by mutableStateOf(false)
+        var assistClicks by mutableIntStateOf(0)
+        var iconClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides glassEnabled,
+                    LocalFrostedBackdropHost provides inFrostedHost,
+                ) {
+                    Column {
+                        ThemedButton(
+                            onClick = { outlinedClicks++ },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.testTag("gated_outlined_btn"),
+                        ) {
+                            Text("Action")
+                        }
+                        ThemedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text("Filter") },
+                            modifier = Modifier.testTag("gated_text_field"),
+                        )
+                        ThemedChip(
+                            onClick = { filterSelected = !filterSelected },
+                            selected = filterSelected,
+                            label = { Text("Parcel") },
+                            modifier = Modifier.testTag("gated_filter_chip"),
+                        )
+                        ThemedChip(
+                            onClick = { assistClicks++ },
+                            label = { Text("Reset") },
+                            modifier = Modifier.testTag("gated_assist_chip"),
+                        )
+                        ThemedFilledTonalIconButton(
+                            onClick = { iconClicks++ },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("gated_tonal_icon_btn"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Capture")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Standalone (LocalFrostedBackdropHost = false): all four controls attach Liquid Glass shaders
+        val standaloneWellModifiers = composeRule.onNode(
+            hasTestTag(FROSTED_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("gated_text_field")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertEquals(
+            "Standalone frosted TextField well must attach ThemedLiquidGlassElement",
+            1,
+            standaloneWellModifiers.count { it.modifier is ThemedLiquidGlassElement },
+        )
+
+        val standaloneButtonCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_outlined_btn").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val standaloneFilterChipCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_filter_chip").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val standaloneAssistChipCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_assist_chip").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val standaloneIconBtnCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_tonal_icon_btn").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+
+        assertTrue("Standalone outlined button should attach liquidGlassSurface DrawWithCacheElement", standaloneButtonCacheCount > 0)
+        assertTrue("Standalone filter chip should attach liquidGlassSurface DrawWithCacheElement", standaloneFilterChipCacheCount > 0)
+        assertTrue("Standalone assist chip should attach liquidGlassSurface DrawWithCacheElement", standaloneAssistChipCacheCount > 0)
+        assertTrue("Standalone tonal icon button should attach liquidGlassSurface DrawWithCacheElement", standaloneIconBtnCacheCount > 0)
+
+        // 2. Nested (LocalFrostedBackdropHost = true): all four controls skip Liquid Glass shaders
+        composeRule.runOnUiThread { inFrostedHost = true }
+        composeRule.waitForIdle()
+
+        val nestedWellModifiers = composeRule.onNode(
+            hasTestTag(FROSTED_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("gated_text_field")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertEquals(
+            "Nested frosted TextField well must skip ThemedLiquidGlassElement",
+            0,
+            nestedWellModifiers.count { it.modifier is ThemedLiquidGlassElement },
+        )
+        assertTrue(
+            "Nested frosted TextField well must draw an inset border",
+            nestedWellModifiers.any { it.modifier.javaClass.simpleName.contains("Border", ignoreCase = true) },
+        )
+
+        val nestedButtonCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_outlined_btn").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val nestedFilterChipCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_filter_chip").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val nestedAssistChipCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_assist_chip").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+        val nestedIconBtnModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("gated_tonal_icon_btn").fetchSemanticsNode(),
+        )
+        val nestedIconBtnCacheCount = nestedIconBtnModifiers.count { it == "DrawWithCacheElement" }
+
+        assertTrue(
+            "Nested outlined button must remove liquidGlassSurface DrawWithCacheElement ($nestedButtonCacheCount vs $standaloneButtonCacheCount)",
+            nestedButtonCacheCount < standaloneButtonCacheCount,
+        )
+        assertTrue(
+            "Nested filter chip must remove liquidGlassSurface DrawWithCacheElement ($nestedFilterChipCacheCount vs $standaloneFilterChipCacheCount)",
+            nestedFilterChipCacheCount < standaloneFilterChipCacheCount,
+        )
+        assertTrue(
+            "Nested assist chip must remove liquidGlassSurface DrawWithCacheElement ($nestedAssistChipCacheCount vs $standaloneAssistChipCacheCount)",
+            nestedAssistChipCacheCount < standaloneAssistChipCacheCount,
+        )
+        assertTrue(
+            "Nested tonal icon button must remove liquidGlassSurface DrawWithCacheElement ($nestedIconBtnCacheCount vs $standaloneIconBtnCacheCount)",
+            nestedIconBtnCacheCount < standaloneIconBtnCacheCount,
+        )
+        assertTrue(
+            "Nested tonal icon button must draw hairline inset border",
+            nestedIconBtnModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+
+        // All four nested controls stay interactive
+        val _ = composeRule.onNodeWithTag("gated_outlined_btn").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("gated_filter_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("gated_assist_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("gated_tonal_icon_btn").assertIsDisplayed().performClick()
+        assertEquals(1, outlinedClicks)
+        assertTrue(filterSelected)
+        assertEquals(1, assistClicks)
+        assertEquals(1, iconClicks)
+
+        // 3. Glass disabled: opaque fallback still works cleanly
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(FROSTED_TEXT_FIELD_WELL_TAG, useUnmergedTree = true).assertCountEquals(0)
+        val _ = composeRule.onNodeWithTag("gated_outlined_btn").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gated_text_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gated_filter_chip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gated_tonal_icon_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun themedFilledTonalIconButtonResolvesCircleRectangleUniformAndAsymmetricCornerRadii() {
+        val circleSpec = resolveFrostedControlCornerSpec(CircleShape, defaultCornerRadius = 16.dp)
+        assertEquals(999.dp, circleSpec.cornerRadius)
+        assertEquals(999.dp, circleSpec.bottomCornerRadius)
+        assertNull(circleSpec.cornerRadii)
+
+        val rectSpec = resolveFrostedControlCornerSpec(RectangleShape, defaultCornerRadius = 16.dp)
+        assertEquals(0.dp, rectSpec.cornerRadius)
+        assertEquals(0.dp, rectSpec.bottomCornerRadius)
+        assertNull(rectSpec.cornerRadii)
+
+        val uniformSpec = resolveFrostedControlCornerSpec(RoundedCornerShape(14.dp), defaultCornerRadius = 16.dp)
+        assertEquals(14.dp, uniformSpec.cornerRadius)
+        assertEquals(14.dp, uniformSpec.bottomCornerRadius)
+        assertNull(uniformSpec.cornerRadii)
+
+        val asymmetricShape = RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 10.dp,
+            bottomEnd = 4.dp,
+            bottomStart = 12.dp,
+        )
+        val asymmetricSpec = resolveFrostedControlCornerSpec(asymmetricShape, defaultCornerRadius = 16.dp)
+        assertEquals(20.dp, asymmetricSpec.cornerRadius)
+        assertEquals(12.dp, asymmetricSpec.bottomCornerRadius)
+        assertEquals(
+            SurfaceCornerRadii(topStart = 20.dp, topEnd = 10.dp, bottomEnd = 4.dp, bottomStart = 12.dp),
+            asymmetricSpec.cornerRadii,
+        )
+
+        var circleClicks by mutableIntStateOf(0)
+        var asymmetricClicks by mutableIntStateOf(0)
+        var inFrostedHost by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("liquid_glass"), layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalFrostedBackdropHost provides inFrostedHost,
+                ) {
+                    Column {
+                        ThemedFilledTonalIconButton(
+                            onClick = { circleClicks++ },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("icon_btn_circle"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Circle action")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = { asymmetricClicks++ },
+                            shape = asymmetricShape,
+                            modifier = Modifier.testTag("icon_btn_asymmetric"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Asymmetric action")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("icon_btn_circle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("icon_btn_asymmetric")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, circleClicks)
+        assertEquals(1, asymmetricClicks)
+
+        composeRule.runOnUiThread { inFrostedHost = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("icon_btn_circle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("icon_btn_asymmetric").assertIsDisplayed().performClick()
+        assertEquals(2, circleClicks)
+        assertEquals(2, asymmetricClicks)
+    }
+
+    @Test
+    fun frostedHudIconButtonAndZenToggleForwardResolvedBorderColorAcrossStandaloneNestedAndFallbackModes() {
+        val palette = Palettes.byKey("liquid_glass")
+        val pack = LayoutPacks.LIQUID_GLASS
+        val cs = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack, cs)
+        val look = LookResolver.resolve(pack, cs, extra)
+
+        // Verify pure rim resolution for active vs inactive HUD icon buttons and default callers.
+        val activeTokens = resolveHudIconButtonTokens(
+            active = true,
+            accent = cs.primary,
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+        )
+        val inactiveTokens = resolveHudIconButtonTokens(
+            active = false,
+            accent = cs.primary,
+            look = look,
+            colorScheme = cs,
+            glassEnabled = true,
+        )
+        assertFalse(activeTokens.drawExplicitBorder)
+        assertFalse(inactiveTokens.drawExplicitBorder)
+        assertEquals(activeTokens.borderColor, resolveFrostedIconButtonBorderColor(activeTokens.borderColor, cs))
+        assertEquals(cs.outlineVariant, resolveFrostedIconButtonBorderColor(Color.Unspecified, cs))
+
+        val activeStandaloneSurface = resolveFrostedControlSurface(
+            baseContainer = activeTokens.containerColor,
+            alpha = 0.80f,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = resolveFrostedIconButtonBorderColor(activeTokens.borderColor, cs),
+            look = look,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+        )
+        assertTrue(
+            "Active standalone frosted HUD rim must meet WCAG AA chrome contrast",
+            activeStandaloneSurface.compositeEnvelope.all { bg ->
+                ColorContrast.contrastRatio(activeStandaloneSurface.rimBorderColor, bg) >= ColorContrast.WCAG_AA_CHROME - 0.01
+            },
+        )
+
+        val defaultNestedBorder = resolveNestedFrostedIconButtonBorder(
+            frostedBorderColor = Color.Unspecified,
+            look = look,
+            colorScheme = cs,
+            isLight = extra.isLight,
+        )
+        assertEquals(resolveFrostedInsetBorder(look = look, colorScheme = cs), defaultNestedBorder)
+
+        val activeNestedBorder = resolveNestedFrostedIconButtonBorder(
+            frostedBorderColor = activeTokens.borderColor,
+            look = look,
+            colorScheme = cs,
+            isLight = extra.isLight,
+        )
+        assertNotEquals(
+            "Active nested frosted HUD icon button must calibrate forwarded borderColor instead of default inset border",
+            (defaultNestedBorder.brush as SolidColor).value,
+            (activeNestedBorder.brush as SolidColor).value,
+        )
+
+        var glassEnabled by mutableStateOf(true)
+        var inFrostedHost by mutableStateOf(false)
+        var zenMode by mutableStateOf(true)
+        var activeClicks by mutableIntStateOf(0)
+        var inactiveClicks by mutableIntStateOf(0)
+        var recessedClicks by mutableIntStateOf(0)
+        var defaultClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides glassEnabled,
+                    LocalFrostedBackdropHost provides inFrostedHost,
+                ) {
+                    Column {
+                        ThemedHudIconButton(
+                            onClick = { activeClicks++ },
+                            active = true,
+                            modifier = Modifier.testTag("hud_icon_active"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Active HUD action")
+                        }
+                        ThemedHudIconButton(
+                            onClick = { inactiveClicks++ },
+                            active = false,
+                            modifier = Modifier.testTag("hud_icon_inactive"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Inactive HUD action")
+                        }
+                        ThemedHudIconButton(
+                            onClick = { recessedClicks++ },
+                            active = true,
+                            recessed = true,
+                            modifier = Modifier.testTag("hud_icon_recessed"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Recessed HUD action")
+                        }
+                        WorldZenToggleButton(
+                            zenMode = zenMode,
+                            onToggleZen = { zenMode = !zenMode },
+                            modifier = Modifier.testTag("hud_zen_toggle"),
+                        )
+                        ThemedFilledTonalIconButton(
+                            onClick = { defaultClicks++ },
+                            modifier = Modifier.testTag("default_tonal_icon"),
+                        ) {
+                            Icon(Icons.Filled.CameraAlt, contentDescription = "Default tonal icon")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Standalone frosted glass: no duplicate outer Border on non-recessed HUD buttons,
+        // while recessed keeps its explicit border and all buttons remain >= 48.dp and interactive.
+        val standaloneActiveModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_icon_active").fetchSemanticsNode(),
+        )
+        val standaloneInactiveModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_icon_inactive").fetchSemanticsNode(),
+        )
+        val standaloneZenModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_zen_toggle").fetchSemanticsNode(),
+        )
+        val standaloneRecessedModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_icon_recessed").fetchSemanticsNode(),
+        )
+        val standaloneDefaultCacheCount = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("default_tonal_icon").fetchSemanticsNode(),
+        ).count { it == "DrawWithCacheElement" }
+
+        assertFalse(
+            "Standalone active frosted ThemedHudIconButton must not stack an explicit Border modifier",
+            standaloneActiveModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertFalse(
+            "Standalone inactive frosted ThemedHudIconButton must not stack an explicit Border modifier",
+            standaloneInactiveModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertFalse(
+            "Standalone active frosted WorldZenToggleButton must not stack an explicit Border modifier",
+            standaloneZenModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(
+            "Recessed ThemedHudIconButton must keep its explicit Border modifier under frosted glass",
+            standaloneRecessedModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(standaloneActiveModifiers.count { it == "DrawWithCacheElement" } > 0)
+        assertTrue(standaloneZenModifiers.count { it == "DrawWithCacheElement" } > 0)
+        assertTrue(standaloneDefaultCacheCount > 0)
+
+        val _ = composeRule.onNodeWithTag("hud_icon_active")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("hud_icon_inactive").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("hud_icon_recessed").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("hud_zen_toggle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("default_tonal_icon").assertIsDisplayed().performClick()
+        assertEquals(1, activeClicks)
+        assertEquals(1, inactiveClicks)
+        assertEquals(1, recessedClicks)
+        assertFalse(zenMode)
+        assertEquals(1, defaultClicks)
+
+        // 2. Nested frosted host: standalone shader is skipped and calibrated inset border is drawn.
+        composeRule.runOnUiThread {
+            zenMode = true
+            inFrostedHost = true
+        }
+        composeRule.waitForIdle()
+
+        val nestedActiveModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_icon_active").fetchSemanticsNode(),
+        )
+        val nestedZenModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_zen_toggle").fetchSemanticsNode(),
+        )
+        val nestedDefaultModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("default_tonal_icon").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Nested active ThemedHudIconButton must draw a calibrated inset Border",
+            nestedActiveModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(
+            "Nested active WorldZenToggleButton must draw a calibrated inset Border",
+            nestedZenModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(
+            "Nested default ThemedFilledTonalIconButton must draw its hairline inset Border",
+            nestedDefaultModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(
+            nestedActiveModifiers.count { it == "DrawWithCacheElement" } <
+                standaloneActiveModifiers.count { it == "DrawWithCacheElement" },
+        )
+        assertTrue(
+            nestedDefaultModifiers.count { it == "DrawWithCacheElement" } < standaloneDefaultCacheCount,
+        )
+
+        // 3. Glass disabled fallback: explicit border is restored on HUD buttons.
+        composeRule.runOnUiThread {
+            inFrostedHost = false
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val fallbackActiveModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_icon_active").fetchSemanticsNode(),
+        )
+        val fallbackZenModifiers = collectSubtreeModifierNames(
+            composeRule.onNodeWithTag("hud_zen_toggle").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled-glass fallback must restore explicit Border on active ThemedHudIconButton",
+            fallbackActiveModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
+        assertTrue(
+            "Disabled-glass fallback must restore explicit Border on WorldZenToggleButton",
+            fallbackZenModifiers.any { it.contains("Border", ignoreCase = true) },
+        )
     }
 }

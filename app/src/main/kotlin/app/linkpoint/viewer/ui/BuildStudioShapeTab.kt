@@ -25,6 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.FoliageMeshGenerator
+import app.linkpoint.core.scene.LocalMeshRegistry
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
@@ -34,6 +37,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -224,7 +228,101 @@ internal fun BuildStudioShapeTab(
     }
 
     val isMeshObject = selectedObject.sculpt?.kind == SculptKind.MESH || sculptInfo?.kind == SculptKind.MESH
-    val canEdit = isConnected && canModifyObject && !isMeshObject
+    val isFoliageObject = PCode.isFoliage(selectedObject.pcode)
+    val canEdit = isConnected && canModifyObject && !isMeshObject && !isFoliageObject
+
+    if (isFoliageObject) {
+        val isGrass = PCode.isGrass(selectedObject.pcode)
+        val kindLabel = stringResource(
+            if (isGrass) {
+                R.string.world_build_studio_shape_foliage_kind_grass
+            } else {
+                R.string.world_build_studio_shape_foliage_kind_tree
+            },
+        )
+        val speciesName = if (isGrass) {
+            FoliageMeshGenerator.grassSpecies(selectedObject.treeSpecies).name
+        } else {
+            FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).name
+        }
+        val canopyStyleLabel = if (isGrass) {
+            stringResource(R.string.world_build_studio_shape_foliage_canopy_ground_cover)
+        } else {
+            stringResource(FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).canopyStyle.labelRes())
+        }
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_foliage_info_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.world_build_studio_shape_foliage_read_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_kind_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = kindLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_kind"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_foliage_species_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = speciesName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_species"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_shape_foliage_canopy_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = canopyStyleLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("build_shape_foliage_canopy"),
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val initialIsSculpt = !isMeshObject && sculptInfo?.kind == SculptKind.SCULPT
     var isSculptMode by remember(selectedObject.localId, initialIsSculpt, historyRevision) {
@@ -259,6 +357,81 @@ internal fun BuildStudioShapeTab(
     val shapePastedStatus = stringResource(R.string.world_build_studio_shape_pasted_status)
     val shapeCopyMeshUnsupportedMsg = stringResource(R.string.world_build_studio_shape_copy_mesh_unsupported)
     val shapeCopyInvalidSculptMsg = stringResource(R.string.world_build_studio_shape_copy_invalid_sculpt)
+    var showLocalMeshManager by remember(selectedObject.localId) { mutableStateOf(false) }
+    val hasLocalMeshOverride = (selectedObject.sculpt?.assetId ?: sculptInfo?.assetId)?.let(
+        LocalMeshRegistry::isLocalMeshId,
+    ) == true
+
+    if (host != null) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_shape_local_mesh_card"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_local_mesh_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = if (hasLocalMeshOverride) {
+                        stringResource(R.string.world_local_mesh_override_active_hint)
+                    } else {
+                        stringResource(R.string.world_local_mesh_entry_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                ) {
+                    ThemedButton(
+                        onClick = { showLocalMeshManager = true },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_shape_open_local_mesh_button"),
+                    ) {
+                        Text(text = stringResource(R.string.world_local_mesh_open_action))
+                    }
+                    if (hasLocalMeshOverride) {
+                        ThemedButton(
+                            onClick = {
+                                if (host.localMeshController.clearLocalMeshOverride(selectedObject.localId)) {
+                                    onStatus(
+                                        resources.getString(R.string.world_local_mesh_cleared_status),
+                                        false,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_shape_clear_local_mesh_button"),
+                        ) {
+                            Text(text = stringResource(R.string.world_local_mesh_clear_action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLocalMeshManager && host != null) {
+        LocalMeshManagerSheet(
+            host = host,
+            onDismiss = { showLocalMeshManager = false },
+            initialTargetMode = LocalMeshTargetMode.SELECTED_PRIM,
+            initialTargetLocalId = selectedObject.localId,
+        )
+    }
 
     if (isMeshObject) {
         ThemedCard(
@@ -288,10 +461,9 @@ internal fun BuildStudioShapeTab(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
+    AdaptiveActionButtonGroup(
+        horizontalSpacing = density.listSpacing,
+    ) { buttonModifier ->
         ThemedButton(
             enabled = !isMeshObject,
             onClick = {
@@ -323,8 +495,7 @@ internal fun BuildStudioShapeTab(
                 }
             },
             variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_copy_shape"),
         ) {
@@ -335,7 +506,7 @@ internal fun BuildStudioShapeTab(
             )
             Text(
                 text = stringResource(R.string.world_build_studio_copy_shape),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
         ThemedButton(
@@ -388,8 +559,7 @@ internal fun BuildStudioShapeTab(
                 }
             },
             variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .weight(1f)
+            modifier = buttonModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_paste_shape"),
         ) {
@@ -400,7 +570,7 @@ internal fun BuildStudioShapeTab(
             )
             Text(
                 text = stringResource(R.string.world_build_studio_paste_shape),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
     }

@@ -37,6 +37,7 @@ data class WardrobeHygieneReport(
     val duplicateGroups: List<DuplicateOutfitGroup> = emptyList(),
     val unwornOutfits: List<UnwornOutfitEntry> = emptyList(),
     val isCrawlComplete: Boolean = false,
+    val relativePathsByFolderId: Map<UUID, String> = emptyMap(),
 ) {
     /** Count of issues that can be safely auto-cleaned with confirmation (broken links + empty folders). */
     val actionableIssueCount: Int
@@ -45,6 +46,13 @@ data class WardrobeHygieneReport(
     /** Total audit findings across all four hygiene categories. */
     val totalIssueCount: Int
         get() = brokenLinks.size + emptyFolders.size + duplicateGroups.size + unwornOutfits.size
+
+    /**
+     * Formats an outfit folder label with its category breadcrumb prefix when nested
+     * (e.g. `Formal / Evening / Midnight Gown`), or returns [InventoryFolder.name] unchanged
+     * for direct children of `My Outfits`.
+     */
+    fun displayLabel(folder: InventoryFolder): String = WardrobeHygieneScanner.formatDisplayLabel(folder, relativePathsByFolderId[folder.id])
 }
 
 /**
@@ -56,6 +64,18 @@ data class WardrobeHygieneReport(
 object WardrobeHygieneScanner {
     const val DEFAULT_UNWORN_DAYS = 90
     private const val MILLIS_PER_DAY = 86_400_000L
+
+    fun formatDisplayLabel(
+        folder: InventoryFolder,
+        relativePath: String?,
+    ): String {
+        val trimmedPath = relativePath?.trim().orEmpty()
+        return if (trimmedPath.isEmpty()) {
+            folder.name
+        } else {
+            "$trimmedPath / ${folder.name}"
+        }
+    }
 
     fun scan(
         state: InventoryState,
@@ -74,8 +94,16 @@ object WardrobeHygieneScanner {
             isCrawlComplete = isCrawlComplete,
         )
 
-        val outfitFolders = state.children(myOutfitsId)
+        val outfitsTree = state.collectPersonalOutfitsTree(myOutfitsId)
+        val outfitFolders = outfitsTree.wearableOutfitFolders
             .filterNot { folder -> state.isFolderInTrash(folder.id) }
+        val relativePathsByFolderId = LinkedHashMap<UUID, String>()
+        for (folder in outfitFolders) {
+            val path = outfitsTree.relativePathsByFolderId[folder.id]?.trim()
+            if (!path.isNullOrEmpty()) {
+                relativePathsByFolderId[folder.id] = path
+            }
+        }
 
         val emptyFolders = ArrayList<InventoryFolder>()
         val foldersBySignature = LinkedHashMap<Set<UUID>, MutableList<InventoryFolder>>()
@@ -94,7 +122,7 @@ object WardrobeHygieneScanner {
             if (isLoaded) {
                 val targetSignature = buildNormalizedOutfitSignature(state, items)
                 if (targetSignature.isNotEmpty()) {
-                    foldersBySignature.getOrPut(targetSignature) { ArrayList() }.add(folder)
+                    foldersBySignature.getOrPut(targetSignature) { ArrayList() } += folder
                 }
             }
 
@@ -121,24 +149,33 @@ object WardrobeHygieneScanner {
             }
         }
 
-        emptyFolders.sortBy { it.name.lowercase(Locale.ROOT) }
+        fun sortKey(folder: InventoryFolder): String = formatDisplayLabel(folder, relativePathsByFolderId[folder.id]).lowercase(Locale.ROOT)
+
+        val folderComparator = compareBy<InventoryFolder> { sortKey(it) }
+            .thenBy { it.id.toString() }
+
+        emptyFolders.sortWith(folderComparator)
 
         val duplicateGroups = foldersBySignature.entries
             .asSequence()
             .filter { it.value.size >= 2 }
             .map { (signature, groupFolders) ->
                 DuplicateOutfitGroup(
-                    folders = groupFolders.sortedBy { it.name.lowercase(Locale.ROOT) },
+                    folders = groupFolders.sortedWith(folderComparator),
                     targetItemCount = signature.size,
                 )
             }
-            .sortedBy { it.folders.first().name.lowercase(Locale.ROOT) }
+            .sortedWith(
+                compareBy<DuplicateOutfitGroup> { sortKey(it.folders.first()) }
+                    .thenBy { it.folders.first().id.toString() },
+            )
             .toList()
 
         unwornOutfits.sortWith(
             compareByDescending<UnwornOutfitEntry> { it.lastWornAtMs == null }
                 .thenBy { it.lastWornAtMs ?: 0L }
-                .thenBy { it.folder.name.lowercase(Locale.ROOT) },
+                .thenBy { sortKey(it.folder) }
+                .thenBy { it.folder.id.toString() },
         )
 
         return WardrobeHygieneReport(
@@ -147,6 +184,7 @@ object WardrobeHygieneScanner {
             duplicateGroups = duplicateGroups,
             unwornOutfits = unwornOutfits,
             isCrawlComplete = isCrawlComplete,
+            relativePathsByFolderId = relativePathsByFolderId.toMap(),
         )
     }
 

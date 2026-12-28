@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -100,6 +100,7 @@ internal fun WorldPerformanceMonitorOverlay(
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.ADVANCED,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
+    onOpenTextureConsole: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -214,12 +215,13 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface) {
+    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface, look.highContrast) {
         if (isPipBoy) {
             pipBoyTelemetryColors(
                 colorScheme = cs,
                 accentColor = fpsColor,
                 surfaceBackground = look.viewportOverlaySurface,
+                highContrast = look.highContrast,
             )
         } else {
             null
@@ -243,14 +245,15 @@ internal fun WorldPerformanceMonitorOverlay(
     val bodyTextStyle = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(clampedScale, minMetadataDp)
-    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
+    val isCompactBudget = isCompactHudOverlayHeightBudget(maxHeight)
     val horizontalPad = (10f * clampedScale).dp
     val verticalPad = if (isCompactBudget) 2.dp else (6f * clampedScale).dp
     val rowSpacing = if (isCompactBudget) 2.dp else (3f * clampedScale).dp
     val headerGap = (6f * clampedScale).dp
     val speedIconSize = (16f * clampedScale).dp
+    val topStripHeight = look.toolPanelChrome.topStripHeight
     val heightCapModifier = if (maxHeight != Dp.Unspecified) {
-        Modifier.heightIn(max = maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+        Modifier.heightIn(max = (maxHeight - topStripHeight).coerceAtLeast(HUD_MIN_TOUCH_TARGET))
     } else {
         Modifier
     }
@@ -536,6 +539,7 @@ internal fun WorldPerformanceMonitorOverlay(
                             j2kDecodeMegabytesPerSec = stats.j2kDecodeMegabytesPerSec,
                             bodyTextStyle = bodyTextStyle,
                             rowSpacing = (2f * clampedScale).dp,
+                            onOpenTextureConsole = onOpenTextureConsole,
                         )
                     }
 
@@ -644,7 +648,7 @@ private fun PerfOverlaySectionToggle(
             modifier = Modifier.weight(1f),
         )
         Icon(
-            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
             contentDescription = null,
             tint = cs.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -662,6 +666,7 @@ private fun PerfOverlayAssetSection(
     j2kDecodeMegabytesPerSec: Float? = null,
     bodyTextStyle: TextStyle,
     rowSpacing: Dp,
+    onOpenTextureConsole: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val texDecodeText = formatDecodeSummary(assetTelemetry?.textures)
@@ -777,6 +782,40 @@ private fun PerfOverlayAssetSection(
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_asset_rates_row"),
         )
+        if (onOpenTextureConsole != null) {
+            val openConsoleCd = stringResource(R.string.world_perf_overlay_open_texture_console_cd)
+            ThemedClickableSurface(
+                onClick = onOpenTextureConsole,
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerHigh,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = openConsoleCd }
+                    .testTag("world_perf_overlay_open_texture_console_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.Texture,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_perf_overlay_open_texture_console),
+                        style = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

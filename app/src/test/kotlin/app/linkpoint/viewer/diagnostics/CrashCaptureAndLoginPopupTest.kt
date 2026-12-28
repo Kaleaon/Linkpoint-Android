@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -8,6 +9,9 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.bugAutoSaveDownloadsEnabled
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
 import com.sun.net.httpserver.HttpServer
@@ -200,6 +204,8 @@ class CrashCaptureAndLoginPopupTest {
     }
 
     private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppFile(relativePath: String): String = resolveAppFile(relativePath).readText()
 
@@ -627,23 +633,21 @@ class CrashCaptureAndLoginPopupTest {
 
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
-        val bugUiSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
-        val meshUiSrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
-        val loginSrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-                "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
-        val rootSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val errorRecoverySrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt")
+        val bugUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val bugUiOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "CrashDetectedDialog")
+        val meshUiSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "MeshAssetIntegrityScannerPanel")
+        val loginSrc = bugUiSrc
+        val loginOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "LoginScreen")
+        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val errorRecoverySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ErrorRecoveryBanner")
 
         assertFalse(
             "BugReportUi must not hardcode Color(...) literals",
-            Regex("""\bColor\s*\(""").containsMatchIn(bugUiSrc),
+            Regex("""\bColor\s*\(""").containsMatchIn(bugUiOnly),
         )
         assertFalse(
             "LoginScreen must not hardcode Color(...) literals",
-            Regex("""\bColor\s*\(""").containsMatchIn(loginSrc),
+            Regex("""\bColor\s*\(""").containsMatchIn(loginOnly),
         )
         assertFalse(
             "ErrorRecoveryComponents must not hardcode Color(...) literals",

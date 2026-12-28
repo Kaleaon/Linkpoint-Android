@@ -48,17 +48,17 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     MATERIAL_TERRAIN,
     MATERIAL_TERRAIN_LOW,
-    -> terrain
+    -> worldCoreMaterials?.terrain
 
-    "sky" -> sky
+    "sky" -> worldCoreMaterials?.sky
 
-    "water" -> water
+    "water" -> worldCoreMaterials?.water
 
     RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
 
-    "underwater" -> underwater
+    "underwater" -> worldCoreMaterials?.underwater
 
-    "clouds" -> clouds
+    "clouds" -> worldCoreMaterials?.clouds
 
     RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
 
@@ -70,11 +70,15 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
+
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
@@ -110,9 +114,11 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
@@ -214,14 +220,24 @@ internal fun Materials.setAnisotropyImpl(level: Float): Boolean {
             slot.instance.setParameter(slot.textureParam, texture, sampler)
         },
     ) ?: return false
-    val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-    if (projTex != null) {
-        forEachLitAndMaskedInstance { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) {
-                mi.setParameter("uProjMap", projTex, sampler)
-            }
-        }
-    }
+    val projTex0 = validBindableTexture(projectorState.currentProjectorTexture)
+    val projTex1 = validBindableTexture(projectorState.currentProjectorTexture1)
+    val atlasPlan = projectorGoboAtlas.resolvePlan(
+        hasProjector0 = projectorState.lastAppliedProjector != null && projTex0 != null,
+        tex0 = projTex0,
+        srgb0 = projectorState.currentProjectorRequiresShaderSrgbDecode,
+        hasProjector1 = projectorState.lastAppliedProjector1 != null && projTex1 != null,
+        tex1 = projTex1,
+        srgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1,
+    )
+    SamplerAnisotropyLogic.rebindProjectorMapForAnisotropy(
+        atlasPlan = atlasPlan,
+        isTextureAlive = { validBindableTexture(it) != null },
+        forEachLitInstance = { visit -> forEachLitAndMaskedInstance(visit) },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasProjMap = { projectorParamCapsFor(it.material).hasProjMap },
+        rebindProjMap = { mi, boundTex -> mi.setParameter("uProjMap", boundTex, sampler) },
+    )
     return applied == currentAnisotropy
 }
 
@@ -366,13 +382,15 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
         val _ = warmupCoordinator.cancelMaterials(disabledNames)
         retireDisabledOptionalMaterials(disabledNames)
     }
+    val worldMats = worldCoreMaterials
     val _ = CoreLitMaterialSwapLogic.swapIfNeeded(
         currentUsesLowTier = usesLowTierLitMaterials,
         currentGeneration = coreLitMaterialGeneration,
         targetTier = tier,
         currentPrimLit = primLit,
         currentPrimLitMask = primLitMask,
-        currentTerrain = terrain,
+        currentTerrain = worldMats?.terrain,
+        includeTerrain = loadProfile.loadsWorldMaterials,
         cancelWarmups = { outgoingNames ->
             val _ = warmupCoordinator.cancelMaterials(outgoingNames)
         },
@@ -401,91 +419,13 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             }
             primLit = nextPrimLit
             primLitMask = nextPrimLitMask
-            terrain = nextTerrain
+            if (worldMats != null && nextTerrain != null) {
+                worldMats.terrain = nextTerrain
+            }
             usesLowTierLitMaterials = nextUsesLowTier
             coreLitMaterialGeneration = nextGeneration
         },
     )
-}
-
-internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String>) {
-    if (RenderTierPolicy.MATERIAL_AURORA_SKY in disabledNames) {
-        auroraSky?.let { retiredMaterials.add(it) }
-        auroraSky = null
-    }
-    if (RenderTierPolicy.MATERIAL_GOD_RAYS in disabledNames) {
-        godRays?.let { retiredMaterials.add(it) }
-        godRays = null
-    }
-    if (RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in disabledNames) {
-        probeGgxPrefilter?.let { retiredMaterials.add(it) }
-        probeGgxPrefilter = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_MIRROR in disabledNames) {
-        primMirror?.let { retiredMaterials.add(it) }
-        primMirror = null
-    }
-    if (RenderTierPolicy.MATERIAL_WATER_LIT in disabledNames) {
-        waterLit?.let { retiredMaterials.add(it) }
-        waterLit = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
-        primBlend2Pass?.let { retiredMaterials.add(it) }
-        primBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
-        primLitBlend?.let { retiredMaterials.add(it) }
-        primLitBlend = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
-        primLitBlend2Pass?.let { retiredMaterials.add(it) }
-        primLitBlend2Pass = null
-        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbr }
-        primLitExt?.let { retiredMaterials.add(it) }
-        primLitExt = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
-        primLitExtMask?.let { retiredMaterials.add(it) }
-        primLitExtMask = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
-        primLitExtBlend?.let { retiredMaterials.add(it) }
-        primLitExtBlend = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbe?.let { retiredMaterials.add(it) }
-        primLitExtProbe = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeMask?.let { retiredMaterials.add(it) }
-        primLitExtProbeMask = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeBlend?.let { retiredMaterials.add(it) }
-        primLitExtProbeBlend = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
-        primLitRefract?.let { retiredMaterials.add(it) }
-        primLitRefract = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
-        avatarSkinSss?.let { retiredMaterials.add(it) }
-        avatarSkinSss = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in disabledNames) {
-        avatarSkinSssMask?.let { retiredMaterials.add(it) }
-        avatarSkinSssMask = null
-    }
 }
 
 internal fun Materials.retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
@@ -656,6 +596,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 shadowParamCapsCache.remove(mat)
                 localBoxProbeCapsCache.remove(mat)
                 iblDiffuseShCapsCache.remove(mat)
+                underwaterCausticsCapsCache.remove(mat)
             },
             onDestroy = { mat ->
                 try {
@@ -726,6 +667,7 @@ internal fun Materials.onBeforeDestroyTextureImpl(
             }
         },
     )
+    projectorGoboAtlas.invalidateTexture(oldTexture)
     if (projectorState.currentProjectorTexture === oldTexture) {
         val shadowDisableDelta = if (validReplacement == null && projectorState.hasBoundShadow) {
             ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE
@@ -734,21 +676,34 @@ internal fun Materials.onBeforeDestroyTextureImpl(
         }
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                mi.setParameter("uProjMap", target, sampler)
-                if (validReplacement == null) {
-                    mi.setParameter("uUseProjector", 0f)
-                    mi.setParameter("uUseProjector1", 0f)
-                    if (shadowDisableDelta.hasChanges) {
-                        applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
+                val caps = projectorParamCapsFor(mi.material)
+                if (caps.hasProjector) {
+                    if (caps.hasProjMap) {
+                        mi.setParameter("uProjMap", target, sampler)
                     }
-                } else {
-                    mi.setParameter(
-                        "uUseProjector",
-                        TextureRebindLogic.resolveLitColorUseFlag(
-                            hasTexture = true,
-                            requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
-                        ),
-                    )
+                    if (caps.hasProjUvRect) {
+                        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+                        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+                    }
+                    if (validReplacement == null) {
+                        mi.setParameter("uUseProjector", 0f)
+                        mi.setParameter("uUseProjector1", 0f)
+                        if (shadowDisableDelta.hasChanges) {
+                            applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
+                        }
+                    } else {
+                        mi.setParameter(
+                            "uUseProjector",
+                            if (caps.hasProjMap) {
+                                TextureRebindLogic.resolveLitColorUseFlag(
+                                    hasTexture = true,
+                                    requiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                                )
+                            } else {
+                                3f
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -759,7 +714,17 @@ internal fun Materials.onBeforeDestroyTextureImpl(
     }
     if (projectorState.currentProjectorTexture1 === oldTexture) {
         val downgradeSlot1Shadow = validReplacement == null && projectorState.currentShadowActiveSlotCount >= 2
-        val sharesSlot0Gobo = validReplacement != null && validReplacement === projectorState.currentProjectorTexture
+        val slot0Tex = validBindableTexture(projectorState.currentProjectorTexture)
+        val slot0Target = slot0Tex ?: white
+        val slot0Flag = if (slot0Tex != null) {
+            TextureRebindLogic.resolveLitColorUseFlag(
+                hasTexture = true,
+                requiresShaderSrgbDecode = projectorState.currentProjectorRequiresShaderSrgbDecode,
+            )
+        } else {
+            0f
+        }
+        val sharesSlot0Gobo = validReplacement != null && validReplacement === slot0Tex
         val replacementSlot1Flag = if (sharesSlot0Gobo) {
             TextureRebindLogic.resolveLitColorUseFlag(
                 hasTexture = true,
@@ -770,16 +735,29 @@ internal fun Materials.onBeforeDestroyTextureImpl(
         }
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                if (validReplacement == null) {
-                    mi.setParameter("uUseProjector1", 0f)
-                    if (downgradeSlot1Shadow &&
-                        projectorShadowScope.isInstanceSynced(mi) &&
-                        shadowParamCapsFor(mi.material).hasShadowMapParams
-                    ) {
-                        mi.setParameter(ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP, 1f)
+                val caps = projectorParamCapsFor(mi.material)
+                if (caps.hasProjector) {
+                    if (caps.hasProjMap) {
+                        mi.setParameter("uProjMap", slot0Target, sampler)
                     }
-                } else {
-                    mi.setParameter("uUseProjector1", replacementSlot1Flag)
+                    if (caps.hasProjUvRect) {
+                        mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+                        mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+                    }
+                    if (slot0Tex != null) {
+                        mi.setParameter("uUseProjector", if (caps.hasProjMap) slot0Flag else 3f)
+                    }
+                    if (validReplacement == null) {
+                        mi.setParameter("uUseProjector1", 0f)
+                        if (downgradeSlot1Shadow &&
+                            projectorShadowScope.isInstanceSynced(mi) &&
+                            shadowParamCapsFor(mi.material).hasShadowMapParams
+                        ) {
+                            mi.setParameter(ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP, 1f)
+                        }
+                    } else {
+                        mi.setParameter("uUseProjector1", if (caps.hasProjMap) replacementSlot1Flag else 3f)
+                    }
                 }
             }
         }
@@ -943,17 +921,26 @@ internal fun Materials.applyCachedLitGlobals(
     if (includeFog && underwaterCausticsStateCache.strength > 0f) {
         applyUnderwaterCausticsParams(mi)
     }
-    if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
+    val bucketDiffuseSh = if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
         applyLocalBoxProbeToInstance(
             mi,
             localBoxProbeBuckets.currentTexture(localProbeId),
             localBoxProbeBuckets.currentUniforms(localProbeId),
         )
-    } else if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
-        applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        localBoxProbeBuckets.currentDiffuseSh(localProbeId)
+    } else {
+        if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
+            applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        }
+        null
     }
-    if (iblDiffuseShState.ready) {
-        applyIblDiffuseShToInstance(mi)
+    val initialDiffuseSh = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+        localProbeId = localProbeId,
+        bucketDiffuseSh = bucketDiffuseSh,
+        globalState = iblDiffuseShState,
+    )
+    if (initialDiffuseSh != null) {
+        applyIblDiffuseShToInstance(mi, initialDiffuseSh)
     }
 }
 
@@ -961,13 +948,10 @@ internal fun Materials.refogImpl(l: Lighting) {
     if (!fogStateCache.updateIfChanged(l)) {
         return
     }
-    for ((key, mi) in instances.entries) {
-        if (!key.hud) applyFogParams(mi, l)
-    }
     UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
-        activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
+        activeUnlitEntries = instances.entries,
         isHud = { it.hud },
-        retiredUnlitInstances = emptyList(),
+        retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
@@ -978,6 +962,13 @@ internal fun Materials.refogImpl(l: Lighting) {
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
     }
+    // Retired instances may still be attached until native reclamation succeeds.
+    UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+        retiredLit = retiredLitIterable(),
+        retiredMirror = retiredMirrorInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyFog = { applyFogParams(it, l) },
+    )
 }
 
 internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
@@ -987,7 +978,7 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
         activeUnlitEntries = instances.entries,
         isHud = { it.hud },
-        retiredUnlitInstances = emptyList(),
+        retiredUnlitInstances = retiredUnlitInstances,
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
@@ -999,6 +990,13 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     for (mi in mirrorInstances.values) {
         if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
     }
+    // Retired instances may still be attached until native reclamation succeeds.
+    UnlitAndParticleFogBindingLogic.forEachRetiredLitAndMirrorFogTarget(
+        retiredLit = retiredLitIterable(),
+        retiredMirror = retiredMirrorInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        applyFog = ::applyAerialFogParams,
+    )
 }
 
 internal fun Materials.applyNeutralAerialFogParams(mi: MaterialInstance) {
@@ -1045,8 +1043,9 @@ internal fun Materials.updateUnderwaterCausticsImpl(
     colorR: Float,
     colorG: Float,
     colorB: Float,
+    frozen: Boolean = false,
 ) {
-    if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB)) {
+    if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB, frozen)) {
         return
     }
     forEachLitPrimInstance { mi -> applyUnderwaterCausticsParams(mi) }
@@ -1059,7 +1058,7 @@ internal fun Materials.updateUnderwaterCausticsImpl(
 }
 
 internal fun Materials.applyUnderwaterCausticsParams(mi: MaterialInstance) {
-    if (!mi.material.hasParameter("uUnderwaterCausticsStrength")) return
+    if (!hasUnderwaterCausticsParam(mi.material)) return
     val strength = underwaterCausticsStateCache.strength
     mi.setParameter("uUnderwaterCausticsStrength", strength)
     if (strength > 0f) {
@@ -1413,6 +1412,7 @@ internal fun Materials.applyLocalBoxProbeToInstance(
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
+    diffuseSh12: FloatArray? = null,
 ) {
     val caps = localBoxProbeCapsFor(mi.material)
     LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -1426,6 +1426,12 @@ internal fun Materials.applyLocalBoxProbeToInstance(
         setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
         setCubemap = { name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
     )
+    if (delta.writeDiffuseSh) {
+        val coeffs = diffuseSh12 ?: if (iblDiffuseShState.ready) iblDiffuseShState.coeffs else null
+        if (coeffs != null) {
+            applyIblDiffuseShToInstance(mi, coeffs)
+        }
+    }
 }
 
 internal fun Materials.bindLocalBoxProbeImpl(
@@ -1454,6 +1460,7 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
     probeLocalId: Long,
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1471,8 +1478,17 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
         probeLocalId = probeLocalId,
         texture = validTex,
         uniforms = uniforms,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
@@ -1492,6 +1508,7 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
     maxMipLevel: Float,
     iblIntensity: Float,
     weight: Float,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1521,12 +1538,22 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
         maxMipLevel = maxMipLevel,
         iblIntensity = iblIntensity,
         weight = weight,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
 internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
+    val hadDiffuseSh = localBoxProbeState.hasBoundDiffuseSh || localBoxProbeBuckets.hasAnyBoundDiffuseSh()
     val _ = localBoxProbeState.clear()
     localBoxProbeBuckets.clearStates()
     val _ = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
@@ -1552,6 +1579,11 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (hadDiffuseSh && iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1575,6 +1607,11 @@ internal fun Materials.unbindLocalBoxProbeIfRetiringImpl(retiringTextures: Colle
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1648,24 +1685,32 @@ internal fun Materials.applyProjectorToInstance(
     requiresShaderSrgbDecode1: Boolean = false,
 ) {
     val mat = mi.material
-    val hasProjector = projectorParamCapsCache.getOrPut(mat) { mat.hasParameter("uUseProjector") }
-    if (!hasProjector) return
+    val caps = projectorParamCapsFor(mat)
+    if (!caps.hasProjector) return
     if (projector == null || texture == null) {
         mi.setParameter("uUseProjector", 0f)
-        mi.setParameter("uProjMap", white, sampler)
+        if (caps.hasProjMap) {
+            mi.setParameter("uProjMap", white, sampler)
+        }
+        if (caps.hasProjUvRect) {
+            mi.setParameter("uProjUvRect0", 0f, 0f, 1f, 1f)
+            mi.setParameter("uProjUvRect1", 0f, 0f, 1f, 1f)
+        }
         mi.setParameter("uUseProjector1", 0f)
         if (applyShadow) {
             applyProjectorShadowToInstance(mi, null, null, shadowDelta)
         }
         return
     }
-    mi.setParameter(
-        "uUseProjector",
-        TextureRebindLogic.resolveLitColorUseFlag(
-            hasTexture = true,
-            requiresShaderSrgbDecode = requiresShaderSrgbDecode,
-        ),
+    val atlasPlan = projectorGoboAtlas.resolvePlan(
+        hasProjector0 = true,
+        tex0 = texture,
+        srgb0 = requiresShaderSrgbDecode,
+        hasProjector1 = projector1 != null && texture1 != null,
+        tex1 = texture1,
+        srgb1 = requiresShaderSrgbDecode1,
     )
+    mi.setParameter("uUseProjector", if (caps.hasProjMap) atlasPlan.useFlag0 else 3f)
     mi.setParameter("uProjOrigin", projector.origin.x, projector.origin.y, projector.origin.z)
     mi.setParameter("uProjAxis", projector.axis.x, projector.axis.y, projector.axis.z)
     mi.setParameter("uProjRight", projector.right.x, projector.right.y, projector.right.z)
@@ -1676,25 +1721,27 @@ internal fun Materials.applyProjectorToInstance(
     mi.setParameter("uProjRange", projector.range)
     mi.setParameter("uProjFocus", projector.focus)
     mi.setParameter("uProjAmbiance", projector.ambiance)
-    mi.setParameter("uProjLod", projector.projLod)
+    mi.setParameter("uProjLod", ProjectorGoboAtlas.effectiveProjLod(projector.projLod, atlasPlan.maxLodCap0))
     mi.setParameter("uProjColor", projector.colorR, projector.colorG, projector.colorB)
     mi.setParameter("uProjFalloff", projector.falloff)
     mi.setParameter("uProjSize", projector.size)
     mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
-    mi.setParameter("uProjMap", texture, sampler)
+    if (caps.hasProjMap) {
+        val projTex = atlasPlan.boundTexture ?: white
+        val projSampler = if (atlasPlan.usesAtlas) cubemapClampSampler else sampler
+        mi.setParameter("uProjMap", projTex, projSampler)
+    }
+    if (caps.hasProjUvRect) {
+        val r0 = atlasPlan.uvRect0
+        val r1 = atlasPlan.uvRect1
+        mi.setParameter("uProjUvRect0", r0.uMin, r0.vMin, r0.uMax, r0.vMax)
+        mi.setParameter("uProjUvRect1", r1.uMin, r1.vMin, r1.uMax, r1.vMax)
+    }
 
     if (projector1 == null || texture1 == null) {
         mi.setParameter("uUseProjector1", 0f)
     } else {
-        val useProjector1Flag = if (texture1 === texture) {
-            TextureRebindLogic.resolveLitColorUseFlag(
-                hasTexture = true,
-                requiresShaderSrgbDecode = requiresShaderSrgbDecode1,
-            )
-        } else {
-            3f
-        }
-        mi.setParameter("uUseProjector1", useProjector1Flag)
+        mi.setParameter("uUseProjector1", if (caps.hasProjMap) atlasPlan.useFlag1 else 3f)
         mi.setParameter("uProjOrigin1", projector1.origin.x, projector1.origin.y, projector1.origin.z)
         mi.setParameter("uProjAxis1", projector1.axis.x, projector1.axis.y, projector1.axis.z)
         mi.setParameter("uProjRight1", projector1.right.x, projector1.right.y, projector1.right.z)
@@ -1705,7 +1752,7 @@ internal fun Materials.applyProjectorToInstance(
         mi.setParameter("uProjRange1", projector1.range)
         mi.setParameter("uProjFocus1", projector1.focus)
         mi.setParameter("uProjAmbiance1", projector1.ambiance)
-        mi.setParameter("uProjLod1", projector1.projLod)
+        mi.setParameter("uProjLod1", ProjectorGoboAtlas.effectiveProjLod(projector1.projLod, atlasPlan.maxLodCap1))
         mi.setParameter("uProjColor1", projector1.colorR, projector1.colorG, projector1.colorB)
         mi.setParameter("uProjFalloff1", projector1.falloff)
         mi.setParameter("uProjSize1", projector1.size)
@@ -1748,17 +1795,19 @@ internal fun Materials.reamblitImpl(grey: Float, lightDir: FloatArray, weight: F
 }
 
 internal fun Materials.rebindIblDiffuseShImpl(sh12: FloatArray) {
-    if (!iblDiffuseShState.updateIfChanged(sh12)) return
-    forEachActiveLitPrimInstance { mi ->
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
-    for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
+    val _ = IblDiffuseShBindingLogic.broadcastGlobalDiffuseSh(
+        sh12 = sh12,
+        globalState = iblDiffuseShState,
+        forEachActiveLitPrim = { action -> forEachActiveLitPrimInstance(action) },
+        forEachMirror = { action ->
+            for (mi in mirrorInstances.values) {
+                action(mi)
+            }
+        },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasPerProbeDiffuseSh = { mi -> localBoxProbeBuckets.hasBoundDiffuseShForInstance(mi) },
+        applyGlobalToInstance = { mi -> applyIblDiffuseShToInstance(mi) },
+    )
 }
 
 internal fun Materials.createAvatarSilhouetteInstanceImpl(
@@ -1809,6 +1858,7 @@ internal fun Materials.destroyImpl() {
     unlitTerrainInstance = null
     TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
     projectorState.clear()
+    projectorGoboAtlas.clear()
     projectorShadowScope.clear()
     projectorParamCapsCache.clear()
     shadowParamCapsCache.clear()
@@ -1850,11 +1900,14 @@ internal fun Materials.destroyImpl() {
     aerialFogOnlyInstances.clear()
     localBoxProbeBuckets.clearAll()
     mirrorParamCapsCache.clear()
+    underwaterCausticsCapsCache.clear()
     mirrorBindingState.clear()
     silhouetteParamCapsCache.clear()
     engine.destroyTexture(white)
     engine.destroyTexture(whiteCubemap)
-    for (m in listOf(prim, primMask, primBlend, primLit, primLitMask, particle, particleAdd, particleMultiply, particleScreen, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
+    for (m in collectLoadedCoreMaterialsForDestroy(prim, primMask, primBlend, primLit, primLitMask, flat, worldCoreMaterials?.all())) {
+        engine.destroyMaterial(m)
+    }
     val optionalAndRetired: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     primBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitBlend?.let { optionalAndRetired.add(it) }
@@ -1862,9 +1915,11 @@ internal fun Materials.destroyImpl() {
     primLitExt?.let { optionalAndRetired.add(it) }
     primLitExtMask?.let { optionalAndRetired.add(it) }
     primLitExtBlend?.let { optionalAndRetired.add(it) }
+    primLitExtBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitExtProbe?.let { optionalAndRetired.add(it) }
     primLitExtProbeMask?.let { optionalAndRetired.add(it) }
     primLitExtProbeBlend?.let { optionalAndRetired.add(it) }
+    primLitExtProbeBlend2Pass?.let { optionalAndRetired.add(it) }
     beacon?.let { optionalAndRetired.add(it) }
     auroraSky?.let { optionalAndRetired.add(it) }
     godRays?.let { optionalAndRetired.add(it) }
@@ -1876,7 +1931,9 @@ internal fun Materials.destroyImpl() {
     primLitRefract?.let { optionalAndRetired.add(it) }
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
+    depthOnlyMaterial?.let { optionalAndRetired.add(it) }
     optionalAndRetired.addAll(instancedTintMaterials.values)
+    optionalAndRetired.addAll(lazyProjectorMaterials.values)
     optionalAndRetired.addAll(retiredMaterials)
     for (mat in optionalAndRetired) {
         if (safeMaterialObjectNativeHandle(mat) != 0L) {
@@ -1885,6 +1942,8 @@ internal fun Materials.destroyImpl() {
     }
     instancedTintMaterials.clear()
     failedInstancedTintMaterials.clear()
+    lazyProjectorMaterials.clear()
+    failedLazyProjectorMaterials.clear()
     retiredMaterials.clear()
     primBlend2Pass = null
     primLitBlend = null
@@ -1892,9 +1951,11 @@ internal fun Materials.destroyImpl() {
     primLitExt = null
     primLitExtMask = null
     primLitExtBlend = null
+    primLitExtBlend2Pass = null
     primLitExtProbe = null
     primLitExtProbeMask = null
     primLitExtProbeBlend = null
+    primLitExtProbeBlend2Pass = null
     beacon = null
     auroraSky = null
     godRays = null
@@ -1906,4 +1967,6 @@ internal fun Materials.destroyImpl() {
     primLitRefract = null
     avatarSkinSss = null
     avatarSkinSssMask = null
+    depthOnlyMaterial = null
+    depthOnlyLoadFailed = false
 }

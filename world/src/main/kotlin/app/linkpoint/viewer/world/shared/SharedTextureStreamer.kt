@@ -37,6 +37,16 @@ data class FilamentPreparationConfig(
     val enabled: Boolean = true,
 )
 
+/** Lock-free per-texture track snapshot exported by [SharedTextureStreamer.streamTrackSnapshots]. */
+data class TextureStreamTrackSnapshot(
+    val id: UUID,
+    val priorityTier: Int,
+    val distanceSq: Float,
+    val targetMaxDimension: Int,
+    val status: TextureStreamState,
+    val isPreviewMip: Boolean,
+)
+
 /** Snapshot of async streaming & priority pre-fetch activity across the shared texture pool. */
 data class SharedTextureStreamerStats(
     val queuedCount: Int,
@@ -783,6 +793,29 @@ class SharedTextureStreamer internal constructor(
         workerPoolCoreSize = currentWorkerPoolCoreSize(),
         workerPoolMaxSize = currentWorkerPoolMaxSize(),
     )
+
+    /**
+     * Thread-safe, lock-free snapshot of currently tracked streaming textures read directly from
+     * the concurrent [tracks] map without acquiring render-thread or pool locks.
+     */
+    fun streamTrackSnapshots(): List<TextureStreamTrackSnapshot> {
+        if (tracks.isEmpty()) return emptyList()
+        val result = ArrayList<TextureStreamTrackSnapshot>(tracks.size)
+        for (track in tracks.values) {
+            val state = track.status
+            result.add(
+                TextureStreamTrackSnapshot(
+                    id = track.id,
+                    priorityTier = track.priorityTier,
+                    distanceSq = track.distanceSq,
+                    targetMaxDimension = track.targetMaxDimension,
+                    status = state,
+                    isPreviewMip = state == TextureStreamState.POOLED_PREVIEW,
+                ),
+            )
+        }
+        return result
+    }
 
     companion object {
         const val DEFAULT_MAX_DISPATCHES = 16

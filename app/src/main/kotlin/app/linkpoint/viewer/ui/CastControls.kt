@@ -1,19 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.ContextWrapper
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,21 +19,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.mediarouter.app.MediaRouteChooserDialog
-import androidx.mediarouter.app.MediaRouteControllerDialog
-import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import com.google.android.gms.cast.CastMediaControlIntent
-import com.google.android.gms.cast.framework.CastContext
+import app.linkpoint.viewer.media.showCastRouteDialog as showMediaCastRouteDialog
 
 /**
  * Cast route button following Linkpoint's themed icon button conventions (>= 48 dp touch target).
@@ -100,61 +94,63 @@ internal fun ActiveCastRouteStrip(
     val isVideoCast = castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
         castState.activeSource == CastMediaSource.SHARED_MEDIA_VIDEO
 
-    Surface(
-        shape = look.cardShape,
-        color = cs.primaryContainer.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+    val primaryColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag(testTagPrefix),
+        containerColor = primaryColors.container,
+        contentColor = primaryColors.content,
+        accentBarColor = cs.primary,
+        contentPadding = density.cardContentPadding,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = if (isVideoCast) {
-                        LinkpointIcons.Media.ParcelStream
-                    } else {
-                        LinkpointIcons.Media.VolumeOn
-                    },
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = if (isVideoCast) {
+                            LinkpointIcons.Media.ParcelStream
+                        } else {
+                            LinkpointIcons.Media.VolumeOn
+                        },
+                        contentDescription = null,
+                        tint = primaryColors.content,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.world_sound_cast_casting_to, deviceLabel),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = primaryColors.content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stringResource(R.string.world_sound_cast_voice_stays_on_phone),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = primaryColors.content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                ThemedButton(
-                    onClick = onDisconnect,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_disconnect"),
-                ) {
-                    Text(stringResource(R.string.world_sound_cast_disconnect))
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onDisconnect,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_disconnect"),
+                    ) {
+                        Text(stringResource(R.string.world_sound_cast_disconnect))
+                    }
+                },
+            )
 
             if (showTransportControls) {
                 Row(
@@ -169,7 +165,7 @@ internal fun ActiveCastRouteStrip(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = primaryColors.content,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -178,7 +174,7 @@ internal fun ActiveCastRouteStrip(
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = primaryColors.content,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -232,6 +228,31 @@ internal fun ActiveCastRouteStrip(
 }
 
 /**
+ * Parcel audio owns autonomous playback selection. Route user transport requests through
+ * that policy, not directly to the Cast player, or its collector may immediately restart.
+ */
+@Composable
+internal fun ParcelAudioCastRouteStrip(
+    castState: CastRouteState,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    ActiveCastRouteStrip(
+        castState = castState,
+        onTogglePlayPause = {
+            if (castState.isRemotePlaying) onPause() else onPlay()
+        },
+        onStop = onStop,
+        onVolumeChange = onVolumeChange,
+        onDisconnect = onDisconnect,
+        testTagPrefix = "sound_music_cast_strip",
+    )
+}
+
+/**
  * Opens the Android MediaRouter route chooser (when disconnected) or route controller dialog
  * (when already connected) safely without crashing on non-Activity contexts or non-GMS devices.
  */
@@ -251,29 +272,5 @@ internal fun showCastRouteDialog(
     context: Context,
     isConnected: Boolean,
 ) {
-    val activity = context.findHostActivity() ?: return
-    val _ = runCatching {
-        if (isConnected) {
-            MediaRouteControllerDialog(activity).show()
-        } else {
-            val selector = runCatching {
-                CastContext.getSharedInstance()?.mergedSelector
-            }.getOrNull() ?: MediaRouteSelector.Builder()
-                .addControlCategory(
-                    CastMediaControlIntent.categoryForCast(
-                        CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID,
-                    ),
-                )
-                .build()
-            MediaRouteChooserDialog(activity).apply {
-                routeSelector = selector
-            }.show()
-        }
-    }
-}
-
-private tailrec fun Context.findHostActivity(): ComponentActivity? = when (this) {
-    is ComponentActivity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
+    showMediaCastRouteDialog(context = context, isConnected = isConnected)
 }

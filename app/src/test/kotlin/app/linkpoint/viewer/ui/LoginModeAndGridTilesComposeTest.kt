@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -38,6 +39,11 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -57,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w480dp-h1400dp")
@@ -255,11 +262,53 @@ class LoginModeAndGridTilesComposeTest {
         composeRule.waitForIdle()
 
         val view = checkNotNull(hostView) { "Expected Compose host view to be attached" }
+        val density = view.resources.displayMetrics.density
+        val statusBarTopPx = 80
+        val navBarBottomPx = 64
+        val imeBottomPx = 240
+        val statusBarTopDp = (statusBarTopPx / density).dp
+        val navBarBottomDp = (navBarBottomPx / density).dp
+        val imeBottomDp = (imeBottomPx / density).dp
+        val toleranceDp = 1.dp
+
+        val baselineScrollBounds = composeRule.onNodeWithTag("login_scroll_container").getUnclippedBoundsInRoot()
+        val baselineModeToggleBounds = composeRule.onNodeWithTag("login_mode_grid").getUnclippedBoundsInRoot()
+
+        composeRule.runOnUiThread {
+            val systemBarInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, systemBarInsets)
+        }
+        composeRule.waitForIdle()
+
+        val systemBarScrollBounds = composeRule.onNodeWithTag("login_scroll_container").getUnclippedBoundsInRoot()
+        val systemBarModeToggleBounds = composeRule.onNodeWithTag("login_mode_grid").getUnclippedBoundsInRoot()
+
+        val scrollTopShift = systemBarScrollBounds.top - baselineScrollBounds.top
+        val modeToggleTopShift = systemBarModeToggleBounds.top - baselineModeToggleBounds.top
+        val navBarBottomShift = baselineScrollBounds.bottom - systemBarScrollBounds.bottom
+
+        assertTrue(
+            "Expected login_scroll_container top to shift down by $statusBarTopDp under status bar insets, got $scrollTopShift",
+            abs((scrollTopShift - statusBarTopDp).value) <= toleranceDp.value,
+        )
+        assertTrue(
+            "Expected login_mode_grid top to shift down by $statusBarTopDp under status bar insets, got $modeToggleTopShift",
+            abs((modeToggleTopShift - statusBarTopDp).value) <= toleranceDp.value,
+        )
+        assertTrue(
+            "Expected login_scroll_container bottom to rise by $navBarBottomDp under navigation bar insets, got $navBarBottomShift",
+            abs((navBarBottomShift - navBarBottomDp).value) <= toleranceDp.value,
+        )
+
         composeRule.runOnUiThread {
             val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 80, 0, 0))
-                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 64))
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 240))
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
                 .build()
             val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
         }
@@ -268,7 +317,12 @@ class LoginModeAndGridTilesComposeTest {
         val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
         val rootBounds = composeRule.onNodeWithTag("login_psp_xmb_test_root").getUnclippedBoundsInRoot()
         val backdropBounds = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").getUnclippedBoundsInRoot()
+        val imeScrollBounds = composeRule.onNodeWithTag("login_scroll_container").getUnclippedBoundsInRoot()
         val modeToggleBounds = composeRule.onNodeWithTag("login_mode_grid").getUnclippedBoundsInRoot()
+
+        val imeAdditionalBottomShift = systemBarScrollBounds.bottom - imeScrollBounds.bottom
+        val expectedImeAdditionalShift = imeBottomDp - navBarBottomDp
+        val totalImeBottomShift = baselineScrollBounds.bottom - imeScrollBounds.bottom
 
         assertEquals(rootBounds.left, backdropBounds.left)
         assertEquals(rootBounds.top, backdropBounds.top)
@@ -277,6 +331,14 @@ class LoginModeAndGridTilesComposeTest {
         assertTrue(
             "Expected inset-padded login content (${modeToggleBounds.top}) to sit below full-bleed backdrop top (${backdropBounds.top})",
             modeToggleBounds.top > backdropBounds.top,
+        )
+        assertTrue(
+            "Expected login_scroll_container bottom to rise further by $expectedImeAdditionalShift under IME insets, got $imeAdditionalBottomShift",
+            abs((imeAdditionalBottomShift - expectedImeAdditionalShift).value) <= toleranceDp.value,
+        )
+        assertTrue(
+            "Expected login_scroll_container bottom to clear full IME height $imeBottomDp from baseline, got $totalImeBottomShift",
+            abs((totalImeBottomShift - imeBottomDp).value) <= toleranceDp.value,
         )
     }
 

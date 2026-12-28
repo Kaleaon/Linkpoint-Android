@@ -54,6 +54,8 @@ internal data class TriageBatchExecutionResult(
     val failedCount: Int = 0,
     val failureDetails: List<String> = emptyList(),
     val recordedUndoCommand: InventoryUndoCommand? = null,
+    val folderMoveFailed: Boolean = false,
+    val scopeChanged: Boolean = false,
 ) {
     val hasChanges: Boolean
         get() = movedFolderCount > 0 || trashedCount > 0
@@ -271,7 +273,9 @@ internal object PostUnpackTriageLogic {
         undoCoordinator: InventoryUndoCoordinator,
         context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val subCommands = ArrayList<InventoryUndoCommand>()
+        var folderMoveFailed = false
         var movedFolders = 0
         var trashedCount = 0
         var failedCount = 0
@@ -320,7 +324,7 @@ internal object PostUnpackTriageLogic {
                 )
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
-                errors.addAll(bulk.errors)
+                if (bulk.failed > 0) context?.getString(R.string.world_action_error_request_failed)?.let(errors::add)
                 val failedSet = bulk.failedIds
                 val succeededEntries = validTrashItems
                     .filter { it.id !in failedSet }
@@ -350,6 +354,21 @@ internal object PostUnpackTriageLogic {
             }
         }
 
+        fun recordConfirmedChanges(): InventoryUndoCommand? {
+            val command = when (subCommands.size) {
+                0 -> null
+                1 -> subCommands.first()
+                else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
+            }
+            return command?.takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+        }
+
+        // A disconnect or grid/account switch must not dispatch the remaining operation or
+        // register the previous account's Trash actions in the next account's undo history.
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
+        }
+
         // 2. Move the unpacked folder to the chosen destination wardrobe folder (if changed).
         val folder = inv.folders[folderId]
         val prevParentId = folder?.parentId
@@ -360,6 +379,7 @@ internal object PostUnpackTriageLogic {
             val mutabilityError = folderMutabilityError(inv, folder)
             if (mutabilityError != null) {
                 failedCount += 1
+                folderMoveFailed = true
                 errors.add(mutabilityError)
             } else if (prevParentId == null ||
                 !inv.isValidDestinationFolder(
@@ -369,6 +389,7 @@ internal object PostUnpackTriageLogic {
                 )
             ) {
                 failedCount += 1
+                folderMoveFailed = true
                 errors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
             } else {
                 val destName = inv.folders[destinationFolderId]?.name.orEmpty()
@@ -390,9 +411,15 @@ internal object PostUnpackTriageLogic {
                         ),
                     )
                 } catch (err: CancellationException) {
+                    // The previous Trash operation already returned successfully. Keep its undo
+                    // in the original scope even if the later folder move is cancelled.
+                    val _ = recordConfirmedChanges()
                     throw err
                 } catch (err: Exception) {
+                    // Do not claim an unsuccessful/unconfirmed folder move, but do retain
+                    // confirmed Trash operations and surface the failure to the user.
                     failedCount += 1
+                    folderMoveFailed = true
                     errors.add(
                         triageFailureDetail(
                             err,
@@ -404,13 +431,9 @@ internal object PostUnpackTriageLogic {
             }
         }
 
-        val recorded = when (subCommands.size) {
-            0 -> null
-            1 -> subCommands.first()
-            else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
-        }
-        if (recorded != null) {
-            undoCoordinator.record(recorded)
+        val recorded = recordConfirmedChanges()
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
         }
         return TriageBatchExecutionResult(
             movedFolderCount = movedFolders,
@@ -418,6 +441,7 @@ internal object PostUnpackTriageLogic {
             failedCount = failedCount,
             failureDetails = errors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             recordedUndoCommand = recorded,
+            folderMoveFailed = folderMoveFailed,
         )
     }
 
@@ -541,7 +565,9 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {
@@ -661,7 +687,9 @@ internal object PostUnpackTriageLogic {
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
                     failedCount = precheckFailed + bulk.failed,
-                    failureDetails = normalizeFailureDetails(precheckErrors + bulk.errors),
+                    failureDetails = normalizeFailureDetails(
+                        precheckErrors + if (bulk.failed > 0) listOfNotNull(context?.getString(R.string.world_action_error_request_failed)) else emptyList(),
+                    ),
                     recordedUndoCommand = command,
                 )
             } catch (err: CancellationException) {

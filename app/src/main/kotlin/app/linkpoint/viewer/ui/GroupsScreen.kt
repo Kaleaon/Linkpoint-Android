@@ -5,8 +5,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,11 +39,14 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -66,11 +68,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsScreen(
     host: ViewerHost,
     showSubViewFilterBar: Boolean = false,
+    initialSelectedGroupId: UUID? = null,
 ) {
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeSessions by host.session.activeGroupSessions.collectAsStateWithLifecycle()
@@ -108,7 +110,9 @@ fun GroupsScreen(
         knownGroupNames,
         digestReadNoticeIds,
         digestAttachmentStates,
+        isConnected,
     ) {
+        if (!isConnected) return@remember emptyList()
         val groupNameLookup = buildMap {
             knownGroupNames.forEach { (id, name) ->
                 if (name.isNotBlank() && name != "—") put(id, name)
@@ -120,15 +124,36 @@ fun GroupsScreen(
         GroupNoticeSortFilter.mergeDigest(
             liveNotices = liveNotices,
             archivedByGroup = noticesMap,
-            cachedNotices = cachedDigest?.notices.orEmpty(),
+            cachedNotices = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.notices.orEmpty(),
             groupNames = groupNameLookup,
             readNoticeIds = digestReadNoticeIds,
             attachmentStates = digestAttachmentStates,
+        ).filter { item -> groups.any { it.id == item.groupId && it.acceptNotices } }
+    }
+    var selectedGroup by remember(initialSelectedGroupId) {
+        mutableStateOf(
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } },
         )
     }
-    var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    // The remember above captures groups at first composition: a pre-load
+    // initial id with an empty list would leave the selection null forever.
+    // Seed once when the group arrives; any user-driven assignment marks
+    // the seed consumed so it never overrides a choice or re-seeds on back.
+    var initialSeedConsumed by remember(initialSelectedGroupId) { mutableStateOf(false) }
+    LaunchedEffect(initialSelectedGroupId, groups) {
+        if (!initialSeedConsumed && selectedGroup == null) {
+            initialSelectedGroupId?.let { id -> groups.firstOrNull { it.id == id } }
+                ?.let {
+                    selectedGroup = it
+                    initialSeedConsumed = true
+                }
+        }
+    }
     var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
-    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) { selectedGroup = it }
+    val initialGroupTab = rememberPendingGroupLandTab(host, groups, activeSubView, selectedGroup) {
+        selectedGroup = it
+        initialSeedConsumed = true
+    }
     var groupSearchQuery by rememberSaveable { mutableStateOf("") }
     var groupSortMode by rememberSaveable { mutableStateOf(GroupListSortMode.ALPHABETICAL) }
     val modals = remember { GroupsModalState() }
@@ -169,10 +194,12 @@ fun GroupsScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
-            )
+            ResponsiveReadingChromeContainer {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (activeSubView == "notices") {
@@ -181,7 +208,7 @@ fun GroupsScreen(
                     groups = groups,
                     mergedNotices = mergedDigestNotices,
                     refreshState = digestRefreshState,
-                    cachedLastRefreshedAtMs = cachedDigest?.lastRefreshedAtMs,
+                    cachedLastRefreshedAtMs = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.lastRefreshedAtMs,
                     isConnected = isConnected,
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,
@@ -207,7 +234,7 @@ fun GroupsScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_create_button"),
                         ) {
-                            Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(stringResource(R.string.group_action_create_group))
                         }
@@ -239,6 +266,7 @@ fun GroupsScreen(
                         runGroupInlineSessionAction = ::runGroupInlineSessionAction,
                         onSelectRolesGroupId = { rolesGroupId = it },
                         onBackToGroups = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "groups")
                         },
@@ -274,7 +302,10 @@ fun GroupsScreen(
                         ctx = ctx,
                         modals = modals,
                         initialTab = initialGroupTab,
-                        onBack = { selectedGroup = null },
+                        onBack = {
+                            initialSeedConsumed = true
+                            selectedGroup = null
+                        },
                     )
                 } else {
                     GroupsListAndNoticesView(
@@ -292,7 +323,10 @@ fun GroupsScreen(
                         onGroupSearchQueryChange = { groupSearchQuery = it },
                         groupSortMode = groupSortMode,
                         onGroupSortModeChange = { groupSortMode = it },
-                        onSelectGroup = { selectedGroup = it },
+                        onSelectGroup = {
+                            initialSeedConsumed = true
+                            selectedGroup = it
+                        },
                         onOpenGroupRoles = { group ->
                             rolesGroupId = group.id
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
@@ -301,6 +335,7 @@ fun GroupsScreen(
                         digestUnreadCount = mergedDigestNotices.count { !it.isRead },
                         digestAttachmentCount = mergedDigestNotices.count { it.hasAttachment },
                         onOpenNoticesDigest = {
+                            initialSeedConsumed = true
                             selectedGroup = null
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
                         },
@@ -321,7 +356,10 @@ fun GroupsScreen(
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,
                     modals = modals,
-                    onClearSelectedGroup = { selectedGroup = null },
+                    onClearSelectedGroup = {
+                        initialSeedConsumed = true
+                        selectedGroup = null
+                    },
                 )
             }
         }
@@ -806,56 +844,61 @@ internal fun PostGroupNoticeDialogContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
-            Row(
+            AdaptiveContentActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                selectedItem?.let { item ->
-                    Icon(
-                        imageVector = sharePickerIconForAssetType(item.assetType),
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("group_post_notice_attachment_name"),
-                )
-                if (selectedItem != null) {
+                content = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        selectedItem?.let { item ->
+                            Icon(
+                                imageVector = sharePickerIconForAssetType(item.assetType),
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(
+                            text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .testTag("group_post_notice_attachment_name"),
+                        )
+                    }
+                },
+                actions = {
+                    if (selectedItem != null) {
+                        ThemedButton(
+                            onClick = {
+                                selectedItemId = null
+                                fallbackSelectedItem = null
+                                validationError = null
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_clear_attachment"),
+                        ) {
+                            Text(stringResource(R.string.group_post_notice_clear_attachment))
+                        }
+                    }
                     ThemedButton(
-                        onClick = {
-                            selectedItemId = null
-                            fallbackSelectedItem = null
-                            validationError = null
-                        },
-                        variant = ThemedButtonVariant.TEXT,
+                        onClick = { pickerExpanded = true },
+                        enabled = hasAttachableItems && rlvaAllowsShare,
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_post_notice_clear_attachment"),
+                            .testTag("group_post_notice_pick_attachment"),
                     ) {
-                        Text(stringResource(R.string.group_post_notice_clear_attachment))
+                        Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.group_post_notice_pick_attachment))
                     }
-                }
-                ThemedButton(
-                    onClick = { pickerExpanded = true },
-                    enabled = hasAttachableItems && rlvaAllowsShare,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_post_notice_pick_attachment"),
-                ) {
-                    Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.group_post_notice_pick_attachment))
-                }
-            }
+                },
+            )
             if (!rlvaAllowsShare) {
                 ThemedInlineStatusText(
                     text = rlvaShareBlockedMsg,
@@ -1098,7 +1141,7 @@ internal fun InviteGroupMemberDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             shape = MaterialTheme.shapes.small,
-                            containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1128,10 +1171,17 @@ internal fun InviteGroupMemberDialog(
                 }
             }
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                // Mirror c1175 / iOS s2109: group invite
+                // error migrates to ThemedInline banner --
+                // ERROR tone (assertive by default,
+                // explicit here), explicit bodySmall
+                // (footnote analog), no bottom/trailing
+                // action, testTag kept. Success dismisses
+                // the dialog, so no neutral status arm.
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
                 )

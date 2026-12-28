@@ -392,17 +392,9 @@ class OutfitLookbookStore(
      * `<safeGrid>` and `<safeGrid>_<accountHash>` directories by canonical grid scope.
      */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
-        val byGrid = LinkedHashMap<String, Long>()
-        for (dir in accountDirs) {
-            val bytes = collectManagedFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
-            if (bytes > 0L) {
-                val gridKey = gridKeyForAccountDirName(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+            collectManagedFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
         }
-        byGrid
     }
 
     /**
@@ -774,6 +766,10 @@ class OutfitLookbookStore(
      * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
      * outfit folder IDs.
      *
+     * When [pruneMissing] is `false` (for example, while one or more organizing category folders
+     * under `My Outfits` have not been loaded yet), previously cached entries absent from [entries]
+     * are retained unless their folder ID appears in [excludedFolderIds].
+     *
      * Rejects stale writes whose [expectedEpoch] predates a [clearAccount], [clearGrid], or
      * [clearAllGrids] call without mutating [Prefs].
      */
@@ -781,16 +777,24 @@ class OutfitLookbookStore(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
         expectedEpoch: WriteEpoch? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): List<CachedOutfitMetadata> = syncOutfitMetadataPreservingTagsOrNull(
         accountScope = accountScope,
         entries = entries,
         expectedEpoch = expectedEpoch,
+        pruneMissing = pruneMissing,
+        excludedFolderIds = excludedFolderIds,
     ).orEmpty()
 
     /**
      * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
      * user-authored [OutfitTag]s, dominant color palettes, and wear history stored for matching
      * outfit folder IDs.
+     *
+     * When [pruneMissing] is `false`, previously cached outfit entries not present in [entries]
+     * are retained unless their folder ID is listed in [excludedFolderIds] (such as known
+     * organizing category folders). When [pruneMissing] is `true`, missing entries are pruned.
      *
      * Returns `null` without mutating [Prefs] when [expectedEpoch] predates a [clearAccount],
      * [clearGrid], or [clearAllGrids] call.
@@ -799,13 +803,19 @@ class OutfitLookbookStore(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
         expectedEpoch: WriteEpoch? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): List<CachedOutfitMetadata>? {
         val key = resolveScopeKey(accountScope)
         return synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized null
-            val existingById = prefs.loadCachedOutfitMetadata(key.accountKey)
-                .associateBy { it.folderId }
-            val merged = entries.map { entry ->
+            val existingList = prefs.loadCachedOutfitMetadata(key.accountKey)
+            val existingById = existingList.associateBy { it.folderId }
+            val mergedIncoming = ArrayList<CachedOutfitMetadata>(entries.size)
+            val incomingIds = HashSet<UUID>(entries.size)
+            for (entry in entries) {
+                if (entry.folderId in excludedFolderIds) continue
+                if (!incomingIds.add(entry.folderId)) continue
                 val prev = existingById[entry.folderId]
                 val tags = if (entry.tags.isNotEmpty()) {
                     OutfitTag.normalizeList(entry.tags)
@@ -821,12 +831,24 @@ class OutfitLookbookStore(
                 val lastWornAtMs = listOfNotNull(entry.lastWornAtMs, prev?.lastWornAtMs)
                     .filter { it > 0L }
                     .maxOrNull()
-                entry.copy(
-                    tags = tags,
-                    dominantColors = colors,
-                    wearCount = wearCount,
-                    lastWornAtMs = lastWornAtMs,
+                val itemCount = entry.itemCount ?: prev?.itemCount
+                val _ = mergedIncoming.add(
+                    entry.copy(
+                        itemCount = itemCount,
+                        tags = tags,
+                        dominantColors = colors,
+                        wearCount = wearCount,
+                        lastWornAtMs = lastWornAtMs,
+                    ),
                 )
+            }
+            val merged = if (pruneMissing) {
+                mergedIncoming
+            } else {
+                val retained = existingList.filter { prev ->
+                    prev.folderId !in incomingIds && prev.folderId !in excludedFolderIds
+                }
+                if (retained.isEmpty()) mergedIncoming else mergedIncoming + retained
             }
             prefs.saveCachedOutfitMetadata(key.accountKey, merged)
             merged
@@ -1075,8 +1097,7 @@ class OutfitLookbookStore(
             accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
             prefs.clearPinnedOutfitIds(key.accountKey)
             prefs.clearCachedOutfitMetadata(key.accountKey)
-            val dir = File(rootDir, key.accountKey)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, key.accountKey))
         }
     }
 
@@ -1089,15 +1110,12 @@ class OutfitLookbookStore(
         val canonicalGrid = GridCacheKey.sanitize(gridScope)
         return synchronized(lock) {
             gridClearEpochs[canonicalGrid] = (gridClearEpochs[canonicalGrid] ?: 0L) + 1L
-            if (!rootDir.isDirectory) return@synchronized 0
-            var deleted = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                if (matchesGrid(child.name, gridScope) && child.deleteRecursively()) {
-                    deleted++
-                }
-            }
-            deleted
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridScope,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
     }
 
@@ -1120,7 +1138,7 @@ class OutfitLookbookStore(
     private fun resolveScopeKey(accountScope: String): ScopeKey {
         val scope = sanitizeScope(accountScope)
         val gridKey = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())?.first
-            ?: gridKeyForAccountDirName(scope)
+            ?: AccountGridStorageHelper.gridKeyForFlatAccountDir(scope)
         return ScopeKey(accountKey = scope, gridKey = gridKey)
     }
 
@@ -1135,9 +1153,6 @@ class OutfitLookbookStore(
         val currentAccountEpoch = accountClearEpochs[key.accountKey] ?: 0L
         return expectedEpoch.accountEpoch == currentAccountEpoch
     }
-
-    private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
-        ?: GridCacheKey.sanitize(dirName)
 
     private enum class ManagedFileKind {
         THUMBNAIL,
@@ -1312,16 +1327,11 @@ class OutfitLookbookStore(
         /** True when [accountScope] belongs to [gridCacheKey]. */
         fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
             if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
-            val scope = sanitizeScope(accountScope)
-            val safeGrid = sanitizeScope(gridCacheKey)
-            val canonicalGrid = GridCacheKey.sanitize(gridCacheKey)
             val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())
-                ?: ChatLogStore.parseCanonicalAccountScope(scope)
-            return if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                scope == safeGrid || scope.startsWith("${safeGrid}_") || GridCacheKey.sanitize(scope) == canonicalGrid
+            if (parsedCanonical != null) {
+                return parsedCanonical.first == GridCacheKey.sanitize(gridCacheKey)
             }
+            return AccountGridStorageHelper.matchesGridDirName(sanitizeScope(accountScope), gridCacheKey, ::sanitizeScope)
         }
 
         /**

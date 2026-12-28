@@ -14,7 +14,7 @@ jobs:
   build:
     name: Build debug x86_64 APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - name: Check out selected revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +40,17 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
+      - name: Restore shared Gradle build cache (app-debug, read-only)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
       - name: Set up and restore ccache (read-only)
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
@@ -56,12 +67,13 @@ jobs:
             echo 'Refusing emulator build with a local .env file.' >&2
             exit 1
           fi
-          ./gradlew :app:assembleDebug \
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:assembleDebug \
+            -Plinkpoint.enableSpotless=false \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
-            --no-build-cache \
-            --no-configuration-cache \
+            --build-cache \
             --no-daemon \
             --stacktrace
 

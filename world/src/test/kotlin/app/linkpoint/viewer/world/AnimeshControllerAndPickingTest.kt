@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshSkinner
@@ -1325,5 +1326,134 @@ class AnimeshControllerAndPickingTest {
             posedCullRadiusOf = { it.posedCullRadius },
         )
         assertNull("Removed Animesh linkset must have no stale cull radius entry", radii[800L])
+    }
+
+    @Test
+    fun animationEpochAdvanceTriggersImmediateRecomputeAndRebasesAvatarAndAnimeshPlayers() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val stubHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(501, ByteArray(0))
+            }
+            val animFetcher = AnimFetcher(stubHttp, scope, capability = { null })
+            val bundledIds = BundledAnims.MANIFEST.keys.take(2)
+            assertEquals("Expected at least two bundled animations", 2, bundledIds.size)
+            val animA = bundledIds[0]
+            val animB = bundledIds[1]
+
+            val coordinator = SharedAvatarPoseCoordinator(animFetcher)
+            val scene = SceneStore()
+            val avatarId = UUID.randomUUID()
+            val animeshId = UUID.randomUUID()
+            val avatar = SimObject(
+                localId = 1L,
+                fullId = avatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+            )
+            val animesh = SimObject(
+                localId = 10L,
+                fullId = animeshId,
+                pcode = PCode.PRIM,
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+                position = Vec3(130f, 128f, 25f),
+            )
+            scene.putForTest(avatar)
+            scene.putForTest(animesh)
+            scene.applyAvatarAnimation(avatarId, listOf(animA), animationSequences = listOf(animA to 50))
+            scene.applyObjectAnimation(animeshId, listOf(animA), listOf(animA to 50))
+
+            coordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L)
+            val avatarSt = coordinator.stateFor(1L)!!
+            val animeshSt = coordinator.animeshStateFor(10L)!!
+            assertEquals(0L, avatarSt.cachedAnimationEpoch)
+            assertEquals(0L, animeshSt.cachedAnimationEpoch)
+            val avatarRevBefore = avatarSt.poseRevision
+            val animeshRevBefore = animeshSt.poseRevision
+
+            // Simulate simulator handoff advancing scene.animationEpoch with lower AnimSequenceIDs.
+            scene.advanceAnimationEpoch()
+            scene.applyAvatarAnimation(
+                avatarId,
+                listOf(animA, animB),
+                animationSequences = listOf(animA to 1, animB to 2),
+            )
+            scene.applyObjectAnimation(
+                animeshId,
+                listOf(animA, animB),
+                listOf(animA to 1, animB to 2),
+            )
+
+            // Step only 5ms later (< active skin cadence) to confirm epoch change forces immediate recompute.
+            coordinator.updatePoses(scene = scene, dt = 0.005f, nowNanos = 1_005_000_000L)
+            assertEquals(1L, avatarSt.cachedAnimationEpoch)
+            assertEquals(1L, animeshSt.cachedAnimationEpoch)
+            assertTrue("Avatar must recompute immediately on animation epoch advance", avatarSt.poseRevision > avatarRevBefore)
+            assertTrue("Animesh must recompute immediately on animation epoch advance", animeshSt.poseRevision > animeshRevBefore)
+
+            // Verify both retained AnimationPlayers rebased animA from 50 -> 1 so animB (seqId = 2) wins.
+            val rotA = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+            val rotB = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (Math.PI / 2.0).toFloat())
+            val clipA = KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 4,
+                duration = 1f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 1f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack("mHead", 4, listOf(KeyframeAnim.RotKey(0f, rotA)), emptyList()),
+                ),
+            )
+            val clipB = KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 4,
+                duration = 1f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 1f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack("mHead", 4, listOf(KeyframeAnim.RotKey(0f, rotB)), emptyList()),
+                ),
+            )
+            val resolve: (UUID) -> KeyframeAnim? = { id ->
+                when (id) {
+                    animA -> clipA
+                    animB -> clipB
+                    else -> null
+                }
+            }
+            val avatarHead = avatarSt.animPlayer.evaluate(avatarSt.phaseSeconds, resolve = resolve).rotations["mHead"]!!
+            val animeshHead = animeshSt.animPlayer.evaluate(animeshSt.phaseSeconds, resolve = resolve).rotations["mHead"]!!
+            assertEquals("Avatar animPlayer must rebase animA so animB (seq 2) wins", rotB.x, avatarHead.x, 1e-4f)
+            assertEquals("Animesh animPlayer must rebase animA so animB (seq 2) wins", rotB.x, animeshHead.x, 1e-4f)
+        } finally {
+            scope.cancel()
+        }
     }
 }
