@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -9,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Behavioral unit tests for:
@@ -274,6 +279,30 @@ class SceneDepthPassAndMonoScopingTest {
             sceneDepth,
             selectParticleSceneDepthTexture(nonSampleableRefractionDecision, null, sceneDepth),
         )
+    }
+
+    @Test
+    fun deferredDepthPassDoesNotSampleAllocatedDepthFromIncompatibleProjection() {
+        val old = CameraPose(Vec3(0f, 0f, 0f), Vec3(1f, 0f, 0f))
+        val new = old.copy(fovYDegrees = 45f)
+        val compatible = FilamentRenderPolicy.isParticleDepthPoseCompatible(old, new)
+        assertFalse(compatible)
+        val decision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = compatible,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = compatible,
+        )
+        assertEquals(ParticleSceneDepthSource.NONE, decision.source)
+        assertFalse(decision.shouldRunSceneDepthPass)
+        assertFalse(decision.shouldReleaseSceneDepthTarget)
+        assertNull(selectParticleSceneDepthTexture(decision, "stale-refraction-depth", "stale-scene-depth"))
     }
 
     @Test
@@ -604,5 +633,357 @@ class SceneDepthPassAndMonoScopingTest {
         ) { _, _ -> resizeCalls++ }
         assertFalse(redundant)
         assertEquals(1, resizeCalls)
+    }
+
+    @Test
+    fun sharedSceneDepthPolicyActivatesOrReusesDepthForGodRaysWithoutParticles() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        // God rays active alone with valid RefractionPass -> reuse RefractionPass depth and release duplicate SceneDepthPass.
+        val reuseRefraction = resolveParticleSceneDepthPlan(
+            hasActiveParticles = false,
+            hasActiveGodRays = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = true,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
+        )
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, reuseRefraction.source)
+        assertFalse(reuseRefraction.shouldRunSceneDepthPass)
+        assertTrue(reuseRefraction.shouldReleaseSceneDepthTarget)
+        assertSame(refractionDepth, selectParticleSceneDepthTexture(reuseRefraction, refractionDepth, sceneDepth))
+
+        // God rays active alone in dry region (refraction inactive) -> run SceneDepthPass.
+        val runSceneDepth = resolveParticleSceneDepthPlan(
+            hasActiveParticles = false,
+            hasActiveGodRays = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = false,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, runSceneDepth.source)
+        assertTrue(runSceneDepth.shouldRunSceneDepthPass)
+        assertFalse(runSceneDepth.shouldReleaseSceneDepthTarget)
+        assertSame(sceneDepth, selectParticleSceneDepthTexture(runSceneDepth, refractionDepth, sceneDepth))
+
+        // Constrained tier, Battery Saver, and CONSERVE budget keep god rays depth pass disabled and release targets.
+        for ((tier, battery, conserve) in listOf(
+            Triple(DeviceTier.CONSTRAINED, false, false),
+            Triple(DeviceTier.HIGH_END, true, false),
+            Triple(DeviceTier.HIGH_END, false, true),
+        )) {
+            val blocked = resolveParticleSceneDepthPlan(
+                hasActiveParticles = false,
+                hasActiveGodRays = true,
+                deviceTier = tier,
+                batterySaverEnabled = battery,
+                conserveBudget = conserve,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                redrawSceneDepthThisFrame = true,
+                hasValidSceneDepthTexture = true,
+            )
+            assertEquals(ParticleSceneDepthSource.NONE, blocked.source)
+            assertFalse(blocked.shouldRunSceneDepthPass)
+            assertTrue(blocked.shouldReleaseSceneDepthTarget)
+            assertNull(selectParticleSceneDepthTexture(blocked, refractionDepth, sceneDepth))
+        }
+    }
+
+    @Test
+    fun sharedSceneDepthUnbindOrderingCoversGodRaysBeforeRefractionAndSecondaryPasses() {
+        // Refraction redraw always forces unbind even when only god rays hold a bound depth texture.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = true,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+
+        // Secondary pass redraw with bound god rays depth unbinds cleanly.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = true,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+
+        // Throttled frame with no offscreen redraws skips redundant unbind.
+        assertFalse(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+    }
+
+    @Test
+    fun depthOnlyShaderPathClassifierSwapsOpaqueAndSkipsAlphaMaskedAndBlended() {
+        val swappableOpaque = listOf(
+            "prim",
+            Materials.MATERIAL_PRIM_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT,
+            Materials.MATERIAL_PRIM_LIT_LOW,
+            Materials.MATERIAL_PRIM_LIT_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            Materials.MATERIAL_TERRAIN,
+            Materials.MATERIAL_TERRAIN_LOW,
+        )
+        for (path in swappableOpaque) {
+            assertTrue("Expected opaque shader '$path' to be swappable", isDepthOnlySwappableShaderPath(path))
+        }
+
+        val skippedAlphaMaskedAndNonOpaque = listOf(
+            null,
+            "",
+            "uninitialized",
+            "hidden",
+            "prim_mask",
+            Materials.MATERIAL_PRIM_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_MASK,
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+            Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED,
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+            "prim_blend",
+            "prim_blend_2pass",
+            "prim_lit_blend",
+            "prim_lit_blend_2pass",
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            "avatar_silhouette",
+        )
+        for (path in skippedAlphaMaskedAndNonOpaque) {
+            assertFalse("Expected non-opaque/masked shader '$path' to be skipped", isDepthOnlySwappableShaderPath(path))
+        }
+    }
+
+    @Test
+    fun depthOnlyMaterialSwapScopeSwapsOpaqueSkipsMaskedAndRestoresOriginals() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = linkedMapOf(
+            (10 to 0) to "prim_lit_mi",
+            (10 to 1) to "prim_lit_mask_mi",
+            (20 to 0) to "terrain_mi",
+            (30 to 0) to "prim_lit_instanced_mi",
+            (30 to 1) to "avatar_skin_sss_mask_mi",
+        )
+        val shaderPaths = mapOf(
+            (10 to 0) to Materials.MATERIAL_PRIM_LIT,
+            (10 to 1) to Materials.MATERIAL_PRIM_LIT_MASK,
+            (20 to 0) to Materials.MATERIAL_TERRAIN,
+            (30 to 0) to Materials.MATERIAL_PRIM_LIT_INSTANCED,
+            (30 to 1) to RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+        )
+        val snapshotDuringRender = mutableMapOf<Pair<Int, Int>, String>()
+
+        val swappedCount = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+            swapPrimitives = {
+                for ((key, shaderPath) in shaderPaths) {
+                    val (ri, primIdx) = key
+                    trySwap(
+                        renderableInstance = ri,
+                        primitiveIndex = primIdx,
+                        currentMaterial = bound[key],
+                        isOpaqueSwappable = isDepthOnlySwappableShaderPath(shaderPath),
+                        setMaterial = { r, p, mi -> bound[r to p] = mi },
+                    )
+                }
+            },
+            render = {
+                snapshotDuringRender.putAll(bound)
+            },
+        )
+
+        assertEquals(3, swappedCount)
+        assertEquals(0, scope.activeSwapCount)
+        // During SceneDepthPass render: opaque primitives use depth_only, masked keep originals.
+        assertEquals(depthOnly, snapshotDuringRender[10 to 0])
+        assertEquals("prim_lit_mask_mi", snapshotDuringRender[10 to 1])
+        assertEquals(depthOnly, snapshotDuringRender[20 to 0])
+        assertEquals(depthOnly, snapshotDuringRender[30 to 0])
+        assertEquals("avatar_skin_sss_mask_mi", snapshotDuringRender[30 to 1])
+        // After SceneDepthPass render: all original materials are restored.
+        assertEquals("prim_lit_mi", bound[10 to 0])
+        assertEquals("prim_lit_mask_mi", bound[10 to 1])
+        assertEquals("terrain_mi", bound[20 to 0])
+        assertEquals("prim_lit_instanced_mi", bound[30 to 0])
+        assertEquals("avatar_skin_sss_mask_mi", bound[30 to 1])
+    }
+
+    @Test
+    fun depthOnlyMaterialSwapScopeRestoresAllOriginalsWhenRenderThrows() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = linkedMapOf(
+            (1 to 0) to "opaque_a",
+            (2 to 0) to "opaque_b",
+            (3 to 0) to "masked_c",
+        )
+        var caught: IllegalStateException? = null
+
+        try {
+            val _ = scope.withDepthOnlyOverride(
+                depthOnlyMaterial = depthOnly,
+                setMaterial = { ri, primIdx, mi -> bound[ri to primIdx] = mi },
+                swapPrimitives = {
+                    trySwap(1, 0, bound[1 to 0], isOpaqueSwappable = true) { r, p, mi -> bound[r to p] = mi }
+                    trySwap(2, 0, bound[2 to 0], isOpaqueSwappable = true) { r, p, mi -> bound[r to p] = mi }
+                    trySwap(3, 0, bound[3 to 0], isOpaqueSwappable = false) { r, p, mi -> bound[r to p] = mi }
+                },
+                render = {
+                    assertEquals(depthOnly, bound[1 to 0])
+                    assertEquals(depthOnly, bound[2 to 0])
+                    assertEquals("masked_c", bound[3 to 0])
+                    throw IllegalStateException("Simulated Filament render failure")
+                },
+            )
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertEquals("Simulated Filament render failure", caught?.message)
+        assertEquals(0, scope.activeSwapCount)
+        assertEquals("opaque_a", bound[1 to 0])
+        assertEquals("opaque_b", bound[2 to 0])
+        assertEquals("masked_c", bound[3 to 0])
+    }
+
+    @Test
+    fun depthOnlyMaterialSwapScopeFallsBackCleanlyWhenDepthOnlyMaterialAbsent() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        var setCalls = 0
+        var renderCalls = 0
+
+        val swapped = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = null,
+            setMaterial = { _, _, _ -> setCalls++ },
+            swapPrimitives = {
+                trySwap(1, 0, "opaque_a", isOpaqueSwappable = true) { _, _, _ -> setCalls++ }
+            },
+            render = { renderCalls++ },
+        )
+
+        assertEquals(0, swapped)
+        assertEquals(0, setCalls)
+        assertEquals(1, renderCalls)
+        assertEquals(0, scope.activeSwapCount)
+    }
+
+    @Test
+    fun depthOnlyMaterialSwapScopeGrowsAndReusesScratchBuffersAcrossFrames() {
+        val scope = SceneDepthMaterialSwapScope<String>(initialCapacity = 16)
+        val depthOnly = "depth_only_mi"
+        val bound = (1..24).associate { it to "mat_$it" }.toMutableMap()
+
+        val swappedFrame1 = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, _, mi -> bound[ri] = mi },
+            swapPrimitives = {
+                for (ri in 1..24) {
+                    trySwap(ri, 0, bound[ri], isOpaqueSwappable = true) { r, _, mi -> bound[r] = mi }
+                }
+            },
+            render = {
+                for (ri in 1..24) {
+                    assertEquals(depthOnly, bound[ri])
+                }
+            },
+        )
+        assertEquals(24, swappedFrame1)
+        val grownCapacity = scope.capacity
+        assertTrue("Expected scratch capacity to grow to at least 24, was $grownCapacity", grownCapacity >= 24)
+        for (ri in 1..24) {
+            assertEquals("mat_$ri", bound[ri])
+        }
+
+        // Second frame with fewer items reuses the already-grown arrays without stale restores.
+        val writesFrame2 = mutableListOf<Pair<Int, String>>()
+        val swappedFrame2 = scope.withDepthOnlyOverride(
+            depthOnlyMaterial = depthOnly,
+            setMaterial = { ri, _, mi ->
+                bound[ri] = mi
+                writesFrame2 += ri to mi
+            },
+            swapPrimitives = {
+                for (ri in 1..3) {
+                    trySwap(ri, 0, bound[ri], isOpaqueSwappable = true) { r, _, mi ->
+                        bound[r] = mi
+                        writesFrame2 += r to mi
+                    }
+                }
+            },
+            render = {},
+        )
+        assertEquals(3, swappedFrame2)
+        assertEquals(grownCapacity, scope.capacity)
+        assertEquals(6, writesFrame2.size)
+        for (ri in 1..24) {
+            assertEquals("mat_$ri", bound[ri])
+        }
+    }
+
+    @Test
+    fun depthOnlyMaterialSourceSatisfiesFilamentGuardrails() {
+        val candidates = listOf(
+            System.getProperty("linkpoint.materials.dir")?.let { File(it, "depth_only.mat") },
+            File("materials/depth_only.mat"),
+            File("../materials/depth_only.mat"),
+        )
+        val matFile = candidates.firstOrNull { it != null && it.isFile }
+            ?: throw AssertionError("depth_only.mat not found; tried: ${candidates.joinToString()}")
+        val src = matFile.readText()
+        assertTrue("depth_only.mat must be unlit", src.contains("shadingModel : unlit"))
+        assertTrue("depth_only.mat must be opaque", src.contains("blending : opaque"))
+        assertTrue("depth_only.mat must disable colorWrite", src.contains("colorWrite : false"))
+        assertTrue("depth_only.mat must enable depthWrite", src.contains("depthWrite : true"))
+        assertTrue("depth_only.mat must enable depthCulling", src.contains("depthCulling : true"))
+        assertTrue("depth_only.mat must enable instanced", src.contains("instanced : true"))
+        val variantFilterLine = src.lineSequence().firstOrNull { it.trimStart().startsWith("variantFilter") }
+            ?: throw AssertionError("depth_only.mat must declare variantFilter")
+        assertFalse("depth_only.mat must keep skinning enabled", variantFilterLine.contains("skinning"))
+        assertFalse("depth_only.mat must not filter ssr per Filament 1.82.0 guardrails", variantFilterLine.contains("ssr"))
     }
 }

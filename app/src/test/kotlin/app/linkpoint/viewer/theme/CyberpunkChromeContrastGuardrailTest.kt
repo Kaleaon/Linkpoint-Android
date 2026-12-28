@@ -8,7 +8,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveCyberpunkCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkRadioColors
+import app.linkpoint.viewer.ui.components.resolveCyberpunkSliderThumbColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
@@ -1045,18 +1049,18 @@ class CyberpunkChromeContrastGuardrailTest {
                     label = "LindenSpendGuardrailBanner(tertiary)",
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.tertiaryContainer,
-                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f), containerColor = cs.tertiaryContainer),
                 )
                 verifySurfaceBorder(
                     label = "LindenSpendGuardrailBanner(error)",
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.errorContainer,
-                    border = resolved.borderStroke(color = cs.error.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.error.copy(alpha = 0.7f), containerColor = cs.errorContainer),
                 )
                 verifyCardPolicyBorder(
                     label = "ThemedCard(pre-built tertiary border)",
                     containerColor = cs.tertiaryContainer,
-                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                    border = resolved.borderStroke(color = cs.tertiary.copy(alpha = 0.7f), containerColor = cs.tertiaryContainer),
                 )
 
                 // 5. PocketModeCommuterDeck.kt: opaque outlineVariant on secondaryContainer (BADGE)
@@ -1072,7 +1076,11 @@ class CyberpunkChromeContrastGuardrailTest {
                     label = "BuildStudioAlignUi(AlignModeChip)",
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    border = resolved.borderStroke(color = cs.primaryContainer, width = 1.dp),
+                    border = resolved.borderStroke(
+                        color = cs.primaryContainer,
+                        width = 1.dp,
+                        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    ),
                 )
 
                 // 7. PhototoolsDrawer.kt: opaque primaryContainer border on subtleContainerTint(PRIMARY, 0.20f) (TILE)
@@ -1146,6 +1154,29 @@ class CyberpunkChromeContrastGuardrailTest {
             (defaultSurfacePolicy.surfaceBorder?.brush as? SolidColor)?.value,
         )
 
+        // Explicit caller opt-outs must survive both shared surface paths.
+        val disabledBorder = resolved.borderStroke(
+            color = cs.outlineVariant.copy(alpha = 0.25f),
+            enforceContrast = false,
+        )
+        val (_, disabledSurfacePolicy) = resolveThemedSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            border = disabledBorder,
+        )
+        assertEquals(disabledBorder, disabledSurfacePolicy.surfaceBorder)
+        val disabledCardPolicy = resolveThemedCardSurfacePolicy(
+            look = resolved,
+            colorScheme = cs,
+            glassEnabled = false,
+            containerColor = cs.surfaceContainerLow,
+            border = disabledBorder,
+        )
+        assertEquals(disabledBorder, disabledCardPolicy.surfaceBorder)
+
         // Non-SolidColor gradient Brush BorderStroke is never altered
         val gradientBorder = BorderStroke(
             width = 2.dp,
@@ -1193,6 +1224,29 @@ class CyberpunkChromeContrastGuardrailTest {
                 val standardExtra = buildLinkpointExtraColors(palette, layout, standardCs, highContrast = false)
                 val standardLook = LookResolver.resolve(layout, standardCs, standardExtra, highContrast = false)
                 assertEquals("$tag standard HUD overlay border must remain 1.5.dp", 1.5.dp, standardLook.hudOverlayBorderWidth)
+                assertEquals("$tag standard switch border width must remain 1.25.dp", 1.25.dp, resolveCyberpunkSwitchColors(standardLook, checked = true).borderWidth)
+                assertEquals("$tag standard checkbox border width must remain 1.5.dp", 1.5.dp, resolveCyberpunkCheckboxColors(standardLook, standardCs, checked = true).borderWidth)
+                assertEquals("$tag standard radio border width must remain 1.5.dp", 1.5.dp, resolveCyberpunkRadioColors(standardLook, standardCs, selected = true).borderWidth)
+                assertEquals("$tag standard slider thumb border width must remain 1.dp", 1.dp, resolveCyberpunkSliderThumbColors(standardLook).borderWidth)
+                val standardPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = standardCs.primary,
+                    colorScheme = standardCs,
+                    typography = typography,
+                    extra = standardExtra,
+                    resolvedLook = standardLook,
+                )
+                assertEquals("$tag standard chamfer panel divider thickness must remain 1.25.dp", 1.25.dp, standardPanel.dividerThickness)
+                val standardModal = modalChromeTokens(
+                    pack = layout,
+                    accentColor = standardCs.primary,
+                    colorScheme = standardCs,
+                    typography = typography,
+                    extra = standardExtra,
+                    resolvedLook = standardLook,
+                )
+                val standardModalBorder = requireNotNull(standardModal.border) { "$tag standard Cyberpunk modal border must not be null" }
+                assertEquals("$tag standard Cyberpunk modal border width must remain 1.25.dp", 1.25.dp, standardModalBorder.width)
 
                 val cs = buildLinkpointColorScheme(palette, layout, highContrast = true)
                 val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = true)
@@ -1202,6 +1256,98 @@ class CyberpunkChromeContrastGuardrailTest {
                 assertEquals("$tag resolved.textFloor must be 7.0", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, resolved.textFloor, 0.0)
                 assertEquals("$tag resolved.chromeFloor must be 4.5", ColorContrast.WCAG_HIGH_CONTRAST_CHROME, resolved.chromeFloor, 0.0)
                 assertEquals("$tag high-contrast HUD overlay border must be 2.dp", 2.dp, resolved.hudOverlayBorderWidth)
+
+                // All 4 CYBERPUNK_HUD native controls must enforce >= 2.dp borders and High Contrast floors
+                for (checked in listOf(true, false)) {
+                    val switchTokens = resolveCyberpunkSwitchColors(resolved, checked = checked)
+                    assertEquals("$tag high-contrast switch(checked=$checked) border width must be 2.dp", 2.dp, switchTokens.borderWidth)
+                    checkContrast(
+                        failures,
+                        "$tag switch(checked=$checked) thumb/track",
+                        switchTokens.thumb,
+                        switchTokens.track,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag switch(checked=$checked) border/cardSurface",
+                        switchTokens.border,
+                        resolved.cardSurface,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+
+                    val checkboxTokens = resolveCyberpunkCheckboxColors(resolved, cs, checked = checked)
+                    assertEquals("$tag high-contrast checkbox(checked=$checked) border width must be 2.dp", 2.dp, checkboxTokens.borderWidth)
+                    if (checked) {
+                        assertEquals(
+                            "$tag checked Cyberpunk checkbox border must use resolved.controlTrackOn",
+                            resolved.controlTrackOn,
+                            checkboxTokens.border,
+                        )
+                        checkContrast(
+                            failures,
+                            "$tag checkbox(checked=true) checkTint/boxFill",
+                            checkboxTokens.checkTint,
+                            checkboxTokens.boxFill,
+                            ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    } else {
+                        checkContrast(
+                            failures,
+                            "$tag checkbox(checked=false) border/boxFill",
+                            checkboxTokens.border,
+                            checkboxTokens.boxFill,
+                            ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    }
+                    checkContrast(
+                        failures,
+                        "$tag checkbox(checked=$checked) border/cardSurface",
+                        checkboxTokens.border,
+                        resolved.cardSurface,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+
+                    val radioTokens = resolveCyberpunkRadioColors(resolved, cs, selected = checked)
+                    assertEquals("$tag high-contrast radio(selected=$checked) border width must be 2.dp", 2.dp, radioTokens.borderWidth)
+                    if (checked) {
+                        assertEquals(
+                            "$tag selected Cyberpunk radio border must use resolved.controlTrackOn",
+                            resolved.controlTrackOn,
+                            radioTokens.border,
+                        )
+                        checkContrast(
+                            failures,
+                            "$tag radio(selected=true) pipFill/ringFill",
+                            radioTokens.pipFill,
+                            radioTokens.ringFill,
+                            ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    }
+                    checkContrast(
+                        failures,
+                        "$tag radio(selected=$checked) border/ringFill",
+                        radioTokens.border,
+                        radioTokens.ringFill,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                }
+                val sliderThumbTokens = resolveCyberpunkSliderThumbColors(resolved)
+                assertEquals("$tag high-contrast slider thumb border width must be 2.dp", 2.dp, sliderThumbTokens.borderWidth)
+                checkContrast(
+                    failures,
+                    "$tag sliderThumb border/fill",
+                    sliderThumbTokens.border,
+                    sliderThumbTokens.fill,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag sliderThumb fill/cardSurface",
+                    sliderThumbTokens.fill,
+                    resolved.cardSurface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
 
                 // Extra semantic tokens (status & badge)
                 val textSurfaces = listOf(cs.background, cs.surface, cs.surfaceContainerHigh)
@@ -1304,12 +1450,37 @@ class CyberpunkChromeContrastGuardrailTest {
                     )
                     val border = requireNotNull(panel.border) { "$tag chamfer panel border must not be null" }
                     assertEquals("$tag high-contrast chamfer panel border width must be 2.dp", 2.dp, border.width)
+                    assertEquals("$tag high-contrast chamfer panel divider thickness must be 2.dp", 2.dp, panel.dividerThickness)
                     val borderColor = (border.brush as SolidColor).value
                     checkContrast(
                         failures,
                         "$tag chamfer panel border ($accentName)",
                         borderColor,
                         panel.containerColor,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag chamfer panel divider ($accentName)",
+                        panel.dividerColor,
+                        panel.containerColor,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                    val modal = modalChromeTokens(
+                        pack = layout,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        typography = typography,
+                        extra = extra,
+                        resolvedLook = resolved,
+                    )
+                    val modalBorder = requireNotNull(modal.border) { "$tag high-contrast Cyberpunk modal border must not be null" }
+                    assertEquals("$tag high-contrast Cyberpunk modal border width must be 2.dp", 2.dp, modalBorder.width)
+                    checkContrast(
+                        failures,
+                        "$tag chamfer modal border ($accentName)",
+                        (modalBorder.brush as SolidColor).value,
+                        modal.opaqueSurfaceRef,
                         ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
                     )
                     val compositedHeaderBg = ColorContrast.compositeOver(

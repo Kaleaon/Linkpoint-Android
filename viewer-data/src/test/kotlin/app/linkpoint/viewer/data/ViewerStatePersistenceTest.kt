@@ -291,6 +291,15 @@ class ViewerStatePersistenceTest {
             PrefsKeyRegistry.resolve("always_show_friends")?.category,
         )
 
+        // Default renderFriendsOnly is false, persists true, and is registered for backup/restore.
+        assertFalse(prefs.renderFriendsOnly)
+        prefs.renderFriendsOnly = true
+        assertTrue(Prefs(sp).renderFriendsOnly)
+        assertEquals(
+            SettingsCategory.GRAPHICS_PHOTOTOOLS,
+            PrefsKeyRegistry.resolve("render_friends_only")?.category,
+        )
+
         // Legacy v:1 payload without name/updatedAt decodes cleanly.
         val legacyId = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val legacyJson = """{"v":1,"entries":[{"id":"$legacyId","override":"ALWAYS_RENDER"}]}"""

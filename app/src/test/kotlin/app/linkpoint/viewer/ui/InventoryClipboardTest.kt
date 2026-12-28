@@ -1100,6 +1100,65 @@ class InventoryClipboardTest {
         assertEquals(listOf(notecard.id), result.prunedClipboard.map { it.itemId })
     }
 
+    @Test
+    fun transientLinkFailureKeepsUnloadedTargetAvailableForRetry() = runBlocking {
+        val base = state()
+        val unloadedTargetState = base.copy(
+            items = base.items + (nestedId to listOf(noCopy)),
+            loaded = base.loaded - nestedId,
+        )
+        val clipboard = listOf(InventoryClipboardItem.from(linkToNotecard), InventoryClipboardItem.from(noCopy))
+        val payloads = InventoryClipboardPolicy.pasteLinkPayloads(unloadedTargetState, customId, clipboard)
+        assertEquals(listOf(notecard.id, noCopy.id), payloads.map { it.targetId })
+        assertNull(unloadedTargetState.findItem(notecard.id))
+
+        val result = InventoryClipboardPolicy.executeBatchedPaste(
+            items = payloads,
+            itemIdOf = { it.targetId },
+            clipboard = { clipboard },
+            inventoryState = { unloadedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IOException("Temporary network error"), null)
+        }
+
+        assertEquals(listOf(noCopy.id), result.succeeded.map { it.targetId })
+        assertEquals(listOf(notecard.id), result.failures.map { it.first.targetId })
+        assertEquals(clipboard, result.prunedClipboard)
+        assertEquals(
+            payloads,
+            InventoryClipboardPolicy.pasteLinkPayloads(unloadedTargetState, customId, result.prunedClipboard),
+        )
+
+        // An explicit not-found failure still proves the target stale.
+        val missingResult = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(payloads.first()),
+            itemIdOf = { it.targetId },
+            clipboard = { result.prunedClipboard },
+            inventoryState = { unloadedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IllegalArgumentException("Item not found: ${notecard.id}"))
+        }
+        assertEquals(listOf(clipboard.last()), missingResult.prunedClipboard)
+
+        // A target found in Trash during the batch remains ineligible.
+        val trashedTargetState = unloadedTargetState.copy(
+            items = unloadedTargetState.items +
+                (trashedSubId to listOf(trashed, notecard.copy(parentId = trashedSubId))),
+        )
+        val ineligibleResult = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(payloads.first()),
+            itemIdOf = { it.targetId },
+            clipboard = { clipboard },
+            inventoryState = { trashedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IOException("Temporary network error"))
+        }
+        assertEquals(listOf(clipboard.last()), ineligibleResult.prunedClipboard)
+    }
+
     @Test(expected = CancellationException::class)
     fun executeBatchedPasteRethrowsCancellationException() = runBlocking {
         val liveState = state()
@@ -1112,5 +1171,294 @@ class InventoryClipboardTest {
         ) {
             throw CancellationException("Cancelled")
         }
+    }
+
+    @Test
+    fun pruneOnBulkDeletedPreservesDescendantsWhenSelectedParentFolderFails() {
+        val independentItem = item("10000000-0000-4000-8000-000000000040", rootId, name = "Root Note")
+        val linkToIndependent = item(
+            "10000000-0000-4000-8000-000000000041",
+            rootId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = independentItem.id,
+            name = "Link to Root Note",
+        )
+        val base = state()
+        val preDeleteState = base.copy(
+            items = base.items + (rootId to listOf(independentItem, linkToIndependent)),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            preDeleteState,
+            listOf(notecard, noCopy, linkToNotecard, independentItem, linkToIndependent),
+        )
+
+        // Parent folder customId, its subfolder nestedId, and descendant item notecard were all
+        // selected alongside independentItem. Because bulk delete prunes descendants first,
+        // nestedId and notecard never execute when customId fails and never enter failedIds.
+        val afterParentFailure = InventoryClipboardPolicy.pruneOnBulkDeleted(
+            preDeleteState = preDeleteState,
+            clipboard = clipboard,
+            deletedItemIds = listOf(notecard.id, independentItem.id),
+            deletedFolderIds = listOf(customId, nestedId),
+            failedIds = setOf(customId),
+        )
+        assertEquals(
+            listOf(notecard.id, noCopy.id, linkToNotecard.id),
+            afterParentFailure.map { it.itemId },
+        )
+
+        // When customId succeeds, its entire subtree (nestedId, notecard, noCopy, linkToNotecard)
+        // and independentItem (plus linkToIndependent) are all pruned.
+        val afterParentSuccess = InventoryClipboardPolicy.pruneOnBulkDeleted(
+            preDeleteState = preDeleteState,
+            clipboard = clipboard,
+            deletedItemIds = listOf(notecard.id, independentItem.id),
+            deletedFolderIds = listOf(customId, nestedId),
+            failedIds = emptySet(),
+        )
+        assertTrue(afterParentSuccess.isEmpty())
+    }
+
+    @Test
+    fun pruneOnItemsDeletedWalksMultiHopLinkChainsAndIntermediateHops() {
+        val survivingItem = item("10000000-0000-4000-8000-000000000050", customId, name = "Survivor")
+        val linkToSurvivor = item(
+            "10000000-0000-4000-8000-000000000051",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = survivingItem.id,
+            name = "Link to Survivor",
+        )
+        // 2-hop chain: hopA -> linkToNotecard -> notecard
+        val hopA = item(
+            "10000000-0000-4000-8000-000000000052",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = linkToNotecard.id,
+            name = "2-hop Head",
+        )
+        // 3-hop chain: deepHead -> deepMidB -> deepMidB2 -> notecard
+        val deepMidB2 = item(
+            "10000000-0000-4000-8000-000000000053",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = notecard.id,
+            name = "Deep Mid B2",
+        )
+        val deepMidB = item(
+            "10000000-0000-4000-8000-000000000054",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = deepMidB2.id,
+            name = "Deep Mid B",
+        )
+        val deepHead = item(
+            "10000000-0000-4000-8000-000000000055",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = deepMidB.id,
+            name = "3-hop Head",
+        )
+        val base = state()
+        val stateWithChains = base.copy(
+            items = base.items + (
+                customId to (
+                    base.items[customId].orEmpty() +
+                        listOf(survivingItem, linkToSurvivor, hopA, deepMidB2, deepMidB, deepHead)
+                    )
+                ),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            stateWithChains,
+            listOf(hopA, deepHead, linkToSurvivor),
+        )
+
+        // Deleting terminal target (notecard) prunes both 2-hop and 3-hop heads.
+        assertEquals(
+            listOf(linkToSurvivor.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(notecard.id),
+                state = stateWithChains,
+            ).map { it.itemId },
+        )
+
+        // Deleting intermediate hop deepMidB2 prunes deepHead while keeping hopA and linkToSurvivor.
+        assertEquals(
+            listOf(hopA.id, linkToSurvivor.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(deepMidB2.id),
+                state = stateWithChains,
+            ).map { it.itemId },
+        )
+
+        // Bulk delete of terminal target also prunes chained links via preDeleteState.
+        assertEquals(
+            listOf(linkToSurvivor.id),
+            InventoryClipboardPolicy.pruneOnBulkDeleted(
+                preDeleteState = stateWithChains,
+                clipboard = clipboard,
+                deletedItemIds = listOf(notecard.id),
+                deletedFolderIds = emptyList(),
+            ).map { it.itemId },
+        )
+    }
+
+    @Test
+    fun pruneOnItemsDeletedHandlesUnloadedHeadLinkIntoLoadedChain() {
+        val state = state()
+        val unloadedHead = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000060"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Unloaded Head",
+            description = "",
+            canOwnerCopy = false,
+            assetId = linkToNotecard.id,
+        )
+        val clipboard = listOf(unloadedHead, InventoryClipboardItem.from(noCopy))
+
+        // Deleting terminal target notecard prunes unloadedHead -> linkToNotecard -> notecard.
+        assertEquals(
+            listOf(noCopy.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(notecard.id),
+                state = state,
+            ).map { it.itemId },
+        )
+
+        // Deleting intermediate loaded linkToNotecard also prunes unloadedHead.
+        assertEquals(
+            listOf(noCopy.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(linkToNotecard.id),
+                state = state,
+            ).map { it.itemId },
+        )
+
+        // Deleting unrelated item preserves unloadedHead.
+        assertEquals(
+            listOf(unloadedHead.itemId),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(noCopy.id),
+                state = state,
+            ).map { it.itemId },
+        )
+    }
+
+    @Test
+    fun pruneOnItemsDeletedTerminatesSafelyOnCyclicLinkChains() {
+        val cycleAId = UUID.fromString("10000000-0000-4000-8000-000000000070")
+        val cycleBId = UUID.fromString("10000000-0000-4000-8000-000000000071")
+        val cycleCId = UUID.fromString("10000000-0000-4000-8000-000000000072")
+        val cycleA = item(
+            cycleAId.toString(),
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = cycleBId,
+            name = "Cycle A",
+        )
+        val cycleB = item(
+            cycleBId.toString(),
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = cycleCId,
+            name = "Cycle B",
+        )
+        val cycleC = item(
+            cycleCId.toString(),
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = cycleBId,
+            name = "Cycle C",
+        )
+        val base = state()
+        val cyclicState = base.copy(
+            items = base.items + (customId to (base.items[customId].orEmpty() + listOf(cycleA, cycleB, cycleC))),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            cyclicState,
+            listOf(cycleA, notecard),
+        )
+
+        // Unrelated deletion terminates without looping and preserves cycleA.
+        assertEquals(
+            listOf(cycleA.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(notecard.id),
+                state = cyclicState,
+            ).map { it.itemId },
+        )
+
+        // Deleting a node inside the cycle terminates and prunes cycleA.
+        assertEquals(
+            listOf(notecard.id),
+            InventoryClipboardPolicy.pruneOnItemsDeleted(
+                clipboard = clipboard,
+                deletedItemIds = listOf(cycleC.id),
+                state = cyclicState,
+            ).map { it.itemId },
+        )
+    }
+
+    @Test
+    fun executeBatchedPastePrunesChainedLinksWhenTargetIsStale() = runBlocking {
+        val missingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000080")
+        val midLink = item(
+            "10000000-0000-4000-8000-000000000081",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = missingTargetId,
+            name = "Mid Link",
+        )
+        val headLink = item(
+            "10000000-0000-4000-8000-000000000082",
+            customId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            assetId = midLink.id,
+            name = "Head Link",
+        )
+        val base = state()
+        val liveState = base.copy(
+            items = base.items + (customId to (base.items[customId].orEmpty() + listOf(midLink, headLink))),
+        )
+        val clipboard = listOf(
+            InventoryClipboardItem.from(headLink),
+            InventoryClipboardItem.from(notecard),
+        )
+        val stalePayload = InventoryPasteLinkPayload(
+            targetId = missingTargetId,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = headLink.name,
+            description = headLink.description,
+        )
+
+        val result = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(stalePayload),
+            itemIdOf = { it.targetId },
+            clipboard = { clipboard },
+            inventoryState = { liveState },
+        ) {
+            listOf(IllegalArgumentException("Target not found: $missingTargetId"))
+        }
+
+        assertEquals(listOf(notecard.id), result.prunedClipboard.map { it.itemId })
     }
 }

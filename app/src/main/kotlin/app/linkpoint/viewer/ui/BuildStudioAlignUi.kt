@@ -1,16 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
@@ -25,8 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -53,7 +48,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
@@ -231,32 +225,33 @@ internal fun BuildStudioAlignTab(
         // 2. World Axis
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.world_build_align_axis_section))
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                AlignAxisButton(
-                    label = "X",
-                    dotColor = cs.error,
-                    selected = selectedAxis == AlignAxis.X,
-                    onClick = { selectedAxis = AlignAxis.X },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_x"),
-                )
-                AlignAxisButton(
-                    label = "Y",
-                    dotColor = cs.primary,
-                    selected = selectedAxis == AlignAxis.Y,
-                    onClick = { selectedAxis = AlignAxis.Y },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_y"),
-                )
-                AlignAxisButton(
-                    label = "Z",
-                    dotColor = cs.tertiary,
-                    selected = selectedAxis == AlignAxis.Z,
-                    onClick = { selectedAxis = AlignAxis.Z },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_z"),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = AlignAxis.X,
+                        label = "X",
+                        leadingIndicatorColor = cs.error,
+                        testTag = "build_align_axis_x",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignAxis.Y,
+                        label = "Y",
+                        leadingIndicatorColor = cs.primary,
+                        testTag = "build_align_axis_y",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignAxis.Z,
+                        label = "Z",
+                        leadingIndicatorColor = cs.tertiary,
+                        testTag = "build_align_axis_z",
+                    ),
+                ),
+                selectedValue = selectedAxis,
+                onSelect = { selectedAxis = it },
+                role = Role.RadioButton,
+                fillMaxWidth = true,
+                compact = true,
+            )
         }
 
         // 3. Align Edge or Distribute Action
@@ -344,56 +339,6 @@ internal fun BuildStudioAlignTab(
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_align_anchor_switch"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlignAxisButton(
-    label: String,
-    dotColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val borderColor = if (selected) dotColor else cs.outlineVariant
-    val borderWidth = if (selected) 2.dp else 1.dp
-    val contentColor = if (selected) cs.onSurface else cs.onSurfaceVariant
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerHigh,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
-        border = look.borderStroke(color = borderColor, width = borderWidth),
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                    .background(dotColor),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

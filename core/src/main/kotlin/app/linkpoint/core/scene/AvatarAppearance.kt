@@ -274,6 +274,8 @@ data class AvatarAppearanceState(
     val animationSequences: List<Pair<UUID, Int>> = animations.mapIndexed { index, id -> id to index },
     val animationEntries: List<AvatarAnimationSourceEntry> = emptyList(),
     val persistedVisualParams: ByteArray = visualParams,
+    /** Changes only when accepted authoritative appearance inputs change, never for local previews. */
+    val authoritativeBakeGeneration: Long = 0L,
 ) {
     override fun equals(other: Any?): Boolean = other is AvatarAppearanceState &&
         avatarId == other.avatarId &&
@@ -289,6 +291,7 @@ data class AvatarAppearanceState(
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
         authoritativeAppearanceReceived == other.authoritativeAppearanceReceived &&
+        authoritativeBakeGeneration == other.authoritativeBakeGeneration &&
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
         visualParams.contentEquals(other.visualParams) &&
         persistedVisualParams.contentEquals(other.persistedVisualParams)
@@ -307,6 +310,7 @@ data class AvatarAppearanceState(
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
         h = 31 * h + authoritativeAppearanceReceived.hashCode()
+        h = 31 * h + authoritativeBakeGeneration.hashCode()
         h = 31 * h + textureEntryBytes.contentHashCode()
         h = 31 * h + visualParams.contentHashCode()
         h = 31 * h + persistedVisualParams.contentHashCode()
@@ -745,7 +749,8 @@ object AvatarAnimations {
     private val STAND_IDS = setOf(
         STAND_ID, // ANIM_AGENT_STAND
         UUID.fromString("15468e00-3400-bb66-cecc-646d7c14458e"), // ANIM_AGENT_STAND_1
-        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ed3c"), // ANIM_AGENT_STAND_2
+        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ed3c"), // ANIM_AGENT_STAND_2 (legacy)
+        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ae3c"), // ANIM_AGENT_STAND_2
         UUID.fromString("42b46214-4b44-79ae-deb8-0df61424ff4b"), // ANIM_AGENT_STAND_3
         UUID.fromString("f22fed8b-a5ed-2c93-64d5-bdd8b93c889f"), // ANIM_AGENT_STAND_4
         UUID.fromString("3da1d753-028a-5446-24f3-9c9b856d9422"), // ANIM_AGENT_STANDUP
@@ -759,11 +764,13 @@ object AvatarAnimations {
     private val WALK_IDS = setOf(
         WALK_ID, // ANIM_AGENT_WALK
         UUID.fromString("f5fc7433-043d-e819-8298-f519a119b688"), // ANIM_AGENT_FEMALE_WALK
-        UUID.fromString("3147d815-6338-b932-f011-16b56d9ac18b"), // ANIM_AGENT_WALK_ADJUST
+        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5"), // ANIM_AGENT_WALK_NEW
+        UUID.fromString("d60c41d2-7c24-7074-d3fa-6101cea22a51"), // ANIM_AGENT_FEMALE_WALK_NEW
     )
     private val RUN_IDS = setOf(
         RUN_ID, // ANIM_AGENT_RUN
-        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5"), // ANIM_AGENT_FEMALE_RUN_NEW
+        UUID.fromString("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2"), // ANIM_AGENT_RUN_NEW
+        UUID.fromString("85995026-eade-5d78-d364-94a64512cb66"), // ANIM_AGENT_FEMALE_RUN_NEW
     )
 
     /** Standard Second Life built-in prim sit animation UUID (`ANIM_AGENT_SIT`). */
@@ -772,11 +779,13 @@ object AvatarAnimations {
     private val SIT_IDS = setOf(
         PRIM_SIT_ID, // ANIM_AGENT_SIT
         UUID.fromString("b1709c8d-ecd3-54a1-4f28-d55ac0840782"), // ANIM_AGENT_SIT_FEMALE
-        UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC
+        UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC (legacy)
+        UUID.fromString("245f3c54-f1c0-bf2e-811f-46d8eeb386e7"), // ANIM_AGENT_SIT_GENERIC
     )
     val SIT_GROUND_IDS = setOf(
         UUID.fromString("1c7600d6-661f-b87b-efe2-d7421eb93c86"), // ANIM_AGENT_SIT_GROUND
-        UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
+        UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED (legacy)
+        UUID.fromString("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
     )
 
     /** True when [activeAnimations] includes any simulator ground-sit animation. */
@@ -880,12 +889,32 @@ object AvatarAnimations {
     }
 
     /**
+     * Returns `true` when [activeAnimations] contains a built-in typing overlay UUID or
+     * [customTypingAnimationId]. Typing is an upper-body overlay independent of locomotion
+     * posture, so callers check it separately from built-in locomotion classification.
+     */
+    fun isTypingActive(
+        activeAnimations: List<UUID>,
+        customTypingAnimationId: UUID? = null,
+    ): Boolean {
+        if (activeAnimations.isEmpty()) return false
+        for (i in activeAnimations.indices) {
+            val id = activeAnimations[i]
+            if (id in TYPE_IDS || (customTypingAnimationId != null && id == customTypingAnimationId)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Infers simulator-authoritative falling, pre-jumping, jumping, landing, soft-landing,
      * slow-flying, crouching, crouch-walking, and typing flags from built-in locomotion UUIDs
      * in an `AvatarAnimation` packet.
      *
-     * Returns `null` when [activeAnimations] is empty or contains only custom non-locomotion UUIDs
-     * (such as gestures or AO overrides) so existing reconciled posture state is preserved.
+     * Returns `null` when [activeAnimations] is empty or contains no built-in locomotion UUIDs
+     * (such as gestures, AO overrides, or typing-only overlays) so physics fallback and existing
+     * reconciled posture state are preserved.
      */
     fun inferPostureState(
         activeAnimations: List<UUID>,
@@ -893,7 +922,7 @@ object AvatarAnimations {
     ): InferredPostureState? {
         if (activeAnimations.isEmpty()) return null
         val active = activeAnimations.toHashSet()
-        val typing = active.any { it in TYPE_IDS || (customTypingAnimationId != null && it == customTypingAnimationId) }
+        val typing = isTypingActive(activeAnimations, customTypingAnimationId)
         if (active.any { it in FLY_SLOW_IDS }) {
             return InferredPostureState(isFlyingSlow = true, isTyping = typing)
         }
@@ -907,7 +936,7 @@ object AvatarAnimations {
         val softLanding = active.any { it in SOFT_LAND_IDS }
         val crouching = active.any { it in CROUCH_IDS }
         val crouchWalking = active.any { it in CROUCH_WALK_IDS }
-        if (falling || preJumping || jumping || landing || softLanding || crouching || crouchWalking || typing) {
+        if (falling || preJumping || jumping || landing || softLanding || crouching || crouchWalking) {
             return InferredPostureState(
                 isFalling = falling,
                 isJumping = jumping,
@@ -920,7 +949,7 @@ object AvatarAnimations {
             )
         }
         if (active.any { it in STAND_IDS || it in WALK_IDS || it in RUN_IDS }) {
-            return InferredPostureState()
+            return InferredPostureState(isTyping = typing)
         }
         return null
     }

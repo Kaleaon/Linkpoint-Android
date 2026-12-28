@@ -22,6 +22,9 @@ object SessionPresenceDataMapCodec {
         snapshot: SessionPresenceSnapshot,
         updatedAtMs: Long = 0L,
         appLanguageTag: String = "",
+        uiSoundsEnabled: Boolean = true,
+        hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
     ): WearPresenceSnapshot {
         val norm = snapshot.normalized()
         return WearPresenceSnapshot(
@@ -34,6 +37,9 @@ object SessionPresenceDataMapCodec {
             presenceStatus = norm.presenceStatus,
             updatedAtMs = updatedAtMs.coerceAtLeast(0L),
             appLanguageTag = appLanguageTag.trim(),
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey.trim(),
         ).normalized()
     }
 
@@ -56,8 +62,18 @@ object SessionPresenceDataMapCodec {
         target: DataMap,
         updatedAtMs: Long = 0L,
         appLanguageTag: String = "",
+        uiSoundsEnabled: Boolean = true,
+        hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
     ): DataMap {
-        val wear = toWearSnapshot(snapshot, updatedAtMs, appLanguageTag)
+        val wear = toWearSnapshot(
+            snapshot = snapshot,
+            updatedAtMs = updatedAtMs,
+            appLanguageTag = appLanguageTag,
+            uiSoundsEnabled = uiSoundsEnabled,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
+        )
         target.putBoolean(WearPresenceKeys.CONNECTED, wear.connected)
         val regionName = wear.regionName
         if (regionName != null) {
@@ -72,6 +88,9 @@ object SessionPresenceDataMapCodec {
         target.putString(WearPresenceKeys.PRESENCE_STATUS, wear.presenceStatus.name)
         target.putLong(WearPresenceKeys.UPDATED_AT_MS, wear.updatedAtMs)
         target.putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, wear.appLanguageTag)
+        target.putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, wear.uiSoundsEnabled)
+        target.putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, wear.hapticFeedbackEnabled)
+        target.putString(WearPresenceKeys.KEY_PALETTE_KEY, wear.paletteKey)
         return target
     }
 
@@ -79,7 +98,18 @@ object SessionPresenceDataMapCodec {
         snapshot: SessionPresenceSnapshot,
         updatedAtMs: Long = 0L,
         appLanguageTag: String = "",
-    ): DataMap = writeToDataMap(snapshot, DataMap(), updatedAtMs, appLanguageTag)
+        uiSoundsEnabled: Boolean = true,
+        hapticFeedbackEnabled: Boolean = true,
+        paletteKey: String = "",
+    ): DataMap = writeToDataMap(
+        snapshot = snapshot,
+        target = DataMap(),
+        updatedAtMs = updatedAtMs,
+        appLanguageTag = appLanguageTag,
+        uiSoundsEnabled = uiSoundsEnabled,
+        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        paletteKey = paletteKey,
+    )
 
     fun fromDataMap(dataMap: DataMap): SessionPresenceSnapshot {
         val connected = dataMap.getBoolean(WearPresenceKeys.CONNECTED, false)

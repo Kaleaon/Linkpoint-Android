@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.crystal
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -176,11 +177,7 @@ class CrystalGeometryTest {
 
     @Test
     fun testLinkpointCrystalIntegratedInAppearancePicker() {
-        val appearancePickerFile = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt"),
-        ).first { it.exists() }
-        val source = appearancePickerFile.readText()
+        val source = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(source.contains("LinkpointCrystal("))
         assertTrue(source.contains("appearance_sheet_crystal"))
     }

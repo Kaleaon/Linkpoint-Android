@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -504,7 +503,7 @@ internal fun ViewportGizmoOverlay(
                 else -> cs.primary
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = terrainBrush.centerScreenX,
@@ -556,6 +555,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
                         modifier = Modifier.testTag("gizmo_mode_translate"),
                     )
@@ -564,6 +564,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.AutoMirrored.Filled.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.ROTATE) },
                         modifier = Modifier.testTag("gizmo_mode_rotate"),
                     )
@@ -572,6 +573,7 @@ internal fun ViewportGizmoOverlay(
                         icon = Icons.Filled.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.SCALE) },
                         modifier = Modifier.testTag("gizmo_mode_scale"),
                     )
@@ -580,6 +582,7 @@ internal fun ViewportGizmoOverlay(
                         icon = LinkpointIcons.Action.Pin,
                         selected = state.mode == GizmoMode.MEASURE,
                         role = Role.RadioButton,
+                        allowHairlineTab = false,
                         onClick = { onModeChange(GizmoMode.MEASURE) },
                         modifier = Modifier.testTag("gizmo_mode_measure"),
                     )
@@ -593,7 +596,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = frameLabel,
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     active = state.coordFrame == GizmoCoordFrame.LOCAL,
                     role = Role.Button,
                     contentDescription = stringResource(R.string.world_build_studio_grid_frame_cd),
@@ -1042,6 +1045,21 @@ private fun DrawScope.drawProjectedJointPin(
     )
 }
 
+private fun buildTerrainBrushRingPath(
+    points: List<Pair<Float, Float>>,
+    segmentStarts: List<Int>,
+    closed: Boolean,
+): Path = Path().apply {
+    for ((i, pt) in points.withIndex()) {
+        if (i == 0 || i in segmentStarts) {
+            moveTo(pt.first, pt.second)
+        } else {
+            lineTo(pt.first, pt.second)
+        }
+    }
+    if (closed) close()
+}
+
 private fun DrawScope.drawProjectedTerrainBrushRing(
     brush: ProjectedTerrainBrushRing,
     ringColor: Color,
@@ -1050,20 +1068,14 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
     haloPadPx: Float,
     crosshairArmPx: Float,
 ) {
-    if (brush.outerRingPoints.size >= 3) {
-        val outerPath = Path().apply {
-            val first = brush.outerRingPoints.first()
-            moveTo(first.first, first.second)
-            for (i in 1 until brush.outerRingPoints.size) {
-                val pt = brush.outerRingPoints[i]
-                lineTo(pt.first, pt.second)
-            }
-            close()
+    if (brush.outerRingPoints.size >= 2) {
+        val outerPath = buildTerrainBrushRingPath(brush.outerRingPoints, brush.outerRingSegmentStarts, brush.outerRingClosed)
+        if (brush.outerRingClosed && brush.outerRingPoints.size >= 3) {
+            drawPath(
+                path = outerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
+            )
         }
-        drawPath(
-            path = outerPath,
-            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
-        )
         drawPath(
             path = outerPath,
             color = haloColor,
@@ -1076,20 +1088,14 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
         )
     }
 
-    if (brush.innerRingPoints.size >= 3) {
-        val innerPath = Path().apply {
-            val first = brush.innerRingPoints.first()
-            moveTo(first.first, first.second)
-            for (i in 1 until brush.innerRingPoints.size) {
-                val pt = brush.innerRingPoints[i]
-                lineTo(pt.first, pt.second)
-            }
-            close()
+    if (brush.innerRingPoints.size >= 2) {
+        val innerPath = buildTerrainBrushRingPath(brush.innerRingPoints, brush.innerRingSegmentStarts, brush.innerRingClosed)
+        if (brush.innerRingClosed && brush.innerRingPoints.size >= 3) {
+            drawPath(
+                path = innerPath,
+                color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
+            )
         }
-        drawPath(
-            path = innerPath,
-            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
-        )
         drawPath(
             path = innerPath,
             color = ringColor.copy(alpha = 0.55f),

@@ -1039,10 +1039,9 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                val expectedDragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
-                    0.dp
-                } else {
-                    ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                val expectedDragElevationDelta = when (look.overlayShadowPolicy) {
+                    ShadowPolicy.ELEVATED -> ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                    ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
                 }
                 if (tokens.dragElevationDelta != expectedDragElevationDelta) {
                     failures += "$ctx dragElevationDelta must be $expectedDragElevationDelta for overlayShadowPolicy=${look.overlayShadowPolicy} (got ${tokens.dragElevationDelta})"
@@ -1273,6 +1272,37 @@ class ThemedControlStateTokensTest {
     }
 
     @Test
+    fun dragElevationDeltaRespectsShadowPolicyForBevelFlatAndElevatedPacks() {
+        val palette = Palettes.ALL.first()
+
+        for (bevelPack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, bevelPack)
+            val lp = buildLinkpointExtraColors(palette, bevelPack)
+            val look = LookResolver.resolve(bevelPack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${bevelPack.key} to use ShadowPolicy.BEVEL", ShadowPolicy.BEVEL, look.overlayShadowPolicy)
+            assertEquals("Expected ${bevelPack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val nonePacks = LayoutPacks.ALL.filter { LookResolver.overlayShadowPolicyFor(it) == ShadowPolicy.NONE }
+        assertTrue("Expected at least one ShadowPolicy.NONE layout pack", nonePacks.isNotEmpty())
+        for (nonePack in nonePacks) {
+            val cs = buildLinkpointColorScheme(palette, nonePack)
+            val lp = buildLinkpointExtraColors(palette, nonePack)
+            val look = LookResolver.resolve(nonePack, cs, lp)
+            val tokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+            assertEquals("Expected ${nonePack.key} dragElevationDelta to be 0.dp", 0.dp, tokens.dragElevationDelta)
+        }
+
+        val elevatedCs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLp = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val elevatedLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, elevatedCs, elevatedLp)
+        val elevatedTokens = ThemedControlStateTokens.resolve(elevatedLook, elevatedCs, elevatedLp.trackFill)
+        assertEquals(ShadowPolicy.ELEVATED, elevatedLook.overlayShadowPolicy)
+        assertEquals(ThemedControlStateTokens.DRAG_ELEVATION_DELTA, elevatedTokens.dragElevationDelta)
+    }
+
+    @Test
     fun frostedControlStateTokensMeetWcagAaAcrossAll64PalettesInStandardAndHighContrastModes() {
         assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
         val frostedPacks = listOf(
@@ -1339,6 +1369,7 @@ class ThemedControlStateTokensTest {
                         overlayColor = overlayColor,
                         overlayOpacity = overlayOpacity,
                         overlayBlendMode = overlayBlendMode,
+                        minTextContrast = ColorContrast.textFloor(highContrast),
                     )
 
                     val errorFloor = ColorContrast.WCAG_AA_TEXT
@@ -1466,7 +1497,7 @@ class ThemedControlStateTokensTest {
                         }
 
                         if (highContrast) {
-                            val borderColor = hudChipBorderColor(
+                            val borderColors = hudChipBorderColors(
                                 active = active,
                                 accent = cs.primary,
                                 navChrome = layout.navChrome,
@@ -1474,9 +1505,25 @@ class ThemedControlStateTokensTest {
                                 extra = lp,
                                 highContrast = true,
                             )
-                            val borderRatio = ColorContrast.contrastRatio(borderColor, baseBg)
-                            if (borderRatio < enabledBorderFloor) {
-                                failures += "$ctx active=$active hudChipBorderColor contrast ${"%.2f".format(borderRatio)}:1 < $enabledBorderFloor"
+                            val separator = borderColors.separatorColor
+                            if (separator != null) {
+                                val sepVsBg = ColorContrast.contrastRatio(separator, baseBg)
+                                val outerVsBackdrop = ColorContrast.contrastRatio(borderColors.borderColor, cs.background)
+                                val outerVsSep = ColorContrast.contrastRatio(borderColors.borderColor, separator)
+                                if (sepVsBg < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors separator vs baseBg ${"%.2f".format(sepVsBg)}:1 < $enabledBorderFloor"
+                                }
+                                if (outerVsBackdrop < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors outer vs backdrop ${"%.2f".format(outerVsBackdrop)}:1 < $enabledBorderFloor"
+                                }
+                                if (outerVsSep < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColors outer vs separator ${"%.2f".format(outerVsSep)}:1 < $enabledBorderFloor"
+                                }
+                            } else {
+                                val borderRatio = ColorContrast.contrastRatio(borderColors.borderColor, baseBg)
+                                if (borderRatio < enabledBorderFloor) {
+                                    failures += "$ctx active=$active hudChipBorderColor contrast ${"%.2f".format(borderRatio)}:1 < $enabledBorderFloor"
+                                }
                             }
                         }
 
@@ -1632,6 +1679,308 @@ class ThemedControlStateTokensTest {
 
         assertTrue(
             "resolveThemedClickableSurfaceColors contrast contracts failed:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun buttonAndIconButtonCalibratorsPropagateHighContrastFloorsAndDefaultsAcrossAll64PalettesAnd21LayoutPacks() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        // Mid-contrast pair (~3.8:1): passes standard 3.0:1 chrome floor, fails High-Contrast 4.5:1 floor.
+        val midContrastBg = Color(0xFF202020)
+        val midContrastFg = Color(0xFF7A7A7A)
+        val midContrastRatio = ColorContrast.contrastRatio(midContrastFg, midContrastBg)
+        assertTrue(
+            "Expected mid-contrast fixture in [3.0, 4.5), got ${"%.2f".format(midContrastRatio)}",
+            midContrastRatio >= ColorContrast.WCAG_AA_CHROME && midContrastRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+
+        val highContrastBg = Color(0xFF202020)
+        val highContrastFg = Color(0xFFE0E0E0)
+        assertTrue(
+            "Expected high-contrast fixture >= 4.5",
+            ColorContrast.contrastRatio(highContrastFg, highContrastBg) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+            val expectedTextFloor = ColorContrast.textFloor(highContrast)
+            val expectedDisabledAlpha = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+            } else {
+                ThemedControlStateTokens.DISABLED_ALPHA
+            }
+
+            for (palette in Palettes.ALL) {
+                for (layout in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, layout, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(
+                        layout = layout,
+                        colorScheme = cs,
+                        extra = lp,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = palette.desktopAdaptation,
+                        highContrast = highContrast,
+                    )
+                    val ctx = "${palette.key}/${layout.key}/hc=$highContrast"
+
+                    // 1. ThemedControlStateTokens.resolve must default highContrast to look.highContrast.
+                    val defaultResolvedTokens = ThemedControlStateTokens.resolve(look, cs)
+                    val explicitTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+                    if (defaultResolvedTokens != explicitTokens) {
+                        failures += "$ctx ThemedControlStateTokens.resolve(look, cs) did not inherit look.highContrast"
+                    }
+                    if (defaultResolvedTokens.highContrast != highContrast) {
+                        failures += "$ctx defaultResolvedTokens.highContrast=${defaultResolvedTokens.highContrast} != $highContrast"
+                    }
+                    if (defaultResolvedTokens.disabledAlpha != expectedDisabledAlpha) {
+                        failures += "$ctx defaultResolvedTokens.disabledAlpha=${defaultResolvedTokens.disabledAlpha} != $expectedDisabledAlpha"
+                    }
+
+                    val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                    val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+                        ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+                    } else {
+                        look.cardSurface.copy(alpha = 1f)
+                    }
+                    val glossHighlight = ColorContrast.specularHighlightFor(cs)
+
+                    // 2. calibrateThemedButtonColors: filled destructive PRIMARY (explicit & omitted stateTokens).
+                    val rawPrimary = ButtonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                        disabledContainerColor = cs.onSurface.copy(alpha = 0.12f),
+                        disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                    )
+                    val primaryExplicit = calibrateThemedButtonColors(
+                        colors = rawPrimary,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = explicitTokens,
+                    )
+                    val primaryOmitted = calibrateThemedButtonColors(
+                        colors = rawPrimary,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (primaryOmitted != primaryExplicit) {
+                        failures += "$ctx calibrateThemedButtonColors(PRIMARY) omitted stateTokens diverged from explicit"
+                    }
+                    val expectedPrimaryDisabledContainer = ColorContrast.blend(
+                        cardSurfaceOpaque,
+                        cs.error.copy(alpha = 1f),
+                        expectedDisabledAlpha,
+                    )
+                    if (primaryOmitted.disabledContainerColor != expectedPrimaryDisabledContainer) {
+                        failures += "$ctx primary disabledContainerColor did not use disabledAlpha=$expectedDisabledAlpha"
+                    }
+                    val primaryDisabledRatio = ColorContrast.contrastRatio(
+                        primaryOmitted.disabledContentColor,
+                        primaryOmitted.disabledContainerColor,
+                    )
+                    if (primaryDisabledRatio < expectedChromeFloor) {
+                        failures += "$ctx primary disabled contrast ${"%.2f".format(primaryDisabledRatio)}:1 < $expectedChromeFloor:1"
+                    }
+                    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                        val base = cs.error.copy(alpha = 1f)
+                        val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                        val baseRatio = ColorContrast.contrastRatio(primaryOmitted.contentColor, base)
+                        val glossedRatio = ColorContrast.contrastRatio(primaryOmitted.contentColor, glossed)
+                        if (baseRatio < expectedTextFloor || glossedRatio < expectedTextFloor) {
+                            failures += "$ctx GLOSS primary enabled contrast (${"%.2f".format(baseRatio)} / ${"%.2f".format(glossedRatio)}) < $expectedTextFloor:1"
+                        }
+                    }
+
+                    // 3. calibrateThemedButtonColors: non-filled OUTLINED (explicit & omitted stateTokens).
+                    val rawOutlined = ButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = cs.error,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                    )
+                    val outlinedExplicit = calibrateThemedButtonColors(
+                        colors = rawOutlined,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = explicitTokens,
+                    )
+                    val outlinedOmitted = calibrateThemedButtonColors(
+                        colors = rawOutlined,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (outlinedOmitted != outlinedExplicit) {
+                        failures += "$ctx calibrateThemedButtonColors(OUTLINED) omitted stateTokens diverged from explicit"
+                    }
+                    if (outlinedOmitted.disabledContainerColor != Color.Transparent) {
+                        failures += "$ctx outlined disabledContainerColor must stay Transparent"
+                    }
+                    if (ColorContrast.contrastRatio(outlinedOmitted.disabledContentColor, surfaceOpaque) < expectedChromeFloor ||
+                        ColorContrast.contrastRatio(outlinedOmitted.disabledContentColor, cardSurfaceOpaque) < expectedChromeFloor
+                    ) {
+                        failures += "$ctx outlined disabled contrast < $expectedChromeFloor:1"
+                    }
+
+                    // 4. Explicit disabled color preservation thresholds (mid-contrast 3.8:1 vs high-contrast >= 4.5:1).
+                    val explicitHighColors = ButtonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                        disabledContainerColor = highContrastBg,
+                        disabledContentColor = highContrastFg,
+                    )
+                    val calibratedExplicitHigh = calibrateThemedButtonColors(
+                        colors = explicitHighColors,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (calibratedExplicitHigh.disabledContainerColor != highContrastBg ||
+                        calibratedExplicitHigh.disabledContentColor != highContrastFg
+                    ) {
+                        failures += "$ctx explicit >= 4.5:1 disabled pair was not preserved verbatim"
+                    }
+
+                    val explicitMidColors = ButtonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                        disabledContainerColor = midContrastBg,
+                        disabledContentColor = midContrastFg,
+                    )
+                    val calibratedExplicitMid = calibrateThemedButtonColors(
+                        colors = explicitMidColors,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (!highContrast) {
+                        if (calibratedExplicitMid.disabledContainerColor != midContrastBg ||
+                            calibratedExplicitMid.disabledContentColor != midContrastFg
+                        ) {
+                            failures += "$ctx standard mode must preserve explicit 3.8:1 disabled pair verbatim"
+                        }
+                    } else {
+                        val recalibratedMidRatio = ColorContrast.contrastRatio(
+                            calibratedExplicitMid.disabledContentColor,
+                            calibratedExplicitMid.disabledContainerColor,
+                        )
+                        if (recalibratedMidRatio < expectedChromeFloor) {
+                            failures += "$ctx high-contrast mode must recalibrate explicit 3.8:1 disabled pair to >= 4.5:1 (got ${"%.2f".format(recalibratedMidRatio)})"
+                        }
+                    }
+
+                    // 5. calibrateThemedIconButtonColors: standard & filled tonal (explicit & omitted stateTokens).
+                    val rawStandardIcon = IconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = cs.error,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = cs.error.copy(alpha = 0.38f),
+                    )
+                    val stdIconExplicit = calibrateThemedIconButtonColors(
+                        colors = rawStandardIcon,
+                        isFilledTonal = false,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = explicitTokens,
+                    )
+                    val stdIconOmitted = calibrateThemedIconButtonColors(
+                        colors = rawStandardIcon,
+                        isFilledTonal = false,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (stdIconOmitted != stdIconExplicit) {
+                        failures += "$ctx calibrateThemedIconButtonColors(standard) omitted stateTokens diverged from explicit"
+                    }
+                    if (ColorContrast.contrastRatio(stdIconOmitted.disabledContentColor, surfaceOpaque) < expectedChromeFloor ||
+                        ColorContrast.contrastRatio(stdIconOmitted.disabledContentColor, cardSurfaceOpaque) < expectedChromeFloor
+                    ) {
+                        failures += "$ctx standard icon disabled contrast < $expectedChromeFloor:1"
+                    }
+
+                    val rawTonalIcon = IconButtonColors(
+                        containerColor = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        disabledContainerColor = cs.onSurface.copy(alpha = 0.12f),
+                        disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                    )
+                    val tonalIconExplicit = calibrateThemedIconButtonColors(
+                        colors = rawTonalIcon,
+                        isFilledTonal = true,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = explicitTokens,
+                    )
+                    val tonalIconOmitted = calibrateThemedIconButtonColors(
+                        colors = rawTonalIcon,
+                        isFilledTonal = true,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (tonalIconOmitted != tonalIconExplicit) {
+                        failures += "$ctx calibrateThemedIconButtonColors(tonal) omitted stateTokens diverged from explicit"
+                    }
+                    val expectedTonalDisabledContainer = ColorContrast.blend(
+                        cardSurfaceOpaque,
+                        cs.errorContainer.copy(alpha = 1f),
+                        expectedDisabledAlpha,
+                    )
+                    if (tonalIconOmitted.disabledContainerColor != expectedTonalDisabledContainer) {
+                        failures += "$ctx tonal icon disabledContainerColor did not use disabledAlpha=$expectedDisabledAlpha"
+                    }
+                    if (ColorContrast.contrastRatio(tonalIconOmitted.disabledContentColor, tonalIconOmitted.disabledContainerColor) < expectedChromeFloor) {
+                        failures += "$ctx tonal icon disabled contrast < $expectedChromeFloor:1"
+                    }
+                    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                        val base = cs.errorContainer.copy(alpha = 1f)
+                        val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                        val baseRatio = ColorContrast.contrastRatio(tonalIconOmitted.contentColor, base)
+                        val glossedRatio = ColorContrast.contrastRatio(tonalIconOmitted.contentColor, glossed)
+                        if (baseRatio < expectedTextFloor || glossedRatio < expectedTextFloor) {
+                            failures += "$ctx GLOSS tonal icon enabled contrast (${"%.2f".format(baseRatio)} / ${"%.2f".format(glossedRatio)}) < $expectedTextFloor:1"
+                        }
+                    }
+
+                    // 6. resolveThemedFilledTonalIconButtonColors (explicit & omitted stateTokens).
+                    val resolvedTonalExplicit = resolveThemedFilledTonalIconButtonColors(
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = explicitTokens,
+                    )
+                    val resolvedTonalOmitted = resolveThemedFilledTonalIconButtonColors(
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    if (resolvedTonalOmitted != resolvedTonalExplicit) {
+                        failures += "$ctx resolveThemedFilledTonalIconButtonColors omitted stateTokens diverged from explicit"
+                    }
+                    if (ColorContrast.contrastRatio(resolvedTonalOmitted.disabledContentColor, resolvedTonalOmitted.disabledContainerColor) < expectedChromeFloor) {
+                        failures += "$ctx resolved filled tonal icon disabled contrast < $expectedChromeFloor:1"
+                    }
+                    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                        val base = cs.secondaryContainer.copy(alpha = 1f)
+                        val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                        val baseRatio = ColorContrast.contrastRatio(resolvedTonalOmitted.contentColor, base)
+                        val glossedRatio = ColorContrast.contrastRatio(resolvedTonalOmitted.contentColor, glossed)
+                        if (baseRatio < expectedTextFloor || glossedRatio < expectedTextFloor) {
+                            failures += "$ctx GLOSS resolved filled tonal icon enabled contrast (${"%.2f".format(baseRatio)} / ${"%.2f".format(glossedRatio)}) < $expectedTextFloor:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Button/icon button High-Contrast calibration contracts failed across 64 palettes × 21 layout packs:\n" +
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )

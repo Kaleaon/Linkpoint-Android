@@ -211,6 +211,14 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/main/cpp/linkpoint_texcomp.cpp",
             # security (including all previously uncovered security patterns + keyring)
             "app/src/main/kotlin/app/linkpoint/viewer/security/CredentialStore.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
+            "app/google-services.json",
+            "firebase.json",
+            ".firebaserc",
+            "firestore.rules",
+            "firestore.indexes.json",
+            "tools/firebase-rules-tests/rules.test.mjs",
             ".github/workflows/ci.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/audit_open_prs.py",
@@ -452,18 +460,18 @@ class ClassificationTest(unittest.TestCase):
             for c in make_passing_checks()
         )
         pending_required = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -581,14 +589,14 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "Sensitive Path Gate",
+            "name": "sensitive-path-gate / Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
             "completedAt": None,
         }
         # Also omit OpenSim Live Gate to test missing check detection
-        checks = [c for c in checks if c["name"] != "OpenSim Live Gate"]
+        checks = [c for c in checks if c["name"] != "opensim-live / OpenSim Live Gate"]
         pr = make_pr(check_contexts=tuple(checks))
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -598,23 +606,23 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"Sensitive Path Gate", "OpenSim Live Gate"},
+            {"sensitive-path-gate / Sensitive Path Gate", "opensim-live / OpenSim Live Gate"},
         )
 
     def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T10:30:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in pending_checks
         )
@@ -656,7 +664,7 @@ class ClassificationTest(unittest.TestCase):
 
     def test_auto_merge_preserved_when_clean_pr_waits_only_for_pending_checks(self) -> None:
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr = make_pr(
             auto_merge_enabled=True,
@@ -814,13 +822,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:05:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -831,6 +839,14 @@ class ClassificationTest(unittest.TestCase):
             "materials/water.mat",
             "app/src/main/assets/materials/water.filamat",
             "app/src/main/kotlin/app/linkpoint/viewer/security/TokenVault.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
+            "app/google-services.json",
+            "firebase.json",
+            ".firebaserc",
+            "firestore.rules",
+            "firestore.indexes.json",
+            "tools/firebase-rules-tests/rules.test.mjs",
             "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
@@ -865,14 +881,14 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_when_gate_queued_or_in_progress(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         for status in ("QUEUED", "IN_PROGRESS"):
             with self.subTest(gate_status=status):
                 active_gate_checks = base_other_checks + (
                     {
                         "__typename": "CheckRun",
-                        "name": "Sensitive Path Gate",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
                         "status": status,
                         "conclusion": None,
                         "startedAt": "2026-12-14T10:30:00Z" if status == "IN_PROGRESS" else None,
@@ -896,12 +912,12 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_stays_excluded_when_gate_failing_or_incomplete(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         failing_gate = base_other_checks + (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:30:00Z",
@@ -928,11 +944,11 @@ class ClassificationTest(unittest.TestCase):
 
     def test_protected_path_is_waiting_without_excluded_label_when_gate_missing_or_zero_checks(self) -> None:
         base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
         )
         scenarios = (
             ("zero_check_contexts", (), audit.DEFAULT_REQUIRED_CHECKS),
-            ("missing_gate_only", base_other_checks, ("Sensitive Path Gate",)),
+            ("missing_gate_only", base_other_checks, ("sensitive-path-gate / Sensitive Path Gate",)),
         )
         for label, check_contexts, expected_missing in scenarios:
             with self.subTest(case=label):
@@ -957,7 +973,7 @@ class ClassificationTest(unittest.TestCase):
         contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-22T10:00:00Z",
@@ -977,18 +993,228 @@ class ClassificationTest(unittest.TestCase):
             contexts,
             include_missing=True,
         )
-        self.assertEqual(passing, ("Sensitive Path Gate",))
+        self.assertEqual(passing, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing, ())
         self.assertEqual(active_pending, ("verify / Verify Gate",))
-        self.assertEqual(missing, ("OpenSim Live Gate",))
+        self.assertEqual(missing, ("opensim-live / OpenSim Live Gate",))
 
         passing_3, failing_3, pending_3 = audit.evaluate_required_checks(
             audit.DEFAULT_REQUIRED_CHECKS,
             contexts,
         )
-        self.assertEqual(passing_3, ("Sensitive Path Gate",))
+        self.assertEqual(passing_3, ("sensitive-path-gate / Sensitive Path Gate",))
         self.assertEqual(failing_3, ())
-        self.assertEqual(pending_3, ("verify / Verify Gate", "OpenSim Live Gate"))
+        self.assertEqual(pending_3, ("verify / Verify Gate", "opensim-live / OpenSim Live Gate"))
+
+    def test_evaluate_required_checks_classifies_completed_skipped_as_missing_not_failing(self) -> None:
+        skipped_contexts = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        passing, failing, active_pending, missing = audit.evaluate_required_checks_detailed(
+            audit.DEFAULT_REQUIRED_CHECKS,
+            skipped_contexts,
+        )
+        self.assertEqual(passing, ())
+        self.assertEqual(failing, ())
+        self.assertEqual(active_pending, ())
+        self.assertEqual(
+            missing,
+            (
+                "sensitive-path-gate / Sensitive Path Gate",
+                "verify / Verify Gate",
+                "opensim-live / OpenSim Live Gate",
+            ),
+        )
+
+        # Real failure conclusions must remain in failing.
+        for conclusion in ("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED"):
+            with self.subTest(conclusion=conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "verify / Verify Gate",
+                        "status": "COMPLETED",
+                        "conclusion": conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:02:00Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "opensim-live / OpenSim Live Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:00:01Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    audit.DEFAULT_REQUIRED_CHECKS,
+                    contexts,
+                )
+                self.assertEqual(p, ("sensitive-path-gate / Sensitive Path Gate",))
+                self.assertEqual(f, ("verify / Verify Gate",))
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ("opensim-live / OpenSim Live Gate",))
+
+        # Newer SUCCESS or FAILURE run overrides an older draft-era SKIPPED run.
+        for newer_conclusion, expect_pass, expect_fail in (
+            ("SUCCESS", ("sensitive-path-gate / Sensitive Path Gate",), ()),
+            ("FAILURE", (), ("sensitive-path-gate / Sensitive Path Gate",)),
+        ):
+            with self.subTest(newer_conclusion=newer_conclusion):
+                contexts = (
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "startedAt": "2026-12-26T09:00:00Z",
+                        "completedAt": "2026-12-26T09:00:01Z",
+                    },
+                    {
+                        "__typename": "CheckRun",
+                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "status": "COMPLETED",
+                        "conclusion": newer_conclusion,
+                        "startedAt": "2026-12-26T10:00:00Z",
+                        "completedAt": "2026-12-26T10:01:00Z",
+                    },
+                )
+                p, f, ap, m = audit.evaluate_required_checks_detailed(
+                    ("sensitive-path-gate / Sensitive Path Gate",),
+                    contexts,
+                )
+                self.assertEqual(p, expect_pass)
+                self.assertEqual(f, expect_fail)
+                self.assertEqual(ap, ())
+                self.assertEqual(m, ())
+
+    def test_skipped_required_checks_keep_protected_path_waiting_and_block_merge_and_auto_merge(self) -> None:
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+        # Protected-path PR with draft-era SKIPPED Sensitive Path Gate stays waiting (not excluded),
+        # clears stale auto-merge-excluded, blocks merge/auto-merge, and reports Pending/missing.
+        protected_pr = make_pr(
+            changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            merge_state_status="CLEAN",
+            check_contexts=skipped_draft_era_checks,
+        )
+        protected_decision = audit.classify_pr(protected_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(protected_decision.classification, "waiting")
+        self.assertFalse(protected_decision.is_excluded)
+        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, protected_decision.desired_labels)
+        self.assertEqual(protected_decision.failing_checks, ())
+        self.assertEqual(protected_decision.missing_checks, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(protected_decision.should_enable_auto_merge)
+        self.assertFalse(protected_decision.should_direct_merge)
+        plan = audit.plan_actions(protected_pr, protected_decision)
+        self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+        comment = audit.render_triage_comment(protected_decision, protected_pr)
+        self.assertIn("Pending/missing required check(s):", comment)
+        self.assertNotIn("Failing required check(s):", comment)
+
+        # Non-protected-path PR with draft-era SKIPPED checks also stays fail-closed for eager auto-merge.
+        regular_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=skipped_draft_era_checks,
+        )
+        regular_decision = audit.classify_pr(regular_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(regular_decision.classification, "waiting")
+        self.assertFalse(regular_decision.is_excluded)
+        self.assertEqual(regular_decision.failing_checks, ())
+        self.assertFalse(regular_decision.should_enable_auto_merge)
+        self.assertFalse(regular_decision.should_direct_merge)
+        regular_comment = audit.render_triage_comment(regular_decision, regular_pr)
+        self.assertIn("Pending/missing required check(s):", regular_comment)
+        self.assertNotIn("Failing required check(s):", regular_comment)
+
+        # If auto-merge was previously enabled while required checks are SKIPPED, disable it (fail-closed).
+        regular_pr_with_auto_merge = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=True,
+            check_contexts=skipped_draft_era_checks,
+        )
+        disable_decision = audit.classify_pr(regular_pr_with_auto_merge, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(disable_decision.should_enable_auto_merge)
+        self.assertTrue(disable_decision.should_disable_auto_merge)
+
+        # Non-skipped IN_PROGRESS required checks on a non-protected PR still allow eager auto-merge.
+        active_pending_pr = make_pr(
+            changed_files=("README.md",),
+            merge_state_status="BLOCKED",
+            auto_merge_enabled=False,
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": None,
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+            ),
+        )
+        active_decision = audit.classify_pr(active_pending_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertTrue(active_decision.should_enable_auto_merge)
 
     def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
         protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
@@ -1081,13 +1307,13 @@ class ClassificationTest(unittest.TestCase):
         pending_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": None,
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1112,13 +1338,13 @@ class ClassificationTest(unittest.TestCase):
         failing_gate_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T11:00:00Z",
                 "completedAt": "2026-12-14T11:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1191,13 +1417,13 @@ class ClassificationTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1689,13 +1915,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1776,13 +2002,13 @@ class IdempotentActionsTest(unittest.TestCase):
         unapproved_checks = tuple(
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T10:00:00Z",
                 "completedAt": "2026-12-14T10:01:00Z",
             }
-            if c["name"] == "Sensitive Path Gate"
+            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
             else c
             for c in make_passing_checks()
         )
@@ -1843,7 +2069,7 @@ class IdempotentActionsTest(unittest.TestCase):
 
         client = UnprocessableOnFirstPrClient()
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr1 = make_pr(
             number=101,
@@ -2371,7 +2597,7 @@ class IdempotentActionsTest(unittest.TestCase):
             behind_by=0,
         )
         pending_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "OpenSim Live Gate"
+            c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
         pr_pending = make_pr(
             number=102,
@@ -3452,7 +3678,9 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     )
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
             if cmd[:3] == ["git", "cat-file", "-e"]:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                if cmd[3] == f"{fallback_base}^{{commit}}":
+                    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
             if cmd[:2] == ["git", "merge-tree"]:
                 self.assertEqual(cmd[-2], fallback_base)
                 self.assertEqual(cmd[-1], "FETCH_HEAD")
@@ -3486,6 +3714,214 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 for cmd in calls
             )
         )
+
+    def test_detect_conflicting_files_git_reuses_local_head_and_prepared_base_and_distinguishes_errors(
+        self,
+    ) -> None:
+        base_sha = "a" * 40
+        head_sha = "b" * 40
+        calls: list[list[str]] = []
+
+        def fake_run_clean(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "cat-file", "-e"] and cmd[3] == f"{head_sha}^{{commit}}":
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-tree"]:
+                self.assertEqual(cmd[-2], base_sha)
+                self.assertEqual(cmd[-1], head_sha)
+                return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run_clean):
+            result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="stale",
+                pr_number=88,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+
+        self.assertEqual(result, ())
+        self.assertFalse(any("fetch" in cmd for cmd in calls))
+        self.assertFalse(any("--is-shallow-repository" in cmd for cmd in calls))
+
+        def fake_run_fetch_error(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="network timeout\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=fake_run_fetch_error),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            err_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+                return_none_on_error=True,
+            )
+            compat_result = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha=base_sha,
+                pr_number=89,
+                head_sha=head_sha,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha=base_sha,
+                fetch_base_ref=False,
+            )
+
+        self.assertIsNone(err_result)
+        self.assertEqual(compat_result, ())
+        self.assertIn("PR #89", stderr_buf.getvalue())
+
+    def test_pass1_detects_unknown_pr_conflicts_locally_and_reuses_base_and_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            audit_clone = tmp / "audit_clone"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            (work / "clean.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt", "clean.txt")
+            git(work, "commit", "-m", "base")
+            base_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+            git(tmp, "clone", bare_origin.as_uri(), str(audit_clone))
+
+            # PR #5639: conflicting, behind_by=0 on snapshot (tests base SHA resolution even when behind_by==0).
+            git(work, "checkout", "-b", "pr-5639")
+            (work / "shared.txt").write_text("pr 5639 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5639 change")
+            pr_5639_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5639/head")
+
+            # PR #5561: conflicting, behind_by=1 on snapshot (tests reusing head_sha fetched by behind-by check).
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5561")
+            (work / "shared.txt").write_text("pr 5561 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5561 change")
+            pr_5561_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5561/head")
+
+            # PR #5562: clean non-conflicting UNKNOWN PR carrying stale merge-conflict label.
+            git(work, "checkout", base_sha)
+            git(work, "checkout", "-b", "pr-5562")
+            (work / "clean.txt").write_text("pr 5562 clean change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 5562 clean change")
+            pr_5562_head = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/5562/head")
+
+            # Advance main with conflicting edit to shared.txt.
+            git(work, "checkout", "main")
+            (work / "shared.txt").write_text("main conflicting change\n", encoding="utf-8")
+            git(work, "commit", "-am", "main conflicting change")
+            git(work, "push", "origin", "main")
+
+            pr_5639 = make_pr(
+                number=5639,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5639_head,
+            )
+            pr_5561 = make_pr(
+                number=5561,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=1,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5561_head,
+            )
+            pr_5562 = make_pr(
+                number=5562,
+                mergeable="UNKNOWN",
+                merge_state_status="UNKNOWN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=base_sha,
+                head_ref_oid=pr_5562_head,
+                labels=(audit.LABEL_MERGE_CONFLICT,),
+            )
+
+            recorded_git_cmds: list[list[str]] = []
+            real_run = subprocess.run
+
+            def spy_run(cmd: Any, *args: Any, **kwargs: Any) -> Any:
+                if isinstance(cmd, list) and cmd and cmd[0] == "git":
+                    recorded_git_cmds.append(list(cmd))
+                return real_run(cmd, *args, **kwargs)
+
+            client = RecordingClient()
+            with mock.patch.object(audit.subprocess, "run", side_effect=spy_run):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr_5639, pr_5561, pr_5562),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=str(audit_clone),
+                    sensitive_policy={},
+                )
+
+            by_num = {r["number"]: r for r in results}
+            self.assertEqual(by_num[5639]["classification"], "conflicting")
+            self.assertEqual(by_num[5639]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5639]["desired_labels"])
+            self.assertEqual(by_num[5561]["classification"], "conflicting")
+            self.assertEqual(by_num[5561]["conflicting_files"], ["shared.txt"])
+            self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[5561]["desired_labels"])
+            # Clean UNKNOWN PR #5562 confirmed zero conflicts locally -> safe to remove merge-conflict.
+            self.assertEqual(by_num[5562]["classification"], "waiting")
+            self.assertIn(("remove_label", 5562, audit.LABEL_MERGE_CONFLICT), client.calls)
+
+            # Base ref origin/main fetched only once across all 3 PRs.
+            base_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
+                and len(cmd) == 5
+                and cmd[4].startswith("+refs/heads/main:")
+            ]
+            self.assertEqual(len(base_fetches), 1)
+            # PR #5561 head fetched once (for behind-by) and reused by detect_conflicting_files_git.
+            pr_5561_fetches = [
+                cmd
+                for cmd in recorded_git_cmds
+                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/5561/head"]
+            ]
+            self.assertEqual(len(pr_5561_fetches), 1)
 
     @staticmethod
     def _build_merge_commit_repo(
@@ -4327,7 +4763,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4343,7 +4779,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4356,7 +4792,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-18T10:00:00Z",
@@ -4372,7 +4808,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "IN_PROGRESS",
                 "conclusion": None,
                 "startedAt": "2026-12-18T10:16:00Z",
@@ -5381,7 +5817,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.token = token
                 created_clients.append((repo, token))
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         def fake_audit_pull_requests(**kwargs: Any) -> list[dict[str, Any]]:
@@ -5447,7 +5888,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.token = token
                 created_clients.append((repo, token))
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         def fake_audit_pull_requests(**kwargs: Any) -> list[dict[str, Any]]:
@@ -5635,7 +6081,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return []
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -5758,7 +6209,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     check_contexts=(
                         {
                             "__typename": "CheckRun",
-                            "name": "Sensitive Path Gate",
+                            "name": "sensitive-path-gate / Sensitive Path Gate",
                             "status": active_status,
                             "conclusion": None,
                             "startedAt": "2026-12-22T11:55:00Z" if active_status == "IN_PROGRESS" else None,
@@ -6883,11 +7334,23 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 if method == "GET":
                     return {
                         "workflow_runs": [
-                            {"id": 101, "event": "pull_request", "status": "in_progress"},
-                            {"id": 102, "event": "pull_request", "status": "queued"},
-                            {"id": 103, "event": "pull_request", "status": "completed"},
-                            {"id": 104, "event": "push", "status": "in_progress"},
-                            {"id": 105, "event": "pull_request", "status": "waiting"},
+                            {"id": 101, "event": "pull_request", "status": "in_progress", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 102, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 103, "event": "pull_request", "status": "completed", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 104, "event": "push", "status": "in_progress", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 105, "event": "pull_request", "status": "waiting", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}]},
+                            {"id": 106, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3971, "head": {"sha": "abc123"}}]},
+                            {"id": 107, "event": "pull_request", "status": "queued", "head_sha": "different",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "different"}}]},
+                            {"id": 108, "event": "pull_request", "status": "queued", "head_sha": "abc123", "pull_requests": []},
+                            {"id": 109, "event": "pull_request", "status": "queued", "head_sha": "abc123",
+                             "pull_requests": [{"number": 3970, "head": {"sha": "abc123"}}, {"number": 3971, "head": {"sha": "abc123"}}]},
                         ]
                     }
                 if url.endswith("/105/cancel"):
@@ -6903,6 +7366,34 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(any(url.endswith("/101/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/102/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/105/cancel") for url in post_urls))
+
+    def test_fork_title_and_file_overlap_cannot_suppress_same_repo_pr(self) -> None:
+        files = ("app/A.kt", "app/B.kt", "app/C.kt")
+        fork = make_pr(number=3969, title="Fix inventory sync", changed_files=files, is_cross_repository=True)
+        target = make_pr(number=3970, title="Fix inventory sync", changed_files=files)
+        candidate = audit.DuplicatePrCandidate(
+            number=fork.number, title=fork.title, base_ref_name=fork.base_ref_name,
+            is_draft=False, in_merge_queue=False, changed_files=fork.changed_files,
+            files_complete=True, mergeable="MERGEABLE", is_cross_repository=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
+        self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
+        same_repo = make_pr(number=3971, title="Fix inventory sync", changed_files=files)
+        self.assertIn(same_repo.number, audit.detect_duplicate_prs([target, fork, same_repo]))
+
+    def test_fork_replacement_title_cannot_supersede_unrelated_pr(self) -> None:
+        target = make_pr(number=3970, title="Fix inventory sync", changed_files=("app/A.kt",))
+        fork = make_pr(
+            number=3990, title="Unrelated feature (Supersedes #3970)",
+            changed_files=("app/B.kt",), is_cross_repository=True,
+        )
+        candidate = audit.DuplicatePrCandidate(
+            number=fork.number, title=fork.title, base_ref_name=fork.base_ref_name,
+            is_draft=False, in_merge_queue=False, changed_files=fork.changed_files,
+            files_complete=True, mergeable="MERGEABLE", is_cross_repository=True,
+        )
+        self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
+        self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
 
     def test_dry_run_flags_duplicates_and_superseded_closure_without_mutating(self) -> None:
         pr_3845 = make_pr(number=3845, node_id="PR_3845", title="Refactor voice controls")
@@ -7158,7 +7649,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "opensim-live-OpenSim Live Tests-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
         )
-        opensim_job = opensim_wf["jobs"]["opensim-live-gate"]
+        opensim_caller = opensim_wf["jobs"]["opensim-live"]
+        self.assertEqual(opensim_caller.get("uses"), "./.github/workflows/reusable-opensim-live.yml")
+        opensim_caller_if = str(opensim_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", opensim_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", opensim_caller_if)
+        self.assertIn("github.event.label.name == 'run-opensim-benchmarks'", opensim_caller_if)
+
+        reusable_opensim_wf = load_wf(".github/workflows/reusable-opensim-live.yml")
+        opensim_job = reusable_opensim_wf["jobs"]["opensim-live-gate"]
         self.assertNotIn("duplicate-pr", str(opensim_job.get("if") or ""))
         self.assertNotIn("labeled", str(opensim_job.get("if") or ""))
         first_opensim_step = opensim_job["steps"][0]
@@ -7224,7 +7724,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "sensitive-path-gate-42",
         )
-        sensitive_job = sensitive_wf["jobs"]["sensitive-path-gate"]
+        sensitive_caller = sensitive_wf["jobs"]["sensitive-path-gate"]
+        self.assertEqual(sensitive_caller.get("uses"), "./.github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_caller_if = str(sensitive_caller.get("if") or "")
+        self.assertIn("github.event.action != 'labeled'", sensitive_caller_if)
+        self.assertIn("github.event.action != 'unlabeled'", sensitive_caller_if)
+        self.assertIn("github.event.label.name == 'duplicate-pr'", sensitive_caller_if)
+
+        reusable_sensitive_wf = load_wf(".github/workflows/reusable-sensitive-path-gate.yml")
+        sensitive_job = reusable_sensitive_wf["jobs"]["sensitive-path-gate"]
         self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
         self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
         first_sensitive_step = sensitive_job["steps"][0]
@@ -7731,7 +8239,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "Sensitive Path Gate",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -7747,7 +8255,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             },
             {
                 "__typename": "CheckRun",
-                "name": "OpenSim Live Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-24T10:00:00Z",
@@ -7769,7 +8277,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check_contexts=(
                 {
                     "__typename": "CheckRun",
-                    "name": "Sensitive Path Gate",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
                     "status": "COMPLETED",
                     "conclusion": "FAILURE",
                     "startedAt": "2026-12-24T10:00:00Z",
@@ -7785,7 +8293,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 },
                 {
                     "__typename": "CheckRun",
-                    "name": "OpenSim Live Gate",
+                    "name": "opensim-live / OpenSim Live Gate",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
                     "startedAt": "2026-12-24T10:00:00Z",
@@ -7840,6 +8348,215 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.assertEqual([r["number"] for r in results], [101, 102, 103, 104])
                 self.assertEqual(stats["branch_updates_triggered"], cap)
                 self.assertEqual(stats["stale_skipped_cap"], 4 - cap)
+
+    def test_skipped_only_stalled_pr_qualifies_for_tier1_stall_recovery_and_respects_edge_cases(self) -> None:
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+        sensitive_policy = {"ci": [".github/workflows/**"]}
+        skipped_draft_era_checks = (
+            {
+                "__typename": "CheckRun",
+                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "opensim-live / OpenSim Live Gate",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED",
+                "startedAt": "2026-12-26T10:00:00Z",
+                "completedAt": "2026-12-26T10:00:01Z",
+            },
+        )
+
+        # Non-draft PR with only draft-era SKIPPED checks qualifies for manual and automatic stall recovery.
+        skipped_stalled_pr = make_pr(
+            number=303,
+            behind_by=40,
+            head_ref_oid="3" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        skipped_decision = audit.classify_pr(
+            skipped_stalled_pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy=sensitive_policy,
+        )
+        self.assertFalse(skipped_decision.is_excluded)
+        self.assertEqual(skipped_decision.classification, "waiting")
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=False,
+            )
+        )
+        self.assertTrue(
+            audit.is_zero_check_stalled_pr(
+                skipped_stalled_pr,
+                skipped_decision,
+                now=now,
+                grace_minutes=15.0,
+                recover_stalled=False,
+                allow_auto_recover=True,
+            )
+        )
+        self.assertEqual(
+            audit.branch_refresh_priority_key(
+                skipped_stalled_pr,
+                skipped_decision,
+                is_zero_check_stalled=True,
+            )[0],
+            1,
+        )
+
+        # Edge cases that must NOT qualify as stalled: draft PR, SKIPPED + FAILURE, SKIPPED + IN_PROGRESS.
+        draft_skipped_pr = make_pr(
+            number=305,
+            is_draft=True,
+            behind_by=40,
+            head_ref_oid="5" * 40,
+            check_contexts=skipped_draft_era_checks,
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        draft_decision = audit.classify_pr(draft_skipped_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                draft_skipped_pr,
+                draft_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_failure_pr = make_pr(
+            number=306,
+            behind_by=40,
+            head_ref_oid="6" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:05:00Z",
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_failure_decision = audit.classify_pr(mixed_failure_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_failure_pr,
+                mixed_failure_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        mixed_active_pr = make_pr(
+            number=307,
+            behind_by=40,
+            head_ref_oid="7" * 40,
+            check_contexts=(
+                skipped_draft_era_checks[0],
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                    "startedAt": "2026-12-26T11:55:00Z",
+                    "completedAt": None,
+                },
+            ),
+            head_commit_committed_at="2026-12-26T11:00:00Z",
+        )
+        mixed_active_decision = audit.classify_pr(mixed_active_pr, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertFalse(
+            audit.is_zero_check_stalled_pr(
+                mixed_active_pr,
+                mixed_active_decision,
+                now=now,
+                recover_stalled=True,
+                allow_auto_recover=True,
+            )
+        )
+
+        # End-to-end Tier 1 ordering in audit_pull_requests:
+        # Tier 0 (passing #304) -> Tier 1 (skipped-check stalled #303) -> Tier 2 (failing #302) -> Tier 3 (excluded #301).
+        excluded_pr = make_pr(
+            number=301,
+            behind_by=40,
+            head_ref_oid="1" * 40,
+            changed_files=(".github/workflows/ci.yml",),
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "sensitive-path-gate / Sensitive Path Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:01:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "verify / Verify Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+                {
+                    "__typename": "CheckRun",
+                    "name": "opensim-live / OpenSim Live Gate",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                    "startedAt": "2026-12-26T10:00:00Z",
+                    "completedAt": "2026-12-26T10:02:00Z",
+                },
+            ),
+        )
+        failing_pr = make_pr(
+            number=302,
+            behind_by=40,
+            head_ref_oid="2" * 40,
+            check_contexts=self._failing_checks(),
+        )
+        passing_pr = make_pr(
+            number=304,
+            behind_by=40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        stats: dict[str, int] = {}
+        audit.audit_pull_requests(
+            client=client,
+            pull_requests=(excluded_pr, failing_pr, skipped_stalled_pr, passing_pr),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy=sensitive_policy,
+            max_branch_updates=4,
+            now=now,
+            branch_update_client=branch_client,
+            auto_recover_stalled_max=3,
+            auto_recover_stalled_grace_minutes=15.0,
+            audit_stats=stats,
+        )
+        updated_order = [c[1] for c in branch_client.calls if c[0] == "update_branch"]
+        self.assertEqual(updated_order, [304, 303, 302, 301])
+        self.assertEqual(stats["branch_updates_triggered"], 4)
 
     def test_recency_fair_scheduling_within_equal_tier_avoids_starvation(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
@@ -7984,6 +8701,142 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[303]["desired_labels"])
         self.assertFalse(by_num[301]["branch_updated"])
 
+    def test_pass2a_rechecks_unknown_without_branch_update_client_and_includes_missing_checks(
+        self,
+    ) -> None:
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        class RecheckClient(RecordingClient):
+            def __init__(self, responses: dict[int, tuple[str, str]]) -> None:
+                super().__init__()
+                self.responses = responses
+                self.rechecked: list[int] = []
+
+            def fetch_pull_request_mergeability(
+                self, pr_number: int, *, expected_head_oid: str = ""
+            ) -> tuple[str, str] | None:
+                self.rechecked.append(pr_number)
+                return self.responses.get(pr_number)
+
+        # #311: non-stale (behind_by=0), missing checks, UNKNOWN -> eligible for Pass 2a even with branch_update_client=None.
+        pr_missing_checks = make_pr(
+            number=311,
+            behind_by=0,
+            head_ref_oid="1" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(),
+        )
+        # #312: non-stale (behind_by=2), passing checks, UNKNOWN -> resolves MERGEABLE + CLEAN.
+        pr_passing_non_stale = make_pr(
+            number=312,
+            behind_by=2,
+            head_ref_oid="2" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=make_passing_checks(),
+        )
+        # #313: actively pending check -> excluded from Pass 2a.
+        pr_active_check = make_pr(
+            number=313,
+            behind_by=30,
+            head_ref_oid="3" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=(
+                {
+                    "__typename": "CheckRun",
+                    "name": "Build & Unit Tests",
+                    "status": "IN_PROGRESS",
+                    "conclusion": None,
+                },
+            ),
+        )
+        # #314: failing checks, UNKNOWN -> lower priority than passing/missing-check PRs.
+        pr_failing = make_pr(
+            number=314,
+            behind_by=30,
+            head_ref_oid="4" * 40,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            check_contexts=self._failing_checks(),
+        )
+
+        client = RecheckClient(
+            {
+                311: ("CONFLICTING", "DIRTY"),
+                312: ("MERGEABLE", "CLEAN"),
+                314: ("MERGEABLE", "BEHIND"),
+            }
+        )
+        stats: dict[str, int] = {}
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=(pr_missing_checks, pr_passing_non_stale, pr_active_check, pr_failing),
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            max_branch_updates=0,
+            max_unknown_mergeable_rechecks=2,
+            now=now,
+            branch_update_client=None,
+            audit_stats=stats,
+        )
+        # #311 and #312 (tier 0) prioritized ahead of #314 (tier 2); #313 excluded due to active check.
+        self.assertEqual(client.rechecked, [311, 312])
+        self.assertEqual(stats["unknown_mergeable_rechecked"], 2)
+        by_num = {r["number"]: r for r in results}
+        self.assertEqual(by_num[311]["classification"], "conflicting")
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, by_num[311]["desired_labels"])
+        self.assertEqual(by_num[312]["classification"], "queue-eligible")
+
+    def test_merge_conflict_label_preserved_when_unknown_persists_after_local_git_failure(
+        self,
+    ) -> None:
+        # 1. Direct plan_actions check: UNKNOWN + local_conflict_check_clean=False keeps merge-conflict.
+        pr_unknown = make_pr(
+            number=5639,
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+            behind_by=0,
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+        )
+        decision = audit.classify_pr(pr_unknown, audit.DEFAULT_REQUIRED_CHECKS, sensitive_policy={})
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, decision.desired_labels)
+
+        plan_unverified = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=False,
+        )
+        self.assertNotIn(audit.LABEL_MERGE_CONFLICT, plan_unverified.labels_to_remove)
+        self.assertIn(audit.LABEL_STALE_BRANCH, plan_unverified.labels_to_remove)
+
+        plan_clean = audit.plan_actions(
+            pr_unknown,
+            decision,
+            local_conflict_check_clean=True,
+        )
+        self.assertIn(audit.LABEL_MERGE_CONFLICT, plan_clean.labels_to_remove)
+
+        # 2. End-to-end audit_pull_requests: local git fetch/merge-tree failure returns None -> label preserved.
+        client = RecordingClient()
+        with (
+            mock.patch.object(audit, "_ensure_unshallow_git", return_value=True),
+            mock.patch.object(audit, "_resolve_base_sha_git", return_value="a" * 40),
+            mock.patch.object(audit, "detect_conflicting_files_git", return_value=None),
+        ):
+            audit.audit_pull_requests(
+                client=client,
+                pull_requests=(pr_unknown,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                repo_root="/tmp/fake-repo",
+                sensitive_policy={},
+            )
+        self.assertNotIn(("remove_label", 5639, audit.LABEL_MERGE_CONFLICT), client.calls)
+        self.assertIn(("remove_label", 5639, audit.LABEL_STALE_BRANCH), client.calls)
+
     def test_automatic_zero_check_stall_recovery_grace_window_cap_and_cooldown(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
         # #401: zero checks, committed 5m ago (within 15m grace window -> skip)
@@ -8093,7 +8946,12 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return [stale_pr]
 
             def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
@@ -8297,6 +9155,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                     "GITHUB_EVENT_NAME": event_name,
                     "GITHUB_STEP_SUMMARY": str(summary_file),
                     "GH_TOKEN": "gh-default-token",
+                    "APP_CONFIGURED": "true" if app_token else "false",
                     "APP_BRANCH_UPDATE_TOKEN": app_token,
                     "SECRET_BRANCH_UPDATE_TOKEN": "",
                     "SECRET_PR_AUTOMATION_TOKEN": "",
@@ -8434,7 +9293,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             def verify_repository_access(self) -> dict[str, Any]:
                 recorded_requests.append(("GET", f"{self.api_base}/repos/{self.owner}/{self.name}", self.token))
                 if self.token == "bad-token":
-                    raise RuntimeError("GitHub API GET ... failed (401): Bad credentials")
+                    raise RuntimeError("GitHub API GET ... failed (401): synthetic-response-body")
                 return {"full_name": self.repo, "permissions": {"push": True}}
 
         # 1. Valid non-GITHUB_TOKEN succeeds with a single read-only GET.
@@ -8510,7 +9369,8 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         ):
             rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
         self.assertEqual(rc, 1)
-        self.assertIn("401", err.getvalue())
+        self.assertIn("unable to verify exact repository and explicit write permission", err.getvalue())
+        self.assertNotIn("synthetic-response-body", err.getvalue())
         self.assertNotIn("bad-token", err.getvalue())
 
         # 5. Real GitHubClient.verify_repository_access rejects permissions.push == False.
@@ -8547,7 +9407,12 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 self.repo = repo
                 self.token = token
 
-            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
                 return [conflict_pr, stale_pr]
 
             def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
@@ -8643,18 +9508,188 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         app_step = app_token_steps[0]
         app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
         self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
-        self.assertTrue(app_step.get("continue-on-error"))
+        self.assertFalse(app_step.get("continue-on-error", False))
         self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
         self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
         self.assertEqual(app_step["with"]["permission-contents"], "write")
         self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
 
+        job = wf["jobs"]["prune-branches"]
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", job["if"])
+        checkout = steps[0]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        self.assertFalse(checkout["with"]["persist-credentials"])
         prune_step = steps[-1]
-        self.assertEqual(
-            prune_step["env"]["PR_CREATE_TOKEN"],
-            "${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
+        self.assertEqual(prune_step["env"]["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(prune_step["env"]["APP_PR_CREATE_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(prune_step["env"]["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertNotIn("PR_CREATE_TOKEN", prune_step["env"])
+        self.assertIn("--verify-refresh-token", prune_step["run"])
+
+    def test_pr_branch_cleanup_workflow_shares_pinned_github_app_token(self) -> None:
+        cleanup_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(cleanup_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
         )
-        self.assertNotIn("github.token", str(prune_step["env"]["PR_CREATE_TOKEN"]))
+        wf = json.loads(ruby_extract.stdout)
+        steps = wf["jobs"]["post-merge-push-guard"]["steps"]
+
+        app_creds_steps = [s for s in steps if s.get("id") == "app-creds"]
+        self.assertEqual(len(app_creds_steps), 1)
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_ID"],
+            "${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}",
+        )
+        self.assertEqual(
+            app_creds_steps[0]["env"]["PR_AUDIT_APP_PRIVATE_KEY"],
+            "${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}",
+        )
+
+        # Verify app-creds fails closed when only one App credential is configured.
+        app_creds_script = app_creds_steps[0]["run"]
+        for app_id, private_key, expected_rc, expected_out in (
+            ("12345", "pem-key", 0, "configured=true"),
+            ("", "", 0, "configured=false"),
+            ("12345", "", 1, ""),
+            ("", "pem-key", 1, ""),
+        ):
+            with self.subTest(app_id=bool(app_id), private_key=bool(private_key)):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    out_file = Path(tmpdir) / "github_output"
+                    out_file.write_text("", encoding="utf-8")
+                    proc = subprocess.run(
+                        ["bash", "-c", app_creds_script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GITHUB_OUTPUT": str(out_file),
+                            "PR_AUDIT_APP_ID": app_id,
+                            "PR_AUDIT_APP_PRIVATE_KEY": private_key,
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc, proc.stdout + proc.stderr)
+                    if expected_rc == 0:
+                        self.assertEqual(out_file.read_text(encoding="utf-8").strip(), expected_out)
+                    else:
+                        self.assertIn("Incomplete GitHub App configuration", proc.stdout + proc.stderr)
+
+        app_token_steps = [
+            s
+            for s in steps
+            if str(s.get("uses") or "").startswith("actions/create-github-app-token@")
+        ]
+        self.assertEqual(len(app_token_steps), 1)
+        app_step = app_token_steps[0]
+        app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
+        self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertFalse(app_step.get("continue-on-error", False))
+        self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
+        self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
+        self.assertEqual(app_step["with"]["permission-contents"], "write")
+        self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
+
+        checkout = steps[0]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        self.assertFalse(checkout["with"]["persist-credentials"])
+
+        guard_step = steps[-1]
+        self.assertEqual(guard_step["env"]["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(guard_step["env"]["APP_PR_CREATE_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(guard_step["env"]["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertNotIn("PR_CREATE_TOKEN", guard_step["env"])
+        self.assertIn("--verify-refresh-token", guard_step["run"])
+
+
+class RefreshCredentialVerificationTest(unittest.TestCase):
+    def test_configured_app_cannot_silently_fallback_in_either_workflow(self) -> None:
+        for workflow, begin, finish, selected, app_var in (
+            ("branch-hygiene.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-branch-cleanup.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-audit.yml", 'BRANCH_UPDATE_TOKEN=""', "unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "BRANCH_UPDATE_TOKEN", "APP_BRANCH_UPDATE_TOKEN"),
+        ):
+            source = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+            self.assertNotIn("continue-on-error: true", source)
+            self.assertIn("Incomplete GitHub App configuration", source)
+            start = source.index("          " + begin)
+            end = source.index("          " + finish, start) + len("          " + finish)
+            selection = "\n".join(line[10:] for line in source[start:end].splitlines())
+            script = "set -euo pipefail\n" + selection + f'\nprintf "%s" "${{{selected}}}"\n'
+            for configured, app_token, pat_token, expected, status in (
+                ("true", "", "dummy-pat", "", 1),
+                ("true", "dummy-app", "dummy-pat", "dummy-app", 0),
+                ("false", "", "dummy-pat", "dummy-pat", 0),
+                ("false", "", "", "", 0),
+            ):
+                with self.subTest(workflow=workflow, configured=configured, pat=bool(pat_token), status=status):
+                    proc = subprocess.run(
+                        ["bash", "-c", script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "GH_TOKEN": "default-github-token",
+                            "APP_CONFIGURED": configured,
+                            app_var: app_token,
+                            "SECRET_PR_AUTOMATION_TOKEN": pat_token,
+                            "SECRET_BRANCH_UPDATE_TOKEN": "",
+                        },
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(proc.returncode, status, proc.stderr)
+                    if status == 0:
+                        self.assertEqual(proc.stdout, expected)
+                        self.assertNotEqual(proc.stdout, "default-github-token")
+                    else:
+                        self.assertNotIn("dummy-pat", proc.stdout + proc.stderr)
+
+    def test_exact_repository_positive_write_permission_is_required(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="dummy-token")
+        valid = {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": True}}
+        with mock.patch.object(client, "_request_json", return_value=valid) as request:
+            client.verify_repository_access()
+            request.assert_called_once_with("GET", "https://api.github.com/repos/Kaleaon/Linkpoint-Android")
+        for payload in (
+            {"full_name": "Other/Linkpoint-Android", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Other", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Linkpoint-Android"},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": False}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": None}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": "true"}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": 1}},
+        ):
+            with self.subTest(payload=payload), mock.patch.object(client, "_request_json", return_value=payload):
+                with self.assertRaises(RuntimeError):
+                    client.verify_repository_access()
+
+    def test_preflight_never_uses_job_credential_or_logs_api_response(self) -> None:
+        args = ["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"]
+        for env in ({"GH_TOKEN": "dummy-job"}, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-job"}):
+            with mock.patch.dict(audit.os.environ, env, clear=True), mock.patch.object(audit, "GitHubClient") as client:
+                self.assertEqual(audit.main(args), 1)
+                client.assert_not_called()
+        with (
+            mock.patch.dict(audit.os.environ, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-distinct"}, clear=True),
+            mock.patch.object(audit.GitHubClient, "verify_repository_access", side_effect=RuntimeError("dummy-response-body")),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(audit.main(args), 1)
+            self.assertNotIn("dummy-response-body", err.getvalue())
+            self.assertNotIn("dummy-distinct", err.getvalue())
 
 
 class DraftPullRequestAuditTests(unittest.TestCase):
@@ -8928,6 +9963,372 @@ class DraftPullRequestAuditTests(unittest.TestCase):
         summary = audit.format_step_summary(results, dry_run=False)
         self.assertIn("No open non-draft pull requests found.", summary)
         self.assertIn("### Draft Pull Requests", summary)
+
+    def test_refresh_credential_readiness_checklist_and_non_blocking_exit(self) -> None:
+        summary = audit.format_step_summary(
+            [],
+            dry_run=False,
+            branch_update_token_configured=False,
+            branch_update_token_source="unset",
+            stale_skipped_missing_token=42,
+            require_branch_update_token=False,
+            app_credential_status="unset",
+            branch_update_token_status="unset",
+            pr_automation_token_status="unset",
+        )
+        self.assertIn("### Refresh Credential Readiness", summary)
+        self.assertIn("| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `unset` |", summary)
+        self.assertIn("| `BRANCH_UPDATE_TOKEN` | 2 (Fine-grained PAT fallback) | `unset` |", summary)
+        self.assertIn("| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `unset` |", summary)
+        self.assertIn("Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **42**", summary)
+        self.assertIn("disabled (non-blocking; `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false`)", summary)
+        self.assertIn("Onboarding checklist (`docs/AUTO-PUBLISH.md`)", summary)
+
+        active_summary = audit.format_step_summary(
+            [],
+            dry_run=False,
+            branch_update_token_configured=True,
+            branch_update_token_source="github-app",
+            stale_skipped_missing_token=0,
+            require_branch_update_token=True,
+            app_credential_status="configured",
+            branch_update_token_status="unset",
+            pr_automation_token_status="configured",
+        )
+        self.assertIn("| `PR_AUDIT_APP_ID` / `PR_AUDIT_APP_PRIVATE_KEY` | 1 (Recommended — GitHub App) | `active` |", active_summary)
+        self.assertIn("| `PR_AUTOMATION_TOKEN` | 3 (Legacy PAT fallback) | `configured` |", active_summary)
+        self.assertIn("enabled (`PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true`)", active_summary)
+        self.assertNotIn("Onboarding checklist (`docs/AUTO-PUBLISH.md`)", active_summary)
+
+        # Verify main() exits 0 without refresh credentials when --require-branch-update-token is omitted
+        # and writes the structured readiness checklist with exact stale_skipped_missing_token count.
+        stale_pr = make_pr(
+            number=7001,
+            is_draft=False,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=25,
+            head_ref_name="dot/stale-refresh",
+            check_contexts=make_passing_checks(),
+        )
+        fake_client = RecordingClient()
+        fake_client.fetch_open_pull_requests = lambda **kwargs: [stale_pr]  # type: ignore[method-assign]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "step-summary.md"
+            env = {
+                "GH_TOKEN": "gh-default-token",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+            with (
+                mock.patch.dict(audit.os.environ, env, clear=True),
+                mock.patch.object(audit, "GitHubClient", return_value=fake_client),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                rc = audit.main(
+                    [
+                        "--repo",
+                        "Kaleaon/Linkpoint-Android",
+                        "--ruleset",
+                        str(REPO_ROOT / ".github/rulesets/main-protection.json"),
+                        "--repo-root",
+                        str(REPO_ROOT),
+                        "--dry-run",
+                        "--app-credential-status",
+                        "unset",
+                        "--branch-update-token-status",
+                        "unset",
+                        "--pr-automation-token-status",
+                        "unset",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            written = summary_file.read_text(encoding="utf-8")
+            self.assertIn("### Refresh Credential Readiness", written)
+            self.assertIn("Eligible stale PRs skipped (`stale_skipped_missing_token`)**: **1**", written)
+
+        wf_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        self.assertIn('--app-credential-status "${APP_CREDENTIAL_STATUS}"', wf_text)
+        self.assertIn('--branch-update-token-status "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"', wf_text)
+        self.assertIn('--pr-automation-token-status "${PR_AUTOMATION_TOKEN_SLOT_STATUS}"', wf_text)
+
+
+class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
+    def test_count_first_parent_behind_by_git_reuses_local_commit_without_git_fetch(self) -> None:
+        recorded_cmds: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            recorded_cmds.append(list(cmd))
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-base"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="c" * 40 + "\n", stderr="")
+            if cmd[:2] == ["git", "rev-list"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="7\n", stderr="")
+            raise AssertionError(f"Unexpected git command (expected no fetch): {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run):
+            behind = audit.count_first_parent_behind_by_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=4201,
+                head_sha="b" * 40,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha="a" * 40,
+                fetch_base_ref=False,
+            )
+
+        self.assertEqual(behind, 7)
+        self.assertEqual(
+            recorded_cmds,
+            [
+                ["git", "cat-file", "-e", f"{'b' * 40}^{{commit}}"],
+                ["git", "merge-base", "a" * 40, "b" * 40],
+                ["git", "rev-list", "--first-parent", "--count", f"{'c' * 40}..{'a' * 40}"],
+            ],
+        )
+
+    def test_count_first_parent_behind_by_git_fetches_pr_head_when_missing_locally(self) -> None:
+        recorded_cmds: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            recorded_cmds.append(list(cmd))
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="missing")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-base"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="c" * 40 + "\n", stderr="")
+            if cmd[:2] == ["git", "rev-list"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="12\n", stderr="")
+            raise AssertionError(f"Unexpected git command: {cmd}")
+
+        with mock.patch.object(audit.subprocess, "run", side_effect=fake_run):
+            behind = audit.count_first_parent_behind_by_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=4202,
+                head_sha="b" * 40,
+                base_ref="main",
+                ensure_unshallow=False,
+                resolved_base_sha="a" * 40,
+                fetch_base_ref=False,
+            )
+
+        self.assertEqual(behind, 12)
+        self.assertEqual(
+            recorded_cmds,
+            [
+                ["git", "cat-file", "-e", f"{'b' * 40}^{{commit}}"],
+                ["git", "fetch", "--no-tags", "origin", "pull/4202/head"],
+                ["git", "merge-base", "a" * 40, "FETCH_HEAD"],
+                ["git", "rev-list", "--first-parent", "--count", f"{'c' * 40}..{'a' * 40}"],
+            ],
+        )
+
+    def test_fetch_open_pull_requests_skip_compare_skips_non_draft_and_keeps_draft(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        compare_calls: list[tuple[str, str]] = []
+
+        def fake_graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "repository": {
+                    "pullRequests": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "id": "PR_draft_7101",
+                                "number": 7101,
+                                "title": "Draft PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/7101",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "octocat"},
+                                "isDraft": True,
+                                "isCrossRepository": False,
+                                "mergeable": "MERGEABLE",
+                                "mergeStateStatus": "BEHIND",
+                                "reviewDecision": "",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "draft/7101",
+                                "headRefOid": "2" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": []},
+                                "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "commits": {"nodes": []},
+                            },
+                            {
+                                "id": "PR_ready_7102",
+                                "number": 7102,
+                                "title": "Ready PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/7102",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "octocat"},
+                                "isDraft": False,
+                                "isCrossRepository": False,
+                                "mergeable": "MERGEABLE",
+                                "mergeStateStatus": "BEHIND",
+                                "reviewDecision": "APPROVED",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "fix/7102",
+                                "headRefOid": "3" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": []},
+                                "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [{"path": "a.kt"}]},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "commits": {"nodes": []},
+                            },
+                        ],
+                    }
+                }
+            }
+
+        def fake_compare(base_ref: str, head_sha: str) -> int:
+            compare_calls.append((base_ref, head_sha))
+            return 25
+
+        with (
+            mock.patch.object(client, "graphql", side_effect=fake_graphql),
+            mock.patch.object(client, "fetch_compare_behind_by", side_effect=fake_compare),
+        ):
+            snapshots = client.fetch_open_pull_requests(base_branch="main", skip_compare=True)
+
+        self.assertEqual(len(snapshots), 2)
+        self.assertEqual(snapshots[0].number, 7101)
+        self.assertEqual(snapshots[0].behind_by, 25)
+        self.assertEqual(snapshots[1].number, 7102)
+        self.assertIsNone(snapshots[1].behind_by)
+        # Only the draft PR called /compare; the non-draft PR skipped it.
+        self.assertEqual(compare_calls, [("main", "2" * 40)])
+
+    def test_audit_pull_requests_falls_back_to_compare_when_skipped_and_git_returns_none(self) -> None:
+        compare_calls: list[tuple[str, str]] = []
+
+        class FallbackClient(RecordingClient):
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                compare_calls.append((base_ref, head_sha))
+                return 24
+
+        client = FallbackClient()
+        pr = make_pr(
+            number=7103,
+            mergeable="MERGEABLE",
+            merge_state_status="BEHIND",
+            behind_by=None,
+            base_ref_name="main",
+            base_ref_oid="1" * 40,
+            head_ref_oid="4" * 40,
+            check_contexts=make_passing_checks(),
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with redirect_stderr(io.StringIO()):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=tmpdir,
+                    sensitive_policy={},
+                )
+        self.assertEqual(compare_calls, [("main", "4" * 40)])
+        self.assertEqual(results[0]["behind_by"], 24)
+        self.assertIn(audit.LABEL_STALE_BRANCH, results[0]["desired_labels"])
+
+    def test_main_passes_skip_compare_based_on_repo_root(self) -> None:
+        captured_skip_compare: list[bool] = []
+
+        class CaptureClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(
+                self,
+                base_branch: str,
+                pr_number: int | None = None,
+                skip_compare: bool = False,
+            ) -> list[Any]:
+                captured_skip_compare.append(skip_compare)
+                return []
+
+        base_argv = [
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--ruleset",
+            str(RULESET_PATH),
+            "--sensitive-paths",
+            str(SENSITIVE_PATHS_FILE),
+        ]
+        with (
+            mock.patch.dict("os.environ", {"GH_TOKEN": "tok"}, clear=True),
+            mock.patch.object(audit, "GitHubClient", CaptureClient),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(audit.main(base_argv), 0)
+            self.assertEqual(audit.main([*base_argv, "--repo-root", ""]), 0)
+        self.assertEqual(captured_skip_compare, [True, False])
+
+    def test_dynamic_queue_telemetry_healthy_saturated_and_fail_open(self) -> None:
+        class HealthyClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                if status == "queued":
+                    return [
+                        {"id": 1, "path": ".github/workflows/ci.yml"},
+                        {"id": 2, "path": "dynamic/dependency-graph/auto-submission"},
+                    ]
+                return [{"id": 3, "path": ".github/workflows/pr-audit.yml"}]
+
+        healthy = audit.collect_dynamic_queue_telemetry(HealthyClient(), warning_threshold=10)
+        assert healthy is not None
+        self.assertEqual(healthy.total_queued, 2)
+        self.assertEqual(healthy.dynamic_queued, 1)
+        self.assertFalse(healthy.queue_saturated)
+        healthy_md = audit.format_step_summary([], dry_run=True, dynamic_queue_telemetry=healthy)
+        self.assertIn("### Actions Queue Health (`dynamic/*` Workflows)", healthy_md)
+        self.assertIn("`OK`", healthy_md)
+
+        class SaturatedClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                if status == "queued":
+                    return [
+                        *[{"id": i, "path": "dynamic/dependency-graph/auto-submission"} for i in range(1, 8)],
+                        *[{"id": i, "path": "dynamic/github-code-scanning/codeql"} for i in range(8, 13)],
+                        {"id": 99, "path": ".github/workflows/ci.yml"},
+                    ]
+                return [{"id": 100, "path": "dynamic/dependency-graph/auto-submission"}]
+
+        saturated = audit.collect_dynamic_queue_telemetry(SaturatedClient(), warning_threshold=10)
+        assert saturated is not None
+        self.assertEqual(saturated.total_queued, 13)
+        self.assertEqual(saturated.dynamic_queued, 12)
+        self.assertEqual(saturated.dynamic_in_progress, 1)
+        self.assertTrue(saturated.queue_saturated)
+        saturated_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=saturated)
+        self.assertIn("WARNING (queue saturated)", saturated_md)
+        self.assertIn(audit.CUTOVER_RUNBOOK_PATH, saturated_md)
+        self.assertIn(audit.DRAIN_WORKFLOW_PATH, saturated_md)
+
+        class FailingClient:
+            def fetch_workflow_runs_by_status(self, status: str) -> list[dict[str, Any]]:
+                raise RuntimeError("transient 502")
+
+        err_buf = io.StringIO()
+        with redirect_stderr(err_buf):
+            failed = audit.collect_dynamic_queue_telemetry(FailingClient(), warning_threshold=10)
+        assert failed is not None
+        self.assertIsNotNone(failed.error)
+        self.assertFalse(failed.queue_saturated)
+        failed_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=failed)
+        self.assertIn("unavailable (fail-open)", failed_md)
 
 
 if __name__ == "__main__":

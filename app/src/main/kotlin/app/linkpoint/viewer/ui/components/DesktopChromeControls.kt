@@ -56,6 +56,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -162,6 +164,7 @@ internal fun resolveDesktopSurfaceForegroundColor(
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
+                minTextContrast = minRatio,
             )
             pickContrastColorAgainstAll(
                 preferred = preferred,
@@ -236,6 +239,7 @@ internal fun resolveDesktopBarForegroundColors(
     paletteOverlayColor: Color = Color.Unspecified,
     paletteOverlayOpacity: Float = 0f,
     paletteOverlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): DesktopBarForegroundColors {
     val primaryText = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = surfaceTreatment,
@@ -244,6 +248,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -259,6 +264,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -274,6 +280,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
+        minRatio = minTextContrast,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = frostedRefractionStrength,
         paletteOverlayColor = paletteOverlayColor,
@@ -289,6 +296,7 @@ internal fun resolveDesktopBarForegroundColors(
         specularHighlight = specularHighlight,
         isLight = isLight,
         glassEnabled = glassEnabled,
+        minRatio = minTextContrast,
         paletteOverlayColor = paletteOverlayColor,
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
@@ -382,7 +390,7 @@ internal fun DesktopMenuBarTrigger(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize,
+        fontSize = metadataFontSize(LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize),
         letterSpacing = LocalLinkpointLook.current.desktopAdaptation.menuBar.letterSpacingEm.em,
     ),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -419,6 +427,7 @@ internal fun DesktopMenuBarTrigger(
             glassEnabled = glassEnabled,
             preferred = contentColor,
             alternate = cs.onSurface,
+            minRatio = look.textFloor,
             paletteOverlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
             paletteOverlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
             paletteOverlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null,
@@ -478,7 +487,11 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !expanded,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = expanded,
+        ),
     ) {
         Box(
             modifier = Modifier.padding(contentPadding),
@@ -685,11 +698,12 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {},
+    onReturnFocusToViewport: () -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
@@ -708,6 +722,8 @@ internal fun DesktopInlineChatInput(
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -720,6 +736,7 @@ internal fun DesktopInlineChatInput(
         resolveDesktopChatSayAquaGelStyle(
             colorScheme = cs,
             specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
         )
     } else {
         null
@@ -759,6 +776,7 @@ internal fun DesktopInlineChatInput(
         glassEnabled = glassEnabled,
         preferred = cs.onSurface,
         alternate = cs.onBackground,
+        minRatio = look.textFloor,
         frostedAlpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
         paletteOverlayColor = overlayColor,
@@ -774,6 +792,7 @@ internal fun DesktopInlineChatInput(
         glassEnabled = glassEnabled,
         preferred = cs.onSurfaceVariant,
         alternate = resolvedTextColor,
+        minRatio = look.textFloor,
         frostedAlpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
         paletteOverlayColor = overlayColor,
@@ -782,6 +801,13 @@ internal fun DesktopInlineChatInput(
     )
 
     val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val density = LocalLinkpointDensity.current
+    val leadingTextPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+        layout = layout,
+        basePadding = density.textButtonHorizontalPadding,
+        barHeight = effectiveHeight,
+        verticalPadding = density.microSpacing,
+    )
 
     ThemedSurface(
         modifier = modifier
@@ -789,14 +815,7 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
-            .themedInteractiveState(
-                interactionSource = inputInteractionSource,
-                enabled = true,
-                shape = shape,
-                pointerIcon = null,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
-                enableHover = false,
-            )
+            // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
@@ -834,8 +853,10 @@ internal fun DesktopInlineChatInput(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
                             .padding(
-                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                vertical = LocalLinkpointDensity.current.microSpacing,
+                                start = leadingTextPadding,
+                                end = density.textButtonHorizontalPadding,
+                                top = density.microSpacing,
+                                bottom = density.microSpacing,
                             ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
@@ -870,13 +891,21 @@ internal fun DesktopInlineChatInput(
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
-                        } else {
-                            false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                submitSound?.let { performUiAudio(it) }
+                                onSubmit()
+                                true
+                            }
+
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                                focusManager.clearFocus(force = true)
+                                onReturnFocusToViewport()
+                                true
+                            }
+
+                            else -> false
                         }
                     }
                     .testTag("desktop_taskbar_chat_input"),
@@ -1024,12 +1053,13 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
 
 /**
  * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
- * Delegates to [resolveMacAquaGelStyle] so highlight alpha is attenuated against
- * [macAquaGelSpecularPeak] to maintain WCAG 2.2 AA (`>= 4.5:1`) label contrast.
+ * Delegates to [resolveMacAquaGelStyle] using [policy] so highlight alpha is attenuated against
+ * [macAquaGelSpecularPeak] to maintain [MacAquaAccessibilityPolicy.textFloor] label contrast.
  */
 internal fun resolveDesktopChatSayAquaGelStyle(
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaGelStyle = resolveMacAquaGelStyle(
     containerColor = colorScheme.primary,
     primary = colorScheme.primary,
@@ -1037,7 +1067,9 @@ internal fun resolveDesktopChatSayAquaGelStyle(
     specularHighlight = specularHighlight,
     foreground = colorScheme.onPrimary,
     alternateForeground = colorScheme.onSurface,
+    minContrastRatio = policy.textFloor,
     cornerRadius = 999.dp,
+    allowSpecular = policy.allowGelSpecular,
 )
 
 internal data class MacAquaControlGelColors(
@@ -1048,13 +1080,14 @@ internal data class MacAquaControlGelColors(
 
 /**
  * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
- * Delegates to [resolveMacAquaGelStyle] so light containers are grounded and specular highlight
- * alpha is attenuated against [macAquaGelSpecularPeak] to guarantee WCAG 2.2 AA (`>= 4.5:1`)
- * contrast for label and indicator content.
+ * Delegates to [resolveMacAquaGelStyle] using [policy] so light containers are grounded and
+ * specular highlight alpha is attenuated against [macAquaGelSpecularPeak] to guarantee
+ * [MacAquaAccessibilityPolicy.textFloor] contrast for label and indicator content.
  */
 internal fun resolveMacAquaControlGelColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
 ): MacAquaControlGelColors {
     val gel = resolveMacAquaGelStyle(
         containerColor = colorScheme.primaryContainer,
@@ -1063,7 +1096,9 @@ internal fun resolveMacAquaControlGelColors(
         specularHighlight = specularHighlight,
         foreground = colorScheme.onPrimaryContainer,
         alternateForeground = colorScheme.onPrimary,
+        minContrastRatio = policy.textFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
     return MacAquaControlGelColors(
         base = gel.base,
@@ -1074,13 +1109,18 @@ internal fun resolveMacAquaControlGelColors(
 
 /**
  * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
- * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
- * and [SurfaceTreatment.FROSTED], and preserving [defaultShape] for other themes.
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS],
+ * [SurfaceTreatment.AQUA_PORCELAIN], and [SurfaceTreatment.FROSTED], and preserving [defaultShape]
+ * for other themes.
  */
 internal fun resolveDesktopTaskbarControlShape(
     look: ResolvedLook,
     defaultShape: Shape,
-): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+): Shape = if (
+    look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+    look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+    look.surfaceTreatment == SurfaceTreatment.FROSTED
+) {
     RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
     defaultShape
@@ -1238,7 +1278,15 @@ internal fun DesktopTaskbarWindowPill(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && !hasCustomFrameModifier
-    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val aquaGel = if (useAquaGel) {
+        resolveMacAquaControlGelColors(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
+        )
+    } else {
+        null
+    }
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
@@ -1289,6 +1337,7 @@ internal fun DesktopTaskbarWindowPill(
         specularHighlight = lp.specularHighlight,
         isLight = pillIsLight,
         glassEnabled = glassEnabled,
+        minRatio = look.textFloor,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
         paletteOverlayColor = overlayColor,
@@ -1353,7 +1402,11 @@ internal fun DesktopTaskbarWindowPill(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !isFocused,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = isFocused,
+        ),
     ) {
         if (useStargateLockBar && !isMinimized) {
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
@@ -1463,7 +1516,15 @@ internal fun DesktopTaskbarToggleButton(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && !hasCustomFrameModifier
-    val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val aquaGel = if (useAquaGel) {
+        resolveMacAquaControlGelColors(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
+        )
+    } else {
+        null
+    }
     val useFrostedGlass = frameModifier == null &&
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
@@ -1505,6 +1566,7 @@ internal fun DesktopTaskbarToggleButton(
         specularHighlight = lp.specularHighlight,
         isLight = toggleIsLight,
         glassEnabled = glassEnabled,
+        minRatio = look.textFloor,
         frostedAlpha = frostedAlpha,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
         paletteOverlayColor = overlayColor,
@@ -1564,7 +1626,13 @@ internal fun DesktopTaskbarToggleButton(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !active,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = active,
+            enabled = enabled,
+        ),
+        enabled = enabled,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),

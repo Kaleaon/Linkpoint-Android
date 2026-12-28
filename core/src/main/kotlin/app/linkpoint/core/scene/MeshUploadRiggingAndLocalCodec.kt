@@ -112,10 +112,32 @@ internal object MeshUploadRiggingAndLocalCodec {
         "toer" to "mToeRight",
     )
 
-    fun decodeAllLods(llMeshBytes: ByteArray): Map<String, LlMesh.Decoded> {
+    fun decodeAllLods(
+        llMeshBytes: ByteArray,
+        maxInflatedBytes: Int = LlMesh.DEFAULT_MAX_INFLATED_BYTES,
+        maxTotalDecodedBytes: Long? = null,
+    ): Map<String, LlMesh.Decoded> {
+        val safeMaxInflatedBytes = maxInflatedBytes.coerceAtLeast(1)
+        val safeMaxTotalDecodedBytes = maxTotalDecodedBytes?.coerceAtLeast(1L)
         val out = LinkedHashMap<String, LlMesh.Decoded>(LlMesh.LODS.size)
+        var cumulativeDecodedBytes = 0L
         for (lod in LlMesh.LODS) {
-            out[lod] = LlMesh.decode(llMeshBytes, preferred = lod)
+            val decoded = LlMesh.decode(
+                asset = llMeshBytes,
+                preferred = lod,
+                maxInflatedBytes = safeMaxInflatedBytes,
+            )
+            if (safeMaxTotalDecodedBytes != null) {
+                val lodBytes = MeshFetcher.estimateDecodedMeshBytes(decoded)
+                if (lodBytes > safeMaxTotalDecodedBytes - cumulativeDecodedBytes) {
+                    throw LocalMeshBudgetExceededException(
+                        maxBytes = safeMaxTotalDecodedBytes,
+                        message = "Local mesh decoded LODs exceed resident mesh budget ($safeMaxTotalDecodedBytes bytes)",
+                    )
+                }
+                cumulativeDecodedBytes += lodBytes
+            }
+            out[lod] = decoded
         }
         return out
     }

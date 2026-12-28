@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -200,9 +201,13 @@ internal fun rememberSliderNumericValueChipColors(
     enabled: Boolean,
     colorScheme: ColorScheme,
     border: BorderStroke?,
+    containerColor: Color = resolveSliderControlContainerColor(
+        look = LocalLinkpointLook.current,
+        colorScheme = colorScheme,
+    ),
 ): ThemedClickableSurfaceColors = resolveThemedClickableSurfaceColors(
     enabled = enabled,
-    color = colorScheme.surfaceContainerHigh,
+    color = containerColor,
     contentColor = colorScheme.onSurface,
     border = border,
     highContrast = LocalHighContrastEnabled.current,

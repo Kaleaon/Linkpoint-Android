@@ -7,6 +7,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -23,7 +24,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -307,7 +307,7 @@ class McpSessionBridgeWireStatusTest {
     fun rezPrimAndRlvaRestrictionsResourceEnforceAndExposeRlvaRezRestriction() {
         val (host, bridge) = newBridgeWithHost()
         val session = host.session
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val receiver = DatagramSocket(0).apply { soTimeout = 250 }
         val circuit = attachConnectedCircuit(session, scope, receiver.localPort)
         try {

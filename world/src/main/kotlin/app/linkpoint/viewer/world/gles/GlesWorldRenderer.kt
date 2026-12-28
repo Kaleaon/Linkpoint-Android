@@ -10,11 +10,11 @@ import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -22,11 +22,9 @@ import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
-import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AnimFetcher
-import app.linkpoint.core.scene.AssetBlacklistSnapshot
-import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -35,7 +33,6 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BounceLight
 import app.linkpoint.core.scene.CameraPose
-import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -50,8 +47,8 @@ import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
-import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -59,33 +56,29 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
-import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
-import app.linkpoint.viewer.world.HudLayoutTransform
-import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.MultiHudState
-import app.linkpoint.viewer.world.PendingBudgetSignal
 import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
-import app.linkpoint.viewer.world.ViewportHoverTarget
-import app.linkpoint.viewer.world.ViewportTouchController
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
@@ -97,40 +90,26 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
-import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
-import app.linkpoint.viewer.world.shared.ProjectedGizmoState
-import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
-import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
-import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
-import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
-import app.linkpoint.viewer.world.shared.SharedInWorldTouchGrabCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
-import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
-import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
-import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
-import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
-import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
-import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
@@ -142,29 +121,38 @@ import kotlin.math.roundToInt
  */
 class GlesWorldRenderer(
     internal val context: Context,
-    internal val session: ViewerSession,
-    internal val meshes: MeshFetcher,
+    session: ViewerSession,
+    meshes: MeshFetcher,
     internal val textureFetcher: TextureFetcher,
-    internal val sculpts: SculptFetcher,
+    sculpts: SculptFetcher,
     internal val materialFetcher: MaterialFetcher? = null,
     animFetcher: AnimFetcher? = null,
     internal val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
-    internal val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
+    sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     internal val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
-    internal val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
+    memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
-    internal val multiHudState: MultiHudState = MultiHudState(
+    multiHudState: MultiHudState = MultiHudState(
         minScale = HUD_SCALE_MIN,
         maxScale = HUD_SCALE_MAX,
         maxOffset = HUD_OFFSET_MAX,
     ),
-    internal val onHudStateMutated: (immediate: Boolean) -> Unit = {},
-) : WorldRenderEngine,
+    onHudStateMutated: (immediate: Boolean) -> Unit = {},
+) : app.linkpoint.viewer.world.BaseWorldRenderEngine(
+    session = session,
+    meshes = meshes,
+    sculpts = sculpts,
+    sharedPool = sharedPool,
+    memoryBudgetProfile = memoryBudgetProfile,
+    deviceTier = deviceTier,
+    multiHudState = multiHudState,
+    onHudStateMutated = onHudStateMutated,
+    pickerThreadName = "linkpoint-gles-picker",
+    initialForceSync = true,
+    initialCameraPose = CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f)),
+),
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
-    @Volatile
-    internal var deviceTier: DeviceTier = deviceTier
-
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     internal val glContext = GlesContextManager()
@@ -183,6 +171,8 @@ class GlesWorldRenderer(
     internal var shaders: GlesShaderLibrary? = null
     internal val uniformBuffers = GlesUniformBuffers()
     internal val drawShadowState = GlesDrawShadowState()
+
+    @Volatile
     internal var textures: GlesTextureCache? = null
     internal var envPasses: GlesEnvironmentPasses? = null
     internal var skyIblManager: GlesSkyIblManager? = null
@@ -197,6 +187,13 @@ class GlesWorldRenderer(
     internal var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
     internal val filteredOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
+    internal val occlusionViewProj = FloatArray(16)
+    internal var occlusionViewProjValid: Boolean = false
+    internal val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+    internal val occlusionTextureAlphaResolver: (UUID) -> Boolean? = { id -> textures?.peekHasAlpha(id) }
+    internal val occlusionMeshProxyBoxResolver: (UUID) -> MeshOccluderProxyBox? = { id -> meshes.peekOccluderProxyBox(id) }
+    internal var cachedHeightmapSnapshot: HeightmapSnapshot? = null
+    internal var cachedHeightmapSnapshotVersion: Int = -1
     internal var offscreenReflectionPassActive: Boolean = false
     internal var lastFrameDtSeconds: Float = 0f
     internal var lastItemMirrorActive: Boolean = false
@@ -205,6 +202,9 @@ class GlesWorldRenderer(
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
+
+    @Volatile
+    internal var pendingWireframeCacheRefresh: Boolean = false
     internal val requestTerrainMaterial: (UUID) -> Unit = { matId ->
         val _ = materialFetcher?.request(matId)
     }
@@ -234,7 +234,6 @@ class GlesWorldRenderer(
     internal var lastRegionHandle = 0L
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val pendingTrim = PendingTrimSignal()
-    internal val pendingBudget = PendingBudgetSignal()
     internal val pendingDeviceTier = PendingDeviceTierSignal()
     internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     internal val trimDispatcher = RenderThreadTrimDispatcher(
@@ -287,6 +286,7 @@ class GlesWorldRenderer(
     )
     internal val riggedCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, List<IntArray?>>()
     internal val riggedMeshCompactedActiveJoints = HashMap<GlesRiggedMeshCacheKey, IntArray>()
+    internal var jellyDollSilhouetteBufs: List<GlesMeshBuffer>? = null
     internal val riggedMeshCache = BoundedGpuGeometryCache<GlesRiggedMeshCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
@@ -301,16 +301,6 @@ class GlesWorldRenderer(
         maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
-    internal val pickingSupport = SharedWorldPickingSupport(
-        session.scene,
-        meshes,
-        sculpts,
-        sharedPool,
-        lodFactorProvider = { lodFactor },
-        animeshPoseProvider = { avatarTracker.animeshPoseFor(it) },
-        avatarPoseProvider = { avatarTracker.poseFor(it) },
-        heightmapProvider = { session.heightmap },
-    )
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
     internal val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
     internal val waterPrimSyncCache = SharedWaterPrimSyncCache(
@@ -321,7 +311,14 @@ class GlesWorldRenderer(
     internal var waterHiddenLocalIds: Set<Long> = emptySet()
     internal val activeLights = ArrayList<GlesLightUniform>()
     internal val activeProjectors = ArrayList<GlesActiveProjector>()
+    internal var lastBudgetedLightIds = LongArray(app.linkpoint.viewer.world.shared.LocalLightBudgeter.DEFAULT_GLES_MAX_LOCAL_LIGHTS)
+    internal var lastBudgetedLightCount = 0
+    internal var lastActiveProjectorIds = LongArray(GlesShaderCatalog.MAX_SPOT_PROJECTORS)
+    internal var lastActiveProjectorCount = 0
     internal val projectorUniformBuffers = GlesProjectorUniformBuffers()
+    internal val lightSyncGate = app.linkpoint.core.scene.LightSyncGate()
+    internal val lightEntriesScratch = ArrayList<GlesLightSceneEntry>()
+    internal val lightCandidatesScratch = ArrayList<Pair<Long, GlesLightUniform>>()
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -331,28 +328,6 @@ class GlesWorldRenderer(
     internal var appliedDofFocusDistanceMeters: Float = Float.NaN
 
     // ---- Camera & settings contract ----
-    override val cameraRig = CameraRig()
-    override var yaw: Float
-        get() = cameraRig.yaw
-        set(v) {
-            cameraRig.yaw = v
-        }
-    override var pitch: Float
-        get() = cameraRig.pitch
-        set(v) {
-            cameraRig.pitch = v
-        }
-    override var distance: Float
-        get() = cameraRig.distance
-        set(v) {
-            cameraRig.distance = v
-        }
-    override var fovDegrees: Float
-        get() = cameraRig.fovDegrees
-        set(v) {
-            cameraRig.fovDegrees = CameraRig.clampFovDegrees(v)
-        }
-
     @Volatile override var dynamicSkyIbl: Boolean = true
 
     @Volatile override var backgroundWarmupEnabled: Boolean = true
@@ -381,11 +356,6 @@ class GlesWorldRenderer(
 
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
-    @Volatile override var stereoPreviewEnabled: Boolean = false
-
-    @Volatile override var stereoHeadTrackingPaused: Boolean = false
-
-    @Volatile internal var lastStereoEyes: Pair<CameraPose, CameraPose>? = null
     internal var lastA11ySyncFingerprint: Int = 0
     internal var lastA11ySyncNanos: Long = 0L
 
@@ -420,6 +390,16 @@ class GlesWorldRenderer(
         get() = avatarTracker.avatarPhysicsDetail
         set(value) {
             avatarTracker.avatarPhysicsDetail = value
+        }
+
+    @Volatile
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
         }
 
     @Volatile override var dynamicResolutionEnabled: Boolean = true
@@ -583,44 +563,8 @@ class GlesWorldRenderer(
     @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
 
     @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
-    override var onWorldPick: ((PickHit) -> Unit)? = null
-
-    @Volatile override var buildModeSelectionActive: Boolean = false
-
-    @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
-
-    @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
-
-    @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
-
-    @Volatile override var doubleTapLandEnabled: Boolean = false
-
-    @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
-
-    @Volatile override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
-    internal var activeTouchController: ViewportTouchController? = null
-
-    @Volatile
-    internal var viewportTouchSuppressed: Boolean = false
-
-    @Volatile
-    internal var viewportHoverSuppressed: Boolean = false
 
     internal fun isViewportHoverSuppressed(): Boolean = viewportTouchSuppressed || viewportHoverSuppressed
-
-    @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
-
-    internal val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
-    override val hoveredWorldTarget: StateFlow<ViewportHoverTarget?> = _hoveredWorldTarget.asStateFlow()
-
-    @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
-
-    @Volatile override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
-
-    @Volatile override var sharedMediaEnabled: Boolean = true
-
-    @Volatile override var diagnosticPickMode: Boolean = false
-    override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
@@ -635,236 +579,18 @@ class GlesWorldRenderer(
 
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
-    internal val projectedLabels = SharedProjectedWorldLabelCoordinator()
-    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
-    override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
-    override val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> get() = projectedLabels.projectedLookAtCrosshairs
-
     @Volatile internal var lastSelfAvatarLocalId: Long? = null
-
-    internal val gizmoController = ViewportGizmoController(
-        scene = session.scene,
-        ownLocalIdProvider = { lastSelfAvatarLocalId },
-        avatarPoseProvider = { avatarTracker.poseFor(it) },
-        heightmapProvider = { session.heightmap },
-    )
-    override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
-
-    override fun configureGizmo(config: ViewportGizmoConfig) {
-        gizmoController.configure(config)
-    }
-
-    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
-        gizmoController.setCallbacks(callbacks)
-    }
-
-    override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
-
-    override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
-
-    override var showHoverTextLabels: Boolean
-        get() = projectedLabels.showHoverTextLabels
-        set(value) {
-            projectedLabels.showHoverTextLabels = value
-        }
-
-    override var showAvatarNameplateLabels: Boolean
-        get() = projectedLabels.showAvatarNameplateLabels
-        set(value) {
-            projectedLabels.showAvatarNameplateLabels = value
-        }
-
-    override var allowAvatarNameplateLabels: Boolean
-        get() = projectedLabels.allowAvatarNameplateLabels
-        set(value) {
-            projectedLabels.allowAvatarNameplateLabels = value
-        }
-
-    override var showComplexityXRay: Boolean
-        get() = projectedLabels.showComplexityXRay
-        set(value) {
-            projectedLabels.showComplexityXRay = value
-        }
-
-    override var showObjectBudgetXRay: Boolean
-        get() = projectedLabels.showObjectBudgetXRay
-        set(value) {
-            projectedLabels.showObjectBudgetXRay = value
-        }
-
-    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
-        get() = projectedLabels.objectBudgetBadges
-        set(value) {
-            projectedLabels.objectBudgetBadges = value
-        }
 
     override fun residentBytesForTexture(id: UUID): Long? = textures?.residentBytesForTexture(id)
 
-    override var showLookAtCrosshairs: Boolean
-        get() = projectedLabels.showLookAtCrosshairs
-        set(value) {
-            projectedLabels.showLookAtCrosshairs = value
-        }
-
-    override var showLookAtNames: Boolean
-        get() = projectedLabels.showLookAtNames
-        set(value) {
-            projectedLabels.showLookAtNames = value
-        }
-
-    override var hideOwnLookAtCrosshair: Boolean
-        get() = projectedLabels.hideOwnLookAtCrosshair
-        set(value) {
-            projectedLabels.hideOwnLookAtCrosshair = value
-        }
-
-    override var showLookAtLines: Boolean
-        get() = projectedLabels.showLookAtLines
-        set(value) {
-            projectedLabels.showLookAtLines = value
-        }
-
-    override var showChatBubbleLabels: Boolean
-        get() = projectedLabels.showChatBubbleLabels
-        set(value) {
-            projectedLabels.showChatBubbleLabels = value
-        }
-
-    override var allowChatBubbleLabels: Boolean
-        get() = projectedLabels.allowChatBubbleLabels
-        set(value) {
-            projectedLabels.allowChatBubbleLabels = value
-        }
-
-    override var showObjectChatBubbleLabels: Boolean
-        get() = projectedLabels.showObjectChatBubbleLabels
-        set(value) {
-            projectedLabels.showObjectChatBubbleLabels = value
-        }
-
-    override var chatBubbleOpacity: Float
-        get() = projectedLabels.chatBubbleOpacity
-        set(value) {
-            projectedLabels.chatBubbleOpacity = value
-        }
-
-    override var chatBubbleFadeDurationMs: Long
-        get() = projectedLabels.chatBubbleFadeDurationMs
-        set(value) {
-            projectedLabels.chatBubbleFadeDurationMs = value
-        }
-
-    override var showVoiceCaptionBubbles: Boolean
-        get() = projectedLabels.showVoiceCaptionBubbles
-        set(value) {
-            projectedLabels.showVoiceCaptionBubbles = value
-        }
-
-    override var allowVoiceCaptionBubbles: Boolean
-        get() = projectedLabels.allowVoiceCaptionBubbles
-        set(value) {
-            projectedLabels.allowVoiceCaptionBubbles = value
-        }
-
-    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
-        get() = projectedLabels.voiceCaptionInputs
-        set(value) {
-            projectedLabels.voiceCaptionInputs = value
-        }
-
-    override var showSpatialPinLabels: Boolean
-        get() = projectedLabels.showSpatialPinLabels
-        set(value) {
-            projectedLabels.showSpatialPinLabels = value
-        }
-
-    override var spatialPins: List<app.linkpoint.core.scene.SpatialPin>
-        get() = projectedLabels.spatialPins
-        set(value) {
-            projectedLabels.spatialPins = value
-        }
-
-    @Volatile override var showPropertyLines: Boolean = false
-
-    @Volatile override var showLandOwners: Boolean = false
-
-    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
+    override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = app.linkpoint.viewer.world.shared.buildTextureConsoleSnapshot(
+        residentSnapshots = textures?.coordinator?.residentTextureSnapshots().orEmpty(),
+        streamTracks = sharedPool.textureStreamer.streamTrackSnapshots(),
+        maxEntries = maxEntries,
+    )
 
     @Volatile override var stats: WorldStats = WorldStats(engineLabel = "GLES 3.0")
         internal set
-
-    @Volatile
-    internal var _showHudsInMouselook: Boolean = false
-
-    override var showHudsInMouselook: Boolean
-        get() = _showHudsInMouselook
-        set(value) {
-            if (_showHudsInMouselook != value) {
-                _showHudsInMouselook = value
-                val _ = hudControls.syncHudVisibilityRestrictions()
-            }
-        }
-
-    internal val hudControls = SharedHudControlCoordinator(
-        session = session,
-        multiHudState = multiHudState,
-        isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
-        isDiagnosticPickMode = { diagnosticPickMode },
-        isHapticsEnabled = { hapticsEnabled },
-        surfaceProvider = { attachedSurface },
-        pickAt = { x, y, w, h -> hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h) },
-        pickHud = { hudRootId, x, y, w, h, targetLocalId ->
-            hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, w, h, targetLocalId)
-        },
-        onTap = { x, y, w, h ->
-            hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, w, h)
-                ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
-        },
-        activateVirtualPrim = { localId, centerX, centerY, w, h ->
-            hudPass?.activateVirtualPrim(effectiveVisibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
-        },
-        onHudMediaPickProvider = { onHudMediaPick },
-        onHudClickActionProvider = { onHudClickAction },
-        mediaEnabledProvider = { sharedMediaEnabled },
-        cameraModeProvider = { cameraRig.mode },
-        showHudsInMouselookProvider = { showHudsInMouselook },
-        onHudStateMutated = onHudStateMutated,
-    )
-
-    override val wornHuds: List<HudOption> get() = hudControls.wornHuds
-    override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
-    internal val effectiveVisibleHudIds: List<Long> get() = hudControls.effectiveVisibleHudIds
-
-    override fun onRlvaRestrictionsChanged() {
-        val _ = hudControls.syncHudVisibilityRestrictions()
-    }
-    override val displayedHudId: Long? get() = hudControls.displayedHudId
-    override var hudEditLayoutMode: Boolean
-        get() = hudControls.hudEditLayoutMode
-        set(value) {
-            hudControls.hudEditLayoutMode = value
-        }
-
-    @Volatile
-    override var hudLoupeModeEnabled: Boolean = false
-
-    @Volatile
-    override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
-
-    @Volatile
-    override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
-
-    @Volatile
-    override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
-
-    @Volatile
-    override var onHudLoupeCancel: (() -> Unit)? = null
-
-    override fun commitHudLoupeTap(xPx: Float, yPx: Float): app.linkpoint.viewer.world.HudPickHit? = hudControls.commitHudLoupeTap(attachedSurface, viewportWidth, viewportHeight, xPx, yPx)
-    override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
-    override val hudOffsetX: Float get() = hudControls.hudOffsetX
-    override val hudOffsetY: Float get() = hudControls.hudOffsetY
 
     // ---- Lifecycle & timing ----
     internal val displayPowerMonitor = DevicePowerDisplayMonitor(context)
@@ -883,7 +609,7 @@ class GlesWorldRenderer(
     internal val frameCounters = GlesFrameCounters()
     internal val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
-    internal val gpuMemoryBreakdown = GlesGpuMemoryBreakdown()
+    internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val ownedDrawnGeometryTracker = GlesOwnedGeometryTracker()
     internal var godRaysExecutedThisFrame: Boolean = false
     internal var refractionCapturedThisFrame: Boolean = false
@@ -908,30 +634,14 @@ class GlesWorldRenderer(
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     internal val presentationPacing = GlesPresentationPacingPolicy()
 
-    @Volatile internal var attachedSurface: WorldSurfaceView? = null
-
-    @Volatile internal var destroyed = false
-
     @Volatile internal var started = false
     internal var glInitialized = false
-    internal var viewportWidth = 1
-    internal var viewportHeight = 1
     internal val surfaceScaleState = GlesSurfaceScaleState()
     internal var aspect = 1f
 
-    @Volatile
-    internal var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
-
-    internal var ownLocalId: Long? = null
-    internal var targetX = 128f
-    internal var targetY = 128f
-    internal var targetZ = 30f
     internal var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     internal val camPos = FloatArray(3)
     internal val viewCamPos = FloatArray(3)
-
-    @Volatile internal var lastCameraPose: CameraPose =
-        CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f))
 
     @Volatile internal var frustumCuller: FrustumCuller? = null
     internal val categoryBeaconCollector = CategoryBeaconCollector()
@@ -950,7 +660,6 @@ class GlesWorldRenderer(
     internal var cachedWeatherSheltered = false
     internal val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     internal val modulatedSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
-    internal var forceSync = true
     internal var lastAppliedMaxBonesSupported: Int = -1
     internal var lastFrameNanos = 0L
     internal var lastBackgroundWarmupNanos = 0L
@@ -1011,8 +720,6 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
-    @Volatile internal var lastEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE
-
     internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
@@ -1067,78 +774,65 @@ class GlesWorldRenderer(
         }
     }
 
-    internal val viewportPicker = SharedViewportPickCoordinator(
-        threadName = "linkpoint-gles-picker",
+    protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
+
+    protected override fun avatarPoseFor(localId: Long): AvatarPose? = avatarTracker.poseFor(localId)
+
+    protected override fun animeshPoseFor(localId: Long): AvatarPose? = avatarTracker.animeshPoseFor(localId)
+
+    protected override fun gizmoOwnLocalId(): Long? = lastSelfAvatarLocalId
+
+    protected override fun pickHudAt(
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): app.linkpoint.viewer.world.HudPickHit? = hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, x, y, viewWidth, viewHeight)
+
+    protected override fun pickSpecificHud(
+        hudRootId: Long,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        targetLocalId: Long?,
+    ): app.linkpoint.viewer.world.HudPickHit? = hudPass?.pickHud(hudRootId, hudTransformFor(hudRootId), x, y, viewWidth, viewHeight, targetLocalId)
+
+    protected override fun tapHud(
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): app.linkpoint.viewer.world.shared.HudTapOutcome = hudPass?.onTap(effectiveVisibleHudIds, ::hudTransformFor, x, y, viewWidth, viewHeight)
+        ?: app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
+
+    protected override fun activateVirtualHudPrim(
+        localId: Long,
+        centerX: Float,
+        centerY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): Boolean = hudPass?.activateVirtualPrim(effectiveVisibleHudIds, ::hudTransformFor, localId, centerX, centerY, viewWidth, viewHeight) == true
+
+    protected override fun buildDiagnosticRayTargets(
+        pose: CameraPose,
+        fovDegrees: Float,
+    ): List<app.linkpoint.viewer.world.shared.SharedPendingRayTarget> = GlesSceneDiagnostics.buildDiagnosticRayTargets(
         session = session,
-        cameraRig = cameraRig,
-        hudControls = hudControls,
-        pickingSupport = pickingSupport,
-        isDestroyed = { destroyed },
-        isStereoPreviewEnabled = { isEffectiveStereoPreviewActive() },
-        isStereoHeadTrackingPaused = { stereoHeadTrackingPaused },
-        lastStereoEyesProvider = { lastStereoEyes },
-        lastCameraPoseProvider = { lastCameraPose },
-        targetProvider = { Vec3(targetX, targetY, targetZ) },
-        fovDegreesProvider = { fovDegrees },
-        isDiagnosticPickMode = { diagnosticPickMode },
-        setDiagnosticPickMode = { diagnosticPickMode = it },
-        ownLocalIdProvider = { ownLocalId },
-        assetBlacklistProvider = { assetBlacklist },
-        buildDiagnosticRayTargets = { activePose, fov ->
-            GlesSceneDiagnostics.buildDiagnosticRayTargets(
-                session = session,
-                drawn = drawn,
-                pose = activePose,
-                fov = fov,
-                culler = frustumCuller,
-                selfLocalId = ownLocalId,
-                lodFactor = lodFactor,
-                textures = textures,
-                textureFetcher = textureFetcher,
-                waterHiddenLocalIds = waterHiddenLocalIds,
-                meshes = meshes,
-                sculpts = sculpts,
-            )
-        },
-        onWorldPickProvider = { onWorldPick },
-        onWorldSecondaryPickProvider = { onWorldSecondaryPick },
-        onDiagnosticPickProvider = { onDiagnosticPick },
-        onWorldDoubleTapProvider = { onWorldDoubleTap },
-        onWorldTerrainTapProvider = { onWorldTerrainTap },
-        mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
-        mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
-        isHeadRiggedMesh = meshes::peekIsHeadRigged,
-        buildPickCandidateFilterProvider = { buildPickCandidateFilter },
-        onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
-        sharedMediaEnabledProvider = { sharedMediaEnabled },
-        isBuildModeSelectionActive = { buildModeSelectionActive },
-    )
-    internal val worldTouchGrab = SharedInWorldTouchGrabCoordinator(
-        session = session,
-        viewportPicker = viewportPicker,
-        isDestroyed = { destroyed },
-        isDiagnosticPickMode = { diagnosticPickMode },
-        isHapticsEnabled = { hapticsEnabled },
+        drawn = drawn,
+        pose = pose,
+        fov = fovDegrees,
+        culler = frustumCuller,
+        selfLocalId = ownLocalId,
+        lodFactor = lodFactor,
+        textures = textures,
+        textureFetcher = textureFetcher,
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        meshes = meshes,
+        sculpts = sculpts,
     )
 
-    @Volatile internal var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
-        MouselookSelfVisibilitySnapshot.INACTIVE
-
-    override fun setVramBudgetMb(mb: Int) {
-        if (destroyed) return
-        val profile = MemoryBudgetProfile.forDevice(
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-            vramBudgetMb = mb,
-            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
-            deviceTier = deviceTier,
-        )
-        lastResolvedBudget = profile
-        pendingBudget.request(profile)
-        sharedPool.applyBudgetProfile(profile)
-    }
-
-    override fun setAvatarComplexitySettings(
+    protected override fun applyAvatarComplexitySettings(
         maxArc: Int,
         overrides: Map<UUID, AvatarRenderOverride>,
         alwaysShowFriends: Boolean,
@@ -1148,62 +842,39 @@ class GlesWorldRenderer(
         avatarTracker.avatarOverrides = overrides
         avatarTracker.alwaysShowFriends = alwaysShowFriends
         avatarTracker.friendAvatarIds = friendIds
-        lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
-        forceSync = true
     }
 
-    @Volatile internal var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
-    internal val blacklistVersion = AtomicLong(0L)
+    protected override fun computeEffectiveMaxAvatarComplexity(): Int = effectiveMaxAvatarComplexity()
 
-    override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) {
-        if (assetBlacklist == snapshot) return
-        assetBlacklist = snapshot
-        blacklistVersion.incrementAndGet()
-        forceSync = true
-    }
-
-    @Volatile internal var griefGuard: GriefGuardCoordinator? = null
-
-    @Volatile internal var griefPanicShieldActive: Boolean = false
-
-    @Volatile internal var safeArrivalOverrideActive: Boolean = false
-
-    override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
-        griefGuard = coordinator
+    protected override fun setBackendGriefGuard(coordinator: GriefGuardCoordinator?) {
         avatarTracker.griefGuard = coordinator
     }
 
-    override fun setGriefPanicShieldActive(active: Boolean) {
-        if (griefPanicShieldActive == active) return
-        griefPanicShieldActive = active
-        avatarTracker.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
-        forceSync = true
+    protected override fun setBackendForceJellyDollNonSelf(force: Boolean) {
+        avatarTracker.forceJellyDollNonSelf = force
     }
 
-    override fun setSafeArrivalOverrideActive(active: Boolean) {
-        if (safeArrivalOverrideActive == active) return
-        safeArrivalOverrideActive = active
-        avatarTracker.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
-        forceSync = true
-    }
+    protected override fun backendAvatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarTracker.complexityReportFor(avatarId)
 
-    override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = avatarTracker.complexityReportFor(avatarId)
-
-    override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
+    protected override var backendOnSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
         get() = avatarTracker.onSelfComplexityUpdated
         set(value) {
             avatarTracker.onSelfComplexityUpdated = value
         }
 
-    override fun selfComplexityReport(): AvatarComplexityReport? = avatarTracker.selfComplexityReport()
+    protected override fun backendSelfComplexityReport(): AvatarComplexityReport? = avatarTracker.selfComplexityReport()
 
-    override var onNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
+    protected override var backendOnNearbyComplexityUpdated: ((Map<UUID, AvatarComplexityReport>) -> Unit)?
         get() = avatarTracker.onNearbyComplexityUpdated
         set(value) {
             avatarTracker.onNearbyComplexityUpdated = value
         }
 
-    override fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarTracker.nearbyComplexityReports()
+    protected override fun backendNearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = avatarTracker.nearbyComplexityReports()
+
+    protected override fun drawnFaceCount(localId: Long): Int? = drawn[localId]?.faces?.let { LlMesh.faceSlotCountOf(it) { face -> face.faceIndex } }
+
+    protected override fun isDrawnRiggedAttachment(localId: Long): Boolean = drawn[localId]?.isRiggedAttachment == true
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
@@ -1211,10 +882,17 @@ class GlesWorldRenderer(
         val prevWireframe = renderDebugFilter.showWireframe
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
+        if (prevHighlight != next.highlightTransparent ||
+            prevMouselookVis != next.mouselookSelfVisibility ||
+            prevWireframe != next.showWireframe
+        ) {
             retainedDrawCache.invalidate()
         }
-        if (prevWireframe && !next.showWireframe) {
+        if (!prevWireframe && next.showWireframe) {
+            pendingWireframeBufferEvict = false
+            pendingWireframeCacheRefresh = true
+        } else if (prevWireframe && !next.showWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true
@@ -1229,99 +907,26 @@ class GlesWorldRenderer(
         } else {
             MouselookSelfVisibility.HIDE_ALL
         }
-        renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
-        if (prevHighlight || prevMouselookVis != keepMouselook) {
+        val keepFriendsOnly = if (preserveMouselookPref) renderDebugFilter.renderFriendsOnly else false
+        renderDebugFilter = RenderDebugFilter(
+            mouselookSelfVisibility = keepMouselook,
+            renderFriendsOnly = keepFriendsOnly,
+        )
+        if (prevHighlight || prevMouselookVis != keepMouselook || prevWireframe) {
             retainedDrawCache.invalidate()
         }
         if (prevWireframe) {
+            pendingWireframeCacheRefresh = false
             pendingWireframeBufferEvict = true
         }
         forceSync = true
     }
-
-    override fun hudTransformFor(id: Long): HudLayoutTransform = hudControls.hudTransformFor(id)
-    override fun hudLayoutSnapshots(): Map<Long, HudLayoutTransform> = hudControls.hudLayoutSnapshots()
-
-    override fun selectHud(id: Long?) = hudControls.selectHud(id)
-
-    override fun setHudVisible(id: Long, visible: Boolean) = hudControls.setHudVisible(id, visible)
-
-    override fun toggleHudVisibility(id: Long) = hudControls.toggleHudVisibility(id)
-
-    override fun bringHudToFront(id: Long): Boolean = hudControls.bringHudToFront(id)
-
-    override fun showAllHuds() = hudControls.showAllHuds()
-
-    override fun hideAllHuds() = hudControls.hideAllHuds()
-
-    override fun suppressAllHudsTemporarily(): MultiHudState.HudVisibilitySnapshot = hudControls.suppressAllHudsTemporarily()
-
-    override fun restoreTemporaryHudSuppression(snapshot: MultiHudState.HudVisibilitySnapshot) = hudControls.restoreTemporaryHudSuppression(snapshot)
-
-    override fun startEditingHud(id: Long) = hudControls.startEditingHud(id)
-
-    override fun adjustHudScale(delta: Float) = hudControls.adjustHudScale(delta)
-
-    override fun nudgeHudOffset(deltaX: Float, deltaY: Float) = hudControls.nudgeHudOffset(deltaX, deltaY)
-
-    override fun nudgeCameraPitch(deltaRadians: Float) {
-        cameraRig.orbit(deltaYaw = 0f, deltaPitch = deltaRadians)
-        attachedSurface?.invalidateVirtualNodes()
-    }
-
-    override fun activateFocusedHudPrim(): Boolean = hudControls.activateFocusedHudPrim()
-
-    override fun resetHudLayout() = hudControls.resetHudLayout()
-
-    override fun setGlobalHudLayout(
-        globalScale: Float,
-        paddingH: Float,
-        paddingTop: Float,
-        paddingBottom: Float,
-    ) = hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
-
-    override fun restoreHudLayout(
-        displayedHudId: Long?,
-        scaleFactor: Float,
-        offsetX: Float,
-        offsetY: Float,
-        visibleHudIds: List<Long>,
-        layouts: Map<Long, HudLayoutTransform>,
-        knownWornHudIds: List<Long>,
-    ) = hudControls.restoreHudLayout(
-        displayedHudId = displayedHudId,
-        scaleFactor = scaleFactor,
-        offsetX = offsetX,
-        offsetY = offsetY,
-        visibleHudIds = visibleHudIds,
-        layouts = layouts,
-        knownWornHudIds = knownWornHudIds,
-    )
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
     override fun pickTerrainAtScreen(xPx: Float, yPx: Float): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, viewportWidth, viewportHeight)
-
-    override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
-        val w = viewportWidth
-        val h = viewportHeight
-        if (w <= 0 || h <= 0) return null
-        val hudHit = hudPass?.pickAt(effectiveVisibleHudIds, ::hudTransformFor, xPx, yPx, w, h) ?: return null
-        val obj = session.scene.get(hudHit.pick.localId)
-        val props = session.objectPropertiesFor(hudHit.pick.localId, obj?.fullId)
-        return props?.name?.takeIf { it.isNotBlank() }
-            ?: obj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-            ?: hudHit.point.name
-    }
-
-    override fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean {
-        val sv = attachedSurface ?: return false
-        return viewportPicker.dispatchStylusContextPick(sv, xPx, yPx) { hit ->
-            (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
-        }
-    }
 
     override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect)
 
@@ -1539,7 +1144,12 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(width, height)
+        surfaceScaleState.onSurfaceChanged(
+            width = width,
+            height = height,
+            layoutWidth = attachedSurface?.width ?: 0,
+            layoutHeight = attachedSurface?.height ?: 0,
+        )
         applySurfaceScaleIfNeeded(holder)
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)
@@ -1614,11 +1224,7 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed =
-            (tex?.textureBytesUsed ?: 0L) +
-                (tex?.mediaTextureBytesUsed ?: 0L) +
-                splitSpecularGpuCache.estimatedGpuBytes +
-                (envPasses?.estimatedGpuTextureBytes ?: 0L),
+            texBytesUsed = computeGpuMemoryBreakdown().textureBytes,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -1626,29 +1232,6 @@ class GlesWorldRenderer(
             skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
             skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
         )
-    }
-
-    internal val attachmentTriangleLookup: (SimObject) -> Int = { obj ->
-        val sculpt = obj.sculpt
-        if (sculpt != null && sculpt.kind == SculptKind.MESH) {
-            meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
-        } else {
-            AvatarComplexity.defaultTriangleEstimate(obj)
-        }
-    }
-
-    internal val attachmentFaceCountLookup: (SimObject) -> Int? = { obj ->
-        drawn[obj.localId]?.faces?.size?.takeIf { it > 0 }
-            ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
-    }
-
-    internal val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
-        drawn[obj.localId]?.isRiggedAttachment == true ||
-            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
-    }
-
-    internal val attachmentNameLookup: (SimObject) -> String? = { obj ->
-        session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     /**
@@ -1778,6 +1361,7 @@ class GlesWorldRenderer(
         ownerKey: Long,
         maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
         attachmentPoint: Int = 0,
+        isJellyDolled: Boolean = false,
     ): Int = computeGlesObjectSignature(
         o = o,
         lod = lod,
@@ -1787,6 +1371,7 @@ class GlesWorldRenderer(
         attachmentPoint = attachmentPoint,
         animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
+        isJellyDolled = isJellyDolled,
     )
 
     override fun trimMemory(aggressive: Boolean) {
@@ -1801,7 +1386,7 @@ class GlesWorldRenderer(
         if (destroyed) {
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
-        val gpuMem = computeGpuMemoryBreakdown(GlesGpuMemoryBreakdown())
+        val gpuMem = computeGpuMemoryBreakdown(app.linkpoint.viewer.world.shared.GpuMemoryBreakdown())
         return app.linkpoint.viewer.RendererMemoryResidency(
             gpuTextureBytes = gpuMem.textureBytes,
             gpuGeometryBytes = gpuMem.geometryBytes,

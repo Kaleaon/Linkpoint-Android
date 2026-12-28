@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,6 +129,11 @@ class WornAttachmentActionSheetRobolectricTest {
         val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler")
         reconcilerField.isAccessible = true
         val reconciler = reconcilerField.get(session)
+        val attachedField = reconciler.javaClass.getDeclaredField("attachedItemIds")
+        attachedField.isAccessible = true
+        val attached = attachedField.get(reconciler) as MutableSet<UUID>
+        attached.clear()
+        attached.addAll(ids)
         val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
         idsField.isAccessible = true
         (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
@@ -478,21 +484,33 @@ class WornAttachmentActionSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val editNode = composeRule.onNodeWithTag("inventory_sheet_edit_item")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val detachNode = composeRule.onNodeWithTag("inventory_sheet_detach_item")
+            .performScrollTo()
             .assertIsDisplayed()
 
-        // Verify Touch and Edit appear above Detach.
+        // Compare all rows in the same scroll position, including the offscreen row.
         val touchTop = touchNode.getUnclippedBoundsInRoot().top
         val editTop = editNode.getUnclippedBoundsInRoot().top
         val detachTop = detachNode.getUnclippedBoundsInRoot().top
         assertTrue("Touch should appear above Edit", touchTop < editTop)
         assertTrue("Edit should appear above Detach", editTop < detachTop)
 
-        // Tap Edit in Build Studio and verify ViewerHost routing.
-        val _ = editNode.performSemanticsAction(SemanticsActions.OnClick)
+        // The reader sheet has a bounded, vertically scrollable body. Prove Detach
+        // can actually be brought into view, rather than requiring all rows to fit at once.
+        val _ = detachNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+
+        // Return to Edit and verify ViewerHost routing.
+        val _ = editNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(hairLocalId, host.pendingBuildStudioEdit.value?.localId)
         assertEquals(BuildStudioTab.OBJECT, host.pendingBuildStudioEdit.value?.initialTab)
@@ -616,7 +634,7 @@ class WornAttachmentActionSheetRobolectricTest {
     }
 
     @Test
-    fun wornAttachmentActionSheetDisablesAttachToWithRlvaLockReason() {
+    fun wornAttachmentActionSheetAttachToOpensPickerWithRlvaLockReason() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.reduceMotionEnabled.value = true
@@ -656,21 +674,46 @@ class WornAttachmentActionSheetRobolectricTest {
 
             val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
             val _ = composeRule.onNodeWithTag("worn_attachment_action_sheet").assertIsDisplayed()
+            // Attach-to entry stays enabled under a detach lock: same-point
+            // re-attach is allowed by AttachmentRlvaGate, and the picker gates
+            // each destination individually (dc7a0d1).
             val _ = composeRule.onNodeWithTag("worn_attachment_action_attach_to")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // In Replace mode the current point (Skull) stays enabled:
+            // AttachmentRlvaGate skips the detach check for a same-point
+            // re-attach of the worn item itself and excludes its aliases
+            // from displaced-item checks. Moving it to another point
+            // (Chest) is detach-locked and shows the lock reason.
+            val _ = composeRule.onNodeWithTag("attach_picker_mode_replace")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_1")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
-            val _ = composeRule.onNodeWithText(expectedLockReason).assertIsDisplayed()
+                .assertTextContains(expectedLockReason)
         } finally {
             host.session.clearRlvaRestrictions()
             host.session.setRlvaEnabled(false)
             host.rlvaEnabled.value = false
             setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setWornAttachmentIds(host.session, emptySet())
             host.session.scene.clear()
         }
     }
 
     @Test
-    fun inventoryActionBottomSheetDisablesAttachToForDetachLockedWornItem() {
+    fun inventoryActionBottomSheetAttachToOpensPickerForDetachLockedWornItem() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.reduceMotionEnabled.value = true
@@ -735,13 +778,16 @@ class WornAttachmentActionSheetRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            // Attach-to entry stays enabled under a detach lock: same-point
+            // re-attach is allowed by AttachmentRlvaGate, and the picker gates
+            // each destination individually (dc7a0d1).
             val _ = composeRule.onNodeWithTag("inventory_sheet_attach_slot")
                 .performScrollTo()
                 .assertIsDisplayed()
-                .assertIsNotEnabled()
-            val _ = composeRule.onNodeWithText(expectedLockReason).assertIsDisplayed()
-            assertEquals(false, pickerOpened)
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(true, pickerOpened)
         } finally {
             host.session.clearRlvaRestrictions()
             host.session.setRlvaEnabled(false)
@@ -790,5 +836,56 @@ class WornAttachmentActionSheetRobolectricTest {
         // Selecting an unlocked point (Default 0) invokes onSelect in Replace mode.
         val _ = composeRule.onNodeWithTag("attach_picker_point_0").assertIsEnabled().performClick()
         assertEquals(0, selectedEncoded)
+    }
+
+    @Test
+    fun attachmentPointPickerDialogDisablesPointsWhenSelectionDisabledWhileKeepingCancelClickable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dismissed = false
+        var selectedEncoded: Int? = null
+        val addLockReason = "Attaching to Chest is blocked by RLVa restrictions."
+        val replaceLockReason = "Replacing attachments on Skull is blocked by RLVa restrictions."
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = "Silver Signet Ring",
+                    onDismiss = { dismissed = true },
+                    onSelect = { encoded, _, _ -> selectedEncoded = encoded },
+                    pointBlockReason = { ptId, add ->
+                        when {
+                            ptId == 1 -> addLockReason
+                            !add && ptId == 2 -> replaceLockReason
+                            else -> null
+                        }
+                    },
+                    selectionEnabled = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // All point rows are disabled when selectionEnabled is false, while RLVa lock reasons still display.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_1").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(addLockReason).assertIsDisplayed()
+
+        // Clicking a disabled row does not invoke onSelect.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.waitForIdle()
+        assertNull(selectedEncoded)
+
+        // Add/Replace selector stays enabled so users can inspect RLVa lock reasons.
+        val _ = composeRule.onNodeWithTag("attach_picker_mode_replace").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(replaceLockReason).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
+
+        // Cancel remains enabled and dismisses the dialog.
+        val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
+        val _ = composeRule.onNodeWithText(cancelLabel).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
     }
 }
