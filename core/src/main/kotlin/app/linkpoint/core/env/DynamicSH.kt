@@ -8,44 +8,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Dynamic sky IBL, step 1 — analytic spherical-harmonic irradiance from the resolved sky.
+ * Dynamic sky IBL, step 1 — analytic spherical-harmonic irradiance from the resolved EEP sky.
  *
- * Splice of the Lumiya P3 session-31 work (FilamentDynamicSH) into Linkpoint-Android's own
- * environment model: the IndirectLight irradiance SH is derived from the resolved sky at
- * runtime (gradient + sun/moon glows) instead of staying a fixed noon constant, so the IBL
- * follows the day cycle. Pure Kotlin, no Filament/Android imports — the core stays pure JVM;
- * the app side ([IndirectLightManager], app/.../world) rebuilds its IndirectLight from
- * [EnvSample.shIrradiance] when [fingerprint] moves, with the intensity from [iblIntensity].
+ * Evaluates the shared zero-allocation CPU EEP HDR atmospheric scattering model
+ * ([EepAtmosphereEvaluator], mirroring `materials/include/atmosphere.glsl` and
+ * [Env.atmosphereColor] in linear HDR `[0.0, 5.0]` with lower-hemisphere ground attenuation for
+ * `z < 0`) over a 1024-sample Fibonacci sphere, projects into 3-band real SH (Filament/cmgen
+ * convention), convolves with the clamped-cosine kernel (`pi, 2*pi/3, pi/4`), and pre-scales by
+ * `A_l^m / pi` (`IndirectLight.Builder.irradiance(3, sh)` order). Pure Kotlin, no Filament or
+ * Android SDK imports.
  *
- * SKY MODEL — the session-24 cmgen sky, evaluated analytically:
- * zenith ([Sky.blueDensity]) / horizon ([Sky.blueHorizon]) / ground, with the same t^0.6
- * (sky) / t^0.7 (ground) elevation shaping, t = |z|; ground = horizon * 0.16 — session 24's
- * constant (0.08, 0.08, 0.10) IS the noon horizon (0.4955, 0.4955, 0.64) * 0.16 to within
- * 0.002 per channel, so the fraction reproduces the noon calibration while staying dark for
- * night skies. Sun glow: sunlight * 0.6, disc core 2deg fading to 0 at 8deg, gated on the sun
- * being up; moon glow: the same shape, sunlight * 0.6 * moonBrightness, gated on the moon
- * being up (Lumiya's moon colour IS the sunlight colour, and moonIntensity/SUN_LUX IS the
- * moon brightness). Colours are the preset's display-space values, clipped to [0, 1] and
- * linearised (sRGB EOTF) exactly as cmgen linearised the PNG on input.
- *
- * PROJECTION — Fibonacci-sphere quadrature (1024 samples, weight 4*pi/N), real SH basis
- * (Filament/cmgen convention), per-band convolution with the clamped-cosine kernel
- * (pi, 2*pi/3, pi/4 for l = 0, 1, 2), pre-scaled by A_l^m / pi (Filament IndirectLight.h).
- * Sample directions, basis values and elevation shapings are precomputed once (static tables);
- * per call the only work is the radiance evaluation + accumulation (~40k flops, no trig/pow in
- * the loop — the sRGB linearise goes through a 256-entry LUT, the same 8-bit quantization
- * cmgen's PNG imposed).
- *
- * OUTPUT — FloatArray(27), 9 coefficients x 3 channels (RGB), order L00 L1-1 L10 L11 L2-2
- * L2-1 L20 L21 L22, the layout IndirectLight.Builder.irradiance(3, sh) expects. Step 3
- * of the splice regenerates the reflections cubemap and the skybox from the same sky
- * function ([DynamicCubemap] + ReflectionsManager), so the SH and the cubemap describe
- * one sky.
- *
- * Cross-checks (Lumiya session 31, measured against cmgen): uniform field -> sh[0] = 1.0;
- * noon analytic vs cmgen max coefficient diff 0.009, L00 within 0.5%, +Z irradiance 1.589 vs
- * cmgen 1.566, -Z 0.192 vs 0.225; legacy fallback (ambient as both zenith and horizon, no
- * glows) sh[0] ~ 0.65. The tests in DynamicSHTest pin these shapes on this implementation.
+ * Per-sky scattering constants are hoisted once per [computeSH] call via
+ * [EepAtmosphereEvaluator.PreparedSky], and per-direction dome projection terms (`relNorm`,
+ * `relLenScale`, `groundScale`) and SH basis values are precomputed once in static tables so the
+ * quadrature loop performs zero per-sample heap allocations and avoids sRGB LUT quantization or
+ * `[0, 1]` radiance clamping.
  */
 object DynamicSH {
     /** Coefficients: 9 basis functions x 3 channels. */
@@ -54,14 +31,8 @@ object DynamicSH {
     /** Quadrature samples (Fibonacci sphere). */
     const val SAMPLE_COUNT = 1024
 
-    /** Sun-glow scale (session-24 cmgen calibration). */
-    const val SUN_GLOW_SCALE = 0.6
-
-    /** Ground colour = horizon * this (see class header). */
-    const val GROUND_FRACTION = 0.16
-
-    private val COS_2_DEG = cos(Math.toRadians(2.0))
-    private val COS_8_DEG = cos(Math.toRadians(8.0))
+    /** Ground attenuation factor at nadir (`z = -1`), shared with [EepAtmosphereEvaluator]. */
+    const val GROUND_FRACTION = EepAtmosphereEvaluator.GROUND_FRACTION
 
     // Pre-scale factors A_l^m / pi are applied per coefficient; both [basis] and this A table
     // (Filament IndirectLight.h, same as gen_noon_sky.py) share the Condon-Shortley sign
@@ -77,34 +48,34 @@ object DynamicSH {
     private val BAND_FACTOR = doubleArrayOf(PI, 2.0 * PI / 3.0, PI / 4.0)
     private val BAND_OF = intArrayOf(0, 1, 1, 1, 2, 2, 2, 2, 2)
 
-    // Static sample tables (directions, basis, elevation shapings).
-    private val sampleDirs = Array(SAMPLE_COUNT) { DoubleArray(3) }
+    // Static Fibonacci-sphere tables: SH basis + precomputed EEP dome projection terms.
     private val sampleBasis = Array(SAMPLE_COUNT) { DoubleArray(9) }
-    private val sampleTSky = DoubleArray(SAMPLE_COUNT)
-    private val sampleTGround = DoubleArray(SAMPLE_COUNT)
-    private val sampleUp = BooleanArray(SAMPLE_COUNT)
-
-    // sRGB -> linear LUT (256 entries, exact sRGB EOTF).
-    private val srgbLut = DoubleArray(256)
+    private val sampleRelNormX = FloatArray(SAMPLE_COUNT)
+    private val sampleRelNormY = FloatArray(SAMPLE_COUNT)
+    private val sampleRelNormZ = FloatArray(SAMPLE_COUNT)
+    private val sampleRelLenScale = FloatArray(SAMPLE_COUNT)
+    private val sampleGroundScale = FloatArray(SAMPLE_COUNT)
+    private val sampleSunLutIdx = IntArray(SAMPLE_COUNT)
+    private val threadLocalPreparedSky = ThreadLocal.withInitial { EepAtmosphereEvaluator.PreparedSky() }
+    private val threadLocalAccSh = ThreadLocal.withInitial { DoubleArray(SH_COEFFS) }
 
     init {
         val goldenAngle = PI * (3.0 - sqrt(5.0))
+        val dome = FloatArray(5)
         for (i in 0 until SAMPLE_COUNT) {
             val z = 1.0 - (2.0 * i + 1.0) / SAMPLE_COUNT
             val r = sqrt(maxOf(0.0, 1.0 - z * z))
             val theta = goldenAngle * i
             val x = r * cos(theta)
             val y = r * sin(theta)
-            sampleDirs[i][0] = x
-            sampleDirs[i][1] = y
-            sampleDirs[i][2] = z
             basis(x, y, z, sampleBasis[i])
-            val t = kotlin.math.abs(z)
-            sampleTSky[i] = t.pow(0.6)
-            sampleTGround[i] = t.pow(0.7)
-            sampleUp[i] = z >= 0.0
+            sampleSunLutIdx[i] = EepAtmosphereEvaluator.precomputeDirectionInto(x, y, z, dome)
+            sampleRelNormX[i] = dome[0]
+            sampleRelNormY[i] = dome[1]
+            sampleRelNormZ[i] = dome[2]
+            sampleRelLenScale[i] = dome[3]
+            sampleGroundScale[i] = dome[4]
         }
-        for (i in 0 until 256) srgbLut[i] = srgbToLinear(i / 255.0)
     }
 
     /** sRGB EOTF (display -> linear), the formula cmgen applies to the PNG on input. */
@@ -129,153 +100,22 @@ object DynamicSH {
         out[8] = 0.546274 * (x * x - y * y)
     }
 
-    // One sample's display-space sky radiance (clipped to [0, 1]) using precomputed elevation
-    // weights and pre-normalized sun/moon glow directions. The single implementation of the sky
-    // function shared by [skyRadiance], [computeSH], and [DynamicCubemap].
-    internal fun evalSkyRadiancePrecomputed(
-        zenith: DoubleArray,
-        horizon: DoubleArray,
-        sunlightColor: DoubleArray,
-        moonBrightness: Double,
-        x: Double,
-        y: Double,
-        z: Double,
-        tSky: Double,
-        tGround: Double,
-        up: Boolean,
-        sunActive: Boolean,
-        sunDx: Double,
-        sunDy: Double,
-        sunDz: Double,
-        moonActive: Boolean,
-        moonDx: Double,
-        moonDy: Double,
-        moonDz: Double,
-        outRgb: DoubleArray,
-    ) {
-        var r: Double
-        var g: Double
-        var b: Double
-        if (up) {
-            r = horizon[0] + (zenith[0] - horizon[0]) * tSky
-            g = horizon[1] + (zenith[1] - horizon[1]) * tSky
-            b = horizon[2] + (zenith[2] - horizon[2]) * tSky
-        } else {
-            val g0 = horizon[0] * GROUND_FRACTION
-            val g1 = horizon[1] * GROUND_FRACTION
-            val g2 = horizon[2] * GROUND_FRACTION
-            r = horizon[0] + (g0 - horizon[0]) * tGround
-            g = horizon[1] + (g1 - horizon[1]) * tGround
-            b = horizon[2] + (g2 - horizon[2]) * tGround
-        }
-        if (sunActive) {
-            val glow = glowFactorNormalized(x, y, z, sunDx, sunDy, sunDz)
-            if (glow > 0.0) {
-                val s = SUN_GLOW_SCALE * glow
-                r += sunlightColor[0] * s
-                g += sunlightColor[1] * s
-                b += sunlightColor[2] * s
-            }
-        }
-        if (moonActive) {
-            val glow = glowFactorNormalized(x, y, z, moonDx, moonDy, moonDz)
-            if (glow > 0.0) {
-                val s = SUN_GLOW_SCALE * moonBrightness * glow
-                r += sunlightColor[0] * s
-                g += sunlightColor[1] * s
-                b += sunlightColor[2] * s
-            }
-        }
-        outRgb[0] = r.coerceIn(0.0, 1.0)
-        outRgb[1] = g.coerceIn(0.0, 1.0)
-        outRgb[2] = b.coerceIn(0.0, 1.0)
-    }
-
     /**
-     * Normalizes [dir] into [out] if [enabled] and its squared length is at least `1e-12`,
-     * returning true when the normalized direction is active for glow evaluation.
+     * Linear HDR sky radiance in `[0.0, 5.0]` at one direction `(x, y, z)`, matching
+     * [Env.atmosphereColor] on the upper hemisphere (`z >= 0`) and applying smooth lower-hemisphere
+     * ground attenuation toward [GROUND_FRACTION] at nadir (`z < 0`). Never throws.
      */
-    internal fun normalizeGlowDirection(enabled: Boolean, dir: DoubleArray, out: DoubleArray): Boolean {
-        if (!enabled) return false
-        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
-        if (lenSq < 1e-12) return false
-        val invLen = 1.0 / sqrt(lenSq)
-        out[0] = dir[0] * invLen
-        out[1] = dir[1] * invLen
-        out[2] = dir[2] * invLen
-        return true
-    }
-
-    /** Display-space sky radiance at one direction (clipped to [0, 1]). Never throws. */
     fun skyRadiance(sky: Sky, state: SkyState, x: Double, y: Double, z: Double, outRgb: DoubleArray) {
-        val t = kotlin.math.abs(z)
-        var sunActive = false
-        var sunDx = 0.0
-        var sunDy = 0.0
-        var sunDz = 0.0
-        if (state.sunUp) {
-            val d = state.sunDirection
-            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
-            if (lenSq >= 1e-12) {
-                val invLen = 1.0 / sqrt(lenSq)
-                sunDx = d[0] * invLen
-                sunDy = d[1] * invLen
-                sunDz = d[2] * invLen
-                sunActive = true
-            }
-        }
-        var moonActive = false
-        var moonDx = 0.0
-        var moonDy = 0.0
-        var moonDz = 0.0
-        if (state.moonUp) {
-            val d = state.moonDirection
-            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
-            if (lenSq >= 1e-12) {
-                val invLen = 1.0 / sqrt(lenSq)
-                moonDx = d[0] * invLen
-                moonDy = d[1] * invLen
-                moonDz = d[2] * invLen
-                moonActive = true
-            }
-        }
-        evalSkyRadiancePrecomputed(
-            zenith = sky.blueDensity,
-            horizon = sky.blueHorizon,
-            sunlightColor = sky.sunlightColor,
-            moonBrightness = sky.moonBrightness,
-            x = x,
-            y = y,
-            z = z,
-            tSky = t.pow(0.6),
-            tGround = t.pow(0.7),
-            up = z >= 0.0,
-            sunActive = sunActive,
-            sunDx = sunDx,
-            sunDy = sunDy,
-            sunDz = sunDz,
-            moonActive = moonActive,
-            moonDx = moonDx,
-            moonDy = moonDy,
-            moonDz = moonDz,
+        val prepared = EepAtmosphereEvaluator.PreparedSky()
+        prepared.prepare(sky, state, buildBatchLuts = false)
+        EepAtmosphereEvaluator.evalDirection(
+            prepared = prepared,
+            dx = x,
+            dy = y,
+            dz = z,
+            applyGroundAttenuation = true,
             outRgb = outRgb,
         )
-    }
-
-    // Glow falloff for one disc using a pre-normalized direction: 1 inside 2deg, 0 outside 8deg,
-    // linear between.
-    private fun glowFactorNormalized(
-        x: Double,
-        y: Double,
-        z: Double,
-        dx: Double,
-        dy: Double,
-        dz: Double,
-    ): Double {
-        val cosang = x * dx + y * dy + z * dz
-        if (cosang <= COS_8_DEG) return 0.0
-        val glow = (cosang - COS_8_DEG) / (COS_2_DEG - COS_8_DEG)
-        return if (glow > 1.0) 1.0 else glow
     }
 
     /**
@@ -450,61 +290,41 @@ object DynamicSH {
     }
 
     /**
-     * Derives the pre-scaled irradiance SH for one resolved frame: the sky's gradient +
-     * sun/moon glows, projected, convolved and pre-scaled. Directions come from [state];
-     * colours from [sky]. Never throws. Accumulation is in double; the output is
-     * FloatArray(27) in IndirectLight.Builder.irradiance(3, sh) order.
+     * Derives the pre-scaled irradiance SH for one resolved EEP frame directly from linear HDR
+     * atmospheric scattering ([EepAtmosphereEvaluator]), applying [effectiveAmbientSkySaturation]
+     * desaturation for EEP v1/v2 diffuse irradiance and lower-hemisphere ground attenuation.
+     * Never throws. Accumulation is in double with zero per-sample allocations; the output is
+     * `FloatArray(27)` in `IndirectLight.Builder.irradiance(3, sh)` order.
      */
     fun computeSH(sky: Sky, state: SkyState): FloatArray {
-        val linR = DoubleArray(SAMPLE_COUNT)
-        val linG = DoubleArray(SAMPLE_COUNT)
-        val linB = DoubleArray(SAMPLE_COUNT)
-        val disp = DoubleArray(3)
-        val sunDir = DoubleArray(3)
-        val moonDir = DoubleArray(3)
-        val sunActive = normalizeGlowDirection(state.sunUp, state.sunDirection, sunDir)
-        val sunDx = sunDir[0]
-        val sunDy = sunDir[1]
-        val sunDz = sunDir[2]
-        val moonActive = normalizeGlowDirection(state.moonUp, state.moonDirection, moonDir)
-        val moonDx = moonDir[0]
-        val moonDy = moonDir[1]
-        val moonDz = moonDir[2]
+        val prepared = threadLocalPreparedSky.get()
+        prepared.prepare(sky, state)
         val saturation = effectiveAmbientSkySaturation(sky)
-        val zenith = desaturateRgb(sky.blueDensity, saturation)
-        val horizon = desaturateRgb(sky.blueHorizon, saturation)
-        val sunlightColor = sky.sunlightColor
-        val moonBrightness = sky.moonBrightness
-        for (i in 0 until SAMPLE_COUNT) {
-            val d = sampleDirs[i]
-            evalSkyRadiancePrecomputed(
-                zenith = zenith,
-                horizon = horizon,
-                sunlightColor = sunlightColor,
-                moonBrightness = moonBrightness,
-                x = d[0],
-                y = d[1],
-                z = d[2],
-                tSky = sampleTSky[i],
-                tGround = sampleTGround[i],
-                up = sampleUp[i],
-                sunActive = sunActive,
-                sunDx = sunDx,
-                sunDy = sunDy,
-                sunDz = sunDz,
-                moonActive = moonActive,
-                moonDx = moonDx,
-                moonDy = moonDy,
-                moonDz = moonDz,
-                outRgb = disp,
-            )
-            // Linearise through the LUT (the 8-bit quantization cmgen's PNG imposed); the LUT
-            // index is the rounded 0..255 level.
-            linR[i] = srgbLut[((disp[0] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
-            linG[i] = srgbLut[((disp[1] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
-            linB[i] = srgbLut[((disp[2] * 255.0 + 0.5).toInt()).coerceIn(0, 255)]
+        val acc = threadLocalAccSh.get()
+        acc.fill(0.0)
+        EepAtmosphereEvaluator.evalBatchAccumulateSh(
+            prepared = prepared,
+            relNormX = sampleRelNormX,
+            relNormY = sampleRelNormY,
+            relNormZ = sampleRelNormZ,
+            relLenScale = sampleRelLenScale,
+            groundScale = sampleGroundScale,
+            sunLutIdx = sampleSunLutIdx,
+            basisTable = sampleBasis,
+            count = SAMPLE_COUNT,
+            saturation = saturation,
+            accSh = acc,
+        )
+        val weight = 4.0 * PI / SAMPLE_COUNT
+        val sh = FloatArray(SH_COEFFS)
+        for (lm in 0 until 9) {
+            val scale = weight * BAND_FACTOR[BAND_OF[lm]] * (PRE_SCALE_A[lm] / PI)
+            val base = lm * 3
+            sh[base] = (acc[base] * scale).toFloat()
+            sh[base + 1] = (acc[base + 1] * scale).toFloat()
+            sh[base + 2] = (acc[base + 2] * scale).toFloat()
         }
-        return projectRadiance(linR, linG, linB)
+        return sh
     }
 
     /**
@@ -539,27 +359,20 @@ object DynamicSH {
     }
 
     /**
-     * IBL intensity from the ambient and the probe scale — the Lumiya rule
-     * (FilamentEnvironment) as the BASE, with the session-260 probe-scale
-     * rule on top (design §6, E-6 remainder): the default noon SH (cmgen) has
-     * mean linear luminance ~0.13 while the legacy ambient (linearised) is
-     * ~1.1, so x4 puts the noon IBL within ~2x of the legacy ambient's
-     * brightness. First-order calibration, tune on device; the structure —
-     * ambient-driven, so night gets a dim IBL — is the load-bearing part.
-     * [ambient] is the preset's display-space RGB (the same values
-     * EnvironmentRenderer puts into Lighting.ambient). [probeScale] is the
-     * sky's resolved `reflectionProbeAmbiance` (1.0 by default): the
-     * intensity carries the viewer's probe weight
-     * ([Amblit.probeMixWeights], `s²` in the normal [0, 1] range, the raw
-     * scale above 1, 0 below 0) — so at s = 1 this is exactly the old
-     * Lumiya rule, at s = 0 the IndirectLight contributes nothing and the
-     * diffuse is pure amblit (the `uAmblitWeight` additive in the lit
-     * materials), and the two can never disagree about the mix. The clamp
-     * is [0, 4.0]: the old 0.05 floor is gone, because a 0.05 floor would
-     * leak probe light at s = 0.
+     * IBL intensity from the ambient and the probe scale: recalibrated for linear HDR EEP
+     * atmospheric radiance (`~0.258` mean noon luminance vs `~0.128` for the legacy sRGB-clamped
+     * cmgen sky, so [IBL_INTENSITY_FACTOR] = `2.0f` and [IBL_INTENSITY_MIN] = `0.025f` preserve
+     * balanced outdoor diffuse brightness while keeping full `[0.0, 5.0]` HDR specular and water
+     * reflection energy intact in `R11F_G11F_B10F` cubemaps).
+     *
+     * [ambient] is the preset's display-space RGB (the same values EnvironmentRenderer puts into
+     * `Lighting.ambient`). [probeScale] is the sky's resolved `reflectionProbeAmbiance` (`1.0` by
+     * default): the intensity carries the viewer's probe weight ([Amblit.probeMixWeights], `s^2`
+     * in `[0, 1]`, raw scale above `1`, `0` below `0`) so at `s = 0` the IndirectLight contributes
+     * nothing and the diffuse is pure amblit.
      */
-    const val IBL_INTENSITY_FACTOR = 4.0f
-    const val IBL_INTENSITY_MIN = 0.05f
+    const val IBL_INTENSITY_FACTOR = 2.0f
+    const val IBL_INTENSITY_MIN = 0.025f
     const val IBL_INTENSITY_MAX = 4.0f
 
     fun iblIntensity(ambient: FloatArray, probeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST): Float {
