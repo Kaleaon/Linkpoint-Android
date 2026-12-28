@@ -119,11 +119,8 @@ core/src/test/kotlin/app/linkpoint/core/LindenPaymentTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/LocalGridServerTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/LogoutAckAndMovementRetryTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/MapReplyCoalescingAndLandmarkEnrichmentTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/MeshAssetDiagnosticsTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/MeshFetcherTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/MissedVoiceCallNotificationTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/MobileNetworkRecoveryTest.kt 14
-core/src/test/kotlin/app/linkpoint/core/MockGridDensePbrWorkloadTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/MockGridMultiRegionTeleportTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/MockGridNetworkResilienceTest.kt 7
 core/src/test/kotlin/app/linkpoint/core/MockGridSoundTest.kt 2
@@ -133,11 +130,9 @@ core/src/test/kotlin/app/linkpoint/core/MultiLayerBomWearablesTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/NavigationBoundsAndAreaSearchTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/NotecardSafetyAndInventoryActionsTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/NotificationCenterAndLoadUrlTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/ObjectClickLockGroupDeedTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ObjectCostAndScriptResourcesProtocolTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ObjectMediaTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 6
-core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesMergeTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/OfflineTeleportPrecheckTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/OutfitActionResultTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/OutfitMutationSerializationAndBusyGuardTest.kt 9
@@ -145,10 +140,7 @@ core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt 48
 core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt 24
 core/src/test/kotlin/app/linkpoint/core/ParcelCommerceTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/ParcelDivideJoinAndOverlayTest.kt 4
-core/src/test/kotlin/app/linkpoint/core/ParcelEnvironmentSessionTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ParcelFlagsAndCapabilityUpdateTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/ParcelObjectsAndScopedUpdateTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/ParcelPermissionsAndSyncTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/ParcelSaleAndReleaseTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/PersistedAppearanceParamsIsolationTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/PersistentConnectionTest.kt 5
