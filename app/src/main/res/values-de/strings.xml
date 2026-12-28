@@ -1398,6 +1398,8 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_mutation_busy_notice">Eine andere Inventaraktion läuft bereits. Warte, bis sie abgeschlossen ist.</string>
+    <string name="inventory_mutation_offline_notice">Getrennt — verbinde dich erneut, um Änderungen anzuwenden.</string>
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>

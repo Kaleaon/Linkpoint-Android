@@ -1496,6 +1496,8 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_mutation_busy_notice">Выполняется другое действие с инвентарём. Дождитесь его завершения.</string>
+    <string name="inventory_mutation_offline_notice">Соединение потеряно — переподключитесь, чтобы применить изменения.</string>
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>

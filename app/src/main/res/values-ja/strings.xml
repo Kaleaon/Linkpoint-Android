@@ -1349,6 +1349,8 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_mutation_busy_notice">別のインベントリ操作を実行中です。完了するまでお待ちください。</string>
+    <string name="inventory_mutation_offline_notice">切断されました — 変更を適用するには再接続してください。</string>
     <string name="inventory_nav_back_cd">戻る</string>
     <string name="inventory_nav_forward_cd">進む</string>
     <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>

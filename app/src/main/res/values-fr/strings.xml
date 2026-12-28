@@ -1447,6 +1447,8 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_mutation_busy_notice">Une autre action d’inventaire est en cours. Attendez qu’elle se termine.</string>
+    <string name="inventory_mutation_offline_notice">Déconnecté — reconnectez-vous pour appliquer les modifications.</string>
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>

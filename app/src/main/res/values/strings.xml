@@ -1430,6 +1430,8 @@
     <string name="inventory_multi_select_done">Exit selection mode</string>
     <string name="inventory_multi_select_select_all">Select All</string>
     <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_mutation_busy_notice">Another inventory action is in progress. Wait for it to finish.</string>
+    <string name="inventory_mutation_offline_notice">Disconnected — reconnect to apply changes.</string>
     <string name="inventory_nav_back_cd">Back</string>
     <string name="inventory_nav_forward_cd">Forward</string>
     <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
