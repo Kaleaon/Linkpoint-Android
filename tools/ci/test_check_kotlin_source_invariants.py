@@ -1678,6 +1678,7 @@ fun WorldOverlaySheetHost() {
                 when (activeTool) {
                     ActiveWorldTool.SCROLLABLE -> ScrollableToolSheet(embeddedInSheet = true)
                     ActiveWorldTool.LAZY -> WeightedLazyToolSheet(embeddedInSheet = true)
+                    ActiveWorldTool.ADAPTIVE_LAZY -> AdaptiveLazyToolSheet(embeddedInSheet = true)
                     ActiveWorldTool.VERTICAL -> VerticalScrollToolSheet()
                     ActiveWorldTool.DELEGATED -> DelegatedToolSheet(embeddedInSheet = true)
                     else -> Unit
@@ -1702,6 +1703,24 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
 fun WeightedLazyToolSheet(embeddedInSheet: Boolean = false) {
     ThemedToolPanel(title = "L", embeddedInSheet = embeddedInSheet) {
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            item { Text("ok") }
+        }
+    }
+}
+""",
+            "AdaptiveLazyToolSheet.kt": """
+@Composable
+fun AdaptiveLazyToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "A", embeddedInSheet = embeddedInSheet) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    useWeightOnBottomSheet = true,
+                ),
+        ) {
             item { Text("ok") }
         }
     }
