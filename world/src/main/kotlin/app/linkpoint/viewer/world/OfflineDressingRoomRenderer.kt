@@ -64,7 +64,10 @@ interface DressingRoomViewportRenderer :
 
     fun setLightingPreset(preset: DressingRoomLightingPreset)
 
-    fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit)
+    fun capturePortraitBitmap(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    )
 
     fun destroy()
 }
@@ -793,20 +796,27 @@ class OfflineDressingRoomRenderer(
 
     /**
      * Captures a portrait [Bitmap] from the active 3D [SurfaceView] via [PixelCopy] without
-     * blocking the main thread. Ensures at least one frame renders before capture even when
-     * the renderer is idle. Invokes [onResult] with `null` if the surface is not ready.
+     * blocking the main thread, bounded by [capturePolicy]. Ensures at least one frame renders
+     * before capture even when the renderer is idle. Invokes [onResult] with `null` if the
+     * surface is not ready.
      */
-    override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
+    override fun capturePortraitBitmap(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    ) {
         val surfaceView = attachedSurface
         val surface = surfaceView?.holder?.surface
         if (destroyed || !frameScheduler.started || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
             onResult(null)
             return
         }
-        executePixelCopyCapture(onResult)
+        executePixelCopyCapture(capturePolicy, onResult)
     }
 
-    private fun executePixelCopyCapture(onResult: (Bitmap?) -> Unit) {
+    private fun executePixelCopyCapture(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    ) {
         val surfaceView = attachedSurface
         val surface = surfaceView?.holder?.surface
         if (destroyed || surfaceView == null || surface == null || !surface.isValid || width <= 1 || height <= 1) {
@@ -815,31 +825,20 @@ class OfflineDressingRoomRenderer(
         }
         // Ensure a valid frame is rendered to the surface before PixelCopy runs, even when idle.
         renderFrameForCapture(System.nanoTime())
-        val bitmap = runCatching {
-            createBitmap(width, height)
-        }.getOrNull()
-        if (bitmap == null) {
-            onResult(null)
-            return
-        }
-        runCatching {
-            PixelCopy.request(
-                surfaceView,
-                bitmap,
-                { code ->
-                    if (code == PixelCopy.SUCCESS) {
-                        onResult(bitmap)
-                    } else {
-                        bitmap.recycle()
-                        onResult(null)
-                    }
-                },
-                mainHandler,
-            )
-        }.onFailure {
-            bitmap.recycle()
-            onResult(null)
-        }
+        executeBoundedDressingRoomPixelCopyCapture(
+            srcWidth = width,
+            srcHeight = height,
+            capturePolicy = capturePolicy,
+            requestPixelCopy = { bitmap, onFinished ->
+                PixelCopy.request(
+                    surfaceView,
+                    bitmap,
+                    { code -> onFinished(code) },
+                    mainHandler,
+                )
+            },
+            onResult = onResult,
+        )
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -1177,5 +1176,43 @@ class OfflineDressingRoomRenderer(
         private const val TAG = "OfflineDressingRoom"
         internal const val DEFAULT_AVATAR_HEIGHT = 1.8f
         internal val DEFAULT_FACE_APPEARANCE = DEFAULT_OFFLINE_FACE_APPEARANCE
+    }
+}
+
+internal fun executeBoundedDressingRoomPixelCopyCapture(
+    srcWidth: Int,
+    srcHeight: Int,
+    capturePolicy: PixelCopyCapturePolicy,
+    requestPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
+    onResult: (Bitmap?) -> Unit,
+) {
+    if (srcWidth <= 1 || srcHeight <= 1) {
+        onResult(null)
+        return
+    }
+    val (copyWidth, copyHeight) = SnapshotCapture.computeBoundedCaptureDimensions(
+        srcW = srcWidth,
+        srcH = srcHeight,
+        capturePolicy = capturePolicy,
+    )
+    val bitmap = runCatching {
+        createBitmap(copyWidth, copyHeight)
+    }.getOrNull()
+    if (bitmap == null) {
+        onResult(null)
+        return
+    }
+    val _ = runCatching {
+        requestPixelCopy(bitmap) { code ->
+            if (code == PixelCopy.SUCCESS) {
+                onResult(bitmap)
+            } else {
+                bitmap.recycle()
+                onResult(null)
+            }
+        }
+    }.onFailure {
+        bitmap.recycle()
+        onResult(null)
     }
 }

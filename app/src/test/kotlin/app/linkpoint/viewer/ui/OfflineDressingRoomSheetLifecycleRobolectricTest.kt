@@ -22,6 +22,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.world.DressingRoomRenderSettings
 import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import org.junit.Assert.assertEquals
@@ -73,6 +75,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         val cameraUpdates = ArrayList<DressingRoomCameraState>()
         val appliedPosePresets = ArrayList<DressingRoomPosePreset>()
         val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
+        val capturedPortraitPolicies = ArrayList<PixelCopyCapturePolicy>()
         var destroyCount: Int = 0
             private set
 
@@ -94,7 +97,11 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             val _ = appliedLightingPresets.add(preset)
         }
 
-        override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
+        override fun capturePortraitBitmap(
+            capturePolicy: PixelCopyCapturePolicy,
+            onResult: (Bitmap?) -> Unit,
+        ) {
+            val _ = capturedPortraitPolicies.add(capturePolicy)
             onResult(null)
         }
 
@@ -1098,6 +1105,65 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertFalse("Pre-launch trim must be skipped when Filament is unsupported", receivedTrims.isNotEmpty())
         } finally {
             host.unregisterActiveRenderEngine(parkedRenderer)
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun savePortraitRequestsThumbnailBoundedCapturePolicy() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Bounded Portrait Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val fakeRenderer = FakeDressingRoomRenderer()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = { _, backend, _ ->
+                            DressingRoomPreFlightDecision(
+                                activeBackend = backend,
+                                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                fallbackReason = null,
+                            )
+                        },
+                        rendererFactory = { _, _, _, _ -> fakeRenderer },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_dressing_room_save_portrait")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                listOf(
+                    PixelCopyCapturePolicy.FixedMaxLongEdge(
+                        maxOf(OutfitLookbookStore.MAX_THUMB_WIDTH, OutfitLookbookStore.MAX_THUMB_HEIGHT),
+                    ),
+                ),
+                fakeRenderer.capturedPortraitPolicies,
+            )
+        } finally {
             host.renderEngineBackend.value = previousBackend
         }
     }

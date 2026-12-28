@@ -63,6 +63,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1269,7 +1271,17 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 collapsedOverride = dockedPeekCollapsed,
                                 onToggleCollapsedOverride = ::toggleDockedPeek,
                                 onCaptureViewportBitmap = {
-                                    surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                    surfaceViewRef?.let { sv ->
+                                        SnapshotCapture.captureSurfaceBitmap(
+                                            surfaceView = sv,
+                                            capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(
+                                                maxOf(
+                                                    OutfitLookbookStore.MAX_THUMB_WIDTH,
+                                                    OutfitLookbookStore.MAX_THUMB_HEIGHT,
+                                                ),
+                                            ),
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -1390,7 +1402,16 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     collapsedOverride = dockedPeekCollapsed,
                                     onToggleCollapsedOverride = ::toggleDockedPeek,
                                     onCaptureViewportBitmap = {
-                                        surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                        surfaceViewRef?.let { sv ->
+                                            SnapshotCapture.captureSurfaceBitmap(
+                                                surfaceView = sv,
+                                                capturePolicy = PixelCopyCapturePolicy.TierAwareViewport(
+                                                    deviceTier = host.deviceTierState.value,
+                                                    batterySaverEnabled = effectiveBatterySaver,
+                                                    thermalProtectionActive = thermalProtectionActive,
+                                                ),
+                                            )
+                                        }
                                     },
                                     onStartFaceDropper = {
                                         if (!buildFaceDropperActive) {

@@ -75,6 +75,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -107,6 +108,7 @@ import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineDressingRoomAssetLoader
 import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
@@ -477,7 +479,10 @@ internal fun OfflineDressingRoomSheet(
                             onSavePortrait = {
                                 val r = activeRenderer ?: return@DressingRoomActionBar
                                 capturingThumbnail = true
-                                r.capturePortraitBitmap { captured ->
+                                val thumbnailCapturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(
+                                    maxOf(OutfitLookbookStore.MAX_THUMB_WIDTH, OutfitLookbookStore.MAX_THUMB_HEIGHT),
+                                )
+                                r.capturePortraitBitmap(capturePolicy = thumbnailCapturePolicy) { captured ->
                                     if (captured == null) {
                                         capturingThumbnail = false
                                         statusNotice = DressingRoomStatusNotice(
