@@ -28,6 +28,7 @@ from check_kotlin_source_invariants import (
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     VIEWER_THEME_MAIN_KOTLIN_REL_PATH,
+    WORLD_HUD_DRAWER_ALLOWED_FILES,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -51,6 +52,7 @@ from check_kotlin_source_invariants import (
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
     find_width_in_before_fractional_fill_max_width,
+    find_world_hud_drawer_scope_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
@@ -848,6 +850,75 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         self.assertIn("AdaptiveSheetArchetype.DEFAULT", violations[0])
         self.assertIn("DefaultSheet.kt:7:", violations[1])
         self.assertIn("DefaultSheet.kt:13:", violations[2])
+
+    def test_world_hud_drawer_scope_rejects_non_allowlisted_2d_sheets_and_callers(self) -> None:
+        bad_sheet = (
+            "fun Wishlist() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_world_hud_drawer_scope_violations(
+            bad_sheet,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ShoppingWishlistDrawer.kt",
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("ShoppingWishlistDrawer.kt:4:", violations[0])
+        self.assertIn("WORLD_HUD_DRAWER", violations[0])
+
+        bad_caller = (
+            "fun Composer() {\n"
+            "    ChatEmojiPickerSheet(\n"
+            "        recentShortcodes = emptyList(),\n"
+            "        onSelectEmoji = {},\n"
+            "        onDismiss = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    )\n"
+            "}\n"
+        )
+        caller_violations = find_world_hud_drawer_scope_violations(
+            bad_caller,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
+        )
+        self.assertEqual(len(caller_violations), 1)
+        self.assertIn("ChatComposer.kt:6:", caller_violations[0])
+
+    def test_world_hud_drawer_scope_allows_world_files_and_ignores_comments_or_strings(self) -> None:
+        world_source = (
+            "fun WorldTools() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        for allowed_path in (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
+        ):
+            self.assertIn(allowed_path, WORLD_HUD_DRAWER_ALLOWED_FILES)
+            self.assertEqual(
+                find_world_hud_drawer_scope_violations(world_source, allowed_path),
+                [],
+            )
+
+        comment_only = (
+            "// AdaptiveSheetArchetype.WORLD_HUD_DRAWER is only for World HUD drawers\n"
+            'val note = "WORLD_HUD_DRAWER"\n'
+            "fun Reader() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}, archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_world_hud_drawer_scope_violations(
+                comment_only,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Some2DSheet.kt",
+            ),
+            [],
+        )
 
     # --- Invariant 12: Non-AutoMirrored directional icons & non-Filled families ---
 
@@ -2388,15 +2459,28 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "val a = Color.White\n"
             "val b = Color.Black\n"
             "val c = Color(0xFF123456)\n"
+            "val d = Color.DarkGray\n"
+            "val e = Color.Gray\n"
+            "val f = Color.LightGray\n"
+            "val g = Color.Red\n"
+            "val h = Color.Green\n"
+            "val i = Color.Blue\n"
+            "val j = Color.Yellow\n"
+            "val k = Color.Cyan\n"
+            "val l = Color.Magenta\n"
+            "val okTransparent = Color.Transparent\n"
+            "val okUnspecified = Color.Unspecified\n"
             "// Color.White in comment\n"
             'val s = "Color.Black in string"\n'
             "val exempt = Color(0xFFABCDEF) // guardrail-allow-hardcoded-color: chart swatch\n"
+            "val exemptNamed = Color.DarkGray // guardrail-allow-hardcoded-color: chart swatch\n"
         )
         hits = find_hardcoded_color_violations(bad, "Sample.kt")
-        self.assertEqual(len(hits), 3)
+        self.assertEqual(len(hits), 12)
         self.assertIn("Sample.kt:1:", hits[0])
         self.assertIn("Sample.kt:2:", hits[1])
         self.assertIn("Sample.kt:3:", hits[2])
+        self.assertIn("Sample.kt:4:", hits[3])
 
         # Exempt file is skipped when rel_ui matches exempt_files
         self.assertEqual(
@@ -2659,8 +2743,48 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(find_literal_spaced_by_violations("Arrangement.spacedBy(12.dp)\n", "S.kt")), 1)
         self.assertEqual(
+            len(find_literal_spaced_by_violations("Arrangement.spacedBy(if (flag) 4.dp else 6.dp)\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(if (flag) 4.dp else density.listSpacing)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(if (flag) density.listSpacing else 6.dp)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_literal_spaced_by_violations(
+                    "Arrangement.spacedBy(\n    if (compact) 2.dp else density.listSpacing,\n)\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(if (flag) density.compactSpacing else density.listSpacing)\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(
             find_literal_spaced_by_violations(
                 "Arrangement.spacedBy(12.dp) // guardrail-allow-literal-spacing: fixed grid\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(if (flag) 4.dp else 6.dp) // guardrail-allow-literal-spacing: optical\n", "S.kt"
             ),
             [],
         )
@@ -3206,6 +3330,86 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             )
             self.assertEqual(len(unlisted), 1)
             self.assertIn("OtherScreen.kt:2:", unlisted[0])
+
+    def test_sub_floor_hud_surface_fill_strict_manifest_no_ceiling_and_no_duplicate(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        manifest = UiTokenExemptionManifest(
+            schema_version=1,
+            inline_exemption_markers={},
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            docked_sheet_and_canonical_shell_files=(),
+            canonical_theme_registry_files=frozenset(),
+            shell_chrome_allowed_core_imports=frozenset(),
+            motion_tokens_allowed_world_imports=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+            pip_boy_audited_shared_files=frozenset(),
+            raw_disabled_modifier_alpha_exempt_files=frozenset(),
+            self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={
+                "ExemptZeroHitsHud.kt": 2,
+                "ExemptOverCountHud.kt": 1,
+            },
+            tracked_live_regression_budgets={},
+        )
+
+        clean_hud = "fun ExemptZeroHits() {\n    val ok = cs.hudOverlaySurface(look)\n}\n"
+        two_hits_hud = (
+            "fun ExemptOverCount() {\n"
+            "    val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "    val h2 = cs.surface.copy(alpha = hudOverlaySurfaceAlpha)\n"
+            "}\n"
+        )
+        unlisted_one_hit = (
+            "fun UnlistedHud() {\n"
+            "    val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "}\n"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {
+                    "ExemptZeroHitsHud.kt": clean_hud,
+                    "ExemptOverCountHud.kt": two_hits_hud,
+                    "UnlistedHud.kt": unlisted_one_hit,
+                },
+                manifest,
+                strict_manifest_checks=True,
+            )
+
+        # Listed files with fewer (or zero) hits must not raise NameError or emit stale-entry violations,
+        # and listed files with more hits remain exempt (no count ceiling).
+        self.assertFalse(
+            any("decorative_or_glass_gated_surface_fill_counts" in v for v in violations),
+            msg=f"Unexpected stale decorative_or_glass_gated_surface_fill_counts violation: {violations}",
+        )
+        self.assertEqual(
+            [v for v in violations if "ExemptZeroHitsHud.kt" in v or "ExemptOverCountHud.kt" in v],
+            [],
+        )
+
+        # Unlisted file with a single sub-floor HUD surface fill violation must produce exactly 1 violation (not 2).
+        unlisted_hits = [v for v in violations if "UnlistedHud.kt" in v]
+        self.assertEqual(
+            len(unlisted_hits),
+            1,
+            msg=f"Expected exactly 1 violation for UnlistedHud.kt, got: {unlisted_hits}",
+        )
 
     def test_repo_manifest_is_valid_and_all_listed_files_exist(self) -> None:
         from ui_semantic_token_invariants import (

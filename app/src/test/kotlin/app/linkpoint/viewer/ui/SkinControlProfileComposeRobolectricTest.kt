@@ -168,6 +168,7 @@ class SkinControlProfileComposeRobolectricTest {
         }
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_compact", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_polished", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -513,6 +514,7 @@ class SkinControlProfileComposeRobolectricTest {
         val palette = Palettes.ALL.first()
         val winampProfile = LookResolver.controlProfileFor(LayoutPacks.WINAMP)
         val win95Profile = LookResolver.controlProfileFor(LayoutPacks.WIN95)
+        assertEquals(CheckboxControlStyle.WINAMP_LED, winampProfile.checkboxStyle)
         assertEquals(RadioControlStyle.WINAMP_LED, winampProfile.radioStyle)
         assertEquals(SliderThumbStyle.WINAMP_FADER, winampProfile.sliderThumbStyle)
         assertEquals(SliderTrackStyle.SHARP, winampProfile.sliderTrackStyle)
@@ -522,11 +524,16 @@ class SkinControlProfileComposeRobolectricTest {
         val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
         val widths = listOf(24.dp, 120.dp, 240.dp)
         val fractions = listOf(0f, 0.5f, 1f)
+        var checkedBox by mutableStateOf(false)
         var selectedRadio by mutableStateOf(false)
 
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 LinkpointTheme(palette = palette, layout = LayoutPacks.WINAMP) {
+                    SkinCheckboxIndicator(
+                        checked = checkedBox,
+                        enabled = true,
+                    )
                     SkinRadioIndicator(
                         selected = selectedRadio,
                         enabled = true,
@@ -552,14 +559,36 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        for (selected in listOf(false, true)) {
-            selectedRadio = selected
+        for (active in listOf(false, true)) {
+            checkedBox = active
+            selectedRadio = active
             composeRule.waitForIdle()
+
+            val checkboxNode = composeRule.onNodeWithTag("skin_checkbox_winamp")
+            val _ = checkboxNode.assertExists()
+            val checkboxBounds = checkboxNode.getBoundsInRoot()
+            assertTrue("WINAMP checkbox width > 0dp", (checkboxBounds.right - checkboxBounds.left) > 0.dp)
+            assertTrue("WINAMP checkbox height > 0dp", (checkboxBounds.bottom - checkboxBounds.top) > 0.dp)
+
+            val checkNode = composeRule.onNodeWithTag("skin_checkbox_winamp_check", useUnmergedTree = true)
+            if (active) {
+                val _ = checkNode.assertExists()
+            } else {
+                checkNode.assertDoesNotExist()
+            }
+
             val radioNode = composeRule.onNodeWithTag("skin_radio_winamp")
             val _ = radioNode.assertExists()
             val radioBounds = radioNode.getBoundsInRoot()
             assertTrue("WINAMP radio width > 0dp", (radioBounds.right - radioBounds.left) > 0.dp)
             assertTrue("WINAMP radio height > 0dp", (radioBounds.bottom - radioBounds.top) > 0.dp)
+
+            val dotNode = composeRule.onNodeWithTag("skin_radio_winamp_dot", useUnmergedTree = true)
+            if (active) {
+                val _ = dotNode.assertExists()
+            } else {
+                dotNode.assertDoesNotExist()
+            }
         }
 
         for (pack in bevelPacks) {
@@ -2215,6 +2244,110 @@ class SkinControlProfileComposeRobolectricTest {
             expectedRadio = 3.dp,
             expectedSliderThumb = 3.dp,
         )
+    }
+
+    @Test
+    fun polishedGlassControlsHonorHighContrastAndCustomBorderWidthsAcrossStates() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.POLISHED)
+        var highContrast by mutableStateOf(false)
+        var checked by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column {
+                    SkinSwitchIndicator(checked = checked, enabled = true)
+                    SkinCheckboxIndicator(checked = checked, enabled = true)
+                    SkinRadioIndicator(selected = checked, enabled = true)
+                    Box(modifier = Modifier.width(200.dp)) {
+                        SkinSlider(value = 0.5f, onValueChange = {})
+                    }
+                }
+            }
+        }
+
+        fun assertPolishedBorders(
+            label: String,
+            expectedSwitch: Dp,
+            expectedCheckbox: Dp,
+            expectedRadio: Dp,
+            expectedSliderThumb: Dp,
+        ) {
+            val controls = listOf(
+                Triple("skin_switch_polished", false, expectedSwitch),
+                Triple("skin_checkbox_polished", false, expectedCheckbox),
+                Triple("skin_radio_polished", false, expectedRadio),
+                Triple("skin_slider_thumb_polished", true, expectedSliderThumb),
+            )
+            for ((tag, useUnmerged, expectedWidth) in controls) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = useUnmerged)
+                val bounds = node.assertExists().getBoundsInRoot()
+                assertTrue("$label $tag width must be > 0.dp", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("$label $tag height must be > 0.dp", (bounds.bottom - bounds.top) > 0.dp)
+                val widths = extractSubtreeBorderWidthsDp(node.fetchSemanticsNode().layoutInfo)
+                assertEquals("$label $tag border width", expectedWidth, widths.firstOrNull())
+            }
+        }
+
+        // Default contrast (borderWidth = 1.dp): baseline stroke widths stay unchanged across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(1.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "default-contrast(checked=$state)",
+                expectedSwitch = 1.dp,
+                expectedCheckbox = 1.5.dp,
+                expectedRadio = if (state) 2.dp else 1.5.dp,
+                expectedSliderThumb = 1.5.dp,
+            )
+        }
+
+        // High contrast: all four Polished Glass controls elevate border width to 2.dp across states
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED
+                highContrast = true
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(2.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "high-contrast(checked=$state)",
+                expectedSwitch = 2.dp,
+                expectedCheckbox = 2.dp,
+                expectedRadio = 2.dp,
+                expectedSliderThumb = 2.dp,
+            )
+        }
+
+        // Custom Polished Glass pack with wider borderWidth (> 2.dp) scales cleanly through resolved.controlBorderWidth
+        for (state in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.POLISHED.copy(borderWidth = 3.dp)
+                highContrast = false
+                checked = state
+            }
+            composeRule.waitForIdle()
+            assertEquals(3.dp, requireNotNull(capturedLook).controlBorderWidth)
+            assertPolishedBorders(
+                label = "custom-3dp(checked=$state)",
+                expectedSwitch = 3.dp,
+                expectedCheckbox = 3.dp,
+                expectedRadio = 3.dp,
+                expectedSliderThumb = 3.dp,
+            )
+        }
     }
 
     @Test
