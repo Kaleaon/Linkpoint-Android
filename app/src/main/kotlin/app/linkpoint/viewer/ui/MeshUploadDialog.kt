@@ -60,7 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-private sealed class PickedUriIngestion {
+internal sealed class PickedUriIngestion {
     data class ImageReady(
         val fileName: String,
         val inspection: AssetInspection.Image,
@@ -79,7 +79,7 @@ private sealed class PickedUriIngestion {
 }
 
 @Composable
-private fun UploadCategorySelectorSection(
+internal fun UploadCategorySelectorSection(
     selectedKind: UploadAssetKind,
     onSelectKind: (UploadAssetKind) -> Unit,
 ) {
@@ -114,7 +114,7 @@ private fun UploadCategorySelectorSection(
 }
 
 @Composable
-private fun UploadStudioFolderAndMetadataFields(
+internal fun UploadStudioFolderAndMetadataFields(
     host: ViewerHost,
     initialFolderId: UUID?,
     useCurrentFolder: Boolean,
@@ -184,7 +184,7 @@ private fun UploadStudioFolderAndMetadataFields(
 }
 
 @Composable
-private fun UploadGridCapabilityPill(
+internal fun UploadGridCapabilityPill(
     hasUploadCap: Boolean,
     connected: Boolean,
     targetFolderName: String,
@@ -228,7 +228,7 @@ private fun UploadGridCapabilityPill(
 }
 
 @Composable
-private fun AssetUploadFilePickerControls(
+internal fun AssetUploadFilePickerControls(
     kind: UploadAssetKind,
     fileName: String,
     onPickPhoto: () -> Unit,
@@ -344,7 +344,7 @@ private fun AssetUploadFilePickerControls(
 }
 
 @Composable
-private fun UploadStudioNextOwnerPermissionsRow(
+internal fun UploadStudioNextOwnerPermissionsRow(
     permModify: Boolean,
     permCopy: Boolean,
     permTransfer: Boolean,
@@ -383,7 +383,7 @@ private fun UploadStudioNextOwnerPermissionsRow(
 }
 
 @Composable
-private fun UploadStudioHeaderBalancePill(
+internal fun UploadStudioHeaderBalancePill(
     connected: Boolean,
     balanceLinden: Int?,
     onRefresh: () -> Unit,
@@ -420,7 +420,7 @@ private fun UploadStudioHeaderBalancePill(
 }
 
 @Composable
-private fun LocalTexturePromotionBanner(localName: String) {
+internal fun LocalTexturePromotionBanner(localName: String) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -458,7 +458,7 @@ private fun LocalTexturePromotionBanner(localName: String) {
 }
 
 @Composable
-private fun UploadStudioSharedSourceBanner(
+internal fun UploadStudioSharedSourceBanner(
     bannerKind: UploadAssetKind,
     sharedSourceLabel: String?,
 ) {
@@ -651,7 +651,7 @@ internal suspend fun transcodeAndInspectSound(
 }
 
 @Composable
-private fun UploadStudioStatusAndReceiptsSection(
+internal fun UploadStudioStatusAndReceiptsSection(
     kind: UploadAssetKind,
     quoteState: UploadQuoteState,
     uploading: Boolean,
@@ -716,7 +716,7 @@ private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 
-private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {
+internal fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind) {
     UploadAssetKind.MESH -> arrayOf("model/*", "application/xml", "text/xml", "application/octet-stream", "*/*")
     UploadAssetKind.IMAGE -> arrayOf("image/*", "*/*")
     UploadAssetKind.ANIMATION -> arrayOf("application/octet-stream", "text/plain", "*/*")
