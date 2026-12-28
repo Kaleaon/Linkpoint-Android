@@ -466,10 +466,18 @@ data class ArtDecoMetallicStyle(
  * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
  * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
  *
- * When [surfaceBackground] is non-null (and specified), `solidColor`, `subtleColor` (after
- * compositing its preferred alpha over [surfaceBackground]), and every stop in `gradientStops`
- * are calibrated to opaque colors meeting [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
- * mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
+ * When [surfaceBackground] is non-null, specified, and visible (`alpha > 0f`):
+ * - For opaque surfaces (`alpha >= 1f`), `solidColor`, `subtleColor` (after compositing its
+ *   preferred alpha over [surfaceBackground]), every stop in `gradientStops`, and an opaque
+ *   `perimeterColor` are calibrated to meet [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
+ *   mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
+ * - For translucent surfaces (`0f < alpha < 1f`), `perimeterColor` is calibrated against
+ *   [surfaceBackground] composited over both [ColorContrast.BLACK] and [ColorContrast.WHITE]
+ *   using [ColorContrast.ensureMinContrastAgainstAll] at the active contrast floor. When
+ *   [highContrast] is `true`, that calibrated `perimeterColor` is also applied to `solidColor`,
+ *   `subtleColor`, and `gradientStops`, with `useGradient = false`.
+ * - `null`, [Color.Unspecified], and fully transparent (`alpha <= 0f`) surfaces are ignored so
+ *   raw accent/metallic colors are preserved without coercing transparent surfaces to black.
  */
 fun resolveArtDecoMetallicStyle(
     metallic: MetallicEffect?,
@@ -479,7 +487,8 @@ fun resolveArtDecoMetallicStyle(
     isFocused: Boolean = true,
     surfaceBackground: Color? = null,
 ): ArtDecoMetallicStyle {
-    val calibrationSurface = surfaceBackground?.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
+    val visibleSurface = surfaceBackground?.takeIf { it != Color.Unspecified && it.alpha > 0f }
+    val calibrationSurface = visibleSurface?.copy(alpha = 1f)
     val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     fun calibrate(color: Color): Color = if (calibrationSurface != null) {
         ColorContrast.ensureMinContrast(
@@ -491,6 +500,34 @@ fun resolveArtDecoMetallicStyle(
         color
     }
 
+    fun applyPerimeter(style: ArtDecoMetallicStyle): ArtDecoMetallicStyle {
+        val surface = visibleSurface ?: return style
+        val backgrounds = if (surface.alpha >= 1f) {
+            listOf(surface.copy(alpha = 1f))
+        } else {
+            listOf(
+                ColorContrast.compositeOver(surface, ColorContrast.BLACK),
+                ColorContrast.compositeOver(surface, ColorContrast.WHITE),
+            )
+        }
+        val perimeter = ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.solidColor.copy(alpha = 1f),
+            backgrounds = backgrounds,
+            minRatio = contrastFloor,
+        ).copy(alpha = 1f)
+        return if (highContrast) {
+            style.copy(
+                solidColor = perimeter,
+                subtleColor = perimeter,
+                useGradient = false,
+                gradientStops = listOf(perimeter),
+                perimeterColor = perimeter,
+            )
+        } else {
+            style.copy(perimeterColor = perimeter)
+        }
+    }
+
     val active = metallic?.takeIf { it.enabled && isFocused }
     if (active == null) {
         val solidColor = calibrate(fallbackAccent)
@@ -500,13 +537,15 @@ fun resolveArtDecoMetallicStyle(
             fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f))
         }
         val subtleColor = if (highContrast) solidColor else calibrate(rawSubtle)
-        return ArtDecoMetallicStyle(
-            useGradient = false,
-            solidColor = solidColor,
-            subtleColor = subtleColor,
-            gradientStops = listOf(solidColor),
-            variant = null,
-            intensity = 0f,
+        return applyPerimeter(
+            ArtDecoMetallicStyle(
+                useGradient = false,
+                solidColor = solidColor,
+                subtleColor = subtleColor,
+                gradientStops = listOf(solidColor),
+                variant = null,
+                intensity = 0f,
+            ),
         )
     }
 
@@ -534,12 +573,14 @@ fun resolveArtDecoMetallicStyle(
         calibrate(preferredSubtle)
     }
 
-    return ArtDecoMetallicStyle(
-        useGradient = useGradient,
-        solidColor = baseColor,
-        subtleColor = subtleColor,
-        gradientStops = stops,
-        variant = active.variant,
-        intensity = clampedIntensity,
+    return applyPerimeter(
+        ArtDecoMetallicStyle(
+            useGradient = useGradient,
+            solidColor = baseColor,
+            subtleColor = subtleColor,
+            gradientStops = stops,
+            variant = active.variant,
+            intensity = clampedIntensity,
+        ),
     )
 }
