@@ -79,11 +79,11 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1600dp-h900dp-mdpi")
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun responsiveLazyColumnRespectsReadingWideGridAndFullWorkspacePoliciesUnderPress() {
         var policy by mutableStateOf(PanelContentWidthPolicy.READING)
         val windowInfo = object : WindowInfo {
-            override val containerSize: IntSize = IntSize(1600, 900)
+            override val containerSize: IntSize = IntSize(1440, 900)
             override val isWindowFocused: Boolean = true
         }
 
@@ -96,7 +96,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
                     palette = Palettes.ALL.first(),
                     layout = LayoutPacks.PRESS,
                 ) {
-                    Box(modifier = Modifier.size(1600.dp, 900.dp)) {
+                    Box(modifier = Modifier.size(1440.dp, 900.dp)) {
                         ResponsiveLazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             widthPolicy = policy,
@@ -143,12 +143,12 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h900dp-mdpi")
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun performanceDeckCuePadReachesFourColumnsOn1280dpTabletUnderPressAndComfortableDensity() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val windowInfo = object : WindowInfo {
-            override val containerSize: IntSize = IntSize(1280, 900)
+            override val containerSize: IntSize = IntSize(1280, 800)
             override val isWindowFocused: Boolean = true
         }
 
@@ -161,7 +161,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
                     palette = Palettes.ALL.first(),
                     layout = LayoutPacks.PRESS.copy(densityProfile = DensityProfile.COMFORTABLE),
                 ) {
-                    Box(modifier = Modifier.size(1280.dp, 900.dp)) {
+                    Box(modifier = Modifier.size(1280.dp, 800.dp)) {
                         PerformanceDeckScreen(host = host)
                     }
                 }
@@ -188,7 +188,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h900dp-mdpi")
+    @Config(qualifiers = "w840dp-h900dp-land")
     fun appearanceBottomSheetLayoutPackGridReachesFourColumnsOn840dpTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val windowInfo = object : WindowInfo {
@@ -233,13 +233,13 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h900dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun customThemeStudioSwatchGridReachesFourColumnsOn1024dpTabletAcrossAllDensities() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.resetCustomTheme()
         var densityProfile by mutableStateOf(DensityProfile.COMPACT)
         val windowInfo = object : WindowInfo {
-            override val containerSize: IntSize = IntSize(1024, 900)
+            override val containerSize: IntSize = IntSize(1024, 768)
             override val isWindowFocused: Boolean = true
         }
 
@@ -252,7 +252,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
                     palette = Palettes.ALL.first(),
                     layout = LayoutPacks.DEFAULT.copy(densityProfile = densityProfile),
                 ) {
-                    Box(modifier = Modifier.size(1024.dp, 900.dp)) {
+                    Box(modifier = Modifier.size(1024.dp, 768.dp)) {
                         AppearanceBottomSheet(host = app.host, onDismiss = {})
                     }
                 }
@@ -278,7 +278,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h900dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun hudToolbarToyboxAvailableGridExpandsToFourColumnsOnWideTablet() {
         val layout = HudToolbarLayoutSettings.DEFAULT.copy(
             bottomButtons = listOf(HudToolbarActionCatalog.entries.first().id),
@@ -325,7 +325,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h900dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun shoppingWishlistComparisonGridExpandsToFourColumnsOnWideTabletAndCollapsesAtLargeFont() {
         val items = (1..4).map { idx ->
             ShoppingWishlistItem(
@@ -399,7 +399,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h900dp-mdpi")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun estatePathfindingWalkabilityGridExpandsToFourColumnsOnWideTablet() {
         val worldInput = app.linkpoint.viewer.input.WorldInputController()
 
