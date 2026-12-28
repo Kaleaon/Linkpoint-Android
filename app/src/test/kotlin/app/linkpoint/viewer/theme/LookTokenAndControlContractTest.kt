@@ -2987,6 +2987,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -3031,6 +3033,8 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
             }
         }
     }
@@ -4033,7 +4037,7 @@ class LookTokenAndControlContractTest {
 
         // Explicit canonical expectations for the sharp packs fixed in LookResolver.radioShapeFor
         assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.METRO))
-        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
+        assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
         assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(LayoutPacks.PIP_BOY))
         assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WIN95))
 
@@ -4052,9 +4056,9 @@ class LookTokenAndControlContractTest {
 
         for (pack in sharpPacks) {
             val radioShape = LookResolver.radioShapeFor(pack)
-            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                 assertEquals(
-                    "WIN95_CLASSIC preserves intentional retro circular radio well",
+                    "${pack.navChrome} preserves intentional retro circular radio well",
                     CircleShape,
                     radioShape,
                 )
@@ -4792,9 +4796,30 @@ class LookTokenAndControlContractTest {
             uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
         )
         assertEquals(
-            "onSurface",
+            "specularHighlight",
             uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
         )
+
+        val repoRoot = resolveRepoRoot()
+        val androidShadersRef = contractsRoot
+            .getValue("metadata")
+            .jsonObject
+            .getValue("references")
+            .jsonObject
+            .getValue("androidShaders")
+            .jsonPrimitive
+            .content
+        assertTrue(
+            "metadata.references.androidShaders '$androidShadersRef' must resolve to an existing repository file",
+            File(repoRoot, androidShadersRef).isFile,
+        )
+        for ((shaderId, shaderElement) in contractsRoot.getValue("shaders").jsonObject) {
+            val sourceFile = shaderElement.jsonObject.getValue("sourceFile").jsonPrimitive.content
+            assertTrue(
+                "shader '$shaderId' sourceFile '$sourceFile' must resolve to an existing repository file",
+                File(repoRoot, sourceFile).isFile,
+            )
+        }
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)

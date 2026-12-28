@@ -2,12 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -156,6 +156,9 @@ internal fun NavigationLayoutEditorContent(
     }
     val activePreviewKeys = remember(previewDestinations) {
         previewDestinations.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
+    }
+    val widePreviewKeys = remember(projection.wideItems) {
+        projection.wideItems.map { NavigationLayoutSettings.normalizeKey(it.name) }.toSet()
     }
     var pendingSwapKey by remember { mutableStateOf<String?>(null) }
     var lastEditedKey by remember { mutableStateOf<String?>(null) }
@@ -268,30 +271,16 @@ internal fun NavigationLayoutEditorContent(
                     useRailLabel = useRailLabel,
                     useMonospaceShortLabelThreshold = useMonospaceShortLabelThreshold,
                 )
-                val previewRowModifier = if (isScrollable) {
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding)
-                        .testTag("settings_nav_layout_compact_preview_row")
-                }
+                val previewRowModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardPadding)
+                    .testTag("settings_nav_layout_compact_preview_row")
 
                 CompositionLocalProvider(
                     LocalCompactNavBarAvailableWidth provides availableWidthDp,
                     LocalCompactNavBarScrollable provides isScrollable,
                 ) {
-                    Row(
-                        modifier = previewRowModifier,
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (isScrollable) density.listSpacing else density.microSpacing,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val previewContent: @Composable RowScope.() -> Unit = {
                         for (destination in previewDestinations) {
                             val key = NavigationLayoutSettings.normalizeKey(destination.name)
                             val label = stringResource(
@@ -345,6 +334,21 @@ internal fun NavigationLayoutEditorContent(
                                 )
                             }
                         }
+                    }
+                    if (isScrollable) {
+                        LinkpointHorizontalScrollStrip(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
+                    } else {
+                        Row(
+                            modifier = previewRowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = previewContent,
+                        )
                     }
                 }
             }
@@ -405,6 +409,7 @@ internal fun NavigationLayoutEditorContent(
             val isHidden = normalized.isHidden(key)
             val isProtected = NavigationLayoutSettings.isProtectedDestination(key)
             val isInActivePreview = key in activePreviewKeys && !isHidden
+            val isInWideRail = key in widePreviewKeys && !isHidden
             val isSwapSource = pendingSwapKey == key
             val pendingSourceLabel = pendingSwapKey?.let { pendingKey ->
                 resolveNavDestination(pendingKey)?.let { ctx.getString(it.labelRes) } ?: pendingKey
@@ -420,6 +425,7 @@ internal fun NavigationLayoutEditorContent(
                 isProtected = isProtected,
                 chromeMode = chromeMode,
                 isInActivePreview = isInActivePreview,
+                isInWideRail = isInWideRail,
                 isSwapSource = isSwapSource,
                 pendingSwapSourceLabel = pendingSourceLabel,
                 inlineFeedback = if (lastEditedKey == key && lastEditedFeedback.isNotEmpty()) {
@@ -558,6 +564,7 @@ private fun NavigationLayoutDestinationRow(
     isProtected: Boolean,
     chromeMode: RenderedNavChromeMode,
     isInActivePreview: Boolean,
+    isInWideRail: Boolean,
     isSwapSource: Boolean,
     pendingSwapSourceLabel: String?,
     inlineFeedback: String?,
@@ -597,7 +604,7 @@ private fun NavigationLayoutDestinationRow(
             RenderedNavChromeMode.START_RAIL -> if (isInActivePreview) {
                 stringResource(R.string.settings_nav_layout_status_wide_rail)
             } else {
-                stringResource(R.string.settings_nav_layout_status_rail_only)
+                stringResource(R.string.settings_nav_layout_status_more_hub)
             }
 
             RenderedNavChromeMode.PIVOT_ONLY,
@@ -608,10 +615,10 @@ private fun NavigationLayoutDestinationRow(
                 stringResource(R.string.settings_nav_layout_status_pivot_overflow)
             }
 
-            RenderedNavChromeMode.COMPACT_BAR -> if (isInActivePreview) {
-                stringResource(R.string.settings_nav_layout_status_compact_bar)
-            } else {
-                stringResource(R.string.settings_nav_layout_status_rail_only)
+            RenderedNavChromeMode.COMPACT_BAR -> when {
+                isInActivePreview -> stringResource(R.string.settings_nav_layout_status_compact_bar)
+                isInWideRail -> stringResource(R.string.settings_nav_layout_status_rail_only)
+                else -> stringResource(R.string.settings_nav_layout_status_more_hub)
             }
         }
     }

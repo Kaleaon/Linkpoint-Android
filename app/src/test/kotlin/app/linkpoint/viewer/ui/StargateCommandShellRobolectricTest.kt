@@ -2,18 +2,23 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -23,12 +28,15 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -45,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -356,7 +365,78 @@ class StargateCommandShellRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("login_header_stargate").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("SGC DIALING CONSOLE // GRID LINK").assertIsDisplayed()
+        val headerLabel = app.getString(R.string.shell_login_sgc_dialing_console_grid_link)
+        val _ = composeRule.onNodeWithText(headerLabel).assertIsDisplayed()
+
+        val expectedStateDescription = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            StargateChevronSector.GATE_ROOM.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(StargateChevronSector.GATE_ROOM.labelRes),
+            headerLabel,
+        )
+        assertTrue("Expected non-empty stateDescription", expectedStateDescription.isNotBlank())
+        val stripNode = composeRule
+            .onNode(hasTestTag("stargate_chevron_strip") and hasAnyAncestor(hasTestTag("login_header_stargate")))
+            .assertIsDisplayed()
+        val _ = stripNode.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedStateDescription),
+        )
+        val stripBounds = stripNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Login header chevron strip width (${stripBounds.width}) must be positive",
+            stripBounds.width > 0.dp,
+        )
+        assertEquals(
+            "Login header chevron strip height must be 10.dp",
+            10f,
+            stripBounds.height.value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun loginBrandHeader_stargateChevronStripSupportsReducedMotionAndRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val headerLabel = app.getString(R.string.shell_login_sgc_dialing_console_grid_link)
+        val expectedStateDescription = app.getString(
+            R.string.shell_stargate_chevron_strip_state,
+            StargateChevronSector.GATE_ROOM.chevronNumber,
+            StargateChevronSector.CHEVRON_COUNT,
+            app.getString(StargateChevronSector.GATE_ROOM.labelRes),
+            headerLabel,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_atlantis"),
+                    layout = stargatePack,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        LoginBrandHeader(brandHeader = "LINKPOINT")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("login_header_stargate").assertIsDisplayed()
+        val stripNode = composeRule
+            .onNode(hasTestTag("stargate_chevron_strip") and hasAnyAncestor(hasTestTag("login_header_stargate")))
+            .assertIsDisplayed()
+        val _ = stripNode.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedStateDescription),
+        )
+        val stripBounds = stripNode.getUnclippedBoundsInRoot()
+        assertTrue("RTL chevron strip width (${stripBounds.width}) must be positive", stripBounds.width > 0.dp)
+        assertEquals("RTL chevron strip height must be 10.dp", 10f, stripBounds.height.value, 0.5f)
     }
 
     @Test
