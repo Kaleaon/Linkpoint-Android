@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -724,5 +726,238 @@ class LiquidGlassShaderContractTest {
             "Light Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
             ColorContrast.contrastRatio(lightOpaque.outerRimColor, lightBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
         )
+    }
+
+    @Test
+    fun computeLiquidGlassInsetRimGeometryInsetsUniformBoundsAndClampsRadii() {
+        // 1dp rim at 1x, 2x, and 3x density stays strictly inside [0, size]
+        val at3x = computeLiquidGlassInsetRimGeometry(
+            size = Size(300f, 120f),
+            cornerRadius = CornerRadius(48f, 48f),
+            strokeWidthPx = 3f,
+        )
+        assertEquals(Offset(1.5f, 1.5f), at3x.topLeft)
+        assertEquals(Size(297f, 117f), at3x.size)
+        assertEquals(CornerRadius(46.5f, 46.5f), at3x.cornerRadius)
+        assertEquals(1.5f, at3x.insetPx, 0.0001f)
+        // Outer edge of centered stroke equals container bounds exactly
+        assertEquals(0f, at3x.topLeft.x - at3x.insetPx, 0.0001f)
+        assertEquals(0f, at3x.topLeft.y - at3x.insetPx, 0.0001f)
+        assertEquals(300f, at3x.topLeft.x + at3x.size.width + at3x.insetPx, 0.0001f)
+        assertEquals(120f, at3x.topLeft.y + at3x.size.height + at3x.insetPx, 0.0001f)
+
+        // Small corner radii clamp to >= 0f instead of becoming negative
+        val clampedRadii = computeLiquidGlassInsetRimGeometry(
+            size = Size(100f, 60f),
+            cornerRadius = CornerRadius(0.5f, 0f),
+            strokeWidthPx = 4f,
+        )
+        assertEquals(Offset(2f, 2f), clampedRadii.topLeft)
+        assertEquals(Size(96f, 56f), clampedRadii.size)
+        assertEquals(CornerRadius(0f, 0f), clampedRadii.cornerRadius)
+        assertEquals(2f, clampedRadii.insetPx, 0.0001f)
+    }
+
+    @Test
+    fun computeLiquidGlassInsetRimGeometrySupportsHighContrastTwoDpFallback() {
+        val density = Density(3f)
+        val hcWidthDp = resolveLiquidGlassFallbackRimWidth(
+            rimWidth = 1.dp,
+            controlBorderWidth = 1.dp,
+            highContrast = true,
+        )
+        assertEquals(2.dp, hcWidthDp)
+
+        val hcWiderControlDp = resolveLiquidGlassFallbackRimWidth(
+            rimWidth = 1.dp,
+            controlBorderWidth = 3.dp,
+            highContrast = true,
+        )
+        assertEquals(3.dp, hcWiderControlDp)
+
+        val standardWidthDp = resolveLiquidGlassFallbackRimWidth(
+            rimWidth = 1.dp,
+            controlBorderWidth = 2.dp,
+            highContrast = false,
+        )
+        assertEquals(1.dp, standardWidthDp)
+
+        val hcStrokePx = with(density) { hcWidthDp.toPx() }
+        assertEquals(6f, hcStrokePx, 0.0001f)
+        val hcInset = computeLiquidGlassInsetRimGeometry(
+            size = Size(360f, 240f),
+            cornerRadius = CornerRadius(66f, 66f),
+            strokeWidthPx = hcStrokePx,
+        )
+        assertEquals(Offset(3f, 3f), hcInset.topLeft)
+        assertEquals(Size(354f, 234f), hcInset.size)
+        assertEquals(CornerRadius(63f, 63f), hcInset.cornerRadius)
+        assertEquals(3f, hcInset.insetPx, 0.0001f)
+    }
+
+    @Test
+    fun computeLiquidGlassInsetRimGeometryGuardsTinyAndDegenerateContainers() {
+        val corner = CornerRadius(8f, 8f)
+
+        // Width equals or is smaller than stroke width -> safe un-inset fallback
+        val narrow = computeLiquidGlassInsetRimGeometry(
+            size = Size(4f, 40f),
+            cornerRadius = corner,
+            strokeWidthPx = 4f,
+        )
+        assertEquals(Offset.Zero, narrow.topLeft)
+        assertEquals(Size(4f, 40f), narrow.size)
+        assertEquals(corner, narrow.cornerRadius)
+        assertEquals(0f, narrow.insetPx, 0.0001f)
+
+        // Height smaller than stroke width -> safe un-inset fallback
+        val flat = computeLiquidGlassInsetRimGeometry(
+            size = Size(40f, 2f),
+            cornerRadius = corner,
+            strokeWidthPx = 4f,
+        )
+        assertEquals(Offset.Zero, flat.topLeft)
+        assertEquals(Size(40f, 2f), flat.size)
+        assertEquals(corner, flat.cornerRadius)
+        assertEquals(0f, flat.insetPx, 0.0001f)
+
+        // Zero size, zero stroke, and NaN stroke -> no negative sizes or NaN
+        val zeroSize = computeLiquidGlassInsetRimGeometry(
+            size = Size.Zero,
+            cornerRadius = corner,
+            strokeWidthPx = 2f,
+        )
+        assertEquals(Offset.Zero, zeroSize.topLeft)
+        assertEquals(Size.Zero, zeroSize.size)
+        assertEquals(0f, zeroSize.insetPx, 0.0001f)
+
+        val zeroStroke = computeLiquidGlassInsetRimGeometry(
+            size = Size(100f, 100f),
+            cornerRadius = corner,
+            strokeWidthPx = 0f,
+        )
+        assertEquals(Offset.Zero, zeroStroke.topLeft)
+        assertEquals(Size(100f, 100f), zeroStroke.size)
+        assertEquals(0f, zeroStroke.insetPx, 0.0001f)
+
+        val nanStroke = computeLiquidGlassInsetRimGeometry(
+            size = Size(100f, 100f),
+            cornerRadius = corner,
+            strokeWidthPx = Float.NaN,
+        )
+        assertEquals(Offset.Zero, nanStroke.topLeft)
+        assertEquals(Size(100f, 100f), nanStroke.size)
+        assertEquals(0f, nanStroke.insetPx, 0.0001f)
+    }
+
+    @Test
+    fun liquidGlassDrawCacheCachesAsymmetricRimPathIndependentlyAndInvalidatesOnKeyChanges() {
+        val cache = LiquidGlassDrawCache()
+        val size = Size(400f, 240f)
+        val density = Density(2f)
+        val sideSheetRadii = SurfaceCornerRadii(
+            topStart = 22.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 22.dp,
+        )
+
+        // Uniform corners return null for inset rim path as well
+        assertNull(
+            "Uniform corners must return null asymmetricRimPath",
+            cache.asymmetricRimPath(
+                size = size,
+                cornerRadii = SurfaceCornerRadii.all(22.dp),
+                layoutDirection = LayoutDirection.Ltr,
+                density = density,
+                insetPx = 1f,
+            ),
+        )
+
+        // Fill path and inset rim path coexist in separate cache slots without evicting each other
+        val fillLtr1 = cache.asymmetricPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        val rimLtr1 = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+            insetPx = 1f,
+        )
+        assertNotNull(fillLtr1)
+        assertNotNull(rimLtr1)
+        assertNotSame("Fill and inset rim paths must be distinct Path instances", fillLtr1, rimLtr1)
+
+        val fillLtr2 = cache.asymmetricPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+        )
+        val rimLtr2 = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+            insetPx = 1f,
+        )
+        assertSame("Steady-state redraw must reuse fill Path without allocation", fillLtr1, fillLtr2)
+        assertSame("Steady-state redraw must reuse inset rim Path without allocation", rimLtr1, rimLtr2)
+
+        // High-Contrast 2dp inset change invalidates rim path without invalidating fill path
+        val rimHighContrast = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+            insetPx = 2f,
+        )
+        assertNotNull(rimHighContrast)
+        assertNotSame("Changing insetPx must invalidate cached asymmetricRimPath", rimLtr1, rimHighContrast)
+        assertSame(
+            "Invalidating rim path must not evict cached fill path",
+            fillLtr1,
+            cache.asymmetricPath(
+                size = size,
+                cornerRadii = sideSheetRadii,
+                layoutDirection = LayoutDirection.Ltr,
+                density = density,
+            ),
+        )
+
+        // Switching LayoutDirection from LTR to RTL mirrors physical corners and invalidates rim path
+        val rimRtl = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            density = density,
+            insetPx = 2f,
+        )
+        assertNotNull(rimRtl)
+        assertNotSame("RTL corner mirroring must invalidate cached asymmetricRimPath", rimHighContrast, rimRtl)
+
+        // Size change invalidates rim path
+        val rimResized = cache.asymmetricRimPath(
+            size = Size(420f, 240f),
+            cornerRadii = sideSheetRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            density = density,
+            insetPx = 2f,
+        )
+        assertNotNull(rimResized)
+        assertNotSame("Changing size must invalidate cached asymmetricRimPath", rimRtl, rimResized)
+
+        // Tiny container safely clamps inset to 0f without crashing
+        val tinyRim = cache.asymmetricRimPath(
+            size = Size(3f, 20f),
+            topRadiusPx = 1.5f,
+            bottomRadiusPx = 0f,
+            insetPx = 2f,
+        )
+        assertNotNull("Tiny asymmetric container must safely fall back to un-inset Path", tinyRim)
     }
 }

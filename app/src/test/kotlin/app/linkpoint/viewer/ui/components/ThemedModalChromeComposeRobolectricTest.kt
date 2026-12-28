@@ -851,6 +851,36 @@ class ThemedModalChromeComposeRobolectricTest {
             rtlPath,
         )
         assertEquals(ltrPathFirst!!.getBounds(), rtlPath!!.getBounds())
+
+        val insetPx = 3f
+        val ltrRimPath = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = trailingSideSheetRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            density = density,
+            insetPx = insetPx,
+        )
+        assertNotNull("LTR trailing side sheet must produce a non-null inset rim Path", ltrRimPath)
+        val ltrRimBounds = ltrRimPath!!.getBounds()
+        assertEquals(insetPx, ltrRimBounds.left, 0.01f)
+        assertEquals(insetPx, ltrRimBounds.top, 0.01f)
+        assertEquals(size.width - insetPx, ltrRimBounds.right, 0.01f)
+        assertEquals(size.height - insetPx, ltrRimBounds.bottom, 0.01f)
+
+        val rtlRimPath = cache.asymmetricRimPath(
+            size = size,
+            cornerRadii = trailingSideSheetRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            density = density,
+            insetPx = insetPx,
+        )
+        assertNotNull("RTL trailing side sheet must produce a non-null inset rim Path", rtlRimPath)
+        assertNotSame(
+            "Switching LayoutDirection from Ltr to Rtl must invalidate cached inset rim Path",
+            ltrRimPath,
+            rtlRimPath,
+        )
+        assertEquals(ltrRimBounds, rtlRimPath!!.getBounds())
     }
 
     @Test

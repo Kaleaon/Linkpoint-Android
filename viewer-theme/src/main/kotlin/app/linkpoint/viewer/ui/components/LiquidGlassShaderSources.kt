@@ -290,12 +290,8 @@ class LiquidGlassDrawCache {
     private var cachedSpecularHighlight: Color = Color.Unspecified
     private var cachedSpecularIsLight: Boolean = false
 
-    private var cachedPathSize: Size = Size.Unspecified
-    private var cachedTopLeftRadiusPx: Float = Float.NaN
-    private var cachedTopRightRadiusPx: Float = Float.NaN
-    private var cachedBottomRightRadiusPx: Float = Float.NaN
-    private var cachedBottomLeftRadiusPx: Float = Float.NaN
-    private var cachedAsymmetricPath: Path? = null
+    private val asymmetricFillPathSlot = AsymmetricPathCacheSlot()
+    private val asymmetricRimPathSlot = AsymmetricPathCacheSlot()
 
     fun rimStroke(strokeWidthPx: Float): Stroke {
         val existing = cachedRimStroke
@@ -521,35 +517,66 @@ class LiquidGlassDrawCache {
         topRightRadiusPx: Float,
         bottomRightRadiusPx: Float,
         bottomLeftRadiusPx: Float,
+    ): Path? = asymmetricFillPathSlot.getOrCreate(
+        size = size,
+        topLeftRadiusPx = topLeftRadiusPx,
+        topRightRadiusPx = topRightRadiusPx,
+        bottomRightRadiusPx = bottomRightRadiusPx,
+        bottomLeftRadiusPx = bottomLeftRadiusPx,
+        insetPx = 0f,
+    )
+
+    fun asymmetricRimPath(
+        size: Size,
+        topRadiusPx: Float,
+        bottomRadiusPx: Float,
+        insetPx: Float,
+    ): Path? = asymmetricRimPath(
+        size = size,
+        topLeftRadiusPx = topRadiusPx,
+        topRightRadiusPx = topRadiusPx,
+        bottomRightRadiusPx = bottomRadiusPx,
+        bottomLeftRadiusPx = bottomRadiusPx,
+        insetPx = insetPx,
+    )
+
+    fun asymmetricRimPath(
+        size: Size,
+        cornerRadii: SurfaceCornerRadii,
+        layoutDirection: LayoutDirection,
+        density: Density,
+        insetPx: Float,
     ): Path? {
-        if (!hasAsymmetricCorners(topLeftRadiusPx, topRightRadiusPx, bottomRightRadiusPx, bottomLeftRadiusPx)) {
-            return null
-        }
-        val existing = cachedAsymmetricPath
-        if (existing != null &&
-            cachedPathSize == size &&
-            cachedTopLeftRadiusPx == topLeftRadiusPx &&
-            cachedTopRightRadiusPx == topRightRadiusPx &&
-            cachedBottomRightRadiusPx == bottomRightRadiusPx &&
-            cachedBottomLeftRadiusPx == bottomLeftRadiusPx
-        ) {
-            return existing
-        }
-        return asymmetricRoundRectPath(
+        val maxRadiusPx = (size.minDimension / 2f).coerceAtLeast(0f)
+        val topLeftRadiusPx = with(density) { cornerRadii.topLeft(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val topRightRadiusPx = with(density) { cornerRadii.topRight(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val bottomRightRadiusPx = with(density) { cornerRadii.bottomRight(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        val bottomLeftRadiusPx = with(density) { cornerRadii.bottomLeft(layoutDirection).toPx() }.coerceIn(0f, maxRadiusPx)
+        return asymmetricRimPath(
             size = size,
             topLeftRadiusPx = topLeftRadiusPx,
             topRightRadiusPx = topRightRadiusPx,
             bottomRightRadiusPx = bottomRightRadiusPx,
             bottomLeftRadiusPx = bottomLeftRadiusPx,
-        ).also {
-            cachedAsymmetricPath = it
-            cachedPathSize = size
-            cachedTopLeftRadiusPx = topLeftRadiusPx
-            cachedTopRightRadiusPx = topRightRadiusPx
-            cachedBottomRightRadiusPx = bottomRightRadiusPx
-            cachedBottomLeftRadiusPx = bottomLeftRadiusPx
-        }
+            insetPx = insetPx,
+        )
     }
+
+    fun asymmetricRimPath(
+        size: Size,
+        topLeftRadiusPx: Float,
+        topRightRadiusPx: Float,
+        bottomRightRadiusPx: Float,
+        bottomLeftRadiusPx: Float,
+        insetPx: Float,
+    ): Path? = asymmetricRimPathSlot.getOrCreate(
+        size = size,
+        topLeftRadiusPx = topLeftRadiusPx,
+        topRightRadiusPx = topRightRadiusPx,
+        bottomRightRadiusPx = bottomRightRadiusPx,
+        bottomLeftRadiusPx = bottomLeftRadiusPx,
+        insetPx = insetPx,
+    )
 }
 
 /**
@@ -677,15 +704,31 @@ fun Modifier.liquidGlassSurface(
     val bottomLeftRadiusPx = (cornerRadii?.bottomLeft(layoutDirection) ?: bottomCornerRadius).toPx().coerceIn(0f, maxRadiusPx)
     val topCorner = CornerRadius(topLeftRadiusPx, topLeftRadiusPx)
     val rimStroke = if (drawRim) Stroke(width = rimWidth.toPx()) else null
-    val asymmetricPath = if (
-        hasAsymmetricCorners(topLeftRadiusPx, topRightRadiusPx, bottomRightRadiusPx, bottomLeftRadiusPx)
-    ) {
+    val hasAsymmetric = hasAsymmetricCorners(
+        topLeftRadiusPx,
+        topRightRadiusPx,
+        bottomRightRadiusPx,
+        bottomLeftRadiusPx,
+    )
+    val asymmetricPath = if (hasAsymmetric) {
         asymmetricRoundRectPath(
             size = size,
             topLeftRadiusPx = topLeftRadiusPx,
             topRightRadiusPx = topRightRadiusPx,
             bottomRightRadiusPx = bottomRightRadiusPx,
             bottomLeftRadiusPx = bottomLeftRadiusPx,
+        )
+    } else {
+        null
+    }
+    val asymmetricRimPath = if (hasAsymmetric && rimStroke != null) {
+        asymmetricRoundRectPath(
+            size = size,
+            topLeftRadiusPx = topLeftRadiusPx,
+            topRightRadiusPx = topRightRadiusPx,
+            bottomRightRadiusPx = bottomRightRadiusPx,
+            bottomLeftRadiusPx = bottomLeftRadiusPx,
+            insetPx = rimStroke.width / 2f,
         )
     } else {
         null
@@ -698,6 +741,7 @@ fun Modifier.liquidGlassSurface(
                 fillColor = opaqueFill,
                 topCorner = topCorner,
                 asymmetricPath = asymmetricPath,
+                asymmetricRimPath = asymmetricRimPath,
                 borderColor = borderColor,
                 rimStroke = rimStroke,
             )
@@ -728,39 +772,12 @@ fun Modifier.liquidGlassSurface(
             bottomLeftRadiusPx = bottomLeftRadiusPx,
             topCorner = topCorner,
             asymmetricPath = asymmetricPath,
+            asymmetricRimPath = asymmetricRimPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = borderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
-        )
-    }
-}
-
-internal fun asymmetricRoundRectPath(
-    size: Size,
-    topLeftRadiusPx: Float,
-    topRightRadiusPx: Float,
-    bottomRightRadiusPx: Float,
-    bottomLeftRadiusPx: Float,
-    insetPx: Float = 0f,
-): Path {
-    val topLeftCorner = CornerRadius((topLeftRadiusPx - insetPx).coerceAtLeast(0f))
-    val topRightCorner = CornerRadius((topRightRadiusPx - insetPx).coerceAtLeast(0f))
-    val bottomRightCorner = CornerRadius((bottomRightRadiusPx - insetPx).coerceAtLeast(0f))
-    val bottomLeftCorner = CornerRadius((bottomLeftRadiusPx - insetPx).coerceAtLeast(0f))
-    return Path().apply {
-        addRoundRect(
-            RoundRect(
-                left = insetPx,
-                top = insetPx,
-                right = (size.width - insetPx).coerceAtLeast(insetPx),
-                bottom = (size.height - insetPx).coerceAtLeast(insetPx),
-                topLeftCornerRadius = topLeftCorner,
-                topRightCornerRadius = topRightCorner,
-                bottomRightCornerRadius = bottomRightCorner,
-                bottomLeftCornerRadius = bottomLeftCorner,
-            ),
         )
     }
 }
@@ -863,6 +880,27 @@ internal fun DrawScope.drawGlassRoundRect(
     }
 }
 
+private fun DrawScope.drawInsetGlassRimRect(
+    color: Color,
+    cornerRadius: CornerRadius,
+    rimStroke: Stroke,
+    isChamfered: Boolean,
+) {
+    val inset = computeLiquidGlassInsetRimGeometry(
+        size = size,
+        cornerRadius = cornerRadius,
+        strokeWidthPx = rimStroke.width,
+    )
+    drawGlassRoundRect(
+        color = color,
+        cornerRadius = inset.cornerRadius,
+        style = rimStroke,
+        topLeft = inset.topLeft,
+        size = inset.size,
+        isChamfered = isChamfered,
+    )
+}
+
 internal fun DrawScope.drawOpaqueGlassFallback(
     fillColor: Color,
     topCorner: CornerRadius,
@@ -870,12 +908,13 @@ internal fun DrawScope.drawOpaqueGlassFallback(
     borderColor: Color,
     rimStroke: Stroke?,
     isChamfered: Boolean = false,
+    asymmetricRimPath: Path? = null,
 ) {
     val opaqueFill = fillColor.copy(alpha = 1f)
     if (asymmetricPath != null) {
         drawPath(path = asymmetricPath, color = opaqueFill)
         if (rimStroke != null) {
-            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            drawPath(path = asymmetricRimPath ?: asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
         drawGlassRoundRect(
@@ -884,10 +923,10 @@ internal fun DrawScope.drawOpaqueGlassFallback(
             isChamfered = isChamfered,
         )
         if (rimStroke != null) {
-            drawGlassRoundRect(
+            drawInsetGlassRimRect(
                 color = borderColor,
                 cornerRadius = topCorner,
-                style = rimStroke,
+                rimStroke = rimStroke,
                 isChamfered = isChamfered,
             )
         }
@@ -913,6 +952,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
     isChamfered: Boolean = false,
+    asymmetricRimPath: Path? = null,
 ) {
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
@@ -960,7 +1000,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
             drawPath(path = asymmetricPath, brush = shaderBrush)
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-                drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+                drawPath(path = asymmetricRimPath ?: asymmetricPath, color = borderColor, style = rimStroke)
             }
         } else {
             drawGlassRoundRect(
@@ -970,10 +1010,10 @@ internal fun DrawScope.drawLiquidGlassSurface(
             )
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-                drawGlassRoundRect(
+                drawInsetGlassRimRect(
                     color = borderColor,
                     cornerRadius = topCorner,
-                    style = rimStroke,
+                    rimStroke = rimStroke,
                     isChamfered = isChamfered,
                 )
             }
@@ -982,7 +1022,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
         drawPath(path = asymmetricPath, brush = fallbackFillBrush)
         drawPath(path = asymmetricPath, brush = specularCapBrush)
         if (rimStroke != null) {
-            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+            drawPath(path = asymmetricRimPath ?: asymmetricPath, color = borderColor, style = rimStroke)
         }
     } else {
         drawGlassRoundRect(
@@ -996,10 +1036,10 @@ internal fun DrawScope.drawLiquidGlassSurface(
             isChamfered = isChamfered,
         )
         if (rimStroke != null) {
-            drawGlassRoundRect(
+            drawInsetGlassRimRect(
                 color = borderColor,
                 cornerRadius = topCorner,
-                style = rimStroke,
+                rimStroke = rimStroke,
                 isChamfered = isChamfered,
             )
         }
@@ -1473,7 +1513,7 @@ fun resolveLiquidGlassCanvasTint(
     highlight: Color,
     isLight: Boolean,
     refractionStrength: Float,
-    minTextContrast: Float = ColorContrast.WCAG_AA_TEXT,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val initial = ColorContrast.resolveLiquidGlassTint(
         baseTint,
