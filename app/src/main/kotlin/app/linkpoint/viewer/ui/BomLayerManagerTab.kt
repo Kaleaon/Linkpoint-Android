@@ -151,6 +151,7 @@ fun BomLayerManagerTab(
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
     var sketchpadTargetSlot by remember { mutableStateOf<Int?>(null) }
+    var alphaBodyMapOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
@@ -409,19 +410,33 @@ fun BomLayerManagerTab(
                         }
                     }
                 }
-                ThemedButton(
-                    variant = ThemedButtonVariant.OUTLINED,
-                    onClick = {
-                        sketchpadTargetSlot = selectedBakeSlot ?: AvatarTextureSlots.HEAD_BAKED
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("bom_open_sketchpad_button"),
-                ) {
-                    Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AdaptiveActionButtonGroup(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { buttonModifier ->
+                    ThemedButton(
+                        variant = ThemedButtonVariant.OUTLINED,
+                        onClick = { alphaBodyMapOpen = true },
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bom_open_alpha_body_map_button"),
+                    ) {
+                        Icon(LinkpointIcons.Avatar.Stand, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(LocalLinkpointLook.current.densityTokens.microSpacing))
+                        Text(stringResource(R.string.bom_layer_alpha_body_map), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    ThemedButton(
+                        variant = ThemedButtonVariant.OUTLINED,
+                        onClick = {
+                            sketchpadTargetSlot = selectedBakeSlot ?: AvatarTextureSlots.HEAD_BAKED
+                        },
+                        modifier = buttonModifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("bom_open_sketchpad_button"),
+                    ) {
+                        Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(LocalLinkpointLook.current.densityTokens.microSpacing))
+                        Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)
@@ -779,6 +794,17 @@ fun BomLayerManagerTab(
                 if (result.isSuccess) pickerOpen = false
             },
             onDismiss = { pickerOpen = false },
+        )
+    }
+
+    if (alphaBodyMapOpen) {
+        AlphaBodyMapSheet(
+            host = host,
+            onDismiss = { alphaBodyMapOpen = false },
+            onSaved = { savedName ->
+                statusIsError = false
+                status = context.getString(R.string.alpha_body_map_saved_status, savedName)
+            },
         )
     }
 
