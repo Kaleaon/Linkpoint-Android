@@ -8,11 +8,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -498,6 +500,70 @@ class ProxySettingsUiRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
             assertTrue("Expected ProxySettingsSheet close button to invoke onDismiss", dismissed)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun proxySettingsSheetRendersLcarsSectionHeadingsAndRadioRoleChips() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        try {
+            host.updateProxyConfig(ProxyConfig(socks5Enabled = true, socks5Host = "127.0.0.1", socks5Port = 1080))
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    ProxySettingsSheet(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val socks5Heading = app.getString(R.string.settings_proxy_socks5_section).uppercase()
+            val httpHeading = app.getString(R.string.settings_proxy_http_section).uppercase()
+            val otherHeading = app.getString(R.string.settings_proxy_other_section).uppercase()
+            assertTrue(
+                "Expected SOCKS5 section heading with heading semantics under LCARS",
+                composeRule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(socks5Heading))
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+            assertTrue(
+                "Expected HTTP section heading with heading semantics under LCARS",
+                composeRule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(httpHeading))
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+            assertTrue(
+                "Expected Other HTTP section heading with heading semantics under LCARS",
+                composeRule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(otherHeading))
+                    .fetchSemanticsNodes().isNotEmpty(),
+            )
+
+            val radioMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+            val _ = composeRule.onNodeWithTag("proxy_socks5_auth_none")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(radioMatcher)
+            val _ = composeRule.onNodeWithTag("proxy_socks5_auth_user_pass")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(radioMatcher)
+            val _ = composeRule.onNodeWithTag("proxy_other_http_direct")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(radioMatcher)
+            val _ = composeRule.onNodeWithTag("proxy_other_http_http")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(radioMatcher)
+            val _ = composeRule.onNodeWithTag("proxy_other_http_socks5")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(radioMatcher)
         } finally {
             host.close()
         }
