@@ -365,9 +365,62 @@ fun resolveCyberpunkRadarColors(
     )
 }
 
+@Immutable
+data class OrbitalDualRingColors(
+    val innerRing: Color,
+    val outerRing: Color,
+    val halo: Color,
+)
+
+fun resolveOrbitalDualRingColors(
+    primary: Color,
+    secondary: Color,
+    reticleHalo: Color,
+    radarSurfaceColor: Color,
+    highContrast: Boolean = false,
+): OrbitalDualRingColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueHalo = reticleHalo.copy(alpha = 1f)
+    val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
+    val haloContrastsSurface = ColorContrast.contrastRatio(opaqueHalo, opaqueSurface) >= chromeFloor
+    fun resolveRingStroke(tint: Color, preferredAlpha: Float): Color {
+        val effectiveAlpha = if (highContrast) 1f else preferredAlpha
+        val composited = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueHalo)
+        val clamped = if (haloContrastsSurface) {
+            ColorContrast.ensureMinContrast(
+                fg = composited,
+                bg = opaqueHalo,
+                minRatio = chromeFloor,
+            )
+        } else {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = composited,
+                bg1 = opaqueHalo,
+                bg2 = opaqueSurface,
+                minRatio = chromeFloor,
+            )
+        }
+        return ColorContrast.ensureMinContrast(
+            fg = clamped,
+            bg = opaqueHalo,
+            minRatio = chromeFloor,
+        )
+    }
+    return OrbitalDualRingColors(
+        innerRing = resolveRingStroke(secondary, 1f),
+        outerRing = resolveRingStroke(primary, 0.35f),
+        halo = opaqueHalo,
+    )
+}
+
+private const val ORBITAL_INNER_PERIMETER_STROKE_PX = 3f
+private const val ORBITAL_OUTER_PERIMETER_STROKE_PX = 1.25f
+private const val ORBITAL_OUTER_RING_OFFSET_PX = 3f
+private const val ORBITAL_HALO_PAD_DP = 2f
+
 private val LIQUID_GLASS_PERIMETER_STROKE = Stroke(width = 3.5f)
-private val ORBITAL_INNER_PERIMETER_STROKE = Stroke(width = 3f)
-private val ORBITAL_OUTER_PERIMETER_STROKE = Stroke(width = 1.25f)
+private val ORBITAL_INNER_PERIMETER_STROKE = Stroke(width = ORBITAL_INNER_PERIMETER_STROKE_PX)
+private val ORBITAL_OUTER_PERIMETER_STROKE = Stroke(width = ORBITAL_OUTER_PERIMETER_STROKE_PX)
 private val RETRO_BEVEL_PERIMETER_STROKE = Stroke(width = 1.5f)
 private val GLOSS_SPECULAR_PERIMETER_STROKE = Stroke(width = 2.5f)
 private val XMB_SILK_PERIMETER_STROKE = Stroke(width = 1.25f)
@@ -387,6 +440,7 @@ fun DrawScope.drawRadarTacticalPerimeter(
     pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
     artDecoRadarColors: ArtDecoRadarColors? = null,
     stargateTickColors: StargateRadarTickColors? = null,
+    orbitalDualRingColors: OrbitalDualRingColors? = null,
 ) {
     when (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle) {
         RadarPerimeterStyle.PIP_BOY_SCOPE -> {
@@ -443,15 +497,34 @@ fun DrawScope.drawRadarTacticalPerimeter(
         }
 
         RadarPerimeterStyle.ORBITAL_DUAL_RING -> {
+            val ringColors = orbitalDualRingColors ?: resolveOrbitalDualRingColors(
+                primary = primary,
+                secondary = secondary,
+                reticleHalo = reticleHalo,
+                radarSurfaceColor = radarSurfaceColor,
+            )
+            val haloPadPx = ORBITAL_HALO_PAD_DP.dp.toPx()
             drawCircle(
-                color = reticleHalo,
+                color = ringColors.halo,
+                radius = shoutRadius,
+                center = scopeCenter,
+                style = Stroke(width = ORBITAL_INNER_PERIMETER_STROKE_PX + haloPadPx),
+            )
+            drawCircle(
+                color = ringColors.halo,
+                radius = shoutRadius + ORBITAL_OUTER_RING_OFFSET_PX,
+                center = scopeCenter,
+                style = Stroke(width = ORBITAL_OUTER_PERIMETER_STROKE_PX + haloPadPx),
+            )
+            drawCircle(
+                color = ringColors.innerRing,
                 radius = shoutRadius,
                 center = scopeCenter,
                 style = ORBITAL_INNER_PERIMETER_STROKE,
             )
             drawCircle(
-                color = primary.copy(alpha = 0.35f),
-                radius = shoutRadius + 3f,
+                color = ringColors.outerRing,
+                radius = shoutRadius + ORBITAL_OUTER_RING_OFFSET_PX,
                 center = scopeCenter,
                 style = ORBITAL_OUTER_PERIMETER_STROKE,
             )

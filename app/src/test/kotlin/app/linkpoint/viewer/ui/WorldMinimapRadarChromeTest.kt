@@ -105,6 +105,12 @@ class WorldMinimapRadarChromeTest {
             } else {
                 assertNull("Unexpected Pip-Boy tokens for ${pack.key}", tokens.pipBoyTokens)
             }
+
+            if (expectedProfile.perimeterStyle == RadarPerimeterStyle.ORBITAL_DUAL_RING) {
+                assertNotNull("Expected Orbital dual-ring colors for ${pack.key}", tokens.orbitalDualRingColors)
+            } else {
+                assertNull("Unexpected Orbital dual-ring colors for ${pack.key}", tokens.orbitalDualRingColors)
+            }
         }
         assertEquals(NavChrome.entries.toSet(), seenChromes)
     }
@@ -208,6 +214,76 @@ class WorldMinimapRadarChromeTest {
     }
 
     @Test
+    fun orbitalMinimapDualRingMeetsWcagAaContrastAcrossAllPalettesAndHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+                val tokens = resolveMinimapRadarChromeTokens(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+
+                val orbitalColors = requireNotNull(tokens.orbitalDualRingColors) {
+                    "Expected Orbital dual-ring colors for ${palette.key} (highContrast=$highContrast)"
+                }
+                assertEquals(
+                    "Orbital dual-ring halo must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    orbitalColors.halo.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "Orbital dual-ring innerRing must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    orbitalColors.innerRing.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "Orbital dual-ring outerRing must be opaque for ${palette.key} (highContrast=$highContrast)",
+                    1f,
+                    orbitalColors.outerRing.alpha,
+                    0.0001f,
+                )
+
+                val innerVsHalo = ColorContrast.contrastRatio(orbitalColors.innerRing, orbitalColors.halo)
+                val outerVsHalo = ColorContrast.contrastRatio(orbitalColors.outerRing, orbitalColors.halo)
+                assertTrue(
+                    "Orbital inner ring vs halo contrast $innerVsHalo < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    innerVsHalo >= minRatio,
+                )
+                assertTrue(
+                    "Orbital outer ring vs halo contrast $outerVsHalo < $minRatio for ${palette.key} (highContrast=$highContrast)",
+                    outerVsHalo >= minRatio,
+                )
+
+                val backdrops = listOf(
+                    "surfaceContainerLow" to cs.surfaceContainerLow.copy(alpha = 1f),
+                    "black3DTile" to ColorContrast.BLACK,
+                    "white3DTile" to ColorContrast.WHITE,
+                )
+                for ((label, bg) in backdrops) {
+                    val haloVsBg = ColorContrast.contrastRatio(orbitalColors.halo, bg)
+                    val innerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(orbitalColors.innerRing, bg))
+                    val outerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(orbitalColors.outerRing, bg))
+                    assertTrue(
+                        "Orbital inner ring effective contrast $innerEffective < $minRatio vs $label for ${palette.key} (highContrast=$highContrast)",
+                        innerEffective >= minRatio,
+                    )
+                    assertTrue(
+                        "Orbital outer ring effective contrast $outerEffective < $minRatio vs $label for ${palette.key} (highContrast=$highContrast)",
+                        outerEffective >= minRatio,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun minimapPerimeterRadiusKeepsTicksInsideCanvasBoundsAtStandardAndCompactSizes() {
         val canvasSizesDp = listOf(160f, 140f, 96f)
         val densities = listOf(1f, 1.5f, 2f, 2.625f, 3f)
@@ -236,7 +312,7 @@ class WorldMinimapRadarChromeTest {
                     cyberpunkOuterReach < halfSpan,
                 )
 
-                val orbitalOuterReach = radius + 3f + 0.625f
+                val orbitalOuterReach = radius + 3f + (1.25f + 2f * density) * 0.5f
                 assertTrue(
                     "Orbital dual ring reach $orbitalOuterReach must stay within halfSpan $halfSpan (${sizeDp}dp @ ${density}x)",
                     orbitalOuterReach < halfSpan,

@@ -2457,4 +2457,75 @@ class OrbitalHudFrostedContrastTest {
             }
         }
     }
+
+    @Test
+    fun orbitalDualRingColors_meetWcagAaAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val minRatio = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL, cs, highContrast = highContrast)
+                val radarSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+                val colors = resolveOrbitalDualRingColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    reticleHalo = extra.reticleHalo,
+                    radarSurfaceColor = radarSurface,
+                    highContrast = highContrast,
+                )
+
+                assertEquals(
+                    "${palette.key} Orbital dual-ring halo must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.halo.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} Orbital dual-ring innerRing must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.innerRing.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} Orbital dual-ring outerRing must be opaque (highContrast=$highContrast)",
+                    1f,
+                    colors.outerRing.alpha,
+                    0.0001f,
+                )
+
+                assertMinContrast(
+                    "${palette.key} Orbital innerRing vs halo (highContrast=$highContrast)",
+                    colors.innerRing,
+                    colors.halo,
+                    minRatio,
+                )
+                assertMinContrast(
+                    "${palette.key} Orbital outerRing vs halo (highContrast=$highContrast)",
+                    colors.outerRing,
+                    colors.halo,
+                    minRatio,
+                )
+
+                val backdrops = listOf(
+                    "surfaceContainerLow" to radarSurface,
+                    "#000000" to ColorContrast.BLACK,
+                    "#FFFFFF" to ColorContrast.WHITE,
+                )
+                for ((label, bg) in backdrops) {
+                    val haloVsBg = ColorContrast.contrastRatio(colors.halo, bg)
+                    val innerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(colors.innerRing, bg))
+                    val outerEffective = maxOf(haloVsBg, ColorContrast.contrastRatio(colors.outerRing, bg))
+                    assertTrue(
+                        "${palette.key} Orbital innerRing effective contrast ${"%.2f".format(innerEffective)}:1 < ${"%.1f".format(minRatio)}:1 vs $label (highContrast=$highContrast)",
+                        innerEffective >= minRatio - CONTRAST_EPSILON,
+                    )
+                    assertTrue(
+                        "${palette.key} Orbital outerRing effective contrast ${"%.2f".format(outerEffective)}:1 < ${"%.1f".format(minRatio)}:1 vs $label (highContrast=$highContrast)",
+                        outerEffective >= minRatio - CONTRAST_EPSILON,
+                    )
+                }
+            }
+        }
+    }
 }
