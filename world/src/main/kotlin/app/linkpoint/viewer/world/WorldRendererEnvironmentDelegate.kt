@@ -9,7 +9,6 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
-import app.linkpoint.viewer.world.WorldRenderer.FilamentParticleBatchSlot
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -91,6 +90,20 @@ internal class WorldRendererEnvironmentDelegate(
             for (i in 0 until particleBatches.size) {
                 applyParticleDepthBinding(particleBatches[i], effective)
             }
+            if (depthTexture == null) {
+                environmentRenderer.bindGodRaysSceneDepthMap(null)
+            }
+        }
+    }
+
+    fun bindGodRaysSceneDepthMap(depthTexture: Texture?) {
+        with(host) {
+            val effective = resolveEffectiveParticleDepthTexture(depthTexture)
+            environmentRenderer.bindGodRaysSceneDepthMap(
+                depthTexture = effective,
+                near = CAMERA_NEAR,
+                far = CAMERA_FAR,
+            )
         }
     }
 
@@ -365,8 +378,12 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaver = effectiveBatterySaver,
                 cascadeReduction = budget.sunCascadeReduction,
                 deviceTier = deviceTier,
+                cascades = cascades,
             )
             view.isShadowingEnabled = enabled
+            secondaryViews.forEachActive { _, secondaryView ->
+                secondaryView.isShadowingEnabled = enabled
+            }
             val powerPolicy = currentPowerLoadPolicy()
             val effectiveSecondaryShadowPolicy = powerPolicy.copy(
                 gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
@@ -581,6 +598,7 @@ internal class WorldRendererEnvironmentDelegate(
                         if (prev != null) engine.destroySkybox(prev)
                     }
                 }
+                syncActiveSecondaryViews()
             }
 
             if (swapChainFlagsChanged || swapChainCoordinator.hasPendingWindowCreate) {
@@ -590,12 +608,15 @@ internal class WorldRendererEnvironmentDelegate(
                     (swapChainCoordinator.windowSwapChain != null || swapChainCoordinator.hasPendingWindowCreate)
                 ) {
                     val _ = swapChainCoordinator.onSurfaceCreated {
-                        if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, desiredFlags).also {
-                                appliedWindowSwapChainFlags = desiredFlags
-                            }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = { engine.createSwapChain(holder.surface, desiredFlags) },
+                            onFailure = { t ->
+                                android.util.Log.w("WorldRenderer", "Failed to recreate window Filament SwapChain for studio backdrop", t)
+                            },
+                        )?.also {
+                            appliedWindowSwapChainFlags = desiredFlags
                         }
                     }
                 }
@@ -782,7 +803,7 @@ internal class WorldRendererEnvironmentDelegate(
                 },
                 destroySceneLayer = {
                     arCoreSceneLayer?.setVisible(false)
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
                 resetTrackingStatus = {
@@ -980,6 +1001,7 @@ internal class WorldRendererEnvironmentDelegate(
     fun syncGlow() {
         with(host) {
             syncCameraExposure()
+            val cubemapCaptureActive = cubemapPoseOverride != null
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val powerPolicy = currentPowerLoadPolicy()
             val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
@@ -987,7 +1009,7 @@ internal class WorldRendererEnvironmentDelegate(
             val comparison = cinematicLookComparison.sanitized()
             val referenceLook = comparison.referenceLook
             val referenceGrade = referenceLook?.let { CinematicLook.resolveForSky(it, latestEnvSample.sky) }
-            val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx) {
+            val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) {
                 val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
                     pose = lastCameraPose,
                     fallbackMeters = grade.dofFocusDistanceMeters,
@@ -1000,7 +1022,7 @@ internal class WorldRendererEnvironmentDelegate(
                 grade.dofFocusDistanceMeters
             }
             val plan = FilamentRenderPolicy.resolvePostProcess(
-                glowOn = glowOn && !capOptionalPostFx,
+                glowOn = glowOn && !capOptionalPostFx && !cubemapCaptureActive,
                 auroraSettings = auroraSettings,
                 auroraFrame = latestAuroraFrame,
                 filter = renderDebugFilter,
@@ -1020,6 +1042,17 @@ internal class WorldRendererEnvironmentDelegate(
                 thermalTier = appliedThermalTier,
                 deviceTier = deviceTier,
             )
+            val sharedViewDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported,
+                reducedQuality = !powerPolicy.allowHighViewQuality,
+            ).dithering
+            val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = tierPolicy.dithering,
+                colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+                cubemapCaptureActive = cubemapCaptureActive,
+                sharedViewDithering = sharedViewDithering,
+            )
             val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
@@ -1032,18 +1065,19 @@ internal class WorldRendererEnvironmentDelegate(
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
+                cubemapCaptureActive = cubemapCaptureActive,
             ).requiresPostProcessing
             val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
             val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
-                requestedEnabled = grade.dofEnabled && postRequiredByPasses,
+                requestedEnabled = grade.dofEnabled && postRequiredByPasses && !cubemapCaptureActive,
                 deviceTier = deviceTier,
                 thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
-                capOptionalPostFx = capOptionalPostFx,
+                capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
                 powerPolicy = powerPolicy,
                 cocScale = grade.dofCocScale,
             )
             val vignettePlan = FilamentRenderPolicy.resolveVignette(
-                enabled = grade.vignetteEnabled,
+                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
                 midPoint = grade.vignetteMidPoint,
                 roundness = grade.vignetteRoundness,
                 feather = grade.vignetteFeather,
@@ -1064,12 +1098,14 @@ internal class WorldRendererEnvironmentDelegate(
                 appliedPostProcessPlan == plan &&
                 appliedCinematicGrade == grade &&
                 appliedColorGradingProfile == colorGradingProfile &&
+                appliedViewDithering == resolvedDithering &&
                 appliedQualityPostRequiresPost == qualityRequiresPost &&
                 appliedPostFxCapped == capOptionalPostFx &&
+                appliedCubemapCaptureActive == cubemapCaptureActive &&
                 appliedDofPlan == dofPlan &&
                 appliedVignettePlan == vignettePlan
             ) {
-                if (!capOptionalPostFx) {
+                if (!capOptionalPostFx && !cubemapCaptureActive) {
                     syncLiveDofFocusDistance(effectiveFocusDistance)
                 }
                 return
@@ -1177,6 +1213,11 @@ internal class WorldRendererEnvironmentDelegate(
                 val oldGrading = appliedColorGrading
                 val newGrading = buildColorGrading(grade, effectiveLutQuality)
                 lookCompareDelegate.onActiveColorGradingReplaced(view, oldGrading, newGrading, comparison.bypassActive)
+                secondaryViews.forEachActive { role, secondaryView ->
+                    if (role != SecondaryViewRole.SPLIT_WIPE_LEFT && secondaryView.colorGrading === oldGrading) {
+                        secondaryView.colorGrading = view.colorGrading
+                    }
+                }
                 appliedColorGrading = newGrading
                 appliedColorGradingKey = targetColorGradingKey
                 if (effectiveLutQuality == colorGradingProfile.lutQuality) {
@@ -1196,12 +1237,9 @@ internal class WorldRendererEnvironmentDelegate(
                 appliedColorGrading = appliedColorGrading,
                 nowNanos = nowNanos,
                 buildColorGrading = ::buildColorGrading,
+                splitLeftView = secondaryViews.getOrNull(SecondaryViewRole.SPLIT_WIPE_LEFT),
             )
 
-            val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
-                viewQualityDithering = tierPolicy.dithering,
-                colorGradingTemporalDitheringEnabled = effectiveColorGradingProfile.temporalDitheringEnabled,
-            )
             if (appliedViewDithering != resolvedDithering) {
                 view.dithering = when (resolvedDithering) {
                     FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
@@ -1214,6 +1252,7 @@ internal class WorldRendererEnvironmentDelegate(
             appliedColorGradingProfile = effectiveColorGradingProfile
             appliedQualityPostRequiresPost = qualityRequiresPost
             appliedPostFxCapped = capOptionalPostFx
+            appliedCubemapCaptureActive = cubemapCaptureActive
 
             val filamentViewRequiresPost =
                 view.dynamicResolutionOptions.enabled ||
@@ -1232,6 +1271,7 @@ internal class WorldRendererEnvironmentDelegate(
                 view.isPostProcessingEnabled = targetPostProcessingEnabled
                 appliedPostProcessingEnabled = targetPostProcessingEnabled
             }
+            syncActiveSecondaryViews()
             if (
                 WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
                     previousColorGradingProfile = prevColorGradingProfile,
@@ -1324,6 +1364,7 @@ internal class WorldRendererEnvironmentDelegate(
                 motionVectorsSupported = motionVectorsSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
             )
+            val cubemapCaptureActive = cubemapPoseOverride != null
             val profile = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
@@ -1343,57 +1384,75 @@ internal class WorldRendererEnvironmentDelegate(
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                conserveMode = powerPolicy.conserveMode,
+                cubemapCaptureActive = cubemapCaptureActive,
+            )
+            val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported,
+                reducedQuality = !powerPolicy.allowHighViewQuality,
             )
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = viewQuality.dithering,
-                colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
-                    ?: (RenderTierPolicy.forTier(deviceTier).dithering == FilamentDithering.TEMPORAL),
+                colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled ?: true,
+                cubemapCaptureActive = cubemapCaptureActive,
+                sharedViewDithering = viewBufferDitheringBaseline.dithering,
             )
+            val splitWipeTemporalSuspended = lookCompareDelegate.isSplitWipeTemporalSuspended
             if (
                 !qualityPostDirty &&
                 appliedViewQualityPlan == viewQuality &&
                 appliedQualityPostOptions == profile &&
                 appliedViewDithering == resolvedDithering &&
-                appliedUsesLowTierLitMaterials == materials.usesLowTierLitMaterials
+                appliedUsesLowTierLitMaterials == materials.usesLowTierLitMaterials &&
+                appliedSplitWipeTemporalSuspended == splitWipeTemporalSuspended
             ) {
                 val appliedSsao = appliedResolvedSsaoOptions
                 if (appliedSsao != null && appliedSsao.enabled && appliedSsao.ssctEnabled) {
                     val candidateDirection = resolveSsctLightDirection(lighting.lightDir)
                     if (shouldUpdateSsctLightDirection(appliedSsctLightDirection, candidateDirection)) {
                         applyAmbientOcclusionOptions(appliedSsao, candidateDirection)
+                        syncActiveSecondaryViews()
                     }
                 }
                 return
             }
+            val previousQualityPostOptions = appliedQualityPostOptions
             qualityPostDirty = false
             appliedViewQualityPlan = viewQuality
             appliedQualityPostOptions = profile
             appliedViewDithering = resolvedDithering
             appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
+            appliedSplitWipeTemporalSuspended = splitWipeTemporalSuspended
 
-            val renderQuality = View.RenderQuality()
-            renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(
+            view.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
+            if (
+                previousQualityPostOptions != null &&
+                previousQualityPostOptions.screenSpaceRefractionEnabled != profile.screenSpaceRefractionEnabled
+            ) {
+                forceSync = true
+            }
+
+            // Publish #651: with post-processing off there is no HDR chain to
+            // feed, and a float color buffer is per-pixel software conversion
+            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
+            val resolvedHdrColorBufferQuality = resolveWorldViewHdrColorBufferQuality(
                 viewQuality = viewQuality,
                 profile = profile,
                 powerPolicy = powerPolicy,
                 deviceTier = deviceTier,
-            ).toFilamentViewQualityLevel()
-            // Publish #651: with post-processing off there is no HDR chain to
-            // feed, and a float color buffer is per-pixel software conversion
-            // work on SwiftShader/llvmpipe. LOW there; real GPUs unchanged.
-            if (!postProcessingSupported) {
-                renderQuality.hdrColorBuffer = View.QualityLevel.LOW
-            }
-            view.renderQuality = renderQuality
-
-            view.dithering = if (!postProcessingSupported) {
-                View.Dithering.NONE
+                postProcessingSupported = postProcessingSupported,
+            )
+            val effectiveDithering = if (postProcessingSupported && !cubemapCaptureActive) {
+                resolvedDithering
             } else {
-                when (resolvedDithering) {
-                    FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
-                    FilamentDithering.NONE -> View.Dithering.NONE
-                }
+                FilamentDithering.NONE
             }
+            applyFilamentViewBufferAndDithering(
+                view = view,
+                hdrColorBufferQuality = resolvedHdrColorBufferQuality,
+                dithering = effectiveDithering,
+            )
             view.shadowType = when {
                 !shadowsSupported -> View.ShadowType.PCF
                 viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS
@@ -1415,13 +1474,18 @@ internal class WorldRendererEnvironmentDelegate(
             )
             view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
-            if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, resolvedAa.taaPlan)) {
-                appliedResolvedTaaOptions = resolvedAa.taaPlan
-                applyTemporalAntiAliasingOptions(resolvedAa.taaPlan)
+            val effectiveTaaPlan = if (splitWipeTemporalSuspended) {
+                resolvedAa.taaPlan.copy(enabled = false)
+            } else {
+                resolvedAa.taaPlan
+            }
+            if (FilamentRenderPolicy.shouldUpdateTaaOptions(appliedResolvedTaaOptions, effectiveTaaPlan)) {
+                appliedResolvedTaaOptions = effectiveTaaPlan
+                applyTemporalAntiAliasingOptions(effectiveTaaPlan)
             }
 
             val motionVectors = View.MotionVectorsOptions()
-            motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled
+            motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled && !splitWipeTemporalSuspended
             view.motionVectorsOptions = motionVectors
 
             val msaa = View.MultiSampleAntiAliasingOptions()
@@ -1440,7 +1504,7 @@ internal class WorldRendererEnvironmentDelegate(
             applyAmbientOcclusionOptions(resolvedSsao)
 
             val ssr = View.ScreenSpaceReflectionsOptions()
-            val effectiveSsrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+            val effectiveSsrEnabled = !splitWipeTemporalSuspended && WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
                 profileSsrEnabled = profile.ssrEnabled,
                 usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
             )
@@ -1457,8 +1521,14 @@ internal class WorldRendererEnvironmentDelegate(
             guardBand.enabled = profile.guardBandEnabled
             view.guardBandOptions = guardBand
             syncRefractionGuardBand(profile.guardBandEnabled)
+            syncActiveSecondaryViews()
 
-            terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
+            terrain.setTriplanarEnabled(
+                enabled = profile.terrainTriplanarEnabled,
+                fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
+                fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
+            )
+            environmentRenderer.setCloudShadingTier(profile.cloudShadingTier)
         }
     }
 
@@ -1522,9 +1592,10 @@ internal class WorldRendererEnvironmentDelegate(
 
     fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         with(host) {
+            val effectiveDrawDistance = effectiveDrawDistanceMeters()
             val plan = FilamentRenderPolicy.resolveViewFog(
                 auroraFrame = aurora,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistance,
                 cameraFar = CAMERA_FAR,
                 filter = renderDebugFilter,
             )
@@ -1545,13 +1616,66 @@ internal class WorldRendererEnvironmentDelegate(
                     fog.color = floatArrayOf(plan.colorR, plan.colorG, plan.colorB)
                 }
                 view.setFogOptions(fog)
+                syncActiveSecondaryViews()
             }
             val aerialPlan = FilamentRenderPolicy.resolveAerialFog(
                 auroraFrame = aurora,
-                drawDistanceMeters = drawDistanceMeters,
+                drawDistanceMeters = effectiveDrawDistance,
                 filter = renderDebugFilter,
             )
             materials.reaerialFog(aerialPlan, lighting.lightDir)
+        }
+    }
+
+    private var appliedSplitWipeTemporalSuspended: Boolean = false
+
+    fun syncActiveSecondaryViews() {
+        with(host) {
+            secondaryViews.forEachActive { role, secondaryView ->
+                syncSecondaryViewFromPrimary(role, secondaryView)
+            }
+        }
+    }
+
+    fun syncSecondaryViewFromPrimary(
+        role: SecondaryViewRole,
+        target: View,
+    ) {
+        with(host) {
+            target.scene = scene
+            target.camera = camera
+            target.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
+            target.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
+            target.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+            target.setLayerEnabled(
+                WaterRenderLayers.SCREEN_OVERLAY_LAYER,
+                role != SecondaryViewRole.STEREO_RIGHT_EYE && screenOverlayLayerEnabled,
+            )
+            target.isPostProcessingEnabled = view.isPostProcessingEnabled
+            target.isShadowingEnabled = view.isShadowingEnabled
+            target.shadowType = view.shadowType
+            target.softShadowOptions = view.softShadowOptions
+            target.fogOptions = view.fogOptions
+            target.bloomOptions = view.bloomOptions
+            target.depthOfFieldOptions = view.depthOfFieldOptions
+            target.vignetteOptions = view.vignetteOptions
+            target.colorGrading = if (role == SecondaryViewRole.SPLIT_WIPE_LEFT) {
+                lookCompareDelegate.beforeColorGradingForSync(cinematicLookComparison)
+            } else {
+                view.colorGrading
+            }
+            target.dithering = view.dithering
+            target.blendMode = view.blendMode
+            target.renderQuality = view.renderQuality
+            target.isScreenSpaceRefractionEnabled = view.isScreenSpaceRefractionEnabled
+            target.antiAliasing = view.antiAliasing
+            target.temporalAntiAliasingOptions = view.temporalAntiAliasingOptions
+            target.motionVectorsOptions = view.motionVectorsOptions
+            target.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions
+            target.ambientOcclusionOptions = view.ambientOcclusionOptions
+            target.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions
+            target.guardBandOptions = view.guardBandOptions
+            target.dynamicResolutionOptions = view.dynamicResolutionOptions
         }
     }
 }

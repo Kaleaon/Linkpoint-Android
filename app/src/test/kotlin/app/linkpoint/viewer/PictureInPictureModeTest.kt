@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Http
@@ -131,12 +132,22 @@ class PictureInPictureModeTest {
             ),
         )
 
-        // Paused without PiP stops rendering
-        assertFalse(
+        // Paused while still STARTED outside PiP (e.g. translucent dialog or paused multi-window) keeps rendering
+        assertTrue(
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = true,
                 isResumed = false,
                 isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+
+        // Moving to STOPPED outside PiP must stop rendering
+        assertFalse(
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = false,
                 isInPictureInPictureMode = false,
             ),
         )
@@ -161,7 +172,15 @@ class PictureInPictureModeTest {
             ),
         )
 
-        // Inactive World tab never renders visible even in PiP
+        // Inactive World tab never renders visible even when resumed or in PiP
+        assertFalse(
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = false,
+                isResumed = true,
+                isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
         assertFalse(
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = false,
@@ -248,14 +267,9 @@ class PictureInPictureModeTest {
     @Test
     fun manifestAndActivityWirePictureInPictureContract() {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val worldScreen = listOf(
-            "WorldScreen.kt",
-            "WorldScreenStateHost.kt",
-            "WorldOverlaySheetHost.kt",
-            "WorldTheaterAndSnapshotOverlays.kt",
-        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
+        val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "MainActivity manifest entry must declare android:supportsPictureInPicture=\"true\"",

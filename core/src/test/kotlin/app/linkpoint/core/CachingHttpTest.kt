@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpResponseTooLargeException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -259,7 +256,7 @@ class CachingHttpTest {
     fun getSkipsDiskWriteWhenGridSwitchesDuringDownloadDirectAndBackground() = runBlocking {
         for (useBackgroundEngine in listOf(false, true)) {
             val tempDir = Files.createTempDirectory("caching-http-grid-switch-$useBackgroundEngine").toFile()
-            val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val bgScope = liveIoTestScope()
             val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
             val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
             val manager = AssetCacheManager(
@@ -312,7 +309,7 @@ class CachingHttpTest {
                 val cachingHttp = CachingHttp(delegate = delegate, diskCache = manager.downloads)
                 val url = "https://map.secondlife.com/map-1-1000-1000-objects.jpg"
 
-                val inFlight = async(Dispatchers.IO) { cachingHttp.get(url) }
+                val inFlight = async(liveIoTestDispatcher()) { cachingHttp.get(url) }
                 withTimeout(5_000) { downloadStarted.await() }
 
                 // Switch from Agni to OSgrid while Agni's HTTP download is in flight.
@@ -383,7 +380,7 @@ class CachingHttpTest {
 
             val cachingHttp = CachingHttp(delegate = delegate, diskCache = disk)
             val url = "https://example.com/assets/pre-clear.bin"
-            val inFlight = async(Dispatchers.IO) { cachingHttp.get(url) }
+            val inFlight = async(liveIoTestDispatcher()) { cachingHttp.get(url) }
             withTimeout(5_000) { downloadStarted.await() }
 
             disk.clear()

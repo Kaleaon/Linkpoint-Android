@@ -4,8 +4,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -18,9 +18,6 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -226,34 +223,39 @@ class LegacyMaterialAndAlphaResolverTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(respEntries))
         }
 
-        val fetcher = LegacyMaterialFetcher(
-            http = http,
-            scope = CoroutineScope(Dispatchers.Default),
-            capability = { "https://sim.example/cap/render_materials" },
-            maxEntries = 2,
-            batchDelayMs = 15L,
-        )
+        val scope = liveIoTestScope()
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                maxEntries = 2,
+                batchDelayMs = 15L,
+            )
 
-        // Request id1 twice and id2 once within the same batch window -> single deduplicated POST.
-        fetcher.request(id1)
-        fetcher.request(id1)
-        fetcher.request(id2)
+            // Request id1 twice and id2 once within the same batch window -> single deduplicated POST.
+            fetcher.request(id1)
+            fetcher.request(id1)
+            fetcher.request(id2)
 
-        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "first batch cached") {
-            fetcher.peek(id1) != null && fetcher.peek(id2) != null
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "first batch cached") {
+                fetcher.peek(id1) != null && fetcher.peek(id2) != null
+            }
+            assertEquals(1, postCalls.get())
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id1))
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id2))
+            assertEquals(2, fetcher.cachedCount)
+
+            // Requesting a 3rd entry evicts the least-recently-used entry to honor maxEntries = 2.
+            fetcher.request(id3)
+            val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "third entry cached") {
+                fetcher.peek(id3) != null
+            }
+            assertNotNull(fetcher.peek(id3))
+            assertEquals(2, fetcher.cachedCount)
+        } finally {
+            scope.cancel()
         }
-        assertEquals(1, postCalls.get())
-        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id1))
-        assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 64), fetcher.peek(id2))
-        assertEquals(2, fetcher.cachedCount)
-
-        // Requesting a 3rd entry evicts the least-recently-used entry to honor maxEntries = 2.
-        fetcher.request(id3)
-        val _ = fetcher.completionVersionFlow.awaitState(timeoutMs = 5_000L, what = "third entry cached") {
-            fetcher.peek(id3) != null
-        }
-        assertNotNull(fetcher.peek(id3))
-        assertEquals(2, fetcher.cachedCount)
     }
 
     @Test
@@ -263,7 +265,7 @@ class LegacyMaterialAndAlphaResolverTest {
             calls.incrementAndGet()
             HttpResponse(200, ByteArray(0))
         }
-        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { null })
+        val fetcher = LegacyMaterialFetcher(http, liveIoTestScope(), { null })
         val id = UUID.randomUUID()
         fetcher.request(id)
         assertNull(fetcher.peek(id))
@@ -272,17 +274,18 @@ class LegacyMaterialAndAlphaResolverTest {
     }
 
     @Test
-    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() {
+    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() = kotlinx.coroutines.test.runTest {
         val calls = AtomicInteger(0)
         val http = FakeHttp { _, _ ->
             calls.incrementAndGet()
             HttpResponse(200, ByteArray(0))
         }
-        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://example.invalid/cap" })
+        val fetcher = LegacyMaterialFetcher(http, this, { "https://example.invalid/cap" })
         val sentinels = listOf(
             FaceAppearance.NULL_ID,
             FaceAppearance.BLANK_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_DEFAULT_AVATAR,
             AvatarTextureSlots.BOM_HEAD,
         )
         for (id in sentinels) {
@@ -333,7 +336,7 @@ class LegacyMaterialAndAlphaResolverTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val fetcher = LegacyMaterialFetcher(
                     http = http,
@@ -426,7 +429,7 @@ class LegacyMaterialAndAlphaResolverTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -474,7 +477,7 @@ class LegacyMaterialAndAlphaResolverTest {
         val http = FakeHttp { _, _ ->
             HttpResponse(200, buildZippedRenderMaterialsXml(listOf(id to mapOf("DiffuseAlphaMode" to 0, "AlphaMaskCutoff" to 0))))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -593,7 +596,7 @@ class LegacyMaterialAndAlphaResolverTest {
             )
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = LegacyMaterialFetcher(
                 http = http,
@@ -1290,5 +1293,151 @@ class LegacyMaterialAndAlphaResolverTest {
         assertEquals(255, clampedSpec.specExp)
         assertEquals(0, clampedSpec.envIntensity)
         assertTrue(clamped.roughness >= LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS)
+
+        // Dark glossy specular tints must not crush dielectric roughness (gloss is decoupled from specPeak).
+        val whiteGlossy = LegacyMaterial(
+            specColorR = 1.0f,
+            specColorG = 1.0f,
+            specColorB = 1.0f,
+            specExp = 204,
+            envIntensity = 0,
+        ).toDielectricPbr()
+        val darkGlossy = LegacyMaterial(
+            specColorR = 0.2f,
+            specColorG = 0.1f,
+            specColorB = 0.05f,
+            specExp = 204,
+            envIntensity = 0,
+        ).toDielectricPbr()
+        val expectedRoughness = 1f - (204f / 255f)
+        assertEquals(expectedRoughness, whiteGlossy.roughness, 1e-6f)
+        assertEquals(
+            "Dark specular tint must retain identical dielectric roughness for equal specExp/envIntensity",
+            whiteGlossy.roughness,
+            darkGlossy.roughness,
+            1e-6f,
+        )
+        val darkSpec = requireNotNull(darkGlossy.legacySpecular)
+        assertEquals(0.2f, darkSpec.specColorR, 1e-6f)
+        assertEquals(0.1f, darkSpec.specColorG, 1e-6f)
+        assertEquals(0.05f, darkSpec.specColorB, 1e-6f)
+        assertEquals(
+            expectedRoughness,
+            LegacyMaterial.deriveDielectricRoughness(specExp = 204, envIntensity = 0),
+            1e-6f,
+        )
+        assertEquals(
+            LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS,
+            LegacyMaterial.deriveDielectricRoughness(specExp = 255, envIntensity = 255),
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher evict removes cached, negative-cached, failed, and pending entries and bumps completionVersion`() = kotlinx.coroutines.test.runTest {
+        val idCached = UUID.fromString("70000000-0000-0000-0000-000000000001")
+        val idFailed = UUID.fromString("70000000-0000-0000-0000-000000000002")
+        val idInFlight = UUID.fromString("70000000-0000-0000-0000-000000000003")
+        val idOmitted = UUID.fromString("70000000-0000-0000-0000-000000000004")
+
+        val normTex = UUID.fromString("71000000-0000-0000-0000-000000000001")
+        val inFlightStarted = CompletableDeferred<Unit>()
+        val releaseInFlight = CompletableDeferred<Unit>()
+        var failTransient = true
+        var omitServerEntry = true
+        var httpCalls = 0
+
+        val http = FakeHttp { _, reqBody ->
+            httpCalls++
+            val root = Llsd.parseXml(reqBody) as Map<*, *>
+            val zipped = root["Zipped"] as ByteArray
+            val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+            if (reqIds.contains(idInFlight) && !inFlightStarted.isCompleted) {
+                val _ = inFlightStarted.complete(Unit)
+                releaseInFlight.await()
+                return@FakeHttp HttpResponse(503, ByteArray(0))
+            }
+            if (reqIds.contains(idFailed) && failTransient) {
+                return@FakeHttp HttpResponse(503, ByteArray(0))
+            }
+            val entries = reqIds
+                .filterNot { it == idOmitted && omitServerEntry }
+                .map { id ->
+                    id to mapOf(
+                        "DiffuseAlphaMode" to 2,
+                        "AlphaMaskCutoff" to 96,
+                        "NormMap" to normTex,
+                    )
+                }
+            HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+        }
+
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.example/cap/render_materials" },
+            batchDelayMs = 10L,
+        )
+
+        // 1. Populate positive cache for idCached, explicit null-slot negative cache for idOmitted,
+        //    and transient failure cooldown for idFailed.
+        fetcher.request(idCached)
+        testScheduler.advanceUntilIdle()
+        assertNotNull(fetcher.peek(idCached))
+
+        fetcher.request(idOmitted)
+        testScheduler.advanceUntilIdle()
+        assertNull(fetcher.peek(idOmitted))
+        assertNull(fetcher.failure(idOmitted))
+        assertEquals(2, fetcher.cachedCount) // idCached + negative-cached idOmitted
+
+        fetcher.request(idFailed)
+        testScheduler.advanceUntilIdle()
+        assertNull(fetcher.peek(idFailed))
+        assertNotNull(fetcher.failure(idFailed))
+        assertEquals(2, fetcher.cachedCount) // transient 503 goes to failure cooldown, not LRU
+        val callsBeforeRetry = httpCalls
+
+        // Without eviction, idOmitted (null slot) and idFailed (cooldown) both suppress re-fetches.
+        fetcher.request(idOmitted)
+        fetcher.request(idFailed)
+        testScheduler.advanceUntilIdle()
+        assertEquals(callsBeforeRetry, httpCalls)
+
+        // 2. Evict idCached, idOmitted, and idFailed -> clears all three and advances completionVersion.
+        val verBefore = fetcher.completionVersion
+        assertEquals(3, fetcher.evict(listOf(idCached, idOmitted, idFailed, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID)))
+        assertEquals(verBefore + 1L, fetcher.completionVersion)
+        assertNull(fetcher.peek(idCached))
+        assertNull(fetcher.failure(idFailed))
+        assertEquals(0, fetcher.cachedCount)
+
+        // 3. Re-requesting idFailed and idOmitted now hits RenderMaterials and succeeds.
+        failTransient = false
+        omitServerEntry = false
+        fetcher.request(idFailed)
+        fetcher.request(idOmitted)
+        testScheduler.advanceUntilIdle()
+        assertEquals(callsBeforeRetry + 1, httpCalls)
+        assertEquals(normTex, fetcher.peek(idFailed)?.normMap)
+        assertEquals(normTex, fetcher.peek(idOmitted)?.normMap)
+
+        // 4. Evicting an in-flight ID clears pending state and ignores the stale failed response.
+        fetcher.request(idInFlight)
+        testScheduler.advanceUntilIdle()
+        assertTrue(inFlightStarted.isCompleted)
+        assertTrue(fetcher.isPending(idInFlight))
+
+        val verBeforeInFlightEvict = fetcher.completionVersion
+        assertTrue(fetcher.evict(idInFlight))
+        assertFalse(fetcher.isPending(idInFlight))
+        assertEquals(verBeforeInFlightEvict + 1L, fetcher.completionVersion)
+
+        val _ = releaseInFlight.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertNull(fetcher.peek(idInFlight))
+        assertNull("Stale evicted in-flight batch must not record failure cooldown for idInFlight", fetcher.failure(idInFlight))
+        assertEquals("Stale evicted in-flight batch must not cache idInFlight", 2, fetcher.cachedCount)
     }
 }

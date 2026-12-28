@@ -14,9 +14,7 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -97,7 +95,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -160,7 +158,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -216,7 +214,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -254,7 +252,7 @@ class InventoryBatchFetchTest {
         val dir = Files.createTempDirectory("linkpoint-local-inv-batch").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val login = LoginClient.login(
                 http,
@@ -322,7 +320,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -402,7 +400,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -555,7 +553,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -654,7 +652,7 @@ class InventoryBatchFetchTest {
 
     @Test
     fun `multi-chunk fetchInventoryFolders and fetchInventoryFoldersBatch bound concurrency to INVENTORY_FETCH_CONCURRENCY`(): Unit = runBlocking {
-        val folderCount = ViewerSession.INVENTORY_FETCH_BATCH_SIZE * (ViewerSession.INVENTORY_FETCH_CONCURRENCY + 1)
+        val folderCount = ViewerSession.INVENTORY_FETCH_BATCH_SIZE * (INVENTORY_FETCH_CONCURRENCY + 1)
         val groupA = (0 until folderCount).map { idx -> UUID(0, 7000L + idx) }
         val groupB = (0 until folderCount).map { idx -> UUID(0, 7200L + idx) }
         val grid = MockGrid().apply {
@@ -664,7 +662,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -690,7 +688,7 @@ class InventoryBatchFetchTest {
                             val current = inFlight.incrementAndGet()
                             maxInFlight.accumulateAndGet(current, ::maxOf)
                             try {
-                                if (current >= ViewerSession.INVENTORY_FETCH_CONCURRENCY) {
+                                if (current >= INVENTORY_FETCH_CONCURRENCY) {
                                     val _ = barrierReached.complete(Unit)
                                 }
                                 withTimeout(2_000L) { releaseBarrier.await() }
@@ -713,12 +711,12 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "fetchInventoryFolders must reach and never exceed INVENTORY_FETCH_CONCURRENCY",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 fetchJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertTrue(groupA.all { it in session.inventory.value.loaded })
 
                 // 2. fetchInventoryFoldersBatch(requireAllRequested = false) across 5 chunks (60 folders)
@@ -730,12 +728,12 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "fetchInventoryFoldersBatch must reach and never exceed INVENTORY_FETCH_CONCURRENCY",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 val batchResult = batchJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertEquals(groupB.toSet(), batchResult.loadedIds)
                 assertTrue(groupB.all { it in session.inventory.value.loaded })
 
@@ -760,7 +758,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -868,7 +866,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -970,7 +968,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1044,10 +1042,10 @@ class InventoryBatchFetchTest {
     fun `multi-chunk fetchInventoryItems bounds POST, library retry, and AISv3 fallback concurrency to INVENTORY_FETCH_CONCURRENCY`(): Unit = runBlocking {
         val libRootId = UUID(0, 8000L)
         val libOwnerId = UUID(0, 8001L)
-        val personalChunkItems = (0 until 50 * (ViewerSession.INVENTORY_FETCH_CONCURRENCY + 1)).map { idx -> UUID(0, 8100L + idx) }
+        val personalChunkItems = (0 until 50 * (INVENTORY_FETCH_CONCURRENCY + 1)).map { idx -> UUID(0, 8100L + idx) }
         val knownLibItems = (0 until 100).map { idx -> UUID(0, 8400L + idx) }
         val mixedPersonalItems = (0 until 150).map { idx -> UUID(0, 8600L + idx) }
-        val retryLibItems = (0 until 50 * (ViewerSession.INVENTORY_FETCH_CONCURRENCY + 1)).map { idx -> UUID(0, 8800L + idx) }
+        val retryLibItems = (0 until 50 * (INVENTORY_FETCH_CONCURRENCY + 1)).map { idx -> UUID(0, 8800L + idx) }
         val aisFallbackItems = (0 until 20).map { idx -> UUID(0, 9100L + idx) }
         val failingBatchItem = UUID(0, 9200L)
         val okSiblingBatchItems = (0 until 50).map { idx -> UUID(0, 9201L + idx) }
@@ -1057,7 +1055,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val baseLogin = LoginClient.login(
                     baseHttp,
@@ -1101,7 +1099,7 @@ class InventoryBatchFetchTest {
                             val _ = maxInFlight.accumulateAndGet(current, ::maxOf)
                             try {
                                 if (barrierMode == "ais") {
-                                    if (current >= ViewerSession.INVENTORY_FETCH_CONCURRENCY) {
+                                    if (current >= INVENTORY_FETCH_CONCURRENCY) {
                                         val _ = barrierReached.complete(Unit)
                                     }
                                     withTimeout(2_000L) { releaseBarrier.await() }
@@ -1153,7 +1151,7 @@ class InventoryBatchFetchTest {
                             }
                             try {
                                 if (trackInFlight) {
-                                    if (current >= ViewerSession.INVENTORY_FETCH_CONCURRENCY) {
+                                    if (current >= INVENTORY_FETCH_CONCURRENCY) {
                                         val _ = barrierReached.complete(Unit)
                                     }
                                     withTimeout(2_000L) { releaseBarrier.await() }
@@ -1198,12 +1196,12 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "Multi-chunk FetchInventory2 must reach and never exceed INVENTORY_FETCH_CONCURRENCY",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 val personalFetched = personalJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertEquals(personalChunkItems.size, personalFetched.size)
                 assertTrue(personalChunkItems.all { session.inventory.value.findItem(it) != null })
 
@@ -1223,12 +1221,12 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "Disjoint FetchLib2 + FetchInventory2 chunks must share INVENTORY_FETCH_CONCURRENCY cap",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 val mixedFetched = mixedJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertEquals(knownLibItems.size + mixedPersonalItems.size, mixedFetched.size)
                 assertTrue("Expected FetchLib2 calls for known library chunks", fetchLib2Hits.get() >= 2)
                 assertTrue("Expected FetchInventory2 calls for personal chunks", fetchInv2Hits.get() >= 3)
@@ -1244,14 +1242,14 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "Unresolved library retry batches must reach and never exceed INVENTORY_FETCH_CONCURRENCY",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 val retryFetched = retryJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertEquals(retryLibItems.size, retryFetched.size)
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY + 1, fetchLib2Hits.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY + 1, fetchLib2Hits.get())
 
                 // 4. AISv3 fallback GET /item/{id} requests reach 4 in flight and never exceed 4.
                 aisGetHits.set(0)
@@ -1264,12 +1262,12 @@ class InventoryBatchFetchTest {
                 delay(40)
                 assertEquals(
                     "AISv3 fallback GETs must reach and never exceed INVENTORY_FETCH_CONCURRENCY",
-                    ViewerSession.INVENTORY_FETCH_CONCURRENCY,
+                    INVENTORY_FETCH_CONCURRENCY,
                     maxInFlight.get(),
                 )
                 val _ = releaseBarrier.complete(Unit)
                 val aisFetched = aisJob.await()
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertEquals(aisFallbackItems.size, aisFetched.size)
                 assertEquals(aisFallbackItems.size, aisGetHits.get())
                 assertTrue(aisFallbackItems.all { session.inventory.value.findItem(it) != null })
@@ -1301,7 +1299,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1385,7 +1383,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1462,7 +1460,7 @@ class InventoryBatchFetchTest {
                 val batchFetched = session.fetchInventoryItems(batchOnlyItems)
                 val batchElapsedMs = (System.nanoTime() - batchStartNs) / 1_000_000L
                 assertEquals(batchOnlyItems.size, batchFetched.size)
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertTrue(
                     "Expected 4-chunk fetch at ${rttMs}ms RTT to beat sequential 200ms floor, took ${batchElapsedMs}ms",
                     batchElapsedMs < 180L,
@@ -1474,7 +1472,7 @@ class InventoryBatchFetchTest {
                 val aisFetched = session.fetchInventoryItems(aisOnlyItems)
                 val aisElapsedMs = (System.nanoTime() - aisStartNs) / 1_000_000L
                 assertEquals(aisOnlyItems.size, aisFetched.size)
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertTrue(
                     "Expected 20-item AISv3 fallback at ${rttMs}ms RTT to beat sequential 1000ms floor, took ${aisElapsedMs}ms",
                     aisElapsedMs < 600L,
@@ -1486,7 +1484,7 @@ class InventoryBatchFetchTest {
                 val combinedFetched = session.fetchInventoryItems(combinedBatchItems + combinedAisItems)
                 val combinedElapsedMs = (System.nanoTime() - combinedStartNs) / 1_000_000L
                 assertEquals(200, combinedFetched.size)
-                assertEquals(ViewerSession.INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
+                assertEquals(INVENTORY_FETCH_CONCURRENCY, maxInFlight.get())
                 assertTrue(
                     "Expected combined 200-item fetch with 20 AISv3 fallbacks at ${rttMs}ms RTT to complete < 650ms, took ${combinedElapsedMs}ms",
                     combinedElapsedMs < 650L,
@@ -1506,7 +1504,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1526,7 +1524,7 @@ class InventoryBatchFetchTest {
                                 first429ReturnedAtNs.set(System.nanoTime())
                                 return HttpResponse(429, "Too Many Requests".toByteArray())
                             }
-                            if (attempt > ViewerSession.INVENTORY_FETCH_CONCURRENCY) {
+                            if (attempt > INVENTORY_FETCH_CONCURRENCY) {
                                 val t429 = first429ReturnedAtNs.get()
                                 if (t429 > 0L) {
                                     post429ArrivalDeltasMs += (System.nanoTime() - t429) / 1_000_000L
@@ -1599,7 +1597,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,

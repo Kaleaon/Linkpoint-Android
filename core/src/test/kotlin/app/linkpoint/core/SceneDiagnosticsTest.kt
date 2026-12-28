@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.StereoConfig
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.float
@@ -195,6 +196,182 @@ class SceneDiagnosticsTest {
         assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = false, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(showAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(hideAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+    }
+
+    @Test
+    fun `renderFriendsOnly hides non-friend avatars and body attachments while preserving self friends HUDs world and isolation`() {
+        val off = RenderDebugFilter()
+        assertFalse(off.hasActiveOverrides)
+
+        val friendsOnly = RenderDebugFilter(renderFriendsOnly = true)
+        assertTrue(friendsOnly.hasActiveOverrides)
+
+        // Self avatar and self body attachment remain visible (outside Mouselook)
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 2L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // Friend avatar and friend body attachment remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 3L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = true,
+            ),
+        )
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 4L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = true,
+            ),
+        )
+
+        // Non-friend avatar and non-friend body attachment are hidden
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 6L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                attachmentPoint = 2,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // HUD attachments (e.g. HUD Center 2 = 31) are never hidden by renderFriendsOnly
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 7L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = true,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = false,
+                attachmentPoint = 31,
+                isFriendAvatar = false,
+            ),
+        )
+
+        // World prims/meshes remain visible
+        assertTrue(
+            friendsOnly.shouldDrawObject(
+                localId = 8L,
+                isAvatar = false,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+
+        // Precedence: isolatedLocalId overrides renderFriendsOnly; showSelfAvatar=false and Mouselook still hide self
+        assertTrue(
+            friendsOnly.copy(isolatedLocalId = 5L).shouldDrawObject(
+                localId = 5L,
+                isAvatar = true,
+                isSelfAvatar = false,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+                isFriendAvatar = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.copy(showSelfAvatar = false).shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = false,
+            ),
+        )
+        assertFalse(
+            friendsOnly.shouldDrawObject(
+                localId = 1L,
+                isAvatar = true,
+                isSelfAvatar = true,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+            ),
+        )
     }
 
     @Test
@@ -1639,29 +1816,33 @@ class SceneDiagnosticsTest {
 
         // ViewerSession exposes eventQueueLatencyMs as null when unmeasured and non-null once recorded.
         val sessionScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
-        val session = createTestViewerSession(
-            http = object : app.linkpoint.core.net.Http {
-                override suspend fun get(
-                    url: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        try {
+            val session = createTestViewerSession(
+                http = object : app.linkpoint.core.net.Http {
+                    override suspend fun get(
+                        url: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
 
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            },
-            scope = sessionScope,
-        )
-        assertNull(session.eventQueueLatencyMs)
-        session.recordEventQueueLatencyForTest(42L)
-        assertEquals(42L, session.eventQueueLatencyMs)
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): app.linkpoint.core.net.HttpResponse = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+                },
+                scope = sessionScope,
+            )
+            assertNull(session.eventQueueLatencyMs)
+            session.recordEventQueueLatencyForTest(42L)
+            assertEquals(42L, session.eventQueueLatencyMs)
+        } finally {
+            sessionScope.cancel()
+        }
     }
 
     @Test
@@ -2367,5 +2548,48 @@ class SceneDiagnosticsTest {
             val markdown = SceneDiagnosticsFormatter.toMarkdown(snap)
             assertTrue("Expected markdown to contain GPU source $source", markdown.contains(source))
         }
+    }
+
+    @Test
+    fun `asset fetcher and pipeline telemetry hit rates include raw ram and disk hits`() {
+        val emptyFetcher = AssetFetcherTelemetry()
+        assertNull(emptyFetcher.ramHitRate)
+        assertNull(emptyFetcher.diskHitRate)
+        assertNull(emptyFetcher.overallCacheHitRate)
+
+        val emptyPipeline = AssetPipelineTelemetry()
+        assertNull(emptyPipeline.ramHitRate)
+        assertNull(emptyPipeline.diskHitRate)
+        assertNull(emptyPipeline.overallCacheHitRate)
+
+        val textures = AssetFetcherTelemetry(
+            ramHits = 2L,
+            diskHits = 1L,
+            rawRamHits = 3L,
+            rawDiskHits = 2L,
+            misses = 2L,
+        )
+        // Effective RAM hits = 5, effective disk hits = 3, misses = 2, total = 10.
+        assertEquals(0.5f, textures.ramHitRate!!, 1e-4f)
+        assertEquals(0.6f, textures.diskHitRate!!, 1e-4f)
+        assertEquals(0.8f, textures.overallCacheHitRate!!, 1e-4f)
+
+        val rawOnly = AssetFetcherTelemetry(rawRamHits = 2L, rawDiskHits = 1L, misses = 1L)
+        assertEquals(0.5f, rawOnly.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, rawOnly.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, rawOnly.overallCacheHitRate!!, 1e-4f)
+
+        val pipeline = AssetPipelineTelemetry(
+            textures = textures,
+            meshes = AssetFetcherTelemetry(ramHits = 5L, diskHits = 2L, misses = 3L),
+        )
+        // Decoded-only totals remain unchanged.
+        assertEquals(7L, pipeline.totalRamHits)
+        assertEquals(3L, pipeline.totalDiskHits)
+        assertEquals(5L, pipeline.totalMisses)
+        // Effective aggregate: RAM = 7 + 3 = 10, disk = 3 + 2 = 5, misses = 5, total = 20.
+        assertEquals(0.5f, pipeline.ramHitRate!!, 1e-4f)
+        assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
+        assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
     }
 }

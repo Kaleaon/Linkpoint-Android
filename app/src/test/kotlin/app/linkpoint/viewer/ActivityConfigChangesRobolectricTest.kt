@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -26,8 +25,8 @@ class ActivityConfigChangesRobolectricTest {
     @Test
     fun mainActivityHandlesDensityFontScaleKeyboardAndNavigationWithoutRecreationAndSyncsDisplay() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
 
         Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
@@ -91,8 +90,8 @@ class ActivityConfigChangesRobolectricTest {
     @Test
     fun bubbleChatActivityHandlesDensityFontScaleKeyboardAndNavigationWithoutRecreationAndRefreshesDisplayMonitor() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val displayManager = app.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        val displayManager = app.getSystemService(DisplayManager::class.java)!!
         val defaultDisplay = requireNotNull(displayManager.getDisplay(Display.DEFAULT_DISPLAY))
 
         Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)

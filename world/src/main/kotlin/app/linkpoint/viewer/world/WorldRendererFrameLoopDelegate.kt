@@ -14,6 +14,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -23,6 +24,39 @@ import kotlin.math.abs
 internal class WorldRendererFrameLoopDelegate(
     private val host: WorldRenderer,
 ) {
+    private val offscreenPassCoordinator = OffscreenPassFrameCoordinator()
+
+    private class PreparedOffscreenFrame(
+        val powerPolicy: FilamentPowerLoadPolicy,
+        val structuralVer: Long,
+        val skyGgxEligible: Boolean,
+        val executeSkyGgx: Boolean,
+        val projectorGoboAtlasActive: Boolean,
+        val executeProjectorGoboAtlas: Boolean,
+        val projectorShadowActive: Boolean,
+        val projectorShadowBound: List<SpotProjector>,
+        val projectorShadowSlotSize: Int,
+        val executeProjectorShadow: Boolean,
+        val moderateLoad: Boolean = false,
+        val waterBoundsCount: Int = 0,
+        val runRefraction: Boolean = false,
+        val redrawMonoRefraction: Boolean = false,
+        val allowLocalProbe: Boolean = false,
+        val probeObj: SimObject? = null,
+        val probeParams: ReflectionProbeParams? = null,
+        val probeTransform: Pair<Vec3, Quat>? = null,
+        val probeCenter: Vec3? = null,
+        val localProbeEligible: Boolean = false,
+        val executeLocalProbe: Boolean = false,
+        val redrawLocalProbeScene: Boolean = false,
+        val visibleMirror: ResolvedPlanarMirror? = null,
+        val redrawMirror: Boolean = false,
+        val regionWaterHeight: Float = 0f,
+        val runWaterPlanarReflection: Boolean = false,
+        val redrawWaterPlanarReflection: Boolean = false,
+        val redrawSceneDepth: Boolean = false,
+    )
+
     fun attach(sv: WorldSurfaceView) {
         with(host) {
             SurfaceCallbackPolicy.attach(
@@ -36,6 +70,8 @@ internal class WorldRendererFrameLoopDelegate(
                     surfaceFrameRateApplier.reset()
                     swapChainCoordinator.onSurfaceDestroyed()
                     framePacing.resetPresentedTimestamp()
+                    offscreenPassCoordinator.reset()
+                    externalDisplayMirrorPacer.reset()
                     viewportWidth = 0
                     viewportHeight = 0
                 },
@@ -58,7 +94,8 @@ internal class WorldRendererFrameLoopDelegate(
             }
             activeTouchController = touchController
             sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
-            sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
+            sv.isViewportPointerSuppressedProvider = { isViewportHoverSuppressed() }
+            sv.onMouseHover = { x, y, width, height -> dispatchViewportHoverInternal(sv, x, y, width, height) }
             sv.onMouseHoverExit = { clearViewportHover() }
             sv.setOnTouchListener(touchController)
         }
@@ -74,32 +111,7 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
-        with(host) {
-            viewportPicker.dispatchViewportHover(
-                hoverX = hoverX,
-                hoverY = hoverY,
-                viewWidth = viewWidth,
-                viewHeight = viewHeight,
-                resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
-                resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
-                postToMainThread = { action -> sv.post(action) },
-                onHoverTarget = { target ->
-                    _hoveredWorldTarget.value = target
-                    if (attachedSurface === sv) {
-                        sv.applyHoverPointerIcon(target?.isInteractive == true)
-                    }
-                },
-            )
-        }
-    }
-
-    private fun clearViewportHover() {
-        with(host) {
-            viewportPicker.clearHover()
-            _hoveredWorldTarget.value = null
-        }
-    }
+    internal fun clearViewportHover() = host.clearViewportHoverInternal()
 
     fun setArCorePassthroughConfig(
         enabled: Boolean,
@@ -132,31 +144,46 @@ internal class WorldRendererFrameLoopDelegate(
             externalSurfaceView = surfaceView
             externalDisplay = display ?: surfaceView.display
             onExternalSurfaceReadyChanged = onSurfaceReadyChanged
+            externalDisplayMirrorPacer.reset()
             if (!sameSurfaceView) {
                 surfaceView.holder.addCallback(externalSurfaceCallback)
             }
             val holder = surfaceView.holder
             if (holder.surface?.isValid == true) {
+                var creationFailed = false
                 val hasActiveOrPendingExternal =
                     swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
                 if (!sameSurfaceView || !hasActiveOrPendingExternal) {
                     val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                        if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || externalSurfaceView?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = {
+                                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                            },
+                            onFailure = { t ->
+                                creationFailed = true
+                                android.util.Log.w("WorldRenderer", "Failed to create external Filament SwapChain", t)
+                                externalViewportWidth = 0
+                                externalViewportHeight = 0
+                                onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                            },
+                        )
                     }
                 }
-                if (surfaceView.width > 0 && surfaceView.height > 0) {
-                    externalViewportWidth = surfaceView.width
-                    externalViewportHeight = surfaceView.height
+                val hasExternalSwapChainOrPending =
+                    swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+                if (!creationFailed && hasExternalSwapChainOrPending) {
+                    if (surfaceView.width > 0 && surfaceView.height > 0) {
+                        externalViewportWidth = surfaceView.width
+                        externalViewportHeight = surfaceView.height
+                    }
+                    onExternalSurfaceReadyChanged?.invoke(
+                        externalViewportWidth > 0 && externalViewportHeight > 0,
+                        externalViewportWidth,
+                        externalViewportHeight,
+                    )
                 }
-                onExternalSurfaceReadyChanged?.invoke(
-                    externalViewportWidth > 0 && externalViewportHeight > 0,
-                    externalViewportWidth,
-                    externalViewportHeight,
-                )
             }
             if (externalDisplayOnlyMode) {
                 displayPowerMonitor.updateDisplay(externalDisplay ?: surfaceView.display)
@@ -176,6 +203,8 @@ internal class WorldRendererFrameLoopDelegate(
             onExternalSurfaceReadyChanged = null
             previous?.holder?.removeCallback(externalSurfaceCallback)
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+            secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
+            externalDisplayMirrorPacer.reset()
             surfaceFrameRateApplier.reset()
             displayPowerMonitor.updateDisplay(attachedSurface?.display)
             vsyncDirty = true
@@ -198,6 +227,7 @@ internal class WorldRendererFrameLoopDelegate(
             if (screenOverlayLayerEnabled == enabled) return
             screenOverlayLayerEnabled = enabled
             view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, enabled)
+            syncSecondaryOverlayLayerEnabled(enabled)
         }
     }
 
@@ -253,12 +283,14 @@ internal class WorldRendererFrameLoopDelegate(
                 }
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())
+                    secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
                     val activeArLayer = if (arCoreSessionActive) arCoreSceneLayer else null
                     var videoUvsApplied = false
+                    val videoView = secondaryViews.acquire(SecondaryViewRole.VIDEO_RECORDING)
                     val _ = activeRecorder.renderFrameIfDue(
                         renderer = renderer,
-                        view = view,
+                        view = videoView,
                         camera = camera,
                         fovDegrees = fovDegrees,
                         displayWidth = displayWidth,
@@ -291,8 +323,11 @@ internal class WorldRendererFrameLoopDelegate(
                         },
                     )
                 }
-            } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
-                activeRecorder.cleanupPendingFaultOnFilamentThread()
+            } else {
+                secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
+                if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
+                    activeRecorder.cleanupPendingFaultOnFilamentThread()
+                }
             }
         }
     }
@@ -356,7 +391,15 @@ internal class WorldRendererFrameLoopDelegate(
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
-                        runPreViewFramePasses(renderer)
+                        val preparedOffscreen = prepareOffscreenPassFrame(
+                            renderer = renderer,
+                            includeMonoPasses = true,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                        runPreViewFramePasses(renderer, preparedOffscreen)
+                        secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
                         view.viewport = Viewport(0, 0, extW, extH)
                         camera.setProjection(
                             fovDegrees.toDouble(),
@@ -373,6 +416,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 activeWidth = extW,
                                 activeHeight = extH,
                                 activeAspect = extAspect,
+                                prepared = preparedOffscreen,
                             )
                         }
                         if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
@@ -390,38 +434,57 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val externalSubmissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        val submitEndNs = System.nanoTime()
-                        frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && externalSubmissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
+                            }
+                            val submitEndNs = System.nanoTime()
+                            frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val externalSubmitEndNs = System.nanoTime()
                 val externalDrainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = externalSubmitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val externalMeasuredGpuNanos = if (externalDrainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[externalDrainedGpuCount - 1]
+                val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = externalDrainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                )
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
                 } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+                    externalFreshGpuNanos
                 }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
+                    workStartNanos = workStartNs,
+                    primaryFrameEndNanos = externalSubmitEndNs,
+                    primarySwapPhaseNanos = frameSwapPhaseNs,
+                )
                 dispatchPostFrameVideoRecorder(
                     displayWidth = extW,
                     displayHeight = extH,
@@ -429,8 +492,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -440,8 +501,13 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = externalMeasuredGpuNanos,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
+                    gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = externalFreshGpuNanos,
+                    freshGpuExecutionNanos = externalFreshGpuNanos,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -468,6 +534,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -488,44 +555,40 @@ internal class WorldRendererFrameLoopDelegate(
 
     /**
      * Runs pre-view GPU passes shared between primary [doFrame] and [renderExternalOnlyFrame]
-     * strictly inside an active `renderer.beginFrame` / `renderer.endFrame` window.
+     * strictly inside an active `renderer.beginFrame` / `renderer.endFrame` window, consuming
+     * from the shared [prepared] per-frame offscreen pass plan.
      */
-    private fun runPreViewFramePasses(renderer: Renderer) {
+    private fun runPreViewFramePasses(
+        renderer: Renderer,
+        prepared: PreparedOffscreenFrame,
+    ) {
         with(host) {
-            // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
-            // active beginFrame / endFrame window before offscreen passes and main rendering.
-            // Defer optional sky prefilter work when the GPU has already fallen behind so we do
-            // not stack additional offscreen render passes onto a saturated command queue.
-            if (!beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = renderer.hasGpuFallenBehind()) ||
-                reflections.reflections == null
-            ) {
+            // Run GPU GGX prefiltering for any ready level-0 sky cubemap inside beginFrame..endFrame.
+            if (prepared.executeSkyGgx) {
                 applyReadyReflections(renderer)
+            } else if (!prepared.skyGgxEligible) {
+                applyReadyReflections(renderer = null)
             }
-            val boundProjectors = activeBoundProjectors
-            if (projectorShadowEnabledThisFrame && boundProjectors.isNotEmpty()) {
-                val targetSlotSize = activeProjectorShadowSlotSize
-                if (projectorShadowPass.needsResize(targetSlotSize)) {
-                    materials.bindProjectorShadowMap(null, null)
-                    projectorShadowPass.releaseTargets()
-                    projectorShadowTargetValid = false
+            if (prepared.projectorGoboAtlasActive) {
+                if (prepared.executeProjectorGoboAtlas) {
+                    runProjectorGoboAtlasComposite(renderer)
                 }
+            } else if (projectorGoboAtlasPass.isReady ||
+                materials.projectorGoboAtlas.hasCachedAtlas ||
+                materials.pendingProjectorGoboCompositeRequest != null
+            ) {
+                unbindAndReleaseProjectorGoboAtlas()
+            }
+            val boundProjectors = prepared.projectorShadowBound
+            if (prepared.projectorShadowActive) {
+                val targetSlotSize = prepared.projectorShadowSlotSize
                 collectScopedProjectorNativeHandles(boundProjectors, scopedProjectorNativeHandlesScratch)
-                val structuralVer = session.scene.structuralVersion
-                val redrawShadow = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
-                    hasValidTarget = projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow,
-                    wasActivePreviousFrame = projectorShadowWasActive,
-                    framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
-                    previousProjectors = projectorShadowLastProjectors,
-                    currentProjectors = boundProjectors,
-                    structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
-                    hasSceneMotion = projectorShadowSceneMotionDirty,
-                    avatarMoved = projectorShadowAvatarMoved,
-                    moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
-                )
-                if (redrawShadow) {
+                if (prepared.executeProjectorShadow) {
                     // Ping-pong depth atlas targets render into the inactive back buffer while lit
                     // materials sample the front depth texture, eliminating the pre-render unbind.
-                    val atlasResult = projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    val atlasResult = withOpaqueDepthOnlyOverride {
+                        projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    }
                     materials.bindProjectorShadowMap(
                         shadowTexture = projectorShadowPass.depthTexture,
                         lightSpaceMatrix = atlasResult.lightSpaceMatrix0,
@@ -537,7 +600,7 @@ internal class WorldRendererFrameLoopDelegate(
                     projectorShadowTargetValid = projectorShadowPass.isReady
                     projectorShadowLastProjectors = boundProjectors
                     projectorShadowFramesSinceRedraw = 0
-                    projectorShadowLastStructuralVersion = structuralVer
+                    projectorShadowLastStructuralVersion = prepared.structuralVer
                     projectorShadowSceneMotionDirty = false
                     projectorShadowAvatarMoved = false
                 } else {
@@ -556,6 +619,393 @@ internal class WorldRendererFrameLoopDelegate(
                 projectorShadowAvatarMoved = false
             }
         }
+    }
+
+    /**
+     * Evaluates all eligible offscreen passes once per `beginFrame`..`endFrame` window so
+     * [runPreViewFramePasses] and [renderMonoOffscreenPassesAndMainView] (including
+     * [renderExternalOnlyFrame]) consume from one shared [OffscreenPassBudgetArbiter] frame budget.
+     */
+    private fun prepareOffscreenPassFrame(
+        renderer: Renderer,
+        includeMonoPasses: Boolean,
+        activeWidth: Int,
+        activeHeight: Int,
+        activeAspect: Double,
+    ): PreparedOffscreenFrame = with(host) {
+        if (includeMonoPasses) {
+            syncMonoOffscreenTargetSize(activeWidth, activeHeight)
+        }
+        val powerPolicy = currentPowerLoadPolicy()
+        val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+            effectiveShadowDetail <= 1
+        val gpuBackpressure = beginFrameBackoff.shouldDeferOptionalWork(
+            gpuFallenBehind = renderer.hasGpuFallenBehind(),
+        )
+        val structuralVer = session.scene.structuralVersion
+
+        // 1. Pre-view pass: Sky GGX prefilter (6-face mip pass in ReflectionsManager).
+        val skyGgxEligible = effectiveDynamicSkyIbl &&
+            powerPolicy.allowDynamicIblRebuilds &&
+            reflections.hasPendingGpuPrefilterWork
+        val skyGgxMissingTarget = reflections.reflections == null
+
+        // 1b. Pre-view pass: 2-slot projector gobo atlas blit (single-view pass in ProjectorGoboAtlasPass).
+        val projectorGoboAtlasActive = materials.hasDistinctDualProjectorGobos
+        val projectorGoboAtlasEligible = projectorGoboAtlasActive &&
+            materials.pendingProjectorGoboCompositeRequest != null
+        val projectorGoboAtlasMissingTarget = projectorGoboAtlasEligible &&
+            (!projectorGoboAtlasPass.isReady || !materials.projectorGoboAtlas.hasCachedAtlas)
+
+        // 2. Pre-view pass: Projector shadow atlas (1 or 2 depth slots in ProjectorShadowPass).
+        val boundProjectors = activeBoundProjectors
+        val projectorShadowActive = projectorShadowEnabledThisFrame && boundProjectors.isNotEmpty()
+        val targetSlotSize = activeProjectorShadowSlotSize
+        var projectorShadowEligible = false
+        var projectorShadowMissingTarget = false
+        if (projectorShadowActive) {
+            if (projectorShadowPass.needsResize(targetSlotSize)) {
+                materials.bindProjectorShadowMap(null, null)
+                projectorShadowPass.releaseTargets()
+                projectorShadowTargetValid = false
+            }
+            val hasValidProjectorTarget =
+                projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow
+            projectorShadowMissingTarget = !hasValidProjectorTarget
+            projectorShadowEligible = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = hasValidProjectorTarget,
+                wasActivePreviousFrame = projectorShadowWasActive,
+                framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
+                previousProjectors = projectorShadowLastProjectors,
+                currentProjectors = boundProjectors,
+                structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
+                hasSceneMotion = projectorShadowSceneMotionDirty,
+                avatarMoved = projectorShadowAvatarMoved,
+                moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+        }
+
+        // 3..6. Mono offscreen passes (Refraction, LocalProbe, PlanarMirror, WaterPlanarReflection).
+        var waterBoundsCount = 0
+        var runRefraction = false
+        var waterRefractionEligible = false
+        var waterRefractionMissingTarget = false
+        var allowLocalProbe = false
+        var probeObj: SimObject? = null
+        var probeParams: ReflectionProbeParams? = null
+        var probeTransform: Pair<Vec3, Quat>? = null
+        var probeCenter: Vec3? = null
+        var localProbePendingWork = LocalProbeCaptureScheduler.PendingWork.NONE
+        var localProbeEligible = false
+        var localProbeMissingTarget = false
+        var visibleMirror: ResolvedPlanarMirror? = null
+        var planarMirrorEligible = false
+        var planarMirrorMissingTarget = false
+        var regionWaterHeight = 0f
+        var runWaterPlanarReflection = false
+        var waterPlanarReflectionEligible = false
+        var waterPlanarReflectionMissingTarget = false
+        var sceneDepthEligible = false
+        var sceneDepthMissingTarget = false
+
+        if (includeMonoPasses) {
+            val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+            val lowBudgetOrOverloaded =
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    !currentBudget.allowWaterRefraction ||
+                    !powerPolicy.allowWaterRefraction
+            val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
+            waterBoundsCount = activeWaterBounds.size
+            runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = renderDebugFilter.showWater,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                isUnderwater = environmentRenderer.isEyeUnderwater,
+                hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
+                cameraZ = camPos[2],
+                regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
+                cameraForwardZ = camForward.z,
+                shadowDetail = effectiveShadowDetail,
+                batterySaver = effectiveBatterySaver,
+                gpuOverloaded = lowBudgetOrOverloaded,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+            ) && postProcessingSupported &&
+                refractionPass.hasViewportSize &&
+                FilamentRenderPolicy.isWaterVisibleInFrustum(
+                    pose = lastCameraPose,
+                    aspect = activeAspect.toFloat(),
+                    fovDegrees = fovDegrees,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    waterHeight = environmentRenderer.currentRegionWaterHeight,
+                    waterPrimBounds = activeWaterBounds,
+                    eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
+                    near = CAMERA_NEAR,
+                )
+            val hasValidRefractionTarget = monoRefractionTargetValid && refractionPass.isReady
+            waterRefractionMissingTarget = runRefraction && !hasValidRefractionTarget
+            waterRefractionEligible = runRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = hasValidRefractionTarget,
+                wasActivePreviousFrame = refractionPassActiveNow,
+                framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
+                previousPose = monoRefractionLastPose,
+                currentPose = lastCameraPose,
+                moderateLoad = moderateLoad,
+                waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
+            )
+
+            allowLocalProbe = gpuMipmapGenerationSupported &&
+                postProcessingSupported &&
+                FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                    dynamicSkyIbl = effectiveDynamicSkyIbl,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    deviceTier = deviceTier,
+                    powerPolicy = powerPolicy,
+                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                )
+            if (allowLocalProbe) {
+                val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
+                    deviceTier = deviceTier,
+                    presetLevel = currentGraphicsPreset().level,
+                    powerPolicy = powerPolicy,
+                    moderateLoad = moderateLoad,
+                )
+                val _ = localProbeCapturePass.updateResolution(
+                    size = probeResolution.size,
+                    levels = probeResolution.mipLevels,
+                    onBeforeRelease = {
+                        materials.unbindLocalBoxProbeToWhiteCubemap()
+                        detachLocalProbeFromIbl()
+                    },
+                )
+                val activeProbes = activeLocalProbes
+                val captureCandidates = probeCaptureCandidatesScratch
+                captureCandidates.clear()
+                for (candidateObj in activeProbes) {
+                    val params = candidateObj.reflectionProbe ?: continue
+                    if (params.isMirror) continue
+                    val _ = captureCandidates.add(
+                        LocalProbeCaptureScheduler.ProbeCaptureCandidate(
+                            localId = candidateObj.localId,
+                            isDynamic = params.isDynamic,
+                        ),
+                    )
+                }
+                val selectedCandidate = localProbeCapturePass.selectNextCaptureCandidate(
+                    candidates = captureCandidates,
+                    structuralVersion = structuralVer,
+                    allowCapture = true,
+                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                )
+                probeObj = if (selectedCandidate != null) {
+                    activeProbes.firstOrNull { it.localId == selectedCandidate.localId }
+                } else {
+                    enclosingLocalProbeObj
+                }
+                probeParams = probeObj?.reflectionProbe
+                probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                    session.scene.worldTransform(probeObj)
+                } else {
+                    null
+                }
+                probeCenter = probeTransform?.first
+                localProbePendingWork = localProbeCapturePass.peekPendingWork(
+                    probeLocalId = probeObj?.localId,
+                    probeCenter = probeCenter,
+                    probe = probeParams,
+                    structuralVersion = structuralVer,
+                    moderateLoad = moderateLoad,
+                    allowCapture = true,
+                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                )
+                localProbeEligible = localProbePendingWork != LocalProbeCaptureScheduler.PendingWork.NONE
+                localProbeMissingTarget = localProbeEligible &&
+                    !localProbeCapturePass.hasReadyTextureFor(probeObj?.localId)
+            }
+
+            val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                shadowDetail = effectiveShadowDetail,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+            ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+            visibleMirror = if (allowPlanarMirror) {
+                val mirrorCuller = FrustumCuller.fromCamera(
+                    pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
+                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                    near = CAMERA_NEAR,
+                    far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
+                )
+                PlanarMirrorMath.findNearestVisibleMirror(
+                    scene = session.scene,
+                    cameraEye = lastCameraPose.eye,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    culler = mirrorCuller,
+                )
+            } else {
+                null
+            }
+            val hasValidMirrorTarget =
+                planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror
+            planarMirrorMissingTarget = visibleMirror != null && !hasValidMirrorTarget
+            planarMirrorEligible = visibleMirror != null && FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                hasValidTarget = hasValidMirrorTarget,
+                wasActivePreviousFrame = planarMirrorWasActive,
+                framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+                previousMirrorLocalId = planarMirrorLastLocalId,
+                currentMirrorLocalId = visibleMirror.localId,
+                previousPose = planarMirrorLastPose,
+                currentPose = lastCameraPose,
+                structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
+                moderateLoad = moderateLoad,
+            )
+
+            regionWaterHeight = environmentRenderer.currentRegionWaterHeight
+            val allowWaterPlanarReflection = postProcessingSupported &&
+                waterPlanarReflectionPass.hasViewportSize &&
+                FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
+                    showWater = renderDebugFilter.showWater,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    pictureInPictureMode = pictureInPictureMode,
+                    cameraZ = lastCameraPose.eye.z,
+                    waterHeight = regionWaterHeight,
+                    shadowDetail = effectiveShadowDetail,
+                    batterySaver = effectiveBatterySaver,
+                    gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                    deviceTier = deviceTier,
+                    powerPolicy = powerPolicy,
+                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+                )
+            runWaterPlanarReflection = allowWaterPlanarReflection &&
+                FilamentRenderPolicy.isWaterVisibleInFrustum(
+                    pose = lastCameraPose,
+                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                    fovDegrees = fovDegrees,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    waterHeight = regionWaterHeight,
+                    near = CAMERA_NEAR,
+                )
+            val hasValidWaterReflectionTarget = waterPlanarReflectionTargetValid &&
+                waterPlanarReflectionPass.isReady &&
+                waterPlanarReflectionLastMatrix != null
+            waterPlanarReflectionMissingTarget = runWaterPlanarReflection && !hasValidWaterReflectionTarget
+            waterPlanarReflectionEligible = runWaterPlanarReflection &&
+                FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+                    hasValidTarget = hasValidWaterReflectionTarget,
+                    wasActivePreviousFrame = waterPlanarReflectionWasActive,
+                    framesSinceLastRedraw = waterPlanarReflectionFramesSinceRedraw,
+                    previousWaterHeight = waterPlanarReflectionLastWaterHeight,
+                    currentWaterHeight = regionWaterHeight,
+                    previousPose = waterPlanarReflectionLastPose,
+                    currentPose = lastCameraPose,
+                    structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
+                    moderateLoad = moderateLoad,
+                )
+
+            val particleSoftDepthAllowed = (hasActiveParticlesThisFrame || environmentRenderer.isGodRaysActive) &&
+                postProcessingSupported &&
+                sceneDepthPass.hasViewportSize &&
+                shouldEnableParticleSoftDepthFade(
+                    deviceTier = deviceTier,
+                    batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
+                    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+                    hasSceneDepthTexture = true,
+                )
+            // Reserve no duplicate depth pass when refraction can redraw. If its optional
+            // budget is deferred, the main-view binding below rejects incompatible cached depth.
+            val refractionSuppliesParticleDepth = runRefraction &&
+                (
+                    (
+                        hasValidRefractionTarget && refractionPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose)
+                        ) ||
+                        waterRefractionEligible
+                    )
+            val runSceneDepth = particleSoftDepthAllowed && !refractionSuppliesParticleDepth
+            val hasValidSceneDepthTarget =
+                sceneDepthTargetValid && sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
+            sceneDepthMissingTarget = runSceneDepth && !hasValidSceneDepthTarget
+            sceneDepthEligible = runSceneDepth && FilamentRenderPolicy.shouldRedrawSceneDepthPass(
+                hasValidTarget = hasValidSceneDepthTarget,
+                wasActivePreviousFrame = sceneDepthWasActive,
+                framesSinceLastRedraw = sceneDepthFramesSinceRedraw,
+                previousPose = sceneDepthLastPose,
+                currentPose = lastCameraPose,
+                moderateLoad = moderateLoad,
+            )
+        }
+
+        val plan = offscreenPassCoordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                powerPolicy = powerPolicy,
+                moderateLoad = moderateLoad,
+                gpuBackpressure = gpuBackpressure,
+                skyGgxPrefilterEligible = skyGgxEligible,
+                skyGgxPrefilterMissingTarget = skyGgxMissingTarget,
+                projectorShadowEligible = projectorShadowEligible,
+                projectorShadowSlotCount = boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS),
+                projectorShadowMissingTarget = projectorShadowMissingTarget,
+                projectorGoboAtlasEligible = projectorGoboAtlasEligible,
+                projectorGoboAtlasMissingTarget = projectorGoboAtlasMissingTarget,
+                waterRefractionEligible = waterRefractionEligible,
+                waterRefractionMissingTarget = waterRefractionMissingTarget,
+                planarMirrorEligible = planarMirrorEligible,
+                planarMirrorMissingTarget = planarMirrorMissingTarget,
+                waterPlanarReflectionEligible = waterPlanarReflectionEligible,
+                waterPlanarReflectionMissingTarget = waterPlanarReflectionMissingTarget,
+                sceneDepthEligible = sceneDepthEligible,
+                sceneDepthMissingTarget = sceneDepthMissingTarget,
+                localProbeEligible = localProbeEligible,
+                localProbePrefiltering = localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP,
+                localProbeMissingTarget = localProbeMissingTarget,
+            ),
+        )
+
+        val executeSkyGgx = skyGgxEligible && plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)
+        val executeProjectorGoboAtlas = projectorGoboAtlasEligible &&
+            plan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS)
+        val executeProjectorShadow = projectorShadowEligible && plan.shouldExecute(OffscreenPassKind.PROJECTOR_SHADOW)
+        val redrawMonoRefraction = waterRefractionEligible && plan.shouldExecute(OffscreenPassKind.WATER_REFRACTION)
+        val executeLocalProbe = localProbeEligible && plan.shouldExecute(OffscreenPassKind.LOCAL_PROBE)
+        val redrawLocalProbeScene = executeLocalProbe &&
+            localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.CAPTURE_FACE
+        val redrawMirror = planarMirrorEligible && plan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR)
+        val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
+            plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
+        val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
+
+        PreparedOffscreenFrame(
+            powerPolicy = powerPolicy,
+            structuralVer = structuralVer,
+            skyGgxEligible = skyGgxEligible,
+            executeSkyGgx = executeSkyGgx,
+            projectorGoboAtlasActive = projectorGoboAtlasActive,
+            executeProjectorGoboAtlas = executeProjectorGoboAtlas,
+            projectorShadowActive = projectorShadowActive,
+            projectorShadowBound = boundProjectors,
+            projectorShadowSlotSize = targetSlotSize,
+            executeProjectorShadow = executeProjectorShadow,
+            moderateLoad = moderateLoad,
+            waterBoundsCount = waterBoundsCount,
+            runRefraction = runRefraction,
+            redrawMonoRefraction = redrawMonoRefraction,
+            allowLocalProbe = allowLocalProbe,
+            probeObj = probeObj,
+            probeParams = probeParams,
+            probeTransform = probeTransform,
+            probeCenter = probeCenter,
+            localProbeEligible = localProbeEligible,
+            executeLocalProbe = executeLocalProbe,
+            redrawLocalProbeScene = redrawLocalProbeScene,
+            visibleMirror = visibleMirror,
+            redrawMirror = redrawMirror,
+            regionWaterHeight = regionWaterHeight,
+            runWaterPlanarReflection = runWaterPlanarReflection,
+            redrawWaterPlanarReflection = redrawWaterPlanarReflection,
+            redrawSceneDepth = redrawSceneDepth,
+        )
     }
 
     /**
@@ -584,6 +1034,10 @@ internal class WorldRendererFrameLoopDelegate(
                 monoRefractionFramesSinceRedraw = 0
                 monoRefractionLastWaterBoundsCount = -1
                 refractionPass.resize(targetW, targetH)
+                sceneDepthTargetValid = false
+                sceneDepthWasActive = false
+                sceneDepthLastPose = null
+                sceneDepthFramesSinceRedraw = 0
                 sceneDepthPass.resize(targetW, targetH)
                 materials.bindPlanarMirrorMap(null, null)
                 planarMirrorTargetValid = false
@@ -606,188 +1060,50 @@ internal class WorldRendererFrameLoopDelegate(
     }
 
     /**
-     * Executes the mono offscreen passes ([refractionPass], [localProbeCapturePass], and
-     * [planarMirrorPass]) and renders the main [view] for the active presentation viewport.
+     * Executes the mono offscreen passes ([refractionPass], [localProbeCapturePass],
+     * [planarMirrorPass], and [waterPlanarReflectionPass]) according to the shared [prepared]
+     * per-frame offscreen pass plan and renders the main [view] for the active viewport.
      */
     private fun renderMonoOffscreenPassesAndMainView(
         renderer: Renderer,
         activeWidth: Int,
         activeHeight: Int,
         activeAspect: Double,
+        prepared: PreparedOffscreenFrame,
     ) {
         with(host) {
-            syncMonoOffscreenTargetSize(activeWidth, activeHeight)
-            val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-            val powerPolicy = currentPowerLoadPolicy()
-            val lowBudgetOrOverloaded =
-                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
-                    !currentBudget.allowWaterRefraction ||
-                    !powerPolicy.allowWaterRefraction
-            val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
-                effectiveShadowDetail <= 1
-            val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
-            val waterBoundsCount = activeWaterBounds.size
-            val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
-                showWater = renderDebugFilter.showWater,
-                isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                isUnderwater = environmentRenderer.isEyeUnderwater,
-                hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
-                cameraZ = camPos[2],
-                regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
-                cameraForwardZ = camForward.z,
-                shadowDetail = effectiveShadowDetail,
-                batterySaver = effectiveBatterySaver,
-                gpuOverloaded = lowBudgetOrOverloaded,
-                deviceTier = deviceTier,
-                powerPolicy = powerPolicy,
-            ) && postProcessingSupported &&
-                refractionPass.hasViewportSize &&
-                FilamentRenderPolicy.isWaterVisibleInFrustum(
-                    pose = lastCameraPose,
-                    aspect = activeAspect.toFloat(),
-                    fovDegrees = fovDegrees,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    waterHeight = environmentRenderer.currentRegionWaterHeight,
-                    waterPrimBounds = activeWaterBounds,
-                    eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
-                    near = CAMERA_NEAR,
+            val powerPolicy = prepared.powerPolicy
+            val moderateLoad = prepared.moderateLoad
+            val waterBoundsCount = prepared.waterBoundsCount
+            val runRefraction = prepared.runRefraction
+            val redrawMonoRefraction = prepared.redrawMonoRefraction
+            val allowLocalProbe = prepared.allowLocalProbe
+            val probeObj = prepared.probeObj
+            val probeParams = prepared.probeParams
+            val probeTransform = prepared.probeTransform
+            val probeCenter = prepared.probeCenter
+            val redrawLocalProbe = prepared.redrawLocalProbeScene
+            val deferLocalProbeStep = prepared.localProbeEligible && !prepared.executeLocalProbe
+            val visibleMirror = prepared.visibleMirror
+            val structuralVer = prepared.structuralVer
+            val redrawMirror = prepared.redrawMirror
+            val regionWaterHeight = prepared.regionWaterHeight
+            val runWaterPlanarReflection = prepared.runWaterPlanarReflection
+            val redrawWaterPlanarReflection = prepared.redrawWaterPlanarReflection
+            if (shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                    redrawRefraction = redrawMonoRefraction,
+                    redrawLocalProbe = redrawLocalProbe,
+                    redrawPlanarMirror = redrawMirror,
+                    redrawWaterPlanarReflection = redrawWaterPlanarReflection,
+                    hasBoundParticleSceneDepthTexture = activeParticleSceneDepthTexture != null,
+                    hasActiveParticles = hasActiveParticlesThisFrame,
+                    hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
+                    hasActiveGodRays = environmentRenderer.isGodRaysActive,
                 )
-            val redrawMonoRefraction = runRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
-                hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
-                wasActivePreviousFrame = refractionPassActiveNow,
-                framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
-                previousPose = monoRefractionLastPose,
-                currentPose = lastCameraPose,
-                moderateLoad = moderateLoad,
-                waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
-            )
-            val allowLocalProbe = gpuMipmapGenerationSupported &&
-                postProcessingSupported &&
-                FilamentRenderPolicy.shouldRunLocalProbeCapture(
-                    dynamicSkyIbl = effectiveDynamicSkyIbl,
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                )
-            var probeObj: SimObject? = null
-            var probeParams: ReflectionProbeParams? = null
-            var probeTransform: Pair<Vec3, Quat>? = null
-            var probeCenter: Vec3? = null
-            val redrawLocalProbe = if (allowLocalProbe) {
-                val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
-                    deviceTier = deviceTier,
-                    presetLevel = currentGraphicsPreset().level,
-                    powerPolicy = powerPolicy,
-                    moderateLoad = moderateLoad,
-                )
-                val _ = localProbeCapturePass.updateResolution(
-                    size = probeResolution.size,
-                    levels = probeResolution.mipLevels,
-                    onBeforeRelease = {
-                        materials.unbindLocalBoxProbeToWhiteCubemap()
-                        detachLocalProbeFromIbl()
-                    },
-                )
-                probeObj = enclosingLocalProbeObj
-                probeParams = probeObj?.reflectionProbe
-                probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                    session.scene.worldTransform(probeObj)
-                } else {
-                    null
-                }
-                probeCenter = probeTransform?.first
-                localProbeCapturePass.willCaptureFace(
-                    probeLocalId = probeObj?.localId,
-                    probeCenter = probeCenter,
-                    probe = probeParams,
-                    structuralVersion = session.scene.structuralVersion,
-                    moderateLoad = moderateLoad,
-                    allowCapture = true,
-                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
-                )
-            } else {
-                false
-            }
-            val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
-                isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                shadowDetail = effectiveShadowDetail,
-                deviceTier = deviceTier,
-                powerPolicy = powerPolicy,
-                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
-            ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
-            val visibleMirror = if (allowPlanarMirror) {
-                val mirrorCuller = FrustumCuller.fromCamera(
-                    pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
-                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
-                    near = CAMERA_NEAR,
-                    far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
-                )
-                PlanarMirrorMath.findNearestVisibleMirror(
-                    scene = session.scene,
-                    cameraEye = lastCameraPose.eye,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    culler = mirrorCuller,
-                )
-            } else {
-                null
-            }
-            val structuralVer = session.scene.structuralVersion
-            val redrawMirror = visibleMirror != null && FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
-                hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
-                wasActivePreviousFrame = planarMirrorWasActive,
-                framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
-                previousMirrorLocalId = planarMirrorLastLocalId,
-                currentMirrorLocalId = visibleMirror.localId,
-                previousPose = planarMirrorLastPose,
-                currentPose = lastCameraPose,
-                structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
-                moderateLoad = moderateLoad,
-            )
-            val regionWaterHeight = environmentRenderer.currentRegionWaterHeight
-            val allowWaterPlanarReflection = postProcessingSupported &&
-                waterPlanarReflectionPass.hasViewportSize &&
-                FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
-                    showWater = renderDebugFilter.showWater,
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    pictureInPictureMode = pictureInPictureMode,
-                    cameraZ = lastCameraPose.eye.z,
-                    waterHeight = regionWaterHeight,
-                    shadowDetail = effectiveShadowDetail,
-                    batterySaver = effectiveBatterySaver,
-                    gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
-                )
-            val runWaterPlanarReflection = allowWaterPlanarReflection &&
-                FilamentRenderPolicy.isWaterVisibleInFrustum(
-                    pose = lastCameraPose,
-                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
-                    fovDegrees = fovDegrees,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    waterHeight = regionWaterHeight,
-                    near = CAMERA_NEAR,
-                )
-            val redrawWaterPlanarReflection = runWaterPlanarReflection &&
-                FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
-                    hasValidTarget = waterPlanarReflectionTargetValid &&
-                        waterPlanarReflectionPass.isReady &&
-                        waterPlanarReflectionLastMatrix != null,
-                    wasActivePreviousFrame = waterPlanarReflectionWasActive,
-                    framesSinceLastRedraw = waterPlanarReflectionFramesSinceRedraw,
-                    previousWaterHeight = waterPlanarReflectionLastWaterHeight,
-                    currentWaterHeight = regionWaterHeight,
-                    previousPose = waterPlanarReflectionLastPose,
-                    currentPose = lastCameraPose,
-                    structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
-                    moderateLoad = moderateLoad,
-                )
-            val anyOffscreenSceneRedraw =
-                redrawMonoRefraction || redrawLocalProbe || redrawMirror || redrawWaterPlanarReflection
-            if (anyOffscreenSceneRedraw) {
-                // Keep main-view depth unbound while any offscreen scene pass redraws so RefractionPass
-                // never triggers a depth read-write feedback loop and probes/mirrors do not sample main depth.
+            ) {
+                // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
+                // depth read-write feedback loop) or when consumers need isolation during a
+                // redrawing probe, mirror, or water reflection pass.
                 bindParticleSceneDepthMap(null)
             }
             WaterRefractionPassScope.renderMonoPasses(
@@ -822,20 +1138,26 @@ internal class WorldRendererFrameLoopDelegate(
                 renderLocalProbePass = {
                     // Amortized local reflection probe cubemap capture (1 face/frame into double-buffered staging).
                     if (allowLocalProbe) {
-                        val nextLocalProbe = localProbeCapturePass.stepAndRender(
+                        val _ = localProbeCapturePass.stepAndRender(
                             renderer = renderer,
                             probeLocalId = probeObj?.localId,
                             probeCenter = probeCenter,
                             probe = probeParams,
-                            structuralVersion = session.scene.structuralVersion,
+                            structuralVersion = structuralVer,
                             cameraNear = CAMERA_NEAR,
                             cameraFar = CAMERA_FAR,
                             moderateLoad = moderateLoad,
                             allowCapture = true,
                             allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                            deferStep = deferLocalProbeStep,
                         )
-                        val nextLocalCubemap = nextLocalProbe?.texture
-                        val nextLocalSh = nextLocalProbe?.shIrradiance
+                        // Keep global IndirectLightManager bound strictly to the camera-enclosing
+                        // probe for diffuse SH irradiance and sky fallback, while per-object box
+                        // probe buckets supply localized specular reflections across up to 4 probes.
+                        val cameraProbeObj = enclosingLocalProbeObj
+                        val cameraLocalProbe = cameraProbeObj?.let { localProbeCapturePass.readyResultFor(it.localId) }
+                        val nextLocalCubemap = cameraLocalProbe?.texture
+                        val nextLocalSh = cameraLocalProbe?.shIrradiance
                         if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
                             val transitionSec = if (localProbeCapturePass.hasPendingRetired) {
                                 0f
@@ -855,26 +1177,50 @@ internal class WorldRendererFrameLoopDelegate(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        val activeBoxTexture = if (probeParams?.isBox == true) nextLocalCubemap else null
-                        val activeProbeObj = probeObj
-                        val activeProbeTransform = probeTransform
-                        if (activeBoxTexture != null && activeProbeTransform != null && activeProbeObj != null) {
-                            val boxUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
-                                center = activeProbeTransform.first,
-                                rotation = activeProbeTransform.second,
-                                halfExtents = Vec3(
-                                    activeProbeObj.scale.x * 0.5f,
-                                    activeProbeObj.scale.y * 0.5f,
-                                    activeProbeObj.scale.z * 0.5f,
-                                ),
-                                maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat(),
-                                iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(ibl.skyProbeScale),
-                                weight = ibl.specularCrossFadeWeight,
+                        val boundProbeIds = boundLocalBoxProbeIdsScratch
+                        boundProbeIds.clear()
+                        val maxMipLevel = (localProbeCapturePass.cubemapLevels - 1).toFloat()
+                        val skyProbeScale = ibl.skyProbeScale
+                        val cameraProbeId = cameraProbeObj?.localId
+                        val transformScratch = localProbeTransformScratch
+                        val diffuseShScratch = localProbeDiffuseShScratch
+                        for (candidateObj in activeLocalProbes) {
+                            val params = candidateObj.reflectionProbe ?: continue
+                            if (params.isMirror || !params.isBox) continue
+                            val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
+                            if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
+                            val probeWeight = if (candidateObj.localId == cameraProbeId) {
+                                ibl.specularCrossFadeWeight
+                            } else {
+                                1f
+                            }
+                            val probeIblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(skyProbeScale, params.ambiance)
+                            val probeDiffuseSh = LocalBoxProbeBindingLogic.resolveScaledProbeDiffuseSh(
+                                readyProbe.shIrradiance,
+                                ibl.resolveEffectiveIblIntensityForProbe(params.ambiance, lighting.ambient),
+                                diffuseShScratch,
                             )
-                            materials.bindLocalBoxProbe(activeBoxTexture, boxUniforms)
-                        } else {
-                            materials.bindLocalBoxProbe(null, null)
+                            materials.bindLocalBoxProbeBucketFromTransform(
+                                probeLocalId = candidateObj.localId,
+                                probeTexture = readyProbe.texture,
+                                centerX = transformScratch[0],
+                                centerY = transformScratch[1],
+                                centerZ = transformScratch[2],
+                                rotX = transformScratch[3],
+                                rotY = transformScratch[4],
+                                rotZ = transformScratch[5],
+                                rotW = transformScratch[6],
+                                halfExtentX = candidateObj.scale.x * 0.5f,
+                                halfExtentY = candidateObj.scale.y * 0.5f,
+                                halfExtentZ = candidateObj.scale.z * 0.5f,
+                                maxMipLevel = maxMipLevel,
+                                iblIntensity = probeIblIntensity,
+                                weight = probeWeight,
+                                diffuseSh12 = probeDiffuseSh,
+                            )
+                            val _ = boundProbeIds.add(candidateObj.localId)
                         }
+                        materials.unbindInactiveLocalBoxProbes(boundProbeIds)
                         localProbeCapturePass.destroyRetired(
                             onBeforeRetire = { retired ->
                                 materials.unbindLocalBoxProbeIfRetiring(retired)
@@ -884,7 +1230,7 @@ internal class WorldRendererFrameLoopDelegate(
                             },
                         )
                     } else {
-                        materials.unbindLocalBoxProbeToWhiteCubemap()
+                        materials.unbindLocalBoxProbeIfBound()
                         detachLocalProbeFromIbl()
                         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
                                 dynamicSkyIbl = effectiveDynamicSkyIbl,
@@ -936,13 +1282,22 @@ internal class WorldRendererFrameLoopDelegate(
                         } else {
                             planarMirrorFramesSinceRedraw++
                             val cachedMatrix = planarMirrorLastMatrix
-                            if (cachedMatrix != null) {
+                            if (cachedMatrix != null &&
+                                canReuseDeferredPlanarMirror(
+                                    hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady,
+                                    renderedMirrorLocalId = planarMirrorLastLocalId,
+                                    visibleMirrorLocalId = visibleMirror.localId,
+                                )
+                            ) {
                                 materials.bindPlanarMirrorMap(
                                     texture = planarMirrorPass.texture,
                                     mirrorMatrix = cachedMatrix,
                                     activeMirrorLocalId = visibleMirror.localId,
                                     maxLod = planarMirrorPass.maxLod,
                                 )
+                            } else {
+                                // Do not relabel another mirror's cached reflection while budget defers redraw.
+                                materials.bindPlanarMirrorMap(null, null)
                             }
                         }
                         planarMirrorWasActive = true
@@ -1036,21 +1391,35 @@ internal class WorldRendererFrameLoopDelegate(
                         deviceTier = deviceTier,
                         batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                         conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
-                        refractionRedrawnThisFrame = redrawMonoRefraction && refractionPass.isReady,
+                        refractionActiveAndValid = runRefraction && monoRefractionTargetValid && refractionPass.isReady &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(monoRefractionLastPose, lastCameraPose),
                         hasRefractionDepthTexture = refractionPass.depthTexture != null,
                         sceneDepthPassHasViewportSize = postProcessingSupported && sceneDepthPass.hasViewportSize,
                         sceneDepthPassReady = sceneDepthPass.isReady,
+                        redrawSceneDepthThisFrame = prepared.redrawSceneDepth,
+                        hasValidSceneDepthTexture = sceneDepthTargetValid &&
+                            sceneDepthPass.isReady &&
+                            sceneDepthPass.depthTexture != null &&
+                            FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
+                        hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     )
                     if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                         releaseSceneDepthTarget()
                     }
                     if (particleDepthDecision.shouldRunSceneDepthPass) {
-                        if (activeParticleSceneDepthTexture != null &&
-                            activeParticleSceneDepthTexture === sceneDepthPass.depthTexture
-                        ) {
-                            bindParticleSceneDepthMap(null)
-                        }
-                        sceneDepthPass.render(renderer)
+                        bindParticleSceneDepthMap(null)
+                        bindGodRaysSceneDepthMap(null)
+                        renderSceneDepthPassWithDepthOnlyOverride(renderer)
+                        sceneDepthTargetValid = sceneDepthPass.isReady && sceneDepthPass.depthTexture != null
+                        sceneDepthWasActive = true
+                        sceneDepthLastPose = lastCameraPose
+                        sceneDepthFramesSinceRedraw = 0
+                    } else if (particleDepthDecision.source == ParticleSceneDepthSource.SCENE_DEPTH_PASS) {
+                        sceneDepthFramesSinceRedraw++
+                        sceneDepthWasActive = true
+                    } else {
+                        sceneDepthWasActive = false
+                        sceneDepthFramesSinceRedraw = 0
                     }
                     val nextParticleDepth = selectParticleSceneDepthTexture(
                         decision = particleDepthDecision,
@@ -1058,6 +1427,7 @@ internal class WorldRendererFrameLoopDelegate(
                         sceneDepthTexture = sceneDepthPass.depthTexture,
                     )
                     bindParticleSceneDepthMap(nextParticleDepth)
+                    bindGodRaysSceneDepthMap(if (environmentRenderer.isGodRaysActive) nextParticleDepth else null)
                     if (arCoreSessionActive) {
                         arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                     }
@@ -1081,60 +1451,19 @@ internal class WorldRendererFrameLoopDelegate(
                         gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
                             currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                         postProcessingSupported = postProcessingSupported,
+                        acquireSplitLeftView = { secondaryViews.acquire(SecondaryViewRole.SPLIT_WIPE_LEFT) },
+                        releaseSplitLeftView = { secondaryViews.release(SecondaryViewRole.SPLIT_WIPE_LEFT) },
+                        onSplitWipeTemporalSuspendChanged = { onSplitWipeTemporalSuspendChanged() },
                     )
                 },
             )
         }
     }
 
-    /**
-     * Secondary render pass to [extSc] when mirroring alongside the primary window, following
-     * the same viewport and projection save/restore pattern as `ViewportVideoRecorder`.
-     */
     private fun renderSecondaryExternalFrame(
         extSc: SwapChain,
         frameTimeNanos: Long,
-    ) {
-        with(host) {
-            val extW = externalViewportWidth
-            val extH = externalViewportHeight
-            if (extW <= 0 || extH <= 0) return
-            val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
-            try {
-                view.viewport = Viewport(0, 0, extW, extH)
-                camera.setProjection(
-                    fovDegrees.toDouble(),
-                    extAspect,
-                    CAMERA_NEAR.toDouble(),
-                    CAMERA_FAR.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-                if (renderer.beginFrame(extSc, frameTimeNanos)) {
-                    try {
-                        renderer.render(view)
-                        if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                            hudRenderer.setViewport(extW, extH)
-                            hudRenderer.render(renderer)
-                        }
-                    } finally {
-                        renderer.endFrame()
-                    }
-                }
-            } finally {
-                if (viewportWidth > 0 && viewportHeight > 0) {
-                    view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
-                    camera.setProjection(
-                        fovDegrees.toDouble(),
-                        aspect,
-                        CAMERA_NEAR.toDouble(),
-                        CAMERA_FAR.toDouble(),
-                        Camera.Fov.VERTICAL,
-                    )
-                    hudRenderer.setViewport(viewportWidth, viewportHeight)
-                }
-            }
-        }
-    }
+    ): Long = host.renderSecondaryExternalFrameWithDedicatedView(extSc, frameTimeNanos)
 
     fun recomputeDrawnLoadMetrics() {
         with(host) {
@@ -1178,48 +1507,7 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    fun estimateShadowAndPassBufferBytes(): Long {
-        with(host) {
-            var bytes = 0L
-            if (stats.sunShadowsActive) {
-                val baseMapSize = when {
-                    shadowDetail >= 3 -> 2048L
-                    shadowDetail == 2 -> 1024L
-                    else -> 512L
-                }
-                val scaled = (baseMapSize * shadowResolutionScale.coerceIn(0.5f, 1.5f)).toLong().coerceAtLeast(256L)
-                val cascades = if (shadowDetail >= 3) {
-                    4L
-                } else if (shadowDetail == 2) {
-                    2L
-                } else {
-                    1L
-                }
-                bytes += scaled * scaled * 4L * cascades
-            }
-            if (projectorShadowPass.isReady) {
-                // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
-                bytes += 2L * 1024L * 1024L * 4L
-            }
-            bytes += StereoRefractionPassScope.estimateRefractionPassBufferBytes(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                monoReady = refractionPass.isReady,
-                leftReady = refractionPassLeft?.isReady == true,
-                rightReady = refractionPassRight?.isReady == true,
-            )
-            if (planarMirrorPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val mw = (viewportWidth / 2L).coerceAtLeast(1L)
-                val mh = (viewportHeight / 2L).coerceAtLeast(1L)
-                bytes += mw * mh * 4L
-            }
-            if (waterPlanarReflectionPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val (ww, wh) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
-                bytes += ww.toLong() * wh.toLong() * 8L
-            }
-            return bytes
-        }
-    }
+    fun estimateShadowAndPassBufferBytes(): Long = host.computeGpuMemoryBreakdown().passBufferBytes
 
     private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         with(host) {
@@ -1230,11 +1518,11 @@ internal class WorldRendererFrameLoopDelegate(
             val liveLoss = if (sim.hasLiveSample) sim.packetLossRatio else circuit?.telemetrySnapshot()?.windowPacketLossRatio
             val j2k = app.linkpoint.core.image.J2kDecoder.telemetrySnapshot()
             val thermalGov = framePacing.buildThermalGovernorTelemetry(displayPowerMonitor.telemetry.value.powerState)
-            val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
-                snap.trackedGpuMemoryMb
-            } else {
-                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes) / (1024L * 1024L)).toInt()
-            }
+            val fallbackMem = if (snap.trackedGpuMemoryMb > 0) null else computeGpuMemoryBreakdown()
+            val trackedGpuMb = if (fallbackMem == null) snap.trackedGpuMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.totalBytes)
+            val textureMb = if (fallbackMem == null) snap.textureMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.textureBytes)
+            val geometryMb = if (fallbackMem == null) snap.geometryMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.geometryBytes)
+            val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.passBufferBytes)
             stats = stats.copy(
                 fps = frameCount,
                 vramUsedMb = trackedGpuMb,
@@ -1255,9 +1543,9 @@ internal class WorldRendererFrameLoopDelegate(
                 swapPhaseMs = snap.swapPhaseMs,
                 drawCalls = snap.drawCalls,
                 triangleCount = snap.triangleCount,
-                textureMemoryMb = snap.textureMemoryMb,
-                geometryMemoryMb = snap.geometryMemoryMb,
-                shadowBufferMemoryMb = snap.shadowBufferMemoryMb,
+                textureMemoryMb = textureMb,
+                geometryMemoryMb = geometryMb,
+                shadowBufferMemoryMb = shadowMb,
                 trackedGpuMemoryMb = trackedGpuMb,
                 nativePssMb = snap.nativePssMb,
                 graphicsPssMb = snap.graphicsPssMb,
@@ -1309,40 +1597,12 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
-        with(host) {
-            val prim = session.scene.get(localId)
-            val root = session.scene.get(hudRootId)
-            val primProps = session.objectPropertiesFor(localId, prim?.fullId)
-            val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
-            return primProps?.name?.takeIf { it.isNotBlank() }
-                ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: rootProps?.name?.takeIf { it.isNotBlank() }
-                ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: "HUD #$localId"
-        }
-    }
-
-    private fun resolveHoverWorldLabel(hit: PickHit): String {
-        with(host) {
-            val targetId = hit.fullId ?: hit.obj.fullId
-            return if (hit.isAvatar) {
-                targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Resident"
-            } else {
-                val props = session.objectPropertiesFor(hit.obj.localId, targetId)
-                props?.name?.takeIf { it.isNotBlank() }
-                    ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-                    ?: "Object #${hit.obj.localId}"
-            }
-        }
-    }
-
     fun start() {
         with(host) {
             if (!started) {
                 started = true
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+                externalDisplayMirrorPacer.reset()
                 frameTelemetry.resetWindow()
                 vsyncDirty = true
                 displayPowerMonitor.start(attachedSurface?.display)
@@ -1367,6 +1627,7 @@ internal class WorldRendererFrameLoopDelegate(
             }
             activeTouchController?.dispatchCancel()
             hudControls.cancelActiveHudGrab()
+            worldTouchGrab.cancelActiveGrab()
             if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null || arCoreCustomProjection != null) {
                 teardownArCorePassthroughResources()
             }
@@ -1377,6 +1638,7 @@ internal class WorldRendererFrameLoopDelegate(
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
             beginFrameBackoff.reset()
             consecutiveSkippedBeginFrames = 0L
+            externalDisplayMirrorPacer.reset()
             projectedLabels.reset()
             gizmoController.reset()
             frameMetricsBridge.detach()
@@ -1421,6 +1683,7 @@ internal class WorldRendererFrameLoopDelegate(
                 framePacing.resetPresentedTimestamp()
                 beginFrameBackoff.reset()
                 consecutiveSkippedBeginFrames = 0L
+                externalDisplayMirrorPacer.reset()
                 // On software OpenGL ES (SwiftShader/llvmpipe/emulator), defer SwapChain creation until
                 // surfaceChanged confirms dimensions are within SOFTWARE_GL_MAX_SURFACE_DIMENSION so
                 // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
@@ -1431,13 +1694,12 @@ internal class WorldRendererFrameLoopDelegate(
                     // Camera Passthrough is active on hardware that supports translucent blending.
                     val flags = desiredWindowSwapChainFlags()
                     val _ = swapChainCoordinator.onSurfaceCreated {
-                        if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, flags).also {
-                                appliedWindowSwapChainFlags = flags
-                            }
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = { engine.createSwapChain(holder.surface, flags) },
+                            onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                        )?.also { appliedWindowSwapChainFlags = flags }
                     }
                 }
                 surfaceFrameRateApplier.reset()
@@ -1476,13 +1738,12 @@ internal class WorldRendererFrameLoopDelegate(
             if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                        null
-                    } else {
-                        engine.createSwapChain(holder.surface, flags).also {
-                            appliedWindowSwapChainFlags = flags
-                        }
-                    }
+                    createSwapChainGuarded(
+                        isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                        isSurfaceValid = holder.surface?.isValid == true,
+                        create = { engine.createSwapChain(holder.surface, flags) },
+                        onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                    )?.also { appliedWindowSwapChainFlags = flags }
                 }
             }
             view.viewport = Viewport(0, 0, width, height)
@@ -1513,6 +1774,10 @@ internal class WorldRendererFrameLoopDelegate(
             rightRefractionLastPose = null
             rightRefractionFramesSinceRedraw = 0
             refractionPass.resize(width, height)
+            sceneDepthTargetValid = false
+            sceneDepthWasActive = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
             sceneDepthPass.resize(width, height)
             materials.bindPlanarMirrorMap(null, null)
             planarMirrorTargetValid = false
@@ -1543,8 +1808,11 @@ internal class WorldRendererFrameLoopDelegate(
     fun surfaceDestroyed(holder: SurfaceHolder) {
         with(host) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+            activeTouchController?.dispatchCancel()
+            worldTouchGrab.cancelActiveGrab()
             surfaceFrameRateApplier.reset()
             swapChainCoordinator.onSurfaceDestroyed()
+            externalDisplayMirrorPacer.reset()
             lastBackgroundWarmupNanos = 0L
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
         }
@@ -1660,9 +1928,17 @@ internal class WorldRendererFrameLoopDelegate(
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
-                        runPreViewFramePasses(renderer)
-                        val cubemap = cubemapPoseOverride
-                        if (cubemap != null && activeFrameCubemapToken.pose == cubemap) {
+                        val cubemap = cubemapPoseOverride?.takeIf { activeFrameCubemapToken.pose == it }
+                        val isStereoFrame = cubemap == null && isEffectiveStereoPreviewActive()
+                        val preparedOffscreen = prepareOffscreenPassFrame(
+                            renderer = renderer,
+                            includeMonoPasses = cubemap == null && !isStereoFrame,
+                            activeWidth = viewportWidth,
+                            activeHeight = viewportHeight,
+                            activeAspect = aspect,
+                        )
+                        runPreViewFramePasses(renderer, preparedOffscreen)
+                        if (cubemap != null) {
                             // 360-degree panorama cubemap capture pass: 90° square projection.
                             setScreenOverlayLayerEnabled(false)
                             val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
@@ -1692,8 +1968,9 @@ internal class WorldRendererFrameLoopDelegate(
                             )
                             cubemapRenderedThisFrame = true
                             lastAppliedFov = -1.0 // force restore after cubemap capture finishes
-                        } else if (isEffectiveStereoPreviewActive()) {
+                        } else if (isStereoFrame) {
                             // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                            releaseSplitWipeForNonMonoPass()
                             setScreenOverlayLayerEnabled(false)
                             val halfW = viewportWidth / 2
                             val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
@@ -1782,7 +2059,8 @@ internal class WorldRendererFrameLoopDelegate(
                                     unbindWaterPlanarReflectionForNonMonoPass()
                                 },
                                 renderStereoEyes = {
-                                    view.viewport = Viewport(0, 0, halfW, viewportHeight)
+                                    val rightEyeView = secondaryViews.acquire(SecondaryViewRole.STEREO_RIGHT_EYE)
+                                    view.setViewportIfChanged(0, 0, halfW, viewportHeight)
                                     camera.lookAt(
                                         leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
                                         leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
@@ -1841,7 +2119,7 @@ internal class WorldRendererFrameLoopDelegate(
                                             eyeInsideWaterPrim = eyeInsideWaterPrim,
                                             near = CAMERA_NEAR,
                                         )
-                                    view.viewport = Viewport(halfW, 0, viewportWidth - halfW, viewportHeight)
+                                    rightEyeView.setViewportIfChanged(halfW, 0, viewportWidth - halfW, viewportHeight)
                                     camera.lookAt(
                                         rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
                                         rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
@@ -1876,7 +2154,7 @@ internal class WorldRendererFrameLoopDelegate(
                                                 bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
                                             }
                                         },
-                                        renderEyeView = { renderer.render(view) },
+                                        renderEyeView = { renderer.render(rightEyeView) },
                                     )
                                     if (runRightRefraction) {
                                         if (!redrawRight) {
@@ -1892,6 +2170,9 @@ internal class WorldRendererFrameLoopDelegate(
                             refractionPassActiveNow = runLeftRefraction || runRightRefraction
                             lastStereoApplied = true
                         } else {
+                            if (!stereoPreviewEnabled) {
+                                secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
+                            }
                             setScreenOverlayLayerEnabled(true)
                             if (!arCoreSessionActive && (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05)) {
                                 view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
@@ -1901,7 +2182,12 @@ internal class WorldRendererFrameLoopDelegate(
                                     lastStereoApplied = false
                                     lastStereoEyes = null
                                     monoRefractionTargetValid = false
+                                    sceneDepthTargetValid = false
+                                    sceneDepthWasActive = false
+                                    sceneDepthLastPose = null
+                                    sceneDepthFramesSinceRedraw = 0
                                     releaseStereoRefractionTargets()
+                                    secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
                                     attachedSurface?.invalidateVirtualNodes()
                                 }
                             }
@@ -1911,6 +2197,7 @@ internal class WorldRendererFrameLoopDelegate(
                                     activeWidth = viewportWidth,
                                     activeHeight = viewportHeight,
                                     activeAspect = aspect,
+                                    prepared = preparedOffscreen,
                                 )
                             }
                             if (!pictureInPictureMode && canShowHuds()) {
@@ -1927,33 +2214,84 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
-                                renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
-                            }
+                        val submissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && submissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
+                            }
+                            frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
+                val primarySwapPhaseNs = frameSwapPhaseNs
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
+                var secondaryMirrorSwapPhaseNs = 0L
+                if (!externalDisplayOnlyMode &&
+                    extSc != null &&
+                    isExternalSurfaceReady() &&
+                    cubemapPoseOverride == null &&
+                    !stereoPreviewEnabled
+                ) {
+                    val powerState = displayPowerMonitor.telemetry.value.powerState
+                    val mirrorGpuOverloaded = framePacing.isGpuOverloaded ||
+                        beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+                    val mirrorMode = resolveExternalDisplayMirrorMode(
+                        deviceTier = deviceTier,
+                        budget = currentBudget,
+                        powerState = powerState,
+                        batterySaverEnabled = effectiveBatterySaver,
+                        appliedThermalTier = appliedThermalTier,
+                        gpuOverloaded = mirrorGpuOverloaded,
+                    )
+                    if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
+                        secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
+                        frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
+                    }
+                }
+                val gpuFallenBehindNow = gpuFallenBehindBeforeMirror ||
+                    (secondaryMirrorSwapPhaseNs > 0L && renderer.hasGpuFallenBehind())
+                val submitEndNs = System.nanoTime()
                 val drainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = submitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val measuredGpuDurationNanos = if (drainedGpuCount > 0) {
-                    drainedGpuDurationsScratch[drainedGpuCount - 1]
+                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = drainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
+                    secondarySwapPhaseNanos = secondaryMirrorSwapPhaseNs,
+                )
+                if (useNativeCompletionCallback && drainedGpuCount > 0 && secondaryMirrorSwapPhaseNs > 0L) {
+                    drainedGpuDurationsScratch[drainedGpuCount - 1] += secondaryMirrorSwapPhaseNs
+                }
+                val pacingGpuDurationNanos = if (drainedGpuCount > 0) {
+                    freshTelemetryGpuDurationNanos
+                } else if (useNativeCompletionCallback) {
+                    val latestGpuNanos = gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
+                    if (latestGpuNanos > 0L) {
+                        latestGpuNanos + secondaryMirrorSwapPhaseNs
+                    } else {
+                        freshTelemetryGpuDurationNanos
+                    }
                 } else {
-                    SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+                    freshTelemetryGpuDurationNanos
                 }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
@@ -1961,15 +2299,11 @@ internal class WorldRendererFrameLoopDelegate(
                 if (cubemapRenderedThisFrame) {
                     cubemapCapture.markFrameRendered(frameCubemapToken)
                 }
-                val gpuFallenBehindNow = renderer.hasGpuFallenBehind()
-                if (!externalDisplayOnlyMode &&
-                    extSc != null &&
-                    isExternalSurfaceReady() &&
-                    cubemapPoseOverride == null &&
-                    !stereoPreviewEnabled &&
+                if (cubemapPoseOverride == null &&
+                    activeTouchController?.isPointerGestureActive != true &&
                     !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindNow)
                 ) {
-                    renderSecondaryExternalFrame(extSc, frameTimeNanos)
+                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindNow)
                 }
                 dispatchPostFrameVideoRecorder(
                     displayWidth = viewportWidth,
@@ -1978,8 +2312,6 @@ internal class WorldRendererFrameLoopDelegate(
                     frameTimeNanos = frameTimeNanos,
                 )
                 textureDestroyer.onFrameCompleted()
-                val totalWorkNanos = (System.nanoTime() - workStartNs).coerceAtLeast(0L)
-                val cpuWorkNanos = (totalWorkNanos - frameSwapPhaseNs).coerceAtLeast(0L)
                 val frameResult = framePacing.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = cpuWorkNanos,
@@ -1989,8 +2321,13 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = measuredGpuDurationNanos,
-                    swapWaitNanos = frameSwapPhaseNs,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
+                    gpuExecutionNanos = pacingGpuDurationNanos,
+                    swapWaitNanos = primarySwapPhaseNs,
+                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -2020,6 +2357,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -2076,7 +2414,7 @@ internal class WorldRendererFrameLoopDelegate(
         drainedGpuDurationCount: Int = 0,
     ) {
         with(host) {
-            val geometryBytes = totalTrackedGeometryBytes()
+            val gpuMem = computeGpuMemoryBreakdown()
             val drawLoad = computeTotalFrameDrawLoad()
             PostFrameGovernorReconciliation.recordRenderedTelemetry(
                 frameTelemetry = frameTelemetry,
@@ -2087,9 +2425,9 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes,
-                geometryBytes = geometryBytes,
-                shadowBufferBytes = estimateShadowAndPassBufferBytes(),
+                textureBytes = gpuMem.textureBytes,
+                geometryBytes = gpuMem.geometryBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,
                 drainedGpuDurationsNanos = drainedGpuDurationsNanos,
                 drainedGpuDurationCount = drainedGpuDurationCount,
@@ -2097,16 +2435,9 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    private fun recordSkippedFrameTelemetry(
-        targetFps: Float,
-        skippedWorkNanos: Long,
-    ) {
+    private fun recordSkippedFrameTelemetry(targetFps: Float, skippedWorkNanos: Long) {
         with(host) {
-            PostFrameGovernorReconciliation.recordSkippedTelemetry(
-                frameTelemetry = frameTelemetry,
-                targetFps = targetFps,
-                workNanos = skippedWorkNanos,
-            )
+            PostFrameGovernorReconciliation.recordSkippedTelemetry(frameTelemetry, targetFps, skippedWorkNanos)
         }
     }
 }

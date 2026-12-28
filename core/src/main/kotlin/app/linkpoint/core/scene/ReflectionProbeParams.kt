@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.sqrt
 
 /**
  * Reflection probe extra-parameter block (`PARAMS_REFLECTION_PROBE = 0x90`,
@@ -97,6 +98,49 @@ data class ReflectionProbeParams(
 }
 
 /**
+ * Reusable render-thread scratch holder for [ReflectionProbeEvaluator.selectActiveProbesInto].
+ *
+ * Avoids per-frame `ArrayList`, temporary sorting array, and `Vec3` allocations when selecting
+ * the camera-enclosing probe and up to `maxCount - 1` nearest visible secondary probes in a
+ * single [SceneStore.forEachReflectionProbe] pass.
+ */
+class ActiveProbeSelectionScratch(
+    capacity: Int = ReflectionProbeEvaluator.DEFAULT_MAX_ACTIVE_PROBES,
+) {
+    private val initialCap = capacity.coerceAtLeast(1)
+
+    /** Camera-enclosing probe resolved with doorway hysteresis, or `null` when outdoors. */
+    var enclosingProbe: SimObject? = null
+        internal set
+
+    private val _activeProbes = ArrayList<SimObject>(initialCap)
+
+    /** Ordered active probes (slot 0 = [enclosingProbe] if non-null, then nearest visible secondary probes). */
+    val activeProbes: List<SimObject> get() = _activeProbes
+
+    internal val mutableActiveProbes: ArrayList<SimObject> get() = _activeProbes
+
+    internal var secondaryProbes: Array<SimObject?> = arrayOfNulls(initialCap)
+    internal var secondaryDist: FloatArray = FloatArray(initialCap)
+    internal var secondaryVol: FloatArray = FloatArray(initialCap)
+    internal var secondaryId: LongArray = LongArray(initialCap)
+
+    internal fun ensureCapacity(maxCount: Int) {
+        if (maxCount <= secondaryProbes.size) return
+        secondaryProbes = arrayOfNulls(maxCount)
+        secondaryDist = FloatArray(maxCount)
+        secondaryVol = FloatArray(maxCount)
+        secondaryId = LongArray(maxCount)
+    }
+
+    fun clear() {
+        enclosingProbe = null
+        _activeProbes.clear()
+        secondaryProbes.fill(null)
+    }
+}
+
+/**
  * Zero-allocation reflection probe containment and priority selection.
  *
  * Evaluates active reflection probes in [SceneStore] against a camera world position,
@@ -109,6 +153,9 @@ object ReflectionProbeEvaluator {
 
     /** Default spatial hysteresis margin (meters) to prevent probe toggling at boundaries. */
     const val DEFAULT_HYSTERESIS_METERS = 0.25f
+
+    /** Default maximum number of active non-mirror probes selected per frame (matches 4-slot LRU cache). */
+    const val DEFAULT_MAX_ACTIVE_PROBES = 4
     private const val MAX_HYSTERESIS_HALF_EXTENT_RATIO = 0.25f
 
     /** Volume of a probe prim's influence region (`|sx*sy*sz|` for box, `(pi/6)*|sx*sy*sz|` for ellipsoid). */
@@ -241,6 +288,291 @@ object ReflectionProbeEvaluator {
             }
         }
         return best
+    }
+
+    /**
+     * Single-pass, zero-allocation probe selection writing the camera-enclosing probe (with
+     * doorway hysteresis) and up to `maxCount - 1` nearest frustum-visible secondary probes into
+     * [out] during one [SceneStore.forEachReflectionProbe] iteration.
+     *
+     * Preserves exact enclosing-probe selection, doorway hysteresis, frustum culling, and
+     * secondary tie-breaking (ascending surface distance, smaller volume, ascending `localId`).
+     */
+    fun selectActiveProbesInto(
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        out: ActiveProbeSelectionScratch,
+        maxCount: Int = DEFAULT_MAX_ACTIVE_PROBES,
+        includeMirrors: Boolean = false,
+        previousCameraProbeLocalId: Long? = null,
+        hysteresisMeters: Float = DEFAULT_HYSTERESIS_METERS,
+        maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        culler: FrustumCuller? = null,
+    ) {
+        out.enclosingProbe = null
+        out.mutableActiveProbes.clear()
+        if (!scene.hasReflectionProbes || maxCount <= 0) return
+
+        val collectSecondary = maxCount > 1
+        if (collectSecondary) {
+            out.ensureCapacity(maxCount)
+        }
+        val selected = out.secondaryProbes
+        val selectedDist = out.secondaryDist
+        val selectedVol = out.secondaryVol
+        val selectedId = out.secondaryId
+        var selectedCount = 0
+
+        var bestEnclosing: SimObject? = null
+        var bestEnclosingVolume = Float.POSITIVE_INFINITY
+        var bestEnclosingLocalId = Long.MAX_VALUE
+
+        scene.forEachReflectionProbe { obj ->
+            val probe = obj.reflectionProbe ?: return@forEachReflectionProbe
+            if (!includeMirrors && probe.isMirror) return@forEachReflectionProbe
+            val sx = obj.scale.x
+            val sy = obj.scale.y
+            val sz = obj.scale.z
+            val absSx = abs(sx)
+            val absSy = abs(sy)
+            val absSz = abs(sz)
+            val vol = volume(sx, sy, sz, probe.isBox)
+            if (!vol.isFinite() ||
+                absSx * 0.5f < MIN_HALF_EXTENT ||
+                absSy * 0.5f < MIN_HALF_EXTENT ||
+                absSz * 0.5f < MIN_HALF_EXTENT
+            ) {
+                return@forEachReflectionProbe
+            }
+
+            // Accumulate world transform in scalar registers (zero allocation).
+            var px = obj.position.x
+            var py = obj.position.y
+            var pz = obj.position.z
+            var rx = obj.rotation.x
+            var ry = obj.rotation.y
+            var rz = obj.rotation.z
+            var rw = obj.rotation.w
+            var curParentId = obj.parentId
+            var depth = 0
+            while (curParentId != 0L) {
+                val parent = scene.get(curParentId)
+                if (parent == null || ++depth > MAX_PARENT_DEPTH) {
+                    return@forEachReflectionProbe
+                }
+                val prx = parent.rotation.x
+                val pry = parent.rotation.y
+                val prz = parent.rotation.z
+                val prw = parent.rotation.w
+
+                val tx = 2f * (pry * pz - prz * py)
+                val ty = 2f * (prz * px - prx * pz)
+                val tz = 2f * (prx * py - pry * px)
+                px = parent.position.x + px + prw * tx + (pry * tz - prz * ty)
+                py = parent.position.y + py + prw * ty + (prz * tx - prx * tz)
+                pz = parent.position.z + pz + prw * tz + (prx * ty - pry * tx)
+
+                val nrx = prw * rx + prx * rw + pry * rz - prz * ry
+                val nry = prw * ry - prx * rz + pry * rw + prz * rx
+                val nrz = prw * rz + prx * ry - pry * rx + prz * rw
+                val nrw = prw * rw - prx * rx - pry * ry - prz * rz
+                rx = nrx
+                ry = nry
+                rz = nrz
+                rw = nrw
+                curParentId = parent.parentId
+            }
+
+            if (vol < bestEnclosingVolume || (vol == bestEnclosingVolume && obj.localId < bestEnclosingLocalId)) {
+                if (containsPoint(
+                        camX, camY, camZ,
+                        px, py, pz,
+                        rx, ry, rz, rw,
+                        sx, sy, sz,
+                        probe.isBox,
+                        marginMeters = 0f,
+                    )
+                ) {
+                    bestEnclosing = obj
+                    bestEnclosingVolume = vol
+                    bestEnclosingLocalId = obj.localId
+                }
+            }
+
+            if (!collectSecondary) return@forEachReflectionProbe
+
+            val boundingRadius = 0.5f * sqrt(absSx * absSx + absSy * absSy + absSz * absSz)
+            val dx = px - camX
+            val dy = py - camY
+            val dz = pz - camZ
+            val centerDist = sqrt(dx * dx + dy * dy + dz * dz)
+            val surfaceDist = (centerDist - boundingRadius).coerceAtLeast(0f)
+            if (maxDistanceMeters.isFinite() && surfaceDist > maxDistanceMeters) {
+                return@forEachReflectionProbe
+            }
+            if (selectedCount == maxCount &&
+                !isBetterCandidate(
+                    dist = surfaceDist,
+                    vol = vol,
+                    localId = obj.localId,
+                    otherDist = selectedDist[maxCount - 1],
+                    otherVol = selectedVol[maxCount - 1],
+                    otherLocalId = selectedId[maxCount - 1],
+                )
+            ) {
+                return@forEachReflectionProbe
+            }
+            if (culler != null && !culler.intersectsSphere(px, py, pz, boundingRadius)) {
+                return@forEachReflectionProbe
+            }
+
+            // Insertion sort into the small bounded array (up to maxCount candidates so excluding
+            // cameraProbe still preserves maxCount - 1 secondary probes).
+            var insertAt = selectedCount
+            while (insertAt > 0 && isBetterCandidate(
+                    dist = surfaceDist,
+                    vol = vol,
+                    localId = obj.localId,
+                    otherDist = selectedDist[insertAt - 1],
+                    otherVol = selectedVol[insertAt - 1],
+                    otherLocalId = selectedId[insertAt - 1],
+                )
+            ) {
+                if (insertAt < maxCount) {
+                    selected[insertAt] = selected[insertAt - 1]
+                    selectedDist[insertAt] = selectedDist[insertAt - 1]
+                    selectedVol[insertAt] = selectedVol[insertAt - 1]
+                    selectedId[insertAt] = selectedId[insertAt - 1]
+                }
+                insertAt--
+            }
+            if (insertAt < maxCount) {
+                selected[insertAt] = obj
+                selectedDist[insertAt] = surfaceDist
+                selectedVol[insertAt] = vol
+                selectedId[insertAt] = obj.localId
+                if (selectedCount < maxCount) selectedCount++
+            }
+        }
+
+        var cameraProbe = bestEnclosing
+        if (previousCameraProbeLocalId != null &&
+            hysteresisMeters.isFinite() &&
+            hysteresisMeters > 0f &&
+            cameraProbe?.localId != previousCameraProbeLocalId
+        ) {
+            val prevObj = scene.get(previousCameraProbeLocalId)
+            val prevProbe = prevObj?.reflectionProbe
+            if (prevObj != null && prevProbe != null && (includeMirrors || !prevProbe.isMirror)) {
+                val prevVolume = volume(prevObj.scale.x, prevObj.scale.y, prevObj.scale.z, prevProbe.isBox)
+                val enteringSmallerNestedProbe = cameraProbe != null && bestEnclosingVolume < prevVolume
+                if (!enteringSmallerNestedProbe &&
+                    containsObjectPoint(scene, prevObj, prevProbe.isBox, camX, camY, camZ, marginMeters = hysteresisMeters)
+                ) {
+                    cameraProbe = prevObj
+                }
+            }
+        }
+
+        out.enclosingProbe = cameraProbe
+        val activeList = out.mutableActiveProbes
+        if (cameraProbe != null) {
+            val _ = activeList.add(cameraProbe)
+        }
+        for (i in 0 until selectedCount) {
+            val candidate = selected[i]
+            selected[i] = null
+            if (candidate == null || activeList.size >= maxCount) continue
+            if (cameraProbe != null && candidate.localId == cameraProbe.localId) continue
+            val _ = activeList.add(candidate)
+        }
+    }
+
+    /**
+     * Selects up to [maxCount] prioritized active non-mirror reflection probes near `(camX, camY, camZ)`.
+     *
+     * Slot 0 is always the camera-enclosing probe (resolved with [previousCameraProbeLocalId] and
+     * [hysteresisMeters] so doorway hysteresis is preserved). Remaining slots are filled with the
+     * nearest visible probes within [maxDistanceMeters] and intersecting [culler] (when non-null),
+     * ordered by ascending surface distance, then smaller volume, then ascending `localId`.
+     */
+    fun selectActiveProbes(
+        scene: SceneStore,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        maxCount: Int = DEFAULT_MAX_ACTIVE_PROBES,
+        includeMirrors: Boolean = false,
+        previousCameraProbeLocalId: Long? = null,
+        hysteresisMeters: Float = DEFAULT_HYSTERESIS_METERS,
+        maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        culler: FrustumCuller? = null,
+    ): List<SimObject> {
+        if (!scene.hasReflectionProbes || maxCount <= 0) return emptyList()
+        val scratch = ActiveProbeSelectionScratch(maxCount)
+        selectActiveProbesInto(
+            scene = scene,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            out = scratch,
+            maxCount = maxCount,
+            includeMirrors = includeMirrors,
+            previousCameraProbeLocalId = previousCameraProbeLocalId,
+            hysteresisMeters = hysteresisMeters,
+            maxDistanceMeters = maxDistanceMeters,
+            culler = culler,
+        )
+        return if (scratch.activeProbes.isEmpty()) emptyList() else scratch.activeProbes
+    }
+
+    /**
+     * Finds the smallest reflection probe among [candidates] (typically the up-to-4 active probes
+     * returned by [selectActiveProbes]) that encloses `(pointX, pointY, pointZ)`, or `null` if
+     * none encloses the point.
+     */
+    fun findEnclosingProbeAmong(
+        scene: SceneStore,
+        pointX: Float,
+        pointY: Float,
+        pointZ: Float,
+        candidates: List<SimObject>,
+        boxOnly: Boolean = true,
+    ): SimObject? {
+        if (candidates.isEmpty()) return null
+        var best: SimObject? = null
+        var bestVolume = Float.POSITIVE_INFINITY
+        var bestLocalId = Long.MAX_VALUE
+        for (obj in candidates) {
+            val probe = obj.reflectionProbe ?: continue
+            if (probe.isMirror) continue
+            if (boxOnly && !probe.isBox) continue
+            val vol = volume(obj.scale.x, obj.scale.y, obj.scale.z, probe.isBox)
+            if (vol > bestVolume || (vol == bestVolume && obj.localId >= bestLocalId)) {
+                continue
+            }
+            if (containsObjectPoint(scene, obj, probe.isBox, pointX, pointY, pointZ, marginMeters = 0f)) {
+                best = obj
+                bestVolume = vol
+                bestLocalId = obj.localId
+            }
+        }
+        return best
+    }
+
+    private fun isBetterCandidate(
+        dist: Float,
+        vol: Float,
+        localId: Long,
+        otherDist: Float,
+        otherVol: Float,
+        otherLocalId: Long,
+    ): Boolean {
+        if (dist != otherDist) return dist < otherDist
+        if (vol != otherVol) return vol < otherVol
+        return localId < otherLocalId
     }
 
     private fun containsObjectPoint(

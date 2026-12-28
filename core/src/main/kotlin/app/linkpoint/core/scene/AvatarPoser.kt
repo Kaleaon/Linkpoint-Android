@@ -3,7 +3,10 @@ package app.linkpoint.core.scene
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -196,6 +199,160 @@ data class AvatarPoseState(
     }
 }
 
+/**
+ * Local-only root spatial alignment offset applied to a staged avatar in the renderer
+ * (meters along world X/Y/Z clamped to a safe local radius, plus yaw rotation in degrees).
+ * Strictly local; never transmitted via `AgentUpdate` or simulator movement packets.
+ */
+@Serializable
+data class AvatarSpatialOffset(
+    val deltaX: Float = 0f,
+    val deltaY: Float = 0f,
+    val deltaZ: Float = 0f,
+    val yawDeg: Float = 0f,
+) {
+    val isZero: Boolean
+        get() = abs(deltaX) < ZERO_TRANSLATION_EPSILON &&
+            abs(deltaY) < ZERO_TRANSLATION_EPSILON &&
+            abs(deltaZ) < ZERO_TRANSLATION_EPSILON &&
+            abs(yawDeg) < ZERO_YAW_EPSILON_DEG
+
+    fun clamped(maxMeters: Float = MAX_TRANSLATION_METERS): AvatarSpatialOffset {
+        val limit = maxMeters.coerceAtLeast(0f)
+        val rawYaw = if (yawDeg.isFinite()) yawDeg else 0f
+        var normalizedYaw = ((rawYaw + 180f) % 360f + 360f) % 360f - 180f
+        if (normalizedYaw <= -180f) normalizedYaw += 360f
+        return AvatarSpatialOffset(
+            deltaX = (if (deltaX.isFinite()) deltaX else 0f).coerceIn(-limit, limit),
+            deltaY = (if (deltaY.isFinite()) deltaY else 0f).coerceIn(-limit, limit),
+            deltaZ = (if (deltaZ.isFinite()) deltaZ else 0f).coerceIn(-limit, limit),
+            yawDeg = normalizedYaw,
+        )
+    }
+
+    fun translationVec3(): Vec3 = Vec3(deltaX, deltaY, deltaZ)
+
+    /** World-Z yaw rotation quaternion corresponding to [yawDeg]. */
+    fun yawQuat(): Quat {
+        if (abs(yawDeg) < ZERO_YAW_EPSILON_DEG) return Quat.IDENTITY
+        val halfRad = (yawDeg * PI / 360.0).toFloat()
+        return Quat(0f, 0f, sin(halfRad), cos(halfRad))
+    }
+
+    companion object {
+        const val MAX_TRANSLATION_METERS = 5.0f
+        const val ZERO_TRANSLATION_EPSILON = 1e-4f
+        const val ZERO_YAW_EPSILON_DEG = 0.05f
+        val ZERO = AvatarSpatialOffset()
+    }
+}
+
+/**
+ * Multi-avatar local poser state storing per-UUID [AvatarPoseState] overrides,
+ * per-UUID [AvatarSpatialOffset] alignments, and the active target avatar UUID.
+ */
+data class MultiAvatarPoseState(
+    val poses: Map<UUID, AvatarPoseState> = emptyMap(),
+    val spatialOffsets: Map<UUID, AvatarSpatialOffset> = emptyMap(),
+    val activeTargetAvatarId: UUID? = null,
+) {
+    fun poseFor(avatarId: UUID): AvatarPoseState = poses[avatarId] ?: AvatarPoseState.INACTIVE
+
+    fun spatialOffsetFor(avatarId: UUID): AvatarSpatialOffset = spatialOffsets[avatarId] ?: AvatarSpatialOffset.ZERO
+
+    val stagedAvatarIds: Set<UUID>
+        get() {
+            if (poses.isEmpty() && spatialOffsets.isEmpty()) return emptySet()
+            val out = LinkedHashSet<UUID>(poses.size + spatialOffsets.size)
+            for ((id, pose) in poses) {
+                if (pose.enabled && pose.activeBoneCount > 0) {
+                    val _ = out.add(id)
+                }
+            }
+            for ((id, offset) in spatialOffsets) {
+                if (!offset.isZero) {
+                    val _ = out.add(id)
+                }
+            }
+            return out
+        }
+
+    val stagedAvatarCount: Int
+        get() = stagedAvatarIds.size
+
+    /** The self draft can outlive scene-scoped multi-avatar state. Count it exactly once. */
+    fun stagedAvatarCountIncludingSelf(selfAvatarId: UUID?, selfPose: AvatarPoseState): Int {
+        val selfKey = selfAvatarId ?: AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID
+        val ids = stagedAvatarIds.map { if (it == AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID) selfKey else it }.toMutableSet()
+        if (selfPose.enabled && selfPose.activeBoneCount > 0) {
+            val _ = ids.add(selfKey)
+        }
+        return ids.size
+    }
+
+    val hasAnyActiveOverrides: Boolean
+        get() = stagedAvatarCount > 0
+
+    fun toQuaternionOverrideMap(): Map<UUID, Map<String, Quat>> {
+        if (poses.isEmpty()) return emptyMap()
+        val out = HashMap<UUID, Map<String, Quat>>(poses.size)
+        for ((id, pose) in poses) {
+            val map = AvatarPoser.toQuaternionMap(pose)
+            if (map.isNotEmpty()) {
+                out[id] = map
+            }
+        }
+        return out
+    }
+
+    fun toPositionOverrideMap(): Map<UUID, Map<String, Vec3>> {
+        if (poses.isEmpty()) return emptyMap()
+        val out = HashMap<UUID, Map<String, Vec3>>(poses.size)
+        for ((id, pose) in poses) {
+            val map = AvatarPoser.toPositionOffsetMap(pose)
+            if (map.isNotEmpty()) {
+                out[id] = map
+            }
+        }
+        return out
+    }
+
+    fun toSpatialOffsetMap(): Map<UUID, AvatarSpatialOffset> {
+        if (spatialOffsets.isEmpty()) return emptyMap()
+        val out = HashMap<UUID, AvatarSpatialOffset>(spatialOffsets.size)
+        for ((id, offset) in spatialOffsets) {
+            val clamped = offset.clamped()
+            if (!clamped.isZero) {
+                out[id] = clamped
+            }
+        }
+        return out
+    }
+
+    companion object {
+        val EMPTY = MultiAvatarPoseState()
+    }
+}
+
+/** Role-based participant slot inside a [GroupPosePreset]. */
+@Serializable
+data class GroupPoseSlotPreset(
+    val slotIndex: Int,
+    val roleLabel: String,
+    val rotations: Map<String, BoneRotationDeg> = emptyMap(),
+    val positions: Map<String, BonePositionOffset> = emptyMap(),
+    val spatialOffset: AvatarSpatialOffset = AvatarSpatialOffset.ZERO,
+)
+
+/** Reusable role-based multi-avatar scene preset (e.g. couple or trio portrait formation). */
+@Serializable
+data class GroupPosePreset(
+    val id: String,
+    val name: String,
+    val slots: List<GroupPoseSlotPreset>,
+    val builtIn: Boolean = false,
+)
+
 /** Pure-Kotlin Black Dragon–inspired Avatar Poser solver, mirroring, and preset serializer. */
 object AvatarPoser {
     private val json = Json {
@@ -341,10 +498,112 @@ object AvatarPoser {
         return out
     }
 
+    /** Fallback key used for local self spatial offsets when agent UUID is not yet bound. */
+    val LOCAL_SELF_PLACEHOLDER_ID: UUID = UUID(0L, 0L)
+
+    val BUILT_IN_GROUP_PRESETS: List<GroupPosePreset> = listOf(
+        GroupPosePreset(
+            id = "couple_portrait",
+            name = "Couple Portrait",
+            builtIn = true,
+            slots = listOf(
+                GroupPoseSlotPreset(
+                    slotIndex = 0,
+                    roleLabel = "Slot 1",
+                    rotations = mapOf(
+                        "mHead" to BoneRotationDeg(pitchDeg = -4f, yawDeg = 12f, rollDeg = 4f),
+                        "mTorso" to BoneRotationDeg(pitchDeg = 0f, yawDeg = -10f, rollDeg = 0f),
+                        "mShoulderLeft" to BoneRotationDeg(pitchDeg = 6f, yawDeg = 4f, rollDeg = 16f),
+                    ),
+                    spatialOffset = AvatarSpatialOffset(deltaX = 0f, deltaY = 0f, deltaZ = 0f, yawDeg = 0f),
+                ),
+                GroupPoseSlotPreset(
+                    slotIndex = 1,
+                    roleLabel = "Slot 2",
+                    rotations = mapOf(
+                        "mHead" to BoneRotationDeg(pitchDeg = -4f, yawDeg = -12f, rollDeg = -4f),
+                        "mTorso" to BoneRotationDeg(pitchDeg = 0f, yawDeg = 10f, rollDeg = 0f),
+                        "mShoulderRight" to BoneRotationDeg(pitchDeg = 6f, yawDeg = -4f, rollDeg = -16f),
+                    ),
+                    spatialOffset = AvatarSpatialOffset(deltaX = 0.85f, deltaY = 0f, deltaZ = 0f, yawDeg = 180f),
+                ),
+            ),
+        ),
+        GroupPosePreset(
+            id = "trio_formation",
+            name = "Trio V-Formation",
+            builtIn = true,
+            slots = listOf(
+                GroupPoseSlotPreset(
+                    slotIndex = 0,
+                    roleLabel = "Slot 1",
+                    rotations = mapOf(
+                        "mChest" to BoneRotationDeg(pitchDeg = -6f, yawDeg = 0f, rollDeg = 0f),
+                        "mHead" to BoneRotationDeg(pitchDeg = -4f, yawDeg = 0f, rollDeg = 0f),
+                    ),
+                    spatialOffset = AvatarSpatialOffset(deltaX = 0f, deltaY = 0f, deltaZ = 0f, yawDeg = 0f),
+                ),
+                GroupPoseSlotPreset(
+                    slotIndex = 1,
+                    roleLabel = "Slot 2",
+                    rotations = mapOf(
+                        "mHead" to BoneRotationDeg(pitchDeg = -4f, yawDeg = 14f, rollDeg = 4f),
+                        "mTorso" to BoneRotationDeg(pitchDeg = 0f, yawDeg = 12f, rollDeg = 0f),
+                    ),
+                    spatialOffset = AvatarSpatialOffset(deltaX = -0.6f, deltaY = 0.9f, deltaZ = 0f, yawDeg = -18f),
+                ),
+                GroupPoseSlotPreset(
+                    slotIndex = 2,
+                    roleLabel = "Slot 3",
+                    rotations = mapOf(
+                        "mHead" to BoneRotationDeg(pitchDeg = -4f, yawDeg = -14f, rollDeg = -4f),
+                        "mTorso" to BoneRotationDeg(pitchDeg = 0f, yawDeg = -12f, rollDeg = 0f),
+                    ),
+                    spatialOffset = AvatarSpatialOffset(deltaX = -0.6f, deltaY = -0.9f, deltaZ = 0f, yawDeg = 18f),
+                ),
+            ),
+        ),
+    )
+
+    fun computeFaceTargetYawDeg(
+        sourcePos: Vec3,
+        sourceBaseRot: Quat,
+        targetPos: Vec3,
+    ): Float {
+        val dx = targetPos.x - sourcePos.x
+        val dy = targetPos.y - sourcePos.y
+        if (dx * dx + dy * dy < 1e-6f) return 0f
+        val desiredYawRad = atan2(dy.toDouble(), dx.toDouble())
+        val forward = sourceBaseRot.rotate(Vec3(1f, 0f, 0f))
+        val currentYawRad = atan2(forward.y.toDouble(), forward.x.toDouble())
+        var deltaDeg = ((desiredYawRad - currentYawRad) * 180.0 / PI).toFloat()
+        deltaDeg = ((deltaDeg + 180f) % 360f + 360f) % 360f - 180f
+        if (deltaDeg <= -180f) deltaDeg += 360f
+        return deltaDeg
+    }
+
+    fun computeMatchHeightDeltaZ(
+        sourcePos: Vec3,
+        targetPos: Vec3,
+        maxMeters: Float = AvatarSpatialOffset.MAX_TRANSLATION_METERS,
+    ): Float {
+        val diff = targetPos.z - sourcePos.z
+        val safeDiff = if (diff.isFinite()) diff else 0f
+        val limit = maxMeters.coerceAtLeast(0f)
+        return safeDiff.coerceIn(-limit, limit)
+    }
+
     fun serializePresets(presets: List<PosePreset>): String = runCatching { json.encodeToString(presets.filter { !it.builtIn }) }.getOrDefault("[]")
 
     fun parsePresets(raw: String): List<PosePreset> {
         if (raw.isBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<PosePreset>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun serializeGroupPresets(presets: List<GroupPosePreset>): String = runCatching { json.encodeToString(presets.filter { !it.builtIn }) }.getOrDefault("[]")
+
+    fun parseGroupPresets(raw: String): List<GroupPosePreset> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<GroupPosePreset>>(raw) }.getOrDefault(emptyList())
     }
 }

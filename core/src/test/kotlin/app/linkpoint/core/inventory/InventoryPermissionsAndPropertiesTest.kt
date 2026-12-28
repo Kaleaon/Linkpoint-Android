@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -18,8 +19,8 @@ import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.AvatarTextureSlots
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -27,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -239,7 +241,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun viewerSessionSharesTransferableItemAndBlocksNonTransferableAndProtectedFolders() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val noCopyItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a1")
         val trashedItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a2")
@@ -479,7 +481,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun backgroundCrawlerBatchesFoldersRespectsConcurrencyLimitAndStopsOnCancel() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
         val batchSizes = CopyOnWriteArrayList<Int>()
@@ -611,7 +613,7 @@ class InventoryPermissionsAndPropertiesTest {
     @Test
     fun updateInventoryItemPropertiesRejectsLinksTrashCurrentOutfitAndNoCopyNoTransferMask() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val currentOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000046")
         val linkItemId = UUID.fromString("10000000-0000-4000-8000-000000000010")
@@ -1273,6 +1275,367 @@ class InventoryPermissionsAndPropertiesTest {
                 "Everyone Transfer must remain preserved",
                 (afterSecond.everyoneMask and InventoryPermissions.PERM_TRANSFER) != 0L,
             )
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            executor.shutdownNow()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun updateInventoryItemPropertiesAsyncCommitsThumbnailSetAndClearWhenAisSucceeds(): Unit = runBlocking {
+        val sim = FakeSim()
+        val executor = java.util.concurrent.Executors.newCachedThreadPool()
+        val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+        val thumbItemId = UUID.fromString("10000000-0000-4000-8000-000000000201")
+        val initialThumbId = UUID.fromString("30000000-0000-4000-8000-000000000201")
+        val updatedThumbId = UUID.fromString("30000000-0000-4000-8000-000000000202")
+        val patchRequests = CopyOnWriteArrayList<String>()
+        try {
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "https://fake.grid/fetch",
+                                "InventoryAPIv3" to "https://fake.grid/ais",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url.endsWith("/fetch") -> {
+                        val reply = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to userFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to thumbItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "AIS Thumbnail Item",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "desc" to "Initial desc",
+                                            "thumbnail" to mapOf("asset_id" to initialThumbId),
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(reply).toByteArray())
+                    }
+
+                    method == "PATCH" && url == "https://fake.grid/ais/item/$thumbItemId" -> {
+                        patchRequests += body?.toString(Charsets.UTF_8).orEmpty()
+                        HttpResponse(200, Llsd.toXml(mapOf("item_id" to thumbItemId)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val skeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(userFolderId, rootId, "Objects", 6, 1),
+            )
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 47,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.grid/seed",
+                firstName = "Ais",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = skeleton,
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 and InventoryAPIv3 capabilities") {
+                it["FetchInventoryDescendents2"] != null && it["InventoryAPIv3"] != null
+            }
+            session.fetchInventoryFolder(userFolderId)
+            assertEquals(initialThumbId, session.inventory.value.findItem(thumbItemId)?.thumbnailId)
+
+            val setResult = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(
+                    description = "Updated over AIS",
+                    thumbnailId = updatedThumbId,
+                ),
+            )
+            assertEquals("Updated over AIS", setResult.description)
+            assertEquals(updatedThumbId, setResult.thumbnailId)
+            assertEquals(setResult, session.inventory.value.findItem(thumbItemId))
+
+            val clearedByFlag = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(
+                    description = "Cleared by flag",
+                    clearThumbnail = true,
+                ),
+            )
+            assertEquals("Cleared by flag", clearedByFlag.description)
+            assertNull(clearedByFlag.thumbnailId)
+            assertEquals(clearedByFlag, session.inventory.value.findItem(thumbItemId))
+
+            val _ = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(thumbnailId = updatedThumbId),
+            )
+            val clearedByNullUuid = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(
+                    description = "Cleared by null UUID",
+                    thumbnailId = Messages.NULL_UUID,
+                ),
+            )
+            assertEquals("Cleared by null UUID", clearedByNullUuid.description)
+            assertNull(clearedByNullUuid.thumbnailId)
+            assertEquals(clearedByNullUuid, session.inventory.value.findItem(thumbItemId))
+
+            val _ = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(thumbnailId = updatedThumbId),
+            )
+            val clearedByBomSentinel = session.updateInventoryItemPropertiesAsync(
+                thumbItemId,
+                InventoryItemPropertiesUpdate(
+                    description = "Cleared by BoM sentinel",
+                    thumbnailId = AvatarTextureSlots.BOM_HEAD,
+                ),
+            )
+            assertEquals("Cleared by BoM sentinel", clearedByBomSentinel.description)
+            assertNull(clearedByBomSentinel.thumbnailId)
+            assertEquals(clearedByBomSentinel, session.inventory.value.findItem(thumbItemId))
+            assertEquals(6, patchRequests.size)
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            executor.shutdownNow()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun updateInventoryItemPropertiesAsyncPreservesThumbnailOnUdpFallbackForSetAndClear(): Unit = runBlocking {
+        val sim = FakeSim()
+        val executor = java.util.concurrent.Executors.newCachedThreadPool()
+        val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+        val itemWithThumbId = UUID.fromString("10000000-0000-4000-8000-000000000210")
+        val itemWithoutThumbId = UUID.fromString("10000000-0000-4000-8000-000000000211")
+        val existingThumbId = UUID.fromString("30000000-0000-4000-8000-000000000210")
+        val candidateThumbId = UUID.fromString("30000000-0000-4000-8000-000000000211")
+        try {
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "https://fake.grid/fetch",
+                                "InventoryAPIv3" to "https://fake.grid/ais",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url.endsWith("/fetch") -> {
+                        val reply = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to userFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to itemWithThumbId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Item With Thumbnail",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "desc" to "Original with thumb",
+                                            "thumbnail" to mapOf("asset_id" to existingThumbId),
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to itemWithoutThumbId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Item Without Thumbnail",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "desc" to "Original without thumb",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to InventoryPermissions.PERM_ALL,
+                                                "next_owner_mask" to InventoryPermissions.PERM_ALL,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(reply).toByteArray())
+                    }
+
+                    method == "PATCH" && url.startsWith("https://fake.grid/ais/item/") ->
+                        HttpResponse(405, "Method Not Allowed".toByteArray())
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val skeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(userFolderId, rootId, "Objects", 6, 1),
+            )
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 48,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://fake.grid/seed",
+                firstName = "Udp",
+                lastName = "Fallback",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = skeleton,
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 and InventoryAPIv3 capabilities") {
+                it["FetchInventoryDescendents2"] != null && it["InventoryAPIv3"] != null
+            }
+            session.fetchInventoryFolder(userFolderId)
+            assertEquals(existingThumbId, session.inventory.value.findItem(itemWithThumbId)?.thumbnailId)
+            assertNull(session.inventory.value.findItem(itemWithoutThumbId)?.thumbnailId)
+
+            // Setting thumbnail on an item without one over UDP fallback commits description but keeps null thumbnail
+            val setOnNull = session.updateInventoryItemPropertiesAsync(
+                itemWithoutThumbId,
+                InventoryItemPropertiesUpdate(
+                    description = "Updated description over UDP",
+                    thumbnailId = candidateThumbId,
+                ),
+            )
+            assertEquals("Updated description over UDP", setOnNull.description)
+            assertNull(setOnNull.thumbnailId)
+            assertEquals(setOnNull.computeCrc32(), setOnNull.crc32)
+            assertEquals(setOnNull, session.inventory.value.findItem(itemWithoutThumbId))
+
+            val _ = sim.awaitState(what = "UDP UpdateInventoryItem packet") {
+                sim.packets.any { (msgId, _) -> msgId == Msg.UpdateInventoryItem }
+            }
+
+            // Setting a new thumbnail on an item that already has one over UDP fallback preserves existingThumbId
+            val setOnExisting = session.updateInventoryItemPropertiesAsync(
+                itemWithThumbId,
+                InventoryItemPropertiesUpdate(
+                    description = "Description updated on UDP",
+                    thumbnailId = candidateThumbId,
+                ),
+            )
+            assertEquals("Description updated on UDP", setOnExisting.description)
+            assertEquals(existingThumbId, setOnExisting.thumbnailId)
+            assertEquals(setOnExisting.computeCrc32(), setOnExisting.crc32)
+            assertEquals(setOnExisting, session.inventory.value.findItem(itemWithThumbId))
+
+            // Clearing via clearThumbnail = true on UDP fallback preserves existingThumbId
+            val clearFlagFallback = session.updateInventoryItemPropertiesAsync(
+                itemWithThumbId,
+                InventoryItemPropertiesUpdate(
+                    description = "Clear flag on UDP",
+                    clearThumbnail = true,
+                ),
+            )
+            assertEquals("Clear flag on UDP", clearFlagFallback.description)
+            assertEquals(existingThumbId, clearFlagFallback.thumbnailId)
+            assertEquals(clearFlagFallback, session.inventory.value.findItem(itemWithThumbId))
+
+            // Clearing via Messages.NULL_UUID on UDP fallback preserves existingThumbId
+            val clearNullUuidFallback = session.updateInventoryItemPropertiesAsync(
+                itemWithThumbId,
+                InventoryItemPropertiesUpdate(
+                    description = "Clear null UUID on UDP",
+                    thumbnailId = Messages.NULL_UUID,
+                ),
+            )
+            assertEquals("Clear null UUID on UDP", clearNullUuidFallback.description)
+            assertEquals(existingThumbId, clearNullUuidFallback.thumbnailId)
+            assertEquals(clearNullUuidFallback, session.inventory.value.findItem(itemWithThumbId))
+
+            // Clearing via BoM sentinel on UDP fallback preserves existingThumbId
+            val clearBomFallback = session.updateInventoryItemPropertiesAsync(
+                itemWithThumbId,
+                InventoryItemPropertiesUpdate(
+                    description = "Clear BoM sentinel on UDP",
+                    thumbnailId = AvatarTextureSlots.BOM_HEAD,
+                ),
+            )
+            assertEquals("Clear BoM sentinel on UDP", clearBomFallback.description)
+            assertEquals(existingThumbId, clearBomFallback.thumbnailId)
+            assertEquals(clearBomFallback, session.inventory.value.findItem(itemWithThumbId))
 
             session.logout()
         } finally {

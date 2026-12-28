@@ -55,11 +55,13 @@ class InventoryLslIncludeResolver(
 
         val assetId = matchedItem.assetId
             ?: return LslIncludeResult.Error("Inventory script \"${matchedItem.name}\" has no readable asset ID")
-        // Sentinel (null/blank/invisible/BoM) asset IDs name no readable script:
+        // Sentinel (null/blank/invisible/default-avatar/BoM) asset IDs
+        // name no readable script:
         // fail closed without fetching or caching under the sentinel key.
         if ((assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
             assetId == FaceAppearance.BLANK_ID ||
             AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
             AvatarTextureSlots.isBomSentinel(assetId)
         ) {
             return LslIncludeResult.Error("Inventory script \"${matchedItem.name}\" has no readable asset ID")

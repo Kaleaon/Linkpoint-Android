@@ -140,15 +140,12 @@ data class LegacyMaterial(
      * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL], preserves [specMap],
      * [specTransform], [specColorR]/[specColorG]/[specColorB], [specExp], and [envIntensity]
      * via [ResolvedPbr.legacySpecular] for per-texel shader evaluation, and derives bounded
-     * dielectric fallback roughness from [specExp], [envIntensity], and specular color peak.
+     * dielectric fallback roughness from [specExp] and [envIntensity].
      */
     fun toDielectricPbr(): ResolvedPbr {
         val roughness = deriveDielectricRoughness(
             specExp = specExp,
             envIntensity = envIntensity,
-            specColorR = specColorR,
-            specColorG = specColorG,
-            specColorB = specColorB,
         )
         val alphaMode = when (diffuseAlphaMode) {
             LegacyAlphaMode.MASK -> AlphaMode.MASK
@@ -218,17 +215,13 @@ data class LegacyMaterial(
 
         /**
          * Derive a bounded Filament dielectric roughness in `[MIN_DIELECTRIC_ROUGHNESS, 1.0f]`
-         * from legacy Blinn-Phong `SpecExp` (0..255), `EnvIntensity` (0..255), and `SpecColor` RGB.
+         * from legacy Blinn-Phong `SpecExp` (0..255) and `EnvIntensity` (0..255).
          */
         fun deriveDielectricRoughness(
             specExp: Int,
             envIntensity: Int,
-            specColorR: Float = 1f,
-            specColorG: Float = 1f,
-            specColorB: Float = 1f,
         ): Float {
-            val specPeak = maxOf(specColorR, specColorG, specColorB).coerceIn(0f, 1f)
-            val gloss = (specExp.coerceIn(0, 255) / 255f) * specPeak
+            val gloss = specExp.coerceIn(0, 255) / 255f
             val env = envIntensity.coerceIn(0, 255) / 255f
             val raw = (1f - gloss) * (1f - 0.5f * env)
             return raw.coerceIn(MIN_DIELECTRIC_ROUGHNESS, 1.0f)
@@ -617,18 +610,21 @@ class LegacyMaterialFetcher(
         retryAfterMs = retryAfterMs,
     )
     private val inFlight = HashSet<UUID>()
+    private val inFlightTokens = HashMap<UUID, Long>()
+    private var nextRequestToken = 0L
     private val pendingQueue = LinkedHashSet<UUID>()
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
 
-    // The null/blank UUIDs, built-in invisible textures, and Bakes on
-    // Mesh sentinels can never name a legacy material (MaterialFetcher
+    // The null/blank UUIDs, built-in invisible/default-avatar textures,
+    // and Bakes on Mesh sentinels can never name a legacy material (MaterialFetcher
     // already refuses the same set for glTF materials): a material slot
     // carrying one has no RenderMaterials entry to fetch, so never
     // download, cache, tombstone, or serve a poisoned entry for it.
     private fun isSentinelLegacyMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
@@ -703,6 +699,7 @@ class LegacyMaterialFetcher(
             if (lru.containsKey(id) || id in inFlight || failures.contains(id)) return
             batchGen = generation.get()
             inFlight.add(id)
+            inFlightTokens[id] = ++nextRequestToken
             pendingQueue.add(id)
             if (!flushScheduled) {
                 flushScheduled = true
@@ -750,32 +747,40 @@ class LegacyMaterialFetcher(
         }
     }
 
-    private fun dequeueBatch(batchGen: Long): List<UUID>? = synchronized(lock) {
+    private fun dequeueBatch(batchGen: Long): List<Pair<UUID, Long>>? = synchronized(lock) {
         if (generation.get() != batchGen || pendingQueue.isEmpty()) return null
         val batchSize = maxBatchSize.coerceAtLeast(1)
-        val chunk = ArrayList<UUID>(minOf(pendingQueue.size, batchSize))
+        val chunk = ArrayList<Pair<UUID, Long>>(minOf(pendingQueue.size, batchSize))
         val it = pendingQueue.iterator()
         while (it.hasNext() && chunk.size < batchSize) {
-            chunk.add(it.next())
+            val id = it.next()
             it.remove()
+            val token = inFlightTokens[id] ?: continue
+            val _ = chunk.add(id to token)
         }
-        chunk
+        chunk.ifEmpty { null }
     }
 
-    private suspend fun fetchAndStoreBatch(batch: List<UUID>, batchGen: Long) {
+    private suspend fun fetchAndStoreBatch(batch: List<Pair<UUID, Long>>, batchGen: Long) {
         val capUrl = capability()
         if (capUrl == null) {
             synchronized(lock) {
                 if (generation.get() == batchGen) {
-                    inFlight.removeAll(batch.toSet())
+                    for ((id, token) in batch) {
+                        if (inFlightTokens[id] == token) {
+                            val _ = inFlightTokens.remove(id)
+                            val _ = inFlight.remove(id)
+                        }
+                    }
                 }
             }
             return
         }
+        val requestIds = batch.map { it.first }
         val result = gate.withPermit {
             if (generation.get() != batchGen) return
             runCatching {
-                val body = LegacyMaterialCodec.encodeRequest(batch)
+                val body = LegacyMaterialCodec.encodeRequest(requestIds)
                 val resp = http.post(
                     capUrl,
                     body,
@@ -794,7 +799,10 @@ class LegacyMaterialFetcher(
         val failure = result.exceptionOrNull()
         synchronized(lock) {
             if (generation.get() != batchGen) return
-            for (id in batch) {
+            var storedAny = false
+            for ((id, token) in batch) {
+                if (inFlightTokens[id] != token) continue
+                val _ = inFlightTokens.remove(id)
                 val _ = inFlight.remove(id)
                 if (decoded != null) {
                     failures.remove(id)
@@ -804,8 +812,9 @@ class LegacyMaterialFetcher(
                     // negative-caching null slots in the LRU for the entire session.
                     val _ = failures.record(id, failure)
                 }
+                storedAny = true
             }
-            if (batch.isNotEmpty()) {
+            if (storedAny) {
                 _completionVersion.update { it + 1L }
             }
         }
@@ -847,6 +856,50 @@ class LegacyMaterialFetcher(
         }
     }
 
+    /**
+     * Evict a single legacy Blinn-Phong material [id] from cached, negative-cached, failed, and
+     * pending state so the next frame retries `RenderMaterials`.
+     */
+    fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
+
+    /**
+     * Evict targeted legacy Blinn-Phong material [ids] from cached (`CacheSlot(material)`),
+     * negative-cached (`CacheSlot(null)`), transient failure cooldown, and pending/in-flight
+     * state, bumping [completionVersion] when any entry was removed.
+     *
+     * Skips sentinel IDs, including [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
+     * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
+     * material entries evicted.
+     */
+    fun evict(ids: Collection<UUID>): Int {
+        if (ids.isEmpty()) return 0
+        val sanitized = LinkedHashSet<UUID>(ids.size)
+        for (id in ids) {
+            if (isSentinelLegacyMaterialId(id)) continue
+            if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
+            val _ = sanitized.add(id)
+        }
+        if (sanitized.isEmpty()) return 0
+        var evictedCount = 0
+        synchronized(lock) {
+            for (id in sanitized) {
+                val removedLru = lru.remove(id) != null
+                val removedFailure = failures.contains(id)
+                failures.remove(id)
+                val removedPending = pendingQueue.remove(id)
+                val removedInFlight = inFlight.remove(id)
+                val _ = inFlightTokens.remove(id)
+                if (removedLru || removedFailure || removedPending || removedInFlight) {
+                    evictedCount++
+                }
+            }
+            if (evictedCount > 0) {
+                _completionVersion.update { it + 1L }
+            }
+        }
+        return evictedCount
+    }
+
     fun trimMemory() {
         synchronized(lock) {
             lru.clear()
@@ -863,6 +916,7 @@ class LegacyMaterialFetcher(
             lru.clear()
             failures.clear()
             inFlight.clear()
+            inFlightTokens.clear()
             pendingQueue.clear()
             flushScheduled = false
             _completionVersion.update { it + 1L }
