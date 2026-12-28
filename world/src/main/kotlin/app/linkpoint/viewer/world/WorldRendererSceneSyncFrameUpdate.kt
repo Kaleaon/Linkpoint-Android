@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -127,6 +129,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
+        val stereoPreviewActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
         frustumCuller = if (activeCubemapPose != null) {
             occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
@@ -134,7 +137,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 near = CAMERA_NEAR,
                 far = effectiveDrawDist + 32f,
             )
-        } else if (isEffectiveStereoPreviewActive()) {
+        } else if (stereoPreviewActive) {
             occlusionViewProjValid = false
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
@@ -167,6 +170,30 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 far = effectiveDrawDist + 32f,
             )
         }
+        ReflectionProbeEvaluator.selectActiveProbesInto(
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            out = activeProbeSelectionScratch,
+            maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
+            includeMirrors = false,
+            previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
+            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
+            maxDistanceMeters = effectiveDrawDist,
+            culler = frustumCuller,
+        )
+        enclosingLocalProbeObj = activeProbeSelectionScratch.enclosingProbe
+        activeLocalProbes = activeProbeSelectionScratch.activeProbes
+        if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
+            forceSync = true
+        }
+        collectSecondaryPassVisibilityVolumes(
+            pose = pose,
+            cullFovDegrees = cullFovDegrees,
+            effectiveDrawDist = effectiveDrawDist,
+            includeMonoPasses = activeCubemapPose == null && !stereoPreviewActive,
+        )
         drainPendingDeviceTier()
         syncDynamicResolution()
 
@@ -353,25 +380,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 nowNanos = now,
             )
         }
-        ReflectionProbeEvaluator.selectActiveProbesInto(
-            scene = session.scene,
-            camX = camPos[0],
-            camY = camPos[1],
-            camZ = camPos[2],
-            out = activeProbeSelectionScratch,
-            maxCount = LocalProbeCapturePass.MAX_CACHED_PROBES,
-            includeMirrors = false,
-            previousCameraProbeLocalId = enclosingLocalProbeObj?.localId,
-            hysteresisMeters = ReflectionProbeEvaluator.DEFAULT_HYSTERESIS_METERS,
-            maxDistanceMeters = effectiveDrawDistanceMeters(),
-            culler = frustumCuller,
-        )
-        val enclosingProbe = activeProbeSelectionScratch.enclosingProbe
-        enclosingLocalProbeObj = enclosingProbe
-        activeLocalProbes = activeProbeSelectionScratch.activeProbes
-        if (activeBoxProbeSetTracker.updateFromActiveProbes(activeLocalProbes)) {
-            forceSync = true
-        }
+        val enclosingProbe = enclosingLocalProbeObj
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
@@ -622,6 +631,151 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             Trace.endSection()
         }
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+    }
+}
+
+/**
+ * Collect active visibility volumes for secondary render passes (sun shadows, projector shadows,
+ * planar mirrors, water planar reflections, and local reflection probes) before avatar pose
+ * stepping and rigged skinning run.
+ */
+private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes(
+    pose: CameraPose,
+    cullFovDegrees: Float,
+    effectiveDrawDist: Float,
+    includeMonoPasses: Boolean,
+) {
+    with(host) {
+        val volumes = secondaryPassVisibility
+        volumes.clear()
+
+        if (projectorShadowEnabledThisFrame && activeProjectorFrustums.isNotEmpty()) {
+            volumes.setProjectorFrustums(activeProjectorFrustums)
+        }
+
+        val sunCascades = FilamentRenderPolicy.resolveSunCascadeCount(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            cascadeReduction = currentBudget.sunCascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val sunShadowsActive = shadowsSupported && resolveSunShadowCastingEnabled(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            cascadeReduction = currentBudget.sunCascadeReduction,
+            deviceTier = deviceTier,
+            cascades = sunCascades,
+        )
+        if (sunShadowsActive) {
+            val sunShadowRange = resolveSunShadowFar(
+                drawDistanceMeters = effectiveDrawDist,
+                casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+                cameraFar = CAMERA_FAR,
+            )
+            volumes.setSunShadow(
+                originX = pose.eye.x,
+                originY = pose.eye.y,
+                originZ = pose.eye.z,
+                rangeMeters = sunShadowRange,
+            )
+        }
+
+        if (!includeMonoPasses) return
+
+        val powerPolicy = currentPowerLoadPolicy()
+        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+        val cullFar = effectiveDrawDist + 32f
+
+        val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+            isolatedObject = renderDebugFilter.isolatedLocalId != null,
+            shadowDetail = effectiveShadowDetail,
+            deviceTier = deviceTier,
+            powerPolicy = powerPolicy,
+            allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+        ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+        if (allowPlanarMirror) {
+            val visibleMirror = PlanarMirrorMath.findNearestVisibleMirror(
+                scene = session.scene,
+                cameraEye = pose.eye,
+                drawDistanceMeters = effectiveDrawDist,
+                culler = frustumCuller,
+            )
+            if (visibleMirror != null) {
+                volumes.planarMirrorFrustum = SecondaryPassVisibilityVolumes.buildPlanarMirrorFrustum(
+                    cameraPose = pose,
+                    mirror = visibleMirror,
+                    cullFovDegrees = cullFovDegrees,
+                    aspect = safeAspect,
+                    cameraNear = CAMERA_NEAR,
+                    far = cullFar,
+                )
+            }
+        }
+
+        val regionWaterHeight = session.region.value?.waterHeight ?: environmentRenderer.currentRegionWaterHeight
+        val allowWaterPlanarReflection = postProcessingSupported &&
+            waterPlanarReflectionPass.hasViewportSize &&
+            FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
+                showWater = renderDebugFilter.showWater,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                pictureInPictureMode = pictureInPictureMode,
+                cameraZ = pose.eye.z,
+                waterHeight = regionWaterHeight,
+                shadowDetail = effectiveShadowDetail,
+                batterySaver = effectiveBatterySaver,
+                gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+            ) &&
+            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = pose,
+                aspect = safeAspect,
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = effectiveDrawDist,
+                waterHeight = regionWaterHeight,
+                near = CAMERA_NEAR,
+            )
+        if (allowWaterPlanarReflection) {
+            volumes.waterReflectionFrustum = SecondaryPassVisibilityVolumes.buildWaterReflectionFrustum(
+                cameraPose = pose,
+                waterHeight = regionWaterHeight,
+                cullFovDegrees = cullFovDegrees,
+                aspect = safeAspect,
+                cameraNear = CAMERA_NEAR,
+                far = cullFar,
+            )
+        }
+
+        val allowLocalProbe = gpuMipmapGenerationSupported &&
+            postProcessingSupported &&
+            FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+            )
+        if (allowLocalProbe) {
+            val activeProbeObj = enclosingLocalProbeObj
+                ?: activeLocalProbes.firstOrNull { it.reflectionProbe?.isMirror == false }
+            if (activeProbeObj != null && session.scene.worldTransformInto(activeProbeObj, localProbeTransformScratch)) {
+                val captureRadius = SecondaryPassVisibilityVolumes.resolveLocalProbeCaptureRadius(
+                    scaleX = activeProbeObj.scale.x,
+                    scaleY = activeProbeObj.scale.y,
+                    scaleZ = activeProbeObj.scale.z,
+                    drawDistanceMeters = effectiveDrawDist,
+                )
+                volumes.setLocalProbe(
+                    centerX = localProbeTransformScratch[0],
+                    centerY = localProbeTransformScratch[1],
+                    centerZ = localProbeTransformScratch[2],
+                    captureRadiusMeters = captureRadius,
+                )
+            }
+        }
     }
 }
 
