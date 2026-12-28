@@ -142,15 +142,34 @@ object NotificationCodec {
         encodeDefaults = true
     }
 
-    fun encode(state: PersistedNotifications): String = json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY)))
+    fun encode(state: PersistedNotifications): String = json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY).map(::sanitised)))
 
     fun decode(raw: String): PersistedNotifications? = if (raw.isBlank()) {
         null
     } else {
         runCatching {
             val decoded = json.decodeFromString<PersistedNotifications>(raw)
-            decoded.copy(items = decoded.items.take(MAX_HISTORY))
+            decoded.copy(items = decoded.items.take(MAX_HISTORY).map(::sanitised))
         }.getOrNull()
+    }
+
+    // Nil UUID is no identity: a nil/blank/unparseable sender, voice-session
+    // or group id must not persist or restore as a real identity (the
+    // read-side notificationIdentityUuid gate already treats it so).
+    // Real and partial-zero ids are kept in canonical form.
+    private fun sanitised(record: NotificationRecord): NotificationRecord = record.copy(
+        senderId = identityOrNull(record.senderId),
+        voiceSessionId = identityOrNull(record.voiceSessionId),
+        groupId = identityOrNull(record.groupId),
+    )
+
+    private fun identityOrNull(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
+        return parsed.takeUnless {
+            it.mostSignificantBits == 0L && it.leastSignificantBits == 0L
+        }?.toString()
     }
 }
 

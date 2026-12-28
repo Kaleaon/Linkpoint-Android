@@ -90,7 +90,7 @@ object NativeJ2kDecoder : J2kNativeDecoder {
         )
     }
 
-    internal fun decodeWithTiming(
+    fun decodeWithTiming(
         bytes: ByteArray,
         discardLevels: Int,
         maxSourcePixels: Long,

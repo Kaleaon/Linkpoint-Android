@@ -58,9 +58,9 @@ class SharedAvatarRevealCoordinator(
     private val loadTimeoutMs: Long = DEFAULT_LOAD_TIMEOUT_MS,
 ) {
     private class Entry(
-        var firstLoadingMs: Long,
+        var lastUpdateMs: Long,
         var phase: AvatarLoadPhase,
-        var revealStartMs: Long = 0L,
+        var elapsedInPhaseMs: Long = 0L,
         var lastSnapshot: AvatarRevealSnapshot = READY_SNAPSHOT,
     )
 
@@ -104,18 +104,18 @@ class SharedAvatarRevealCoordinator(
         val headZ = worldPosZ + halfHeight
         val lightweight = shouldUseLightweightFallback(mode, batterySaverEnabled, governorTier)
         val hasPendingAssets = hasPendingBodyTextures || hasPendingRiggedAttachments
-        val pulsePhase = ((nowMs % PULSE_PERIOD_MS).toFloat() / PULSE_PERIOD_MS.toFloat()) * (2f * PI.toFloat())
+        val pulsePhase = (Math.floorMod(nowMs, PULSE_PERIOD_MS).toFloat() / PULSE_PERIOD_MS.toFloat()) * (2f * PI.toFloat())
 
         val existing = entries[avatarLocalId]
         if (existing == null) {
             if (!hasPendingAssets) {
                 // Already fully cached on first sight; stay READY without flashing a silhouette.
-                val entry = Entry(firstLoadingMs = nowMs, phase = AvatarLoadPhase.READY)
+                val entry = Entry(lastUpdateMs = nowMs, phase = AvatarLoadPhase.READY)
                 entry.lastSnapshot = readySnapshot(feetZ, headZ, lightweight, pulsePhase)
                 entries[avatarLocalId] = entry
                 return entry.lastSnapshot
             }
-            val entry = Entry(firstLoadingMs = nowMs, phase = AvatarLoadPhase.LOADING)
+            val entry = Entry(lastUpdateMs = nowMs, phase = AvatarLoadPhase.LOADING)
             entry.lastSnapshot = AvatarRevealSnapshot(
                 phase = AvatarLoadPhase.LOADING,
                 revealProgress = 0f,
@@ -129,9 +129,20 @@ class SharedAvatarRevealCoordinator(
             return entry.lastSnapshot
         }
 
+        // Do not lose elapsed loading/reveal time if a caller's timestamp is rebased.
+        // Clamp before adding so even a large forward step cannot overflow the accumulator.
+        val deltaMs = if (nowMs >= existing.lastUpdateMs) (nowMs - existing.lastUpdateMs).coerceAtLeast(0L) else 0L
+        existing.lastUpdateMs = nowMs
+        val phaseLimitMs = when (existing.phase) {
+            AvatarLoadPhase.LOADING -> loadTimeoutMs.coerceAtLeast(0L)
+            AvatarLoadPhase.REVEALING -> revealDurationMs.coerceAtLeast(1L)
+            AvatarLoadPhase.READY -> 0L
+        }
+        existing.elapsedInPhaseMs += deltaMs.coerceAtMost((phaseLimitMs - existing.elapsedInPhaseMs).coerceAtLeast(0L))
+
         when (existing.phase) {
             AvatarLoadPhase.LOADING -> {
-                val timedOut = (nowMs - existing.firstLoadingMs) >= loadTimeoutMs
+                val timedOut = existing.elapsedInPhaseMs >= loadTimeoutMs
                 if (!hasPendingAssets || timedOut) {
                     if (lightweight) {
                         // In lightweight mode (Battery Saver / CONSERVE / Simple Silhouette),
@@ -140,7 +151,7 @@ class SharedAvatarRevealCoordinator(
                         existing.lastSnapshot = readySnapshot(feetZ, headZ, lightweight = true, pulsePhase = pulsePhase)
                     } else {
                         existing.phase = AvatarLoadPhase.REVEALING
-                        existing.revealStartMs = nowMs
+                        existing.elapsedInPhaseMs = 0L
                         existing.lastSnapshot = AvatarRevealSnapshot(
                             phase = AvatarLoadPhase.REVEALING,
                             revealProgress = 0f,
@@ -170,7 +181,7 @@ class SharedAvatarRevealCoordinator(
                     existing.phase = AvatarLoadPhase.READY
                     existing.lastSnapshot = readySnapshot(feetZ, headZ, lightweight = true, pulsePhase = pulsePhase)
                 } else {
-                    val elapsed = (nowMs - existing.revealStartMs).coerceAtLeast(0L)
+                    val elapsed = existing.elapsedInPhaseMs
                     val duration = revealDurationMs.coerceAtLeast(1L)
                     val rawProgress = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
                     if (rawProgress >= 1f) {
@@ -266,6 +277,9 @@ class SharedAvatarRevealCoordinator(
     )
 
     companion object {
+        /** Shared monotonic time base for Filament and GLES loading/reveal updates. */
+        fun monotonicTimeMs(): Long = System.nanoTime() / 1_000_000L
+
         /** Bounded feet-up reveal sweep duration (600 ms, within the 500–700 ms overdraw guardrail). */
         const val DEFAULT_REVEAL_DURATION_MS: Long = 600L
 

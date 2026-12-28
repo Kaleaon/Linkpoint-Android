@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
@@ -24,16 +23,119 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
+
+/**
+ * Id-derived test tag for a group row, or null for the nil UUID.
+ *
+ * A nil-id group has no identity to tag: emitting
+ * `group_name_00000000-0000-0000-0000-000000000000` would collide
+ * across every nil-id group and identify nothing (the Android
+ * analogue of iOS omitting the identifier for a blank group id).
+ */
+internal fun groupIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(prefix, id)
+
+/** Applies [groupIdTestTag] as a test tag, or no tag for a nil-UUID group. */
+internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier = groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+
+/**
+ * Id-derived test tag for a person/participant row, or null for the nil UUID.
+ *
+ * Same policy as [groupIdTestTag]: a nil-id participant has no identity to
+ * tag, and `group_roster_row_00000000-0000-0000-0000-000000000000` would
+ * collide across every nil-id person.
+ */
+internal fun personIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(prefix, id)
+
+/** Applies [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
+internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier = personIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+
+/**
+ * Composite id-derived test tag (`<prefix>_<id>_<suffix>`), or null for the
+ * nil UUID: a nil-id person omits the whole tag, suffix included.
+ */
+internal fun personIdTestTag(prefix: String, id: UUID, suffix: String): String? = personIdTestTag(prefix, id)?.let { "${it}_$suffix" }
+
+/** Applies the composite [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
+internal fun Modifier.testTagForPersonId(prefix: String, id: UUID, suffix: String): Modifier = personIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
+
+/**
+ * Id-derived test tag for a saved contact, whose id is stored as a string,
+ * or null when that string carries no person identity.
+ *
+ * Contacts persist the agent id as text, so a nil-UUID contact arrives as
+ * the literal nil string and slips past the UUID-typed [personIdTestTag]
+ * policy: `contact_im_00000000-0000-0000-0000-000000000000` would collide
+ * across every nil-id contact exactly as the UUID form would. A blank id
+ * likewise identifies nothing. Any other stored id keeps its exact previous
+ * tag, verbatim — including a legacy non-UUID key, which is still the
+ * contact's unique local identity.
+ */
+internal fun contactIdTestTag(prefix: String, id: String): String? {
+    if (id.isBlank()) return null
+    val parsed = runCatching { UUID.fromString(id.trim()) }.getOrNull()
+    if (parsed != null && parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+    return "${prefix}_$id"
+}
+
+/** Applies [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
+internal fun Modifier.testTagForContactId(prefix: String, id: String): Modifier = contactIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+
+/**
+ * Composite contact tag (`<prefix>_<id>_<suffix>`), or null for a nil/blank
+ * contact id: the whole tag is omitted, suffix included.
+ */
+internal fun contactIdTestTag(prefix: String, id: String, suffix: String): String? = contactIdTestTag(prefix, id)?.let { "${it}_$suffix" }
+
+/** Applies the composite [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
+internal fun Modifier.testTagForContactId(prefix: String, id: String, suffix: String): Modifier = contactIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
+
+/**
+ * The agent identity a saved contact id carries, or null when it carries none.
+ *
+ * Contacts persist the agent id as text, and the nil UUID parses successfully,
+ * so a plain `UUID.fromString` null check treated a nil-id contact as a real
+ * agent: its row offered IM and profile actions addressed to the nil agent,
+ * and it could inherit the nil UUID's blocked/contact-set resolution. The
+ * nil UUID, a blank id and a legacy non-UUID key all identify no agent, so
+ * identity-gated actions stay hidden for them while local edit/delete remain.
+ * Any other stored UUID is returned exactly as parsed.
+ */
+internal fun contactIdentityUuid(id: String): UUID? {
+    if (id.isBlank()) return null
+    val parsed = runCatching { UUID.fromString(id.trim()) }.getOrNull() ?: return null
+    if (parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+    return parsed
+}
+
+private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+    null
+} else {
+    "${prefix}_$id"
+}
+
+/**
+ * Id-derived test tag for a group role, never null.
+ *
+ * Unlike a group or a person, a nil role id is a real identity: it is the
+ * group's Everyone role (the assign-roles sheet treats
+ * `roleId == Messages.NULL_UUID` as the locked Everyone switch). Omitting
+ * its tag under the [groupIdTestTag] policy would make that one legitimate
+ * role unaddressable, so the nil id keeps its exact previous tag.
+ */
+internal fun roleIdTestTag(prefix: String, id: UUID): String = "${prefix}_$id"
+
+/** Applies [roleIdTestTag] as a test tag, including for the Everyone role. */
+internal fun Modifier.testTagForRoleId(prefix: String, id: UUID): Modifier = testTag(roleIdTestTag(prefix, id))
 
 @Composable
 internal fun GroupsActiveTitleBanner(
@@ -60,7 +162,7 @@ internal fun GroupsActiveTitleBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("groups_active_title_banner"),
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
         accentBarColor = cs.primary,
     ) {
         Column(
@@ -116,7 +218,7 @@ internal fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.group_action_create_group),
                     icon = Icons.Filled.AddCircleOutline,
                     onClick = onCreateGroup,
@@ -125,7 +227,7 @@ internal fun GroupsActiveTitleBanner(
                         .testTag("group_create_button"),
                 )
                 if (activeGroupId != null) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_clear_active_group_tag),
                         icon = Icons.Filled.Badge,
                         onClick = onClearActiveGroup,
@@ -157,12 +259,12 @@ internal fun GroupListCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isTagActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .testTag("group_row_${group.id}"),
+            .testTagForGroupId("group_row", group.id),
     ) {
         Column(
             modifier = Modifier
@@ -174,7 +276,8 @@ internal fun GroupListCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button) { onSelectGroup() },
+                    .audioClickable(role = Role.Button) { onSelectGroup() }
+                    .testTagForGroupId("group_name", group.id),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
@@ -191,9 +294,7 @@ internal fun GroupListCard(
                         text = group.name.ifBlank { "—" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (isTagActive) FontWeight.Bold else FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("group_name_${group.id}"),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     val activeTagPrefix = stringResource(R.string.social_info_group_active_tag_prefix)
                     val noticesStatus = stringResource(
@@ -236,7 +337,7 @@ internal fun GroupListCard(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("group_footer_${group.id}"),
+                    .testTagForGroupId("group_footer", group.id),
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
@@ -244,14 +345,14 @@ internal fun GroupListCard(
                     onClick = onOpenChat,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_open_chat_${group.id}"),
+                        .testTagForGroupId("group_open_chat", group.id),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_info_chat))
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (isTagActive) {
                             R.string.my_environments_active_badge
@@ -264,17 +365,17 @@ internal fun GroupListCard(
                     onClick = onToggleActiveTag,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_activate_tag_${group.id}"),
+                        .testTagForGroupId("group_activate_tag", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_info_group_action_roles),
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = onOpenRoles,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_open_roles_${group.id}"),
+                        .testTagForGroupId("group_open_roles", group.id),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (group.acceptNotices) {
                             R.string.social_info_group_notices_on
@@ -291,7 +392,7 @@ internal fun GroupListCard(
                     onClick = onToggleNotices,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_toggle_notices_${group.id}"),
+                        .testTagForGroupId("group_toggle_notices", group.id),
                 )
             }
         }
