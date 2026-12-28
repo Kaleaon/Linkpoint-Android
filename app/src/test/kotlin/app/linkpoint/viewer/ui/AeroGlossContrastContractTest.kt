@@ -224,6 +224,12 @@ class AeroGlossContrastContractTest {
     @Test
     fun frutigerAeroShellTabsAndHeaderPassWcagAaUnderPeakGlossAcrossAll64Palettes() {
         val aeroPack = LayoutPacks.FRUTIGER_AERO
+        assertEquals(
+            "Frutiger Aero pack must declare 0.96sp header letter spacing",
+            0.96f,
+            aeroPack.headerLetterSpacing,
+            0.0001f,
+        )
         val failures = mutableListOf<String>()
 
         for (palette in Palettes.ALL) {
@@ -238,6 +244,8 @@ class AeroGlossContrastContractTest {
                 "inactiveTab vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.inactiveTabForeground, cs.surfaceContainerHigh),
                 "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, shell.barGlossSurface),
                 "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, cs.surfaceContainerHigh),
+                "headerSubtitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerSubtitleColor, shell.barGlossSurface),
+                "headerSubtitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerSubtitleColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in standardTextChecks) {
                 if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
@@ -250,6 +258,8 @@ class AeroGlossContrastContractTest {
                 "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(shell.activeDockUnderlineColor, cs.primaryContainer),
                 "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, shell.barGlossSurface),
                 "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, cs.surfaceContainerHigh),
+                "railDivider vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.railDividerColor, shell.barGlossSurface),
+                "railDivider vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.railDividerColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in standardChromeChecks) {
                 if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
@@ -265,16 +275,18 @@ class AeroGlossContrastContractTest {
             )
             val hcEffectiveGlass = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS
             assertFalse("${palette.key} high-contrast effectiveGlassEnabled must be false", hcEffectiveGlass)
+            val hcBarBase = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, hcEffectiveGlass)
+            val hcActiveTabBase = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, hcEffectiveGlass)
             assertEquals(
                 "${palette.key} high-contrast bar chrome base must collapse to opaque",
                 1f,
-                resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, hcEffectiveGlass).alpha,
+                hcBarBase.alpha,
                 0.0001f,
             )
             assertEquals(
                 "${palette.key} high-contrast active tab base must collapse to opaque",
                 1f,
-                resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, hcEffectiveGlass).alpha,
+                hcActiveTabBase.alpha,
                 0.0001f,
             )
 
@@ -291,6 +303,8 @@ class AeroGlossContrastContractTest {
                 "inactiveTab vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.inactiveTabForeground, cs.surfaceContainerHigh),
                 "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, hcShell.barGlossSurface),
                 "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, cs.surfaceContainerHigh),
+                "headerSubtitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerSubtitleColor, hcShell.barGlossSurface),
+                "headerSubtitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerSubtitleColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in hcTextChecks) {
                 if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
@@ -298,11 +312,26 @@ class AeroGlossContrastContractTest {
                 }
             }
 
+            val hcGlossColors = resolveFrutigerAeroGlossColors(cs, extra)
+            val hcBarOuterRim = resolveFrutigerAeroOuterRimColor(
+                base = hcBarBase,
+                accent = hcGlossColors.accent,
+                minRatio = hcLook.chromeFloor,
+            )
+            val hcActiveTabOuterRim = resolveFrutigerAeroOuterRimColor(
+                base = hcActiveTabBase,
+                accent = hcGlossColors.accent,
+                minRatio = hcLook.chromeFloor,
+            )
             val hcChromeChecks = listOf(
                 "activeDockUnderline vs glossed primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, hcShell.activeTabGlossSurface),
                 "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, cs.primaryContainer),
                 "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, hcShell.barGlossSurface),
                 "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, cs.surfaceContainerHigh),
+                "railDivider vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.railDividerColor, hcShell.barGlossSurface),
+                "railDivider vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.railDividerColor, cs.surfaceContainerHigh),
+                "barOuterRim vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcBarOuterRim, hcBarBase),
+                "activeTabOuterRim vs base primaryContainer" to ColorContrast.contrastRatio(hcActiveTabOuterRim, hcActiveTabBase),
             )
             for ((label, ratio) in hcChromeChecks) {
                 if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
@@ -1403,9 +1432,14 @@ class AeroGlossContrastContractTest {
                     selected = selected,
                     glassEnabled = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS,
                     minRatio = hcLook.textFloor,
+                    minRimContrast = hcLook.chromeFloor,
+                    highContrast = true,
                 )
                 assertEquals("$hcTag opaque fallback orbCoreColor alpha", 1f, hcOrb.orbCoreColor.alpha, 0.0001f)
                 assertEquals("$hcTag opaque fallback effectiveBase alpha", 1f, hcOrb.glossWeights.effectiveBase.alpha, 0.0001f)
+                assertEquals("$hcTag high-contrast upperPeak must be 0", 0f, hcOrb.glossWeights.upperPeak, 0.0001f)
+                assertEquals("$hcTag high-contrast upperFloor must be 0", 0f, hcOrb.glossWeights.upperFloor, 0.0001f)
+                assertEquals("$hcTag high-contrast bottomPeak must be 0", 0f, hcOrb.glossWeights.bottomPeak, 0.0001f)
                 val hcOpaqueBase = hcOrb.glossWeights.effectiveBase.copy(alpha = 1f)
                 val hcGlossedSurface = ColorContrast.aeroGlossCompositedSurface(
                     base = hcOpaqueBase,
@@ -1413,11 +1447,15 @@ class AeroGlossContrastContractTest {
                 )
                 val hcBaseRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcOpaqueBase)
                 val hcGlossedRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcGlossedSurface)
+                val hcRimRatio = ColorContrast.contrastRatio(hcOrb.glossWeights.outerRimColor, hcOpaqueBase)
                 if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
                     failures += "$hcTag iconTint vs base ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
                 }
                 if (hcGlossedRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
                     failures += "$hcTag iconTint vs glossed ${"%.2f".format(hcGlossedRatio)}:1 < 7.0:1"
+                }
+                if (hcRimRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
+                    failures += "$hcTag outerRimColor vs base ${"%.2f".format(hcRimRatio)}:1 < 4.5:1"
                 }
             }
         }

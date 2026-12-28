@@ -7,6 +7,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -723,6 +727,55 @@ class LiquidGlassShaderContractTest {
         assertTrue(
             "Light Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
             ColorContrast.contrastRatio(lightOpaque.outerRimColor, lightBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+        assertTrue(
+            "Reduced-transparency opaque fallback (glassEnabled=false, highContrast=false) must retain specular gloss weights",
+            darkOpaque.upperPeak > 0f && darkOpaque.upperFloor > 0f && darkOpaque.bottomPeak > 0f,
+        )
+    }
+
+    @Test
+    fun resolveFrutigerAeroGlossWeightsHighContrastSuppressesGlossAndEnforces45RimAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val accent = resolveFrutigerAeroGlossColors(cs, extra).accent
+            val surfaces = listOf(
+                "surfaceContainerHigh" to cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                "primaryContainer" to cs.primaryContainer.copy(alpha = 0.86f),
+                "primary" to cs.primary.copy(alpha = 0.96f),
+            )
+            for ((surfaceName, base) in surfaces) {
+                for (glassEnabled in listOf(true, false)) {
+                    val hcWeights = resolveFrutigerAeroGlossWeights(
+                        base = base,
+                        accent = accent,
+                        glassEnabled = glassEnabled,
+                        minRimContrast = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        highContrast = true,
+                    )
+                    val tag = "${palette.key}.$surfaceName(glass=$glassEnabled,hc=true)"
+                    if (hcWeights.effectiveBase.alpha != 1f) {
+                        failures += "$tag effectiveBase.alpha=${hcWeights.effectiveBase.alpha} != 1f"
+                    }
+                    if (hcWeights.upperPeak != 0f || hcWeights.upperFloor != 0f || hcWeights.bottomPeak != 0f) {
+                        failures += "$tag gloss weights must be zero in high contrast (got ${hcWeights.upperPeak}, ${hcWeights.upperFloor}, ${hcWeights.bottomPeak})"
+                    }
+                    val rimRatio = ColorContrast.contrastRatio(hcWeights.outerRimColor, hcWeights.effectiveBase)
+                    if (rimRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
+                        failures += "$tag outerRimColor ratio ${"%.2f".format(rimRatio)}:1 < 4.5:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "High-contrast Aero gloss weight failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
         )
     }
 }
