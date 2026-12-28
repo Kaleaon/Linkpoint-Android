@@ -175,8 +175,12 @@ internal fun NavigationLayoutEditorContent(
     val previewDestinations = remember(projection, useWideRail, effectiveNavChrome) {
         resolveVisibleNavDestinations(
             navLayout = projection,
-            useWideRail = useWideRail,
-            effectiveNavChrome = effectiveNavChrome,
+            chromeMode = resolveRenderedNavChromeMode(
+                effectiveNavChrome = effectiveNavChrome,
+                useStartRail = useWideRail,
+                isUltraCompact = false,
+                suppressPspPivotStrip = false,
+            ),
         )
     }
     val activePreviewKeys = remember(previewDestinations) {

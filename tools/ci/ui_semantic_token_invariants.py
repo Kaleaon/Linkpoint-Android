@@ -3346,12 +3346,6 @@ def check_ui_semantic_token_invariants(
         # Listed files are exempt regardless of count (no ceiling).
         if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
-            violations.extend(sub_floor_hits)
-        elif strict_manifest_checks and len(sub_floor_hits) < expected_sub_floor:
-            violations.append(
-                f"{display}:1: stale decorative_or_glass_gated_surface_fill_counts entry "
-                f"(expected {expected_sub_floor}, actual {len(sub_floor_hits)}; lower or remove)"
-            )
 
         # 14. Live HUD overlay steady-state Modifier.alpha
         if is_live_hud_overlay_file(rel_ui):

@@ -1473,7 +1473,7 @@ fun resolveLiquidGlassCanvasTint(
     highlight: Color,
     isLight: Boolean,
     refractionStrength: Float,
-    minTextContrast: Float = ColorContrast.WCAG_AA_TEXT,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val initial = ColorContrast.resolveLiquidGlassTint(
         baseTint,
