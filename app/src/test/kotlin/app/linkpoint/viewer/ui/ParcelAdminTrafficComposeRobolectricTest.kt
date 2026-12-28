@@ -1,9 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -23,10 +32,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -173,5 +185,97 @@ class ParcelAdminTrafficComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
             .assertIsDisplayed()
             .assertTextEquals(expected)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrow320DpAt2xFontScaleWrapsPrimMetricsAndAudioStatusWithoutClipping() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(dwell = 1482.4f)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+        configureSession(app.host.session, parcel)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ParcelAdminScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val primCardBounds = composeRule.onNodeWithTag("parcel_prim_usage_card").performScrollTo().getUnclippedBoundsInRoot()
+        val primUsageLabel = app.getString(R.string.parcel_prim_usage_label, "412", "1500")
+        val areaLabel = app.getString(R.string.parcel_area_sqm_label, "4096")
+        val primUsageBounds = composeRule.onNodeWithText(primUsageLabel).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val areaBounds = composeRule.onNodeWithText(areaLabel).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val remainingBounds = composeRule.onNodeWithTag("parcel_prim_remaining").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val trafficBounds = composeRule.onNodeWithTag("parcel_traffic_value").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        for ((name, bounds) in listOf(
+            "prim_usage" to primUsageBounds,
+            "area" to areaBounds,
+            "parcel_prim_remaining" to remainingBounds,
+            "parcel_traffic_value" to trafficBounds,
+        )) {
+            assertTrue("Expected $name width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
+            assertTrue("Expected $name height > 0dp, got ${bounds.height}", bounds.height > 0.dp)
+            assertTrue(
+                "Expected $name right (${bounds.right}) <= card right (${primCardBounds.right})",
+                bounds.right <= primCardBounds.right + 1.dp,
+            )
+        }
+        assertFalse(
+            "Expected prim usage and area not to overlap: usage=$primUsageBounds, area=$areaBounds",
+            primUsageBounds.left < areaBounds.right - 0.5.dp &&
+                areaBounds.left < primUsageBounds.right - 0.5.dp &&
+                primUsageBounds.top < areaBounds.bottom - 0.5.dp &&
+                areaBounds.top < primUsageBounds.bottom - 0.5.dp,
+        )
+        assertFalse(
+            "Expected remaining prims and traffic not to overlap: remaining=$remainingBounds, traffic=$trafficBounds",
+            remainingBounds.left < trafficBounds.right - 0.5.dp &&
+                trafficBounds.left < remainingBounds.right - 0.5.dp &&
+                remainingBounds.top < trafficBounds.bottom - 0.5.dp &&
+                trafficBounds.top < remainingBounds.bottom - 0.5.dp,
+        )
+
+        // Switch to Media tab and verify audio stream title + status badge wrap cleanly without clipping
+        composeRule.runOnUiThread {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+        }
+        composeRule.waitForIdle()
+
+        val audioCardBounds = composeRule.onNodeWithTag("parcel_audio_stream_card").performScrollTo().getUnclippedBoundsInRoot()
+        val audioTitleBounds = composeRule.onNodeWithText(app.getString(R.string.parcel_audio_stream_card_title))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val audioBadgeBounds = composeRule.onNodeWithTag("parcel_audio_status_badge")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        for ((name, bounds) in listOf(
+            "audio_title" to audioTitleBounds,
+            "parcel_audio_status_badge" to audioBadgeBounds,
+        )) {
+            assertTrue("Expected $name width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
+            assertTrue("Expected $name height > 0dp, got ${bounds.height}", bounds.height > 0.dp)
+            assertTrue(
+                "Expected $name right (${bounds.right}) <= audio card right (${audioCardBounds.right})",
+                bounds.right <= audioCardBounds.right + 1.dp,
+            )
+        }
+        assertFalse(
+            "Expected audio title and status badge not to overlap: title=$audioTitleBounds, badge=$audioBadgeBounds",
+            audioTitleBounds.left < audioBadgeBounds.right - 0.5.dp &&
+                audioBadgeBounds.left < audioTitleBounds.right - 0.5.dp &&
+                audioTitleBounds.top < audioBadgeBounds.bottom - 0.5.dp &&
+                audioBadgeBounds.top < audioTitleBounds.bottom - 0.5.dp,
+        )
     }
 }

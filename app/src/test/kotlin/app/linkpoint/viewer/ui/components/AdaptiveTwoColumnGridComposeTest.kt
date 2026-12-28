@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w600dp-h800dp")
+@Config(qualifiers = "w600dp-h800dp-port")
 class AdaptiveTwoColumnGridComposeTest {
     @get:Rule
     val composeRule = createComposeRule()

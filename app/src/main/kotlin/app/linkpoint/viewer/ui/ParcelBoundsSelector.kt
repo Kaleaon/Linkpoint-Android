@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -90,6 +90,8 @@ import kotlin.math.roundToInt
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
 private const val PARCEL_GRID_ZOOM_STEP = 0.5f
+internal const val PARCEL_GRID_COMPACT_HEIGHT_FRACTION = 0.55f
+internal val PARCEL_GRID_COMPACT_MIN_HEIGHT = 140.dp
 
 internal fun parcelCanvasPointToRegionMeters(
     point: Offset,
@@ -496,8 +498,12 @@ internal fun ParcelBoundsSelectorSection(
             containerColor = cs.surfaceContainerHigh,
             borderColor = cs.outlineVariant,
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
+                .align(Alignment.CenterHorizontally)
+                .viewportBoundedAspectRatio(
+                    ratio = 1f,
+                    compactHeightFraction = PARCEL_GRID_COMPACT_HEIGHT_FRACTION,
+                    minHeight = PARCEL_GRID_COMPACT_MIN_HEIGHT,
+                )
                 .clip(MaterialTheme.shapes.medium),
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -775,10 +781,11 @@ internal fun ParcelBoundsSelectorSection(
         }
 
         // Compact legend row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            modifier = Modifier.testTag("parcel_bounds_legend_row"),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ParcelLegendDot(color = cs.primary, label = stringResource(R.string.settings_parcel_bounds_legend_self))
             ParcelLegendDot(color = cs.tertiary, label = stringResource(R.string.settings_parcel_bounds_legend_group))
