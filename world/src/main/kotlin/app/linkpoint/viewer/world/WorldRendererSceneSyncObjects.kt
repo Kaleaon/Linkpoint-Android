@@ -575,6 +575,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                         )
                     buildDrawn(
                         o, sig, faces, ownsFaces = ownsAvatarFaces, ownedFaces = null, ownerAvatarLocalId = o.localId,
+                        riggedSkin = if (useGpuAvatar) AvatarBodyMesh.SKIN else null,
                         jointBounds = avatarJointBounds,
                         initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
