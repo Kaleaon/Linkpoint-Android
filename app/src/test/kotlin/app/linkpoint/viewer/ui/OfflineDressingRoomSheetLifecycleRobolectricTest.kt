@@ -7,13 +7,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -859,6 +867,128 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 DressingRoomCameraState.reset(),
                 renderer.cameraUpdates.last(),
             )
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun singleTapCameraControlButtonsOrbitAndZoomProgressively() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val controlTags = listOf(
+                "offline_dressing_room_orbit_left",
+                "offline_dressing_room_orbit_right",
+                "offline_dressing_room_orbit_up",
+                "offline_dressing_room_orbit_down",
+                "offline_dressing_room_zoom_in",
+                "offline_dressing_room_zoom_out",
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+
+            val initial = DressingRoomCameraState.reset()
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_left")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterLeft = renderer.cameraUpdates.last()
+            assertEquals(initial.orbit(-24f, 0f), afterLeft)
+            assertTrue("Orbit left should increase yaw", afterLeft.yawDeg > initial.yawDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_right")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_right")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterRight = renderer.cameraUpdates.last()
+            assertEquals(afterLeft.orbit(24f, 0f).orbit(24f, 0f), afterRight)
+            assertTrue("Orbit right should decrease yaw progressively", afterRight.yawDeg < initial.yawDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_up")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterUp = renderer.cameraUpdates.last()
+            assertEquals(afterRight.orbit(0f, -24f), afterUp)
+            assertTrue("Orbit up should decrease pitch", afterUp.pitchDeg < afterRight.pitchDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_down")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_down")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterDown = renderer.cameraUpdates.last()
+            assertEquals(afterUp.orbit(0f, 24f).orbit(0f, 24f), afterDown)
+            assertTrue("Orbit down should increase pitch progressively", afterDown.pitchDeg > afterRight.pitchDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_in")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterZoomIn = renderer.cameraUpdates.last()
+            assertEquals(afterDown.zoom(1.1f), afterZoomIn)
+            assertTrue("Zoom in should reduce distance", afterZoomIn.distanceMeters < afterDown.distanceMeters)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_out")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_out")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterZoomOut = renderer.cameraUpdates.last()
+            assertEquals(afterZoomIn.zoom(0.9f).zoom(0.9f), afterZoomOut)
+            assertTrue("Zoom out should increase distance progressively", afterZoomOut.distanceMeters > afterDown.distanceMeters)
+
+            // Switching to 2D fallback hides single-tap camera controls.
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_dressing_room_camera_controls").assertDoesNotExist()
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun modeToggleChipExposesSwitchSemanticsAndCurrentModeStateDescription() {
+        val (_, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val toggleNode = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+            val _ = toggleNode
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3D"))
+
+            val _ = toggleNode.performClick()
+            composeRule.waitForIdle()
+
+            val _ = toggleNode
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2D"))
+
+            val _ = toggleNode.performClick()
+            composeRule.waitForIdle()
+
+            val _ = toggleNode
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3D"))
         } finally {
             host.renderEngineBackend.value = previousBackend
         }
