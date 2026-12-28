@@ -707,6 +707,184 @@ class BodyShapeEditorStateTest {
     }
 
     @Test
+    fun savingInnerLayerWithDirtyOuterSiblingPreservesOuterSavedBaselineAcrossDiscardAndReset() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111112")
+        val innerLayerId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111113")
+        val outerLayerId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111114")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(innerLayerId, outerLayerId)
+
+        val baseInner = LLWearable.createDefault(WearableType.SHIRT, "Inner Shirt")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+            .withSliderNormalized(bottomSpec, 0.25f)
+        val baseOuter = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+            .withSliderNormalized(sleeveSpec, 0.40f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+        val expectedOuterBaseline = baseOuter.applyToVisualParams(
+            baseInner.applyToVisualParams(VisualParams.defaultParams()),
+        )
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = expectedOuterBaseline, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHIRT, baseInner, innerLayerId, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseOuter, outerLayerId, wornOrder)
+
+        val editedInner = baseInner.withSliderNormalized(sleeveSpec, 0.90f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedInner,
+            VisualParams.writeSlider(state.params, sleeveSpec, 0.90f),
+            innerLayerId,
+        )
+        val editedOuter = baseOuter.withSliderNormalized(bottomSpec, 0.85f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedOuter,
+            VisualParams.writeSlider(state.params, bottomSpec, 0.85f),
+            outerLayerId,
+        )
+
+        val afterInnerSave = state.onWearableSaved(WearableType.SHIRT, editedInner, itemId = innerLayerId)
+        val savedBaseline = requireNotNull(afterInnerSave.baselineParams)
+        val expectedDirtyOuterBottom = editedOuter.applyToVisualParams(VisualParams.defaultParams())[bottomSpec.paramIndex]
+        assertFalse(afterInnerSave.isSlotDirty(WearableType.SHIRT, innerLayerId))
+        assertTrue(afterInnerSave.isSlotDirty(WearableType.SHIRT, outerLayerId))
+        assertEquals(editedInner, afterInnerSave.savedWearables[WearableType.SHIRT to innerLayerId])
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            savedBaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[bottomSpec.paramIndex],
+            savedBaseline[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterInnerSave.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedDirtyOuterBottom,
+            afterInnerSave.params[bottomSpec.paramIndex],
+        )
+
+        val afterSliderReset = afterInnerSave.onResetSliderToBaseline(bottomSpec, itemId = outerLayerId)
+        assertFalse(afterSliderReset.hasAnyDirty)
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterSliderReset.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[bottomSpec.paramIndex],
+            afterSliderReset.params[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterSliderReset.baselineParams!![sleeveSpec.paramIndex],
+        )
+
+        val afterOuterDiscard = afterInnerSave.onWearableDiscarded(WearableType.SHIRT, outerLayerId)
+        assertFalse(afterOuterDiscard.hasAnyDirty)
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterOuterDiscard.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[bottomSpec.paramIndex],
+            afterOuterDiscard.params[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterOuterDiscard.baselineParams!![sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterOuterDiscard.previewParams[sleeveSpec.paramIndex],
+        )
+    }
+
+    @Test
+    fun savingInnerLayerAsNewWithDirtyOuterSiblingPreservesOrderAndOuterSavedBaseline() {
+        val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111115")
+        val innerLayerId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111116")
+        val newInnerLayerId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111117")
+        val outerLayerId = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111118")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+        val wornOrder = listOf<UUID?>(innerLayerId, outerLayerId)
+
+        val baseInner = LLWearable.createDefault(WearableType.SHIRT, "Inner Shirt")
+            .withSliderNormalized(sleeveSpec, 0.20f)
+            .withSliderNormalized(bottomSpec, 0.25f)
+        val baseOuter = LLWearable.createDefault(WearableType.SHIRT, "Outer Shirt")
+            .withSliderNormalized(sleeveSpec, 0.40f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+        val expectedOuterBaseline = baseOuter.applyToVisualParams(
+            baseInner.applyToVisualParams(VisualParams.defaultParams()),
+        )
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = expectedOuterBaseline, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHIRT, baseInner, innerLayerId, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseOuter, outerLayerId, wornOrder)
+
+        val editedInner = baseInner.withSliderNormalized(sleeveSpec, 0.88f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedInner,
+            VisualParams.writeSlider(state.params, sleeveSpec, 0.88f),
+            innerLayerId,
+        )
+        val editedOuter = baseOuter.withSliderNormalized(bottomSpec, 0.82f)
+        state = state.onWearableEdited(
+            WearableType.SHIRT,
+            editedOuter,
+            VisualParams.writeSlider(state.params, bottomSpec, 0.82f),
+            outerLayerId,
+        )
+
+        val afterSaveAsNew = state.onWearableSaved(
+            WearableType.SHIRT,
+            editedInner,
+            itemId = innerLayerId,
+            newItemId = newInnerLayerId,
+        )
+        val savedBaseline = requireNotNull(afterSaveAsNew.baselineParams)
+        assertEquals(listOf<UUID?>(newInnerLayerId, outerLayerId), afterSaveAsNew.wornLayerOrder[WearableType.SHIRT])
+        assertNull(afterSaveAsNew.savedWearables[WearableType.SHIRT to innerLayerId])
+        assertEquals(editedInner, afterSaveAsNew.savedWearables[WearableType.SHIRT to newInnerLayerId])
+        assertFalse(afterSaveAsNew.isSlotDirty(WearableType.SHIRT, newInnerLayerId))
+        assertTrue(afterSaveAsNew.isSlotDirty(WearableType.SHIRT, outerLayerId))
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            savedBaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[bottomSpec.paramIndex],
+            savedBaseline[bottomSpec.paramIndex],
+        )
+
+        val afterOuterDiscard = afterSaveAsNew.onWearableDiscarded(WearableType.SHIRT, outerLayerId)
+        assertFalse(afterOuterDiscard.hasAnyDirty)
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterOuterDiscard.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[bottomSpec.paramIndex],
+            afterOuterDiscard.params[bottomSpec.paramIndex],
+        )
+        assertEquals(
+            expectedOuterBaseline[sleeveSpec.paramIndex],
+            afterOuterDiscard.baselineParams!![sleeveSpec.paramIndex],
+        )
+    }
+
+    @Test
     fun onSlotsInvalidatedForOneStackedLayerPreservesCleanSavedSiblingInParams() {
         val avatarId = UUID.fromString("aaaaaaaa-2222-4222-8222-111111111103")
         val layer1Id = UUID.fromString("bbbbbbbb-2222-4222-8222-111111111105")

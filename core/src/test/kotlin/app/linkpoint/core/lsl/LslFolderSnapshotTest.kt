@@ -1,6 +1,5 @@
 package app.linkpoint.core.lsl
 
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.Http

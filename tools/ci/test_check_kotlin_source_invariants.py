@@ -72,7 +72,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
             prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
             prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
-            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
             prefix + "ErrorRecoveryComponents.kt": (
                 "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
                 "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
