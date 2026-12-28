@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -152,6 +154,174 @@ internal data class ComposerDictationTestHooks(
 
 internal val LocalComposerDictationTestHooks =
     staticCompositionLocalOf<ComposerDictationTestHooks?> { null }
+
+private val CHAT_TAB_UTILITY_COLLAPSE_WIDTH_THRESHOLD = 440.dp
+private const val CHAT_TAB_UTILITY_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
+
+/**
+ * Returns `true` when horizontal space is tight (narrow portrait phone or large font scale) so
+ * Chat's presence and local-search controls collapse into `chat_chrome_more_button` before
+ * truncating the `Local`, `Messages`, and `Groups` tab labels.
+ */
+internal fun shouldCollapseChatTabUtilities(
+    availableWidth: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableWidth < CHAT_TAB_UTILITY_COLLAPSE_WIDTH_THRESHOLD ||
+        safeScale >= CHAT_TAB_UTILITY_COLLAPSE_FONT_SCALE_THRESHOLD
+}
+
+/**
+ * Trailing utility controls hosted inline inside [SubViewBarHost] / [ThemedSegmentedSubViewBar]
+ * for Chat list views (`local`, `im`, `group`), replacing the legacy standalone `topChromeBar`.
+ */
+@Composable
+internal fun ChatSubViewTrailingActions(
+    host: ViewerHost,
+    activeSubView: String,
+    availableWidth: Dp,
+) {
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
+    val isThreadOpen = when (activeSubView) {
+        "local" -> false
+        "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
+        else -> chatNavState.activeGroup != null || groupTarget != null
+    }
+    if (isThreadOpen) return
+
+    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+    val localSearchState = rememberPersistedTranscriptSearchState(
+        store = host.chatNavigationState,
+        conversationKey = ChatConversationKey.Local,
+    )
+    val collapseUtilities = shouldCollapseChatTabUtilities(
+        availableWidth = availableWidth,
+        effectiveFontScale = currentEffectiveFontScale(),
+    )
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val presenceLabel = presence.status.localizedLabel()
+    val presenceIcon = presence.status.icon()
+
+    val chromeActions: List<OverflowMenuAction> = buildList {
+        if (collapseUtilities) {
+            add(
+                OverflowMenuAction(
+                    label = presenceLabel,
+                    icon = presenceIcon,
+                    onClick = { showPresenceDialog = true },
+                    testTag = "chat_chrome_presence_action",
+                ),
+            )
+            if (activeSubView == "local") {
+                add(
+                    OverflowMenuAction(
+                        label = stringResource(
+                            if (localSearchState.isOpen) {
+                                R.string.chat_inline_search_close_cd
+                            } else {
+                                R.string.chat_inline_search_open_cd
+                            },
+                        ),
+                        icon = LinkpointIcons.Action.Search,
+                        onClick = { localSearchState.toggle() },
+                        testTag = "local_chat_search_button",
+                    ),
+                )
+            }
+        }
+        if (activeSubView == "local") {
+            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+            val detectedSourceLanguage: String? =
+                detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
+            val autoTranslateLabel = when {
+                localAuto && !detectedSourceLanguage.isNullOrBlank() &&
+                    detectedSourceLanguage != targetLang ->
+                    stringResource(
+                        R.string.social_chat_auto_translate_pair,
+                        detectedSourceLanguage.uppercase(),
+                        targetLang.uppercase(),
+                    )
+
+                localAuto ->
+                    stringResource(
+                        R.string.social_chat_auto_translate_target,
+                        targetLang.uppercase(),
+                    )
+
+                else -> stringResource(R.string.social_chat_auto_translate_chip)
+            }
+            add(
+                OverflowMenuAction(
+                    label = autoTranslateLabel,
+                    icon = LinkpointIcons.System.Locale,
+                    onClick = { host.setChatTranslationLocalAuto(!localAuto) },
+                    testTag = "local_chat_auto_translate_chip",
+                ),
+            )
+        }
+        add(
+            OverflowMenuAction(
+                label = stringResource(R.string.social_chat_logs_chip),
+                icon = LinkpointIcons.Nav.History,
+                onClick = { showLogsSheet = true },
+                testTag = "chat_open_logs_chip",
+            ),
+        )
+    }
+
+    if (!collapseUtilities) {
+        PresenceQuickStatusMenu(
+            host = host,
+            onOpenSettings = { showPresenceDialog = true },
+        )
+        if (activeSubView == "local") {
+            TranscriptSearchHeaderButton(
+                isOpen = localSearchState.isOpen,
+                onClick = { localSearchState.toggle() },
+                testTag = "local_chat_search_button",
+            )
+        }
+    }
+    ThemedOverflowActionMenu(
+        actions = chromeActions,
+        contentDescription = stringResource(R.string.tab_more),
+        triggerTestTag = "chat_chrome_more_button",
+    )
+
+    if (showPresenceDialog) {
+        PresenceSettingsDialog(
+            host = host,
+            onDismiss = { showPresenceDialog = false },
+        )
+    }
+    if (showLogsSheet) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showLogsSheet = false },
+            onOpenLocal = {
+                showLogsSheet = false
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+            },
+            onOpenIm = { peerId, peerName ->
+                showLogsSheet = false
+                host.imTarget.value = peerId to peerName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            },
+            onOpenGroup = { groupId, groupName ->
+                showLogsSheet = false
+                host.groupTarget.value = groupId to groupName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,7 +439,6 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
-    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var logsSheetInitialChannel by rememberSaveable { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
     var logsSheetInitialQuery by rememberSaveable { mutableStateOf("") }
@@ -334,12 +503,6 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
-        val foldTopChrome = shouldFoldChatTopChromeIntoTranscript(
-            availableHeight = maxHeight,
-            effectiveFontScale = currentEffectiveFontScale(),
-        )
-        val foldTopChromeIntoLocalTranscript = foldTopChrome && activeSubView == "local" && !isThreadOpen
-        val foldTopChromeIntoImInbox = foldTopChrome && activeSubView == "im" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             ChatScreenTopBanners(
@@ -352,96 +515,6 @@ fun ChatScreen(host: ViewerHost) {
                 maxWidth = 760.dp,
                 lookMeasure = LocalLinkpointLook.current.measure,
             )
-            val topChromeBar: @Composable () -> Unit = {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    shape = RectangleShape,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .widthIn(max = readingMeasure)
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            PresenceQuickStatusMenu(
-                                host = host,
-                                onOpenSettings = { showPresenceDialog = true },
-                            )
-                            Spacer(Modifier.weight(1f))
-                            // Declutter slice 3 (#2444): the global chat bar keeps
-                            // presence + search visible; auto-translate and logs
-                            // collapse into one overflow menu instead of two
-                            // permanent chips stacking chrome above the transcript.
-                            val chromeActions: List<OverflowMenuAction> = buildList {
-                                if (activeSubView == "local") {
-                                    val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
-                                    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                                    val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
-                                    val detectedSourceLanguage: String? =
-                                        detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
-                                    val autoTranslateLabel = when {
-                                        localAuto && !detectedSourceLanguage.isNullOrBlank() &&
-                                            detectedSourceLanguage != targetLang ->
-                                            stringResource(
-                                                R.string.social_chat_auto_translate_pair,
-                                                detectedSourceLanguage.uppercase(),
-                                                targetLang.uppercase(),
-                                            )
-
-                                        localAuto ->
-                                            stringResource(
-                                                R.string.social_chat_auto_translate_target,
-                                                targetLang.uppercase(),
-                                            )
-
-                                        else -> stringResource(R.string.social_chat_auto_translate_chip)
-                                    }
-                                    add(
-                                        OverflowMenuAction(
-                                            label = autoTranslateLabel,
-                                            icon = LinkpointIcons.System.Locale,
-                                            onClick = { host.setChatTranslationLocalAuto(!localAuto) },
-                                            testTag = "local_chat_auto_translate_chip",
-                                        ),
-                                    )
-                                }
-                                add(
-                                    OverflowMenuAction(
-                                        label = stringResource(R.string.social_chat_logs_chip),
-                                        icon = LinkpointIcons.Nav.History,
-                                        onClick = { openLogsSheet() },
-                                        testTag = "chat_open_logs_chip",
-                                    ),
-                                )
-                            }
-                            if (activeSubView == "local") {
-                                TranscriptSearchHeaderButton(
-                                    isOpen = localSearchState.isOpen,
-                                    onClick = { localSearchState.toggle() },
-                                    testTag = "local_chat_search_button",
-                                )
-                            }
-                            ThemedOverflowActionMenu(
-                                actions = chromeActions,
-                                contentDescription = stringResource(R.string.tab_more),
-                                triggerTestTag = "chat_chrome_more_button",
-                            )
-                        }
-                    }
-                }
-            }
-            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript && !foldTopChromeIntoImInbox) {
-                topChromeBar()
-            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -473,7 +546,6 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
-                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -496,7 +568,6 @@ fun ChatScreen(host: ViewerHost) {
                             onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
                             onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                             onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
-                            compactHeaderContent = if (foldTopChromeIntoImInbox) topChromeBar else null,
                         )
                     }
                 }
@@ -613,12 +684,6 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
-    if (showPresenceDialog) {
-        PresenceSettingsDialog(
-            host = host,
-            onDismiss = { showPresenceDialog = false },
-        )
-    }
     if (showLogsSheet) {
         ChatLogHistorySheet(
             host = host,
