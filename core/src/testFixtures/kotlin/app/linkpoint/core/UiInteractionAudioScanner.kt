@@ -14,7 +14,8 @@ import java.io.File
  * `NavigationRailItem`), interactive `Surface(onClick = ...)` / `Surface(onCheckedChange = ...)` /
  * `Card`/`ElevatedCard`/`OutlinedCard(onClick = ...)`, raw `Popup` / `Dialog`, direct
  * `SkinSlider` calls, unannotated silent `detectTapGestures` / `.onKeyEvent` / `.onPreviewKeyEvent`
- * blocks or handler references, and `detectTapGestures` chained with `.audioClickable` across
+ * blocks or handler references, unaudited raw `BackHandler` / `PredictiveBackHandler` calls,
+ * and `detectTapGestures` chained with `.audioClickable` across
  * `app/src/main/kotlin/app/linkpoint/viewer/` and `wear/src/main/kotlin/app/linkpoint/wear/ui/`.
  *
  * Inside designated audio primitive files, raw underlying Compose calls must carry a narrow
@@ -26,7 +27,9 @@ object UiInteractionAudioScanner {
 
     val ALLOWED_AUDIO_PRIMITIVE_FILES: Set<String> = setOf(
         "components/LinkpointUiAudio.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleFocusAndTextField.kt",
+        "components/AccessibleToggleAndMenuControls.kt",
+        "components/AccessiblePrecisionSliders.kt",
         "components/ThemedControls.kt",
         "components/ThemedSelectionControls.kt",
         "components/ThemedSurfacesAndCards.kt",
@@ -34,7 +37,7 @@ object UiInteractionAudioScanner {
         "components/ThemedDialog.kt",
         "components/ThemedBottomSheet.kt",
         "components/AccessibleModalOverlayHost.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinSliderControl.kt",
     )
 
     val ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES: Set<String> = setOf(
@@ -107,6 +110,20 @@ object UiInteractionAudioScanner {
                         "Use audioCustomAccessibilityAction(...) or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
                 }
 
+            modifierName == SILENT_BACK_HANDLER_VIOLATION || modifierName == SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION ->
+                if (isWear) {
+                    "$filePath:$lineNumber: raw $modifierName(...) does not dispatch Wear UI interaction audio. " +
+                        "Dispatch LocalWearUiAudioFeedback or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+                } else {
+                    val replacement = if (modifierName == SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION) {
+                        "AudioPredictiveBackHandler"
+                    } else {
+                        "AudioBackHandler"
+                    }
+                    "$filePath:$lineNumber: raw $modifierName(...) does not dispatch Linkpoint UI interaction audio. " +
+                        "Use $replacement, dispatch LocalUiAudioFeedback/LinkpointUiAudio, or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+                }
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -137,6 +154,8 @@ object UiInteractionAudioScanner {
     const val CLICKABLE_WEAR_TITLE_CARD_VIOLATION = "TitleCard(onClick)"
     const val CLICKABLE_WEAR_CARD_VIOLATION = "WearCard(onClick)"
     const val RAW_CUSTOM_ACCESSIBILITY_ACTION_VIOLATION = "CustomAccessibilityAction"
+    const val SILENT_BACK_HANDLER_VIOLATION = "BackHandler"
+    const val SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION = "PredictiveBackHandler"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -246,6 +265,7 @@ object UiInteractionAudioScanner {
     private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.(?:onKeyEvent|onPreviewKeyEvent)\s*[\(\{]""")
     private val POINTER_INPUT_MODIFIER_REGEX = Regex("""\.pointerInput\s*[\(\{]""")
     private val RAW_CUSTOM_ACCESSIBILITY_ACTION_REGEX = Regex("""(?<![A-Za-z0-9_])CustomAccessibilityAction\s*\(""")
+    private val RAW_BACK_HANDLER_REGEX = Regex("""(?<![A-Za-z0-9_])(PredictiveBackHandler|BackHandler)\s*[\(\{]""")
 
     fun resolveViewerRoot(): File {
         val candidates = listOf(
@@ -568,6 +588,24 @@ object UiInteractionAudioScanner {
                 isWear = isWear,
             )
         }
+
+        for (match in RAW_BACK_HANDLER_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
+            val handlerName = match.groupValues[1]
+            val (body, _) = extractCallBody(sanitized, match.range.last) ?: continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (hasKeyHandlerAudioDispatch(body)) continue
+            if (hasQuietMarker(markers, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(markers, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = handlerName,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+                isWear = isWear,
+            )
+        }
     }
 
     private data class SourceMarker(val comment: String, val standalone: Boolean)
@@ -811,6 +849,8 @@ object UiInteractionAudioScanner {
 
     private fun isTrackedComposeQualifier(qualifier: String): Boolean = qualifier == "androidx.compose" ||
         qualifier.startsWith("androidx.compose.") ||
+        qualifier == "androidx.activity.compose" ||
+        qualifier.startsWith("androidx.activity.compose.") ||
         qualifier == "androidx.wear.compose" ||
         qualifier.startsWith("androidx.wear.compose.") ||
         qualifier == "app.linkpoint.viewer.ui.components" ||

@@ -221,6 +221,7 @@
         <item quantity="other">フレンド%1$s人</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">利用可能なフレンドがいません</string>
+    <string name="event_ready_kit_friends_empty_title">招待できるフレンドがいません</string>
     <string name="event_ready_kit_friends_label">招待するフレンド</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s 人を選択中</string>
     <string name="event_ready_kit_friends_picker_title">招待するフレンドを選択</string>
@@ -1563,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">ライブグリッド状況</string>
     <string name="shell_help_no_region">リージョンなし</string>
     <string name="shell_help_no_support_links">このグリッドには外部サポートリンクが公開されていません。</string>
+    <string name="shell_help_no_support_links_title">サポートリンクがありません</string>
     <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
     <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
     <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
@@ -2120,7 +2122,6 @@
     <string name="split_detail_object_sit_failed">「%1$s」に座れませんでした</string>
     <string name="split_detail_object_take_failed">「%1$s」を取得できませんでした</string>
     <string name="split_detail_object_take_requested_notice">「%1$s」をインベントリに取得するよう要求しました</string>
-    <string name="split_detail_object_taken_notice">「%1$s」をインベントリに取得しました</string>
     <string name="split_detail_object_task_inventory_empty">このオブジェクトにコンテンツはありません。</string>
     <string name="split_detail_object_task_inventory_loading">オブジェクトのコンテンツを読み込み中…</string>
     <string name="split_detail_object_task_inventory_refresh">更新</string>

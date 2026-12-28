@@ -19,11 +19,7 @@ import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -170,7 +166,7 @@ class RlvaTeleportAndForceSitLockTest {
     fun crossObjectUnsitLockBlocksForceUnsitSitSitGroundAndTptoWhileSameObjectSucceeds() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -218,7 +214,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.rlvaRestrictions.awaitState(what = "barrier processed") {
                     !session.rlva.canReceiveChat()
                 }
-                delay(100)
 
                 assertEquals("Cross-object @unsit=force must be blocked", standUpBefore, grid.standUpCount.get())
                 assertEquals("Cross-object @sit:<uuid>=force while seated must be blocked", sitReqsBefore, grid.sitRequestsReceived.size)
@@ -262,7 +257,7 @@ class RlvaTeleportAndForceSitLockTest {
     @Test
     fun acceptTpAutoAcceptsLureWhileBusyAndFallsThroughWithoutToastWhenSeatedUnderUnsit() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
                 scope = scope,
@@ -324,7 +319,6 @@ class RlvaTeleportAndForceSitLockTest {
                 val _ = session.offers.awaitState(what = "seated @accepttp lure queued as pending offer") { list ->
                     list.any { it is PendingOffer.Lure && it.text == "Blocked while seated" }
                 }
-                delay(100)
                 assertEquals(
                     "Seated @unsit=n must block @accepttp auto-accept",
                     lureCountBeforeSeated,

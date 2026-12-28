@@ -22,9 +22,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.mock.MockGrid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.OtherHttpProxyMode
 import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.net.Socks5AuthMode
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -199,27 +206,27 @@ class ProxySettingsUiRobolectricTest {
         val testApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(
             app = testApp,
-            initialEndpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
-        val mockGrid = app.linkpoint.core.mock.MockGrid().start()
+        val mockGrid = MockGrid().start()
         val closedSocksPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         try {
             host.updateProxyConfig(ProxyConfig.DISABLED)
-            val loginGrid = app.linkpoint.core.login.Grid("local", "MockGrid", mockGrid.loginUrl)
+            val loginGrid = Grid("local", "MockGrid", mockGrid.loginUrl)
             kotlinx.coroutines.runBlocking {
-                val login = app.linkpoint.core.login.LoginClient.login(
+                val login = LoginClient.login(
                     host.capabilityHttp,
-                    app.linkpoint.core.login.LoginRequest(
+                    LoginRequest(
                         grid = loginGrid,
                         username = "Proxy Tester",
                         password = "secret",
                         deviceId = "dev-proxy-ui-test",
                     ),
-                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 host.session.connect(result = login, grid = loginGrid)
             }
-            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -237,7 +244,7 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.onNodeWithTag("proxy_save_button").performClick()
 
-            val expectedError = testApp.getString(app.linkpoint.viewer.R.string.settings_proxy_rebind_failed_banner)
+            val expectedError = testApp.getString(R.string.settings_proxy_rebind_failed_banner)
             composeRule.waitUntil(timeoutMillis = 10_000L) {
                 composeRule.onAllNodes(androidx.compose.ui.test.hasText(expectedError)).fetchSemanticsNodes().isNotEmpty()
             }
@@ -245,7 +252,7 @@ class ProxySettingsUiRobolectricTest {
             composeRule.onNodeWithTag("proxy_status_banner").performScrollTo().assertIsDisplayed()
             assertTrue(host.proxyConfig.value.socks5Enabled)
             assertEquals(closedSocksPort, host.proxyConfig.value.socks5Port)
-            assertEquals(app.linkpoint.core.model.ConnectionState.CONNECTED, host.session.state.value)
+            assertEquals(ConnectionState.CONNECTED, host.session.state.value)
         } finally {
             host.updateProxyConfig(ProxyConfig.DISABLED)
             host.close()
