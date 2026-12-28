@@ -81,6 +81,7 @@ class UiTokenExemptionManifest:
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
     tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
+    circle_shape_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -107,6 +108,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "self_tinted_semantic_fill_helper_exempt_files",
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
+    "circle_shape_exempt_files",
 )
 
 
@@ -265,6 +267,19 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedDialog.kt",
             }
         ),
+        circle_shape_exempt_files=frozenset(
+            {
+                "VirtualTouchJoystick.kt",
+                "WorldRadialPieMenu.kt",
+                "WorldViewportLabelsAndReticle.kt",
+                "components/FrutigerAeroNativeControls.kt",
+                "components/LiquidGlassShaders.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
+                "components/ThemedSurfacesAndCards.kt",
+            }
+        ),
     )
 
 
@@ -368,6 +383,7 @@ def load_ui_token_exemption_manifest(
         window_container_size_breakpoint_exempt_files=frozenset(
             parsed_lists["window_container_size_breakpoint_exempt_files"]
         ),
+        circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
     )
     return manifest, errors
 
@@ -616,7 +632,9 @@ _INLINE_COLOR_EXEMPTION_RE = re.compile(r"//\s*guardrail-allow-hardcoded-color:\
 _ROUNDED_CORNER_SHAPE_CALL_RE = re.compile(r"\bRoundedCornerShape\s*\(")
 _LITERAL_DP_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b")
 _THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_THEMED_BUTTON_OR_SURFACE_CALL_RE = re.compile(r"\b(ThemedButton|ThemedSurface)\s*\(")
 _SMALL_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*MaterialTheme\.shapes\.small\b")
+_CIRCLE_SHAPE_OVERRIDE_RE = re.compile(r"\bshape\s*=\s*CircleShape\b")
 
 _CORNER_LARGE_CLAMP_RE = re.compile(r"\bcornerLarge\.coerceAtLeast\b")
 _ROUNDED_CORNER_PERCENT_NAMED_RE = re.compile(
@@ -966,6 +984,31 @@ def find_themed_button_material_small_shape_violations(source: str, display_path
     return violations
 
 
+def find_themed_button_or_surface_circle_shape_violations(source: str, display_path: str) -> list[str]:
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked or ("ThemedButton" not in masked and "ThemedSurface" not in masked):
+        return []
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_BUTTON_OR_SURFACE_CALL_RE.finditer(masked):
+        args = _extract_top_level_call_args_from_masked(masked, match.end() - 1)
+        if _CIRCLE_SHAPE_OVERRIDE_RE.search(args) is not None:
+            control = match.group(1)
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            fallback_token = (
+                "look.buttonShape"
+                if control == "ThemedButton"
+                else "look.badgeShape / look.tileShape / look.cardShape"
+            )
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides {fallback_token} with "
+                f"CircleShape: {trimmed}"
+            )
+    return violations
+
+
 def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     has_clamp = "cornerLarge" in masked
@@ -1045,6 +1088,36 @@ def find_function_circle_shape_violations(
                     f"{display_path}:{line_no}: forbidden CircleShape inside {fn_prefix} "
                     f"(use LocalLinkpointLook.current.buttonShape / badgeShape): {raw_line.strip()}"
                 )
+    return violations
+
+
+def find_unexempted_circle_shape_violations(
+    source: str,
+    display_path: str,
+    *,
+    exempt_files: frozenset[str] = frozenset(),
+    rel_ui: str | None = None,
+) -> list[str]:
+    if rel_ui is not None and rel_ui in exempt_files:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "CircleShape" not in masked:
+        return []
+    raw_lines = _get_raw_lines(source)
+    masked_lines = _get_masked_lines(source)
+    violations: list[str] = []
+    for idx, mline in enumerate(masked_lines):
+        if "CircleShape" not in mline:
+            continue
+        if mline.lstrip().startswith("import "):
+            continue
+        if _CIRCLE_SHAPE_RE.search(mline) is not None:
+            raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{idx + 1}: forbidden unexempted CircleShape literal "
+                f"(use LocalLinkpointLook.current.badgeShape / tileShape / buttonShape / "
+                f"hudStatusIndicatorShape / progressTrackShape): {raw_line.strip()}"
+            )
     return violations
 
 
@@ -3248,6 +3321,7 @@ def check_ui_semantic_token_invariants(
     matched_raw_m3: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
+    matched_circle_shape: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
 
     observed_literal_padding: dict[str, list[str]] = {}
@@ -3274,7 +3348,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unconditional_rounded_corner_shape_dp_violations(source, display))
 
         # 3. ThemedButton overriding look.buttonShape with MaterialTheme.shapes.small
+        #    and ThemedButton/ThemedSurface overriding pack shapes with CircleShape
         violations.extend(find_themed_button_material_small_shape_violations(source, display))
+        violations.extend(find_themed_button_or_surface_circle_shape_violations(source, display))
 
         # 4. cornerLarge.coerceAtLeast and RoundedCornerShape percent literals/params
         violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
@@ -3310,6 +3386,13 @@ def check_ui_semantic_token_invariants(
                     require_functions=strict_manifest_checks,
                 )
             )
+
+        # 7b. Repo-wide CircleShape guard outside verified exempt files
+        if rel_ui in manifest.circle_shape_exempt_files:
+            if find_unexempted_circle_shape_violations(source, display):
+                matched_circle_shape.add(rel_ui)
+        else:
+            violations.extend(find_unexempted_circle_shape_violations(source, display))
 
         # 8. Raw Material 3 controls (all 55) outside shared wrappers
         if rel_ui in manifest.raw_material3_control_exempt_files:
@@ -3855,6 +3938,10 @@ def check_ui_semantic_token_invariants(
         for rel in sorted(manifest.raw_snackbar_host_exempt_files - matched_raw_snackbar):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale raw_snackbar_host_exempt_files entry (0 remaining raw SnackbarHost calls; remove exemption)"
+            )
+        for rel in sorted(manifest.circle_shape_exempt_files - matched_circle_shape):
+            violations.append(
+                f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
             )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             violations.append(
