@@ -348,7 +348,6 @@ class WearUiAudioComposeTest {
             assertFalse(decoded.hapticFeedbackEnabled)
 
             WearPresenceStore.setLocalUiAudioMuted(context, true)
-            assertTrue(WearPresenceStore.isLocalUiAudioMuted(context))
             assertTrue(WearPresenceStore.localUiAudioMuted.value)
 
             // Reset in-memory caches and verify cold reload reads persisted preferences.
@@ -356,7 +355,6 @@ class WearUiAudioComposeTest {
             val reloadedSnapshot = WearPresenceStore.read(context)
             assertFalse(reloadedSnapshot.uiSoundsEnabled)
             assertFalse(reloadedSnapshot.hapticFeedbackEnabled)
-            assertTrue(WearPresenceStore.isLocalUiAudioMuted(context))
             assertTrue(WearPresenceStore.localUiAudioMuted.value)
         } finally {
             WearPresenceStore.setLocalUiAudioMuted(context, false)

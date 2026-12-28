@@ -1275,9 +1275,11 @@ class BackgroundNotificationManagerTest {
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
         assertFalse(mainActivity.contains("viewer.notifications"))
 
-        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val viewerHost = listOf("ViewerHost", "wireSessionAndRegionCollectors").joinToString("\n") {
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = it)
+        }
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
+        assertTrue(viewerHost.contains("backgroundNotifications::onIncomingGroupNotice"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
     }
@@ -1820,7 +1822,7 @@ class BackgroundNotificationManagerTest {
         assertTrue(bgSrc.contains("NotificationCompat.BubbleMetadata.Builder("))
         assertTrue(bgSrc.contains(".setDesiredHeight("))
 
-        val bubbleActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
+        val bubbleActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer", symbolName = "BubbleChatActivity")
         assertTrue(bubbleActivitySrc.contains("ViewerService::class.java"))
         assertTrue(bubbleActivitySrc.contains("BubbleChatPanel("))
         assertFalse(

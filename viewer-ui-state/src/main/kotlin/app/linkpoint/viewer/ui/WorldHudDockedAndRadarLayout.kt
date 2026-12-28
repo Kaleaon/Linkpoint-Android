@@ -1,0 +1,587 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import kotlin.math.abs
+
+/**
+ * Three-detent vertical sizing model for the unified non-modal docked viewport host on [WorldScreen].
+ */
+enum class DockedViewportDetent {
+    /** Collapsed to header-only peek bar so almost the entire 3D viewport is unobstructed. */
+    PEEK,
+
+    /** Compact docked height (~36% of viewport height) for live tweaking while orbiting the 3D scene. */
+    COMPACT,
+
+    /** Expanded docked height (~56% of viewport height) for deeper editing without covering the upper viewport. */
+    EXPANDED,
+}
+
+/**
+ * Outcome of a completed vertical drag or fling gesture on the docked viewport sheet handle.
+ */
+sealed interface DockedViewportDragOutcome {
+    /** Snap the docked sheet to [detent]. */
+    data class Snap(val detent: DockedViewportDetent) : DockedViewportDragOutcome
+
+    /** Dismiss the active docked tool after a downward fling or deep drag from [DockedViewportDetent.PEEK]. */
+    data object Dismiss : DockedViewportDragOutcome
+}
+
+/**
+ * Pure, JVM-testable detent math for the interactive vertical drag handle on the unified
+ * docked viewport host.
+ */
+object DockedViewportDetentMath {
+    const val COMPACT_HEIGHT_FRACTION: Float = 0.36f
+    const val EXPANDED_HEIGHT_FRACTION: Float = 0.56f
+    const val DEFAULT_PEEK_HEIGHT_DP: Float = 112f
+    const val MIN_COMPACT_HEIGHT_DP: Float = 180f
+    const val MIN_EXPANDED_HEIGHT_DP: Float = 240f
+    const val FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 600f
+    const val DISMISS_DRAG_THRESHOLD_DP: Float = 56f
+
+    fun heightForDetent(
+        detent: DockedViewportDetent,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): Dp {
+        val safePeek = peekHeight.coerceAtLeast(72.dp)
+        val expanded = if (viewportHeight > 0.dp) {
+            (viewportHeight * EXPANDED_HEIGHT_FRACTION).coerceAtLeast(MIN_EXPANDED_HEIGHT_DP.dp)
+        } else {
+            420.dp
+        }
+        val compact = if (viewportHeight > 0.dp) {
+            (viewportHeight * COMPACT_HEIGHT_FRACTION)
+                .coerceAtLeast(MIN_COMPACT_HEIGHT_DP.dp)
+                .coerceAtMost(expanded)
+        } else {
+            280.dp
+        }
+        return when (detent) {
+            DockedViewportDetent.PEEK -> safePeek.coerceAtMost(compact)
+            DockedViewportDetent.COMPACT -> compact
+            DockedViewportDetent.EXPANDED -> expanded
+        }
+    }
+
+    /**
+     * Resolves a completed vertical drag/fling from [startDetent].
+     *
+     * Starting from [DockedViewportDetent.PEEK], a downward fling
+     * (`velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC` with non-negative downward drag)
+     * or a deep downward drag (`dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP`) returns
+     * [DockedViewportDragOutcome.Dismiss]. Drags starting from [DockedViewportDetent.COMPACT] or
+     * [DockedViewportDetent.EXPANDED] always snap between detents via [resolveSnapDetent].
+     */
+    fun resolveDragOutcome(
+        startDetent: DockedViewportDetent,
+        dragDeltaDp: Dp,
+        velocityPxPerSec: Float,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): DockedViewportDragOutcome {
+        if (startDetent == DockedViewportDetent.PEEK) {
+            val isDownwardFling = velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC && dragDeltaDp >= 0.dp
+            val isDeepDownwardDrag = dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP.dp
+            if (isDownwardFling || isDeepDownwardDrag) {
+                return DockedViewportDragOutcome.Dismiss
+            }
+        }
+
+        val startHeight = heightForDetent(startDetent, viewportHeight, peekHeight)
+        val peekH = heightForDetent(DockedViewportDetent.PEEK, viewportHeight, peekHeight)
+        val expandedH = heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight, peekHeight)
+        val finalHeight = (startHeight - dragDeltaDp).coerceIn(peekH, expandedH)
+        return DockedViewportDragOutcome.Snap(
+            resolveSnapDetent(
+                currentHeight = finalHeight,
+                velocityPxPerSec = velocityPxPerSec,
+                viewportHeight = viewportHeight,
+                peekHeight = peekHeight,
+            ),
+        )
+    }
+
+    /**
+     * Snaps a vertical drag/fling to the target [DockedViewportDetent].
+     *
+     * Negative [velocityPxPerSec] means dragging upward (expanding the panel);
+     * positive [velocityPxPerSec] means dragging downward (collapsing the panel).
+     */
+    fun resolveSnapDetent(
+        currentHeight: Dp,
+        velocityPxPerSec: Float,
+        viewportHeight: Dp,
+        peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
+    ): DockedViewportDetent {
+        val peekH = heightForDetent(DockedViewportDetent.PEEK, viewportHeight, peekHeight).value
+        val compactH = heightForDetent(DockedViewportDetent.COMPACT, viewportHeight, peekHeight).value
+        val expandedH = heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight, peekHeight).value
+        val h = currentHeight.value
+
+        if (velocityPxPerSec <= -FLING_VELOCITY_THRESHOLD_PX_PER_SEC) {
+            return if (h < (peekH + compactH) * 0.5f) {
+                DockedViewportDetent.COMPACT
+            } else {
+                DockedViewportDetent.EXPANDED
+            }
+        }
+        if (velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC) {
+            return if (h > (compactH + expandedH) * 0.5f) {
+                DockedViewportDetent.COMPACT
+            } else {
+                DockedViewportDetent.PEEK
+            }
+        }
+
+        val peekMid = (peekH + compactH) * 0.5f
+        val compactMid = (compactH + expandedH) * 0.5f
+        return when {
+            h < peekMid -> DockedViewportDetent.PEEK
+            h < compactMid -> DockedViewportDetent.COMPACT
+            else -> DockedViewportDetent.EXPANDED
+        }
+    }
+
+    fun nextCycleDetent(current: DockedViewportDetent): DockedViewportDetent = when (current) {
+        DockedViewportDetent.EXPANDED -> DockedViewportDetent.COMPACT
+        DockedViewportDetent.COMPACT -> DockedViewportDetent.PEEK
+        DockedViewportDetent.PEEK -> DockedViewportDetent.EXPANDED
+    }
+
+    fun togglePeek(
+        current: DockedViewportDetent,
+        lastNonPeekDetent: DockedViewportDetent,
+    ): DockedViewportDetent = if (current == DockedViewportDetent.PEEK) {
+        if (lastNonPeekDetent == DockedViewportDetent.PEEK) {
+            DockedViewportDetent.EXPANDED
+        } else {
+            lastNonPeekDetent
+        }
+    } else {
+        DockedViewportDetent.PEEK
+    }
+}
+
+/**
+ * Responsive placement mode for `world_docked_tool_host` across phone and tablet breakpoints.
+ */
+enum class DockedToolHostPlacement {
+    /** Compact phone (`< 600.dp`): bottom-center docked sheet with 3 vertical detents. */
+    BOTTOM_SHEET,
+
+    /** Tablet / wide viewport (`>= 600.dp`): `340.dp` trailing side drawer leaving the 3D center unobstructed. */
+    TRAILING_SIDE_DRAWER,
+}
+
+/**
+ * Resolved responsive geometry and HUD clearance for `world_docked_tool_host`.
+ */
+data class DockedToolHostLayout(
+    val placement: DockedToolHostPlacement,
+    val widthDp: Dp,
+    val maxHeightDp: Dp,
+    val topClearanceDp: Dp,
+    val trailingReservedWidthDp: Dp,
+    val isShortViewport: Boolean,
+)
+
+/**
+ * Computes responsive placement, size, and trailing clearance for `world_docked_tool_host`:
+ * - Compact phones (`< HUD_COMPACT_PHONE_MAX_WIDTH` / `600.dp`): bottom-center sheet capped at
+ *   [HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH] (`560.dp`) and `56%` expanded viewport height.
+ * - Tablets and wide viewports (`>= 600.dp`): `340.dp` trailing side drawer docked cleanly below
+ *   the top-end HUD control bar, preserving full vertical scrollable height on short landscape
+ *   viewports (`< 480.dp`) and exposing [DockedToolHostLayout.trailingReservedWidthDp] so other
+ *   HUD slots clear the panel without overlap.
+ */
+fun computeDockedToolHostLayout(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    hudTopClearance: Dp,
+    extraTopPadding: Dp = 0.dp,
+    extraHorizontalPadding: Dp = 0.dp,
+    extraBottomPadding: Dp = 0.dp,
+    expandedFullWidth: Boolean = false,
+    drawerWidth: Dp = HUD_DOCKED_SIDE_DRAWER_WIDTH,
+    bottomSheetMaxWidth: Dp = HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH,
+    edgeMargin: Dp = HUD_DOCKED_SIDE_DRAWER_MARGIN,
+    gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    foldableSafePanes: WorldHudFoldableSafePaneMetrics = WorldHudFoldableSafePaneMetrics.unconstrained(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    ),
+): DockedToolHostLayout {
+    val isShortViewport = viewportHeightDp > 0.dp && viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT
+    if (viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
+        val constrainedWidthDp = if (foldableSafePanes.isBookConstrained) {
+            minOf(viewportWidthDp, foldableSafePanes.bottomPaneWidthDp)
+        } else {
+            viewportWidthDp
+        }
+        val constrainedHeightDp = if (foldableSafePanes.isTabletopConstrained) {
+            minOf(viewportHeightDp, foldableSafePanes.bottomPaneHeightDp)
+        } else {
+            viewportHeightDp
+        }
+        val availableWidth = (constrainedWidthDp - edgeMargin * 2).coerceAtLeast(0.dp)
+        val width = if (expandedFullWidth) {
+            availableWidth
+        } else {
+            minOf(bottomSheetMaxWidth, availableWidth)
+        }
+        val expandedMaxHeight = if (expandedFullWidth && constrainedHeightDp > 0.dp) {
+            val topAllowance = if (foldableSafePanes.isTabletopConstrained) edgeMargin else hudTopClearance
+            (constrainedHeightDp - topAllowance - edgeMargin - extraBottomPadding)
+                .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
+                .coerceAtMost((constrainedHeightDp - edgeMargin).coerceAtLeast(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp))
+        } else {
+            DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, constrainedHeightDp)
+        }
+        return DockedToolHostLayout(
+            placement = DockedToolHostPlacement.BOTTOM_SHEET,
+            widthDp = width,
+            maxHeightDp = expandedMaxHeight,
+            topClearanceDp = edgeMargin,
+            trailingReservedWidthDp = 0.dp,
+            isShortViewport = isShortViewport,
+        )
+    }
+
+    // Trailing side drawer sits under Slot 2 (Top-End), which is a single 48dp control row
+    // (HUD_MIN_TOP_BAR_HEIGHT = 58.dp + 8.dp gutter), so a tall Top-Start stats stack never crushes
+    // the drawer on short landscape viewports (< 480.dp).
+    // In TABLETOP posture the drawer is hosted inside the lower hinge-safe pane below the hinge,
+    // so only the inner edge margin is needed at the top of that pane.
+    val topEndClearance = computeHudTopClearance(0.dp) + extraTopPadding
+    val topClearance = when {
+        foldableSafePanes.isTabletopConstrained -> edgeMargin
+        isShortViewport -> topEndClearance
+        else -> maxOf(topEndClearance, minOf(hudTopClearance, topEndClearance))
+    }
+    val bottomMargin = edgeMargin + extraBottomPadding
+    val horizontalEdge = edgeMargin + extraHorizontalPadding
+    val width = if (foldableSafePanes.isBookConstrained) {
+        val paneAvailableWidth = (foldableSafePanes.bottomPaneWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp)
+        if (expandedFullWidth) {
+            paneAvailableWidth
+        } else {
+            drawerWidth.coerceAtMost(paneAvailableWidth)
+        }
+    } else if (expandedFullWidth) {
+        (viewportWidthDp - horizontalEdge * 2).coerceAtLeast(drawerWidth)
+    } else {
+        drawerWidth.coerceAtMost((viewportWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp))
+    }
+    val effectiveHeightDp = if (foldableSafePanes.isTabletopConstrained) {
+        foldableSafePanes.bottomPaneHeightDp.coerceAtLeast(0.dp)
+    } else {
+        viewportHeightDp
+    }
+    val maxHeight = if (foldableSafePanes.isTabletopConstrained) {
+        (effectiveHeightDp - topClearance - bottomMargin).coerceAtLeast(0.dp)
+    } else if (effectiveHeightDp > 0.dp) {
+        val rawAvailable = effectiveHeightDp - topClearance - bottomMargin
+        rawAvailable.coerceAtLeast(
+            minOf(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp, (effectiveHeightDp - edgeMargin).coerceAtLeast(120.dp)),
+        )
+    } else {
+        560.dp
+    }
+    val rawTrailingReserved = width + horizontalEdge + gutter
+    val trailingReserved = if (foldableSafePanes.isBookConstrained) {
+        minOf(rawTrailingReserved, foldableSafePanes.bottomPaneWidthDp.coerceAtLeast(0.dp))
+    } else {
+        rawTrailingReserved
+    }
+    return DockedToolHostLayout(
+        placement = DockedToolHostPlacement.TRAILING_SIDE_DRAWER,
+        widthDp = width,
+        maxHeightDp = maxHeight,
+        topClearanceDp = topClearance,
+        trailingReservedWidthDp = trailingReserved,
+        isShortViewport = isShortViewport,
+    )
+}
+
+/**
+ * Computes a viewport-proportional max-height cap for [WorldActionSheet] so long object/avatar
+ * action lists scroll internally without obscuring the upper 3D scene.
+ */
+fun computeWorldActionSheetMaxHeight(windowHeight: Dp): Dp = if (windowHeight > 0.dp) {
+    (windowHeight * DockedViewportDetentMath.EXPANDED_HEIGHT_FRACTION)
+        .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
+} else {
+    420.dp
+}
+
+const val ANALOG_TURN_THRESHOLD = 0.01f
+
+fun analogTurnDirection(turnRate: Float): Int = when {
+    turnRate > ANALOG_TURN_THRESHOLD -> 1
+    turnRate < -ANALOG_TURN_THRESHOLD -> -1
+    else -> 0
+}
+
+/**
+ * Persists accumulated decoupled avatar yaw across 16ms/33ms control ticks in [WorldScreen]
+ * so intermediate ticks between 96ms simulator dispatches are never discarded, and discrete
+ * turn pulses apply deltas without zeroing active forward/strafe/vertical movement.
+ */
+class DecoupledYawAccumulator(initialYaw: Float = 0f) {
+    var yaw: Float = CameraRig.wrapAngle(initialYaw)
+        private set
+    private var lastSyncedSessionYaw: Float = yaw
+    private var hasUnflushedDelta: Boolean = false
+
+    fun reset(sessionBodyYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(sessionBodyYaw)
+        yaw = wrapped
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    fun applyPulse(deltaYaw: Float, sessionBodyYaw: Float): Float {
+        syncExternalIfChanged(sessionBodyYaw)
+        if (deltaYaw != 0f) {
+            yaw = CameraRig.wrapAngle(yaw + deltaYaw)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun step(
+        sessionBodyYaw: Float,
+        coupled: Boolean,
+        activeTurnRate: Float,
+        turnSpeedRadPerSec: Float,
+        dt: Float,
+        decoupledTurnActive: Boolean,
+    ): Float {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        val externalChanged = abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f
+        if (coupled || externalChanged) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+            return yaw
+        }
+        if (!decoupledTurnActive && !hasUnflushedDelta) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            return yaw
+        }
+        if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD) {
+            yaw = CameraRig.wrapAngle(yaw + activeTurnRate * turnSpeedRadPerSec * dt)
+            hasUnflushedDelta = true
+        }
+        return yaw
+    }
+
+    fun onDispatched(dispatchedYaw: Float) {
+        val wrapped = CameraRig.wrapAngle(dispatchedYaw)
+        lastSyncedSessionYaw = wrapped
+        hasUnflushedDelta = false
+    }
+
+    private fun syncExternalIfChanged(sessionBodyYaw: Float) {
+        val wrappedSession = CameraRig.wrapAngle(sessionBodyYaw)
+        if (abs(CameraRig.wrapAngle(wrappedSession - lastSyncedSessionYaw)) > 1e-4f) {
+            yaw = wrappedSession
+            lastSyncedSessionYaw = wrappedSession
+            hasUnflushedDelta = false
+        }
+    }
+}
+
+/**
+ * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
+ *
+ * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, AR passthrough,
+ * soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ * During `hud2dEditLayoutMode`, [SoundRadarOverlay] remains unsuppressed so it can render a
+ * dimmed, non-interactive live preview of its radar ring and edge caption lanes.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun resolveSoundRadarOverlaySuppressed(
+    zenMode: Boolean,
+    capturing360: Boolean,
+    dockedViewportHostActive: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
+    showArPassthroughHud: Boolean,
+    imeVisible: Boolean,
+    anyOverlayOpen: Boolean,
+): Boolean = zenMode ||
+    capturing360 ||
+    dockedViewportHostActive ||
+    showArPassthroughHud ||
+    imeVisible ||
+    anyOverlayOpen
+
+/**
+ * Collects active HUD obstacle rectangles in viewport dp coordinates for [SoundRadarOverlay]
+ * obstacle-aware edge lane and center ring layout.
+ *
+ * Includes top banners, the expanded or collapsed minimap, Movement Pad, Action Cluster,
+ * One-Handed Utility Rail (and stacked one-handed thumb dock), macro strip, Desktop Camera HUD,
+ * performance/lag telemetry, and any custom 2D cluster placements from [resolved2dClusterPlacements].
+ */
+fun collectSoundRadarHudObstacles(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = emptyMap(),
+    topBannerBounds: HudRect? = null,
+    minimapBounds: HudRect? = null,
+    movementPadVisible: Boolean = false,
+    movementPadSizeDp: Pair<Float, Float> = 0f to 0f,
+    actionClusterVisible: Boolean = false,
+    actionClusterSizeDp: Pair<Float, Float> = 0f to 0f,
+    perfLagVisible: Boolean = false,
+    perfLagSizeDp: Pair<Float, Float> = 0f to 0f,
+    oneHandedGeometry: WorldHudOneHandedLayoutGeometry? = null,
+    macroStripBounds: HudRect? = null,
+    desktopCameraHudObstacles: List<HudRect> = emptyList(),
+    topStartEndPaddingDp: Float = 0f,
+    perfLagTopOffsetDp: Float = 8f,
+    perfLagEndPaddingDp: Float = topStartEndPaddingDp,
+    minimapTopClearanceDp: Float = HUD_MIN_TOP_BAR_HEIGHT.value,
+    hudBottomClearanceDp: Float = HUD_MIN_BOTTOM_BAR_HEIGHT.value,
+    extraHudPadHDp: Float = 0f,
+    extraHudPadTopDp: Float = 0f,
+    extraHudPadBottomDp: Float = 0f,
+    trailingDrawerClearanceDp: Float = 0f,
+): List<HudRect> {
+    if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
+        return emptyList()
+    }
+    val obstacles = ArrayList<HudRect>(12)
+    fun addIfValid(rect: HudRect?) {
+        if (rect == null) return
+        if (
+            rect.left.isFinite() &&
+            rect.top.isFinite() &&
+            rect.right.isFinite() &&
+            rect.bottom.isFinite() &&
+            rect.width > 0f &&
+            rect.height > 0f
+        ) {
+            val _ = obstacles.add(rect)
+        }
+    }
+
+    addIfValid(topBannerBounds)
+    addIfValid(macroStripBounds)
+    for (desktopObstacle in desktopCameraHudObstacles) {
+        addIfValid(desktopObstacle)
+    }
+
+    if (effectiveOneHandedMode.isActive && oneHandedGeometry != null) {
+        if (movementPadVisible) {
+            addIfValid(oneHandedGeometry.movementPadBounds)
+        }
+        if (actionClusterVisible) {
+            addIfValid(oneHandedGeometry.actionClusterBounds)
+        }
+        addIfValid(oneHandedGeometry.utilityRailBounds)
+        addIfValid(oneHandedGeometry.bannerBounds)
+        addIfValid(oneHandedGeometry.chatBarBounds)
+        return obstacles
+    }
+
+    for (placement in resolved2dClusterPlacements.values) {
+        addIfValid(placement.bounds)
+    }
+
+    if (!resolved2dClusterPlacements.containsKey(Hud2dClusterId.MINIMAP)) {
+        addIfValid(minimapBounds)
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MOVEMENT_PAD) &&
+        movementPadVisible &&
+        movementPadSizeDp.first > 0f &&
+        movementPadSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = movementPadSizeDp.first,
+                clusterHeightDp = movementPadSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.ACTION_CLUSTER) &&
+        actionClusterVisible &&
+        actionClusterSizeDp.first > 0f &&
+        actionClusterSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = actionClusterSizeDp.first,
+                clusterHeightDp = actionClusterSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.PERF_LAG) &&
+        perfLagVisible &&
+        perfLagSizeDp.first > 0f &&
+        perfLagSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = perfLagSizeDp.first,
+                clusterHeightDp = perfLagSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+
+    return obstacles
+}

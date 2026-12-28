@@ -104,11 +104,13 @@ class Prefs(
         },
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
+        secrets: SecretStore = SecretStore(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)),
     ) : this(
         sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
         deviceTierDefaults = deviceTierDefaults,
         hardwareTier = hardwareTier,
         defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
+        secrets = secrets,
         localeSp = context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE),
         defaultContext = context.applicationContext ?: context,
     )

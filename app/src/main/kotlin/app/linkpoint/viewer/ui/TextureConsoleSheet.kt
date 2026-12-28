@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -522,8 +523,9 @@ fun TextureConsoleSheet(
 
         if (displayedSnapshot.truncated) {
             Text(
-                text = stringResource(
-                    R.string.texture_console_truncated_notice,
+                text = pluralStringResource(
+                    R.plurals.texture_console_truncated_notice,
+                    displayedSnapshot.totalTrackedCount,
                     displayedSnapshot.entries.size,
                     displayedSnapshot.totalTrackedCount,
                 ),

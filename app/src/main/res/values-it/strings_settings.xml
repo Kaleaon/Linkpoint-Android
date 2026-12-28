@@ -91,6 +91,13 @@
     <string name="bom_layer_channels_title">Canali Bakes on Mesh (11)</string>
     <string name="bom_layer_clear_filter">Cancella</string>
     <string name="bom_layer_clear_slot_cd">Rimuovi tutti i livelli di %1$s</string>
+    <string name="bom_layer_clear_slot_confirm_action">Svuota slot</string>
+    <plurals name="bom_layer_clear_slot_confirm_message">
+        <item quantity="one">Rimuovere %1$d livello indossato da %2$s?</item>
+        <item quantity="many">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+        <item quantity="other">Rimuovere tutti i %1$d livelli indossati da %2$s?</item>
+    </plurals>
+    <string name="bom_layer_clear_slot_confirm_title">Rimuovere i livelli di %1$s?</string>
     <plurals name="bom_layer_count">
         <item quantity="one">%1$d livello</item>
         <item quantity="many">%1$d livelli</item>
@@ -189,8 +196,16 @@
     <string name="debug_settings_error_invalid_translation_lang">Inserisci un codice lingua di traduzione supportato oppure lascia vuoto.</string>
     <string name="debug_settings_error_non_finite_float">I valori NaN e Infinity non sono consentiti.</string>
     <string name="debug_settings_error_type_mismatch">Il valore non corrisponde a questo tipo di preferenza.</string>
-    <string name="debug_settings_filtered_count">%1$d / %2$d chiavi</string>
-    <string name="debug_settings_key_count">%1$d chiavi</string>
+    <plurals name="debug_settings_filtered_count">
+        <item quantity="one">%1$d / %2$d chiave</item>
+        <item quantity="many">%1$d / %2$d chiavi</item>
+        <item quantity="other">%1$d / %2$d chiavi</item>
+    </plurals>
+    <plurals name="debug_settings_key_count">
+        <item quantity="one">%1$d chiave</item>
+        <item quantity="many">%1$d chiavi</item>
+        <item quantity="other">%1$d chiavi</item>
+    </plurals>
     <string name="debug_settings_modified_badge">Modificato</string>
     <string name="debug_settings_open_btn">Impostazioni di debug</string>
     <string name="debug_settings_open_cd">Apri ispettore ricercabile delle impostazioni di debug</string>
@@ -698,6 +713,7 @@
     <string name="settings_auto_replace_new_list">Nuovo elenco</string>
     <string name="settings_auto_replace_new_list_dialog_title">Nuovo elenco di sostituzione</string>
     <string name="settings_auto_replace_no_entries">Nessuna voce ancora. Tocca Aggiungi voce per creare una sostituzione.</string>
+    <string name="settings_auto_replace_no_entries_title">Nessuna voce di sostituzione</string>
     <string name="settings_auto_replace_no_lists">Nessun elenco di sostituzione configurato. Tocca Nuovo elenco o Importa elenco.</string>
     <string name="settings_auto_replace_replacement_empty_error">Il testo sostitutivo non può essere vuoto.</string>
     <string name="settings_auto_replace_replacement_label">Sostituzione</string>
@@ -2180,7 +2196,11 @@
     <string name="settings_nav_layout_hide_cd">Nascondi %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Sposta %1$s in basso</string>
     <string name="settings_nav_layout_move_up_cd">Sposta %1$s in alto</string>
-    <string name="settings_nav_layout_panel_subtitle">%1$d di %2$d visibili · %3$s</string>
+    <plurals name="settings_nav_layout_panel_subtitle">
+        <item quantity="one">%1$d di %2$d visibile · %3$s</item>
+        <item quantity="many">%1$d di %2$d visibili · %3$s</item>
+        <item quantity="other">%1$d di %2$d visibili · %3$s</item>
+    </plurals>
     <string name="settings_nav_layout_panel_title">Layout di navigazione</string>
     <string name="settings_nav_layout_preset_builder">Costruttore</string>
     <string name="settings_nav_layout_preset_custom">Personalizzato</string>
@@ -2285,6 +2305,7 @@
     <string name="settings_outfits_appearance_live_shape_subtitle">Aggiorna i volumi fitted-mesh localmente e sincronizza VisualParams sulla grid</string>
     <string name="settings_outfits_appearance_loading_wearable">Caricamento indossabile…</string>
     <string name="settings_outfits_appearance_no_inventory_textures">Nessuna texture caricata nell\'inventario. Apri la cartella Texture o incolla un UUID qui sotto.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures_title">Nessuna texture caricata</string>
     <string name="settings_outfits_appearance_no_modify_hint">Elemento non modificabile — usa Salva come copia</string>
     <string name="settings_outfits_appearance_outfits">Outfit</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Rimbalzo pancia</string>
@@ -2344,6 +2365,7 @@
     <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
+    <string name="settings_outfits_appearance_shape_search_empty_title">Nessun cursore corrispondente</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Cerca %1$d cursore forma…</item>
         <item quantity="many">Cerca %1$d cursori forma…</item>
@@ -2583,6 +2605,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">Scegli la texture sostitutiva</string>
     <string name="settings_parcel_admin_media_width">Larghezza (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nessun oggetto segnalato su questa parcella ancora.</string>
+    <string name="settings_parcel_admin_no_object_owners_title">Nessun oggetto sulla parcella</string>
     <string name="settings_parcel_admin_not_authorized">Non hai il permesso di modificare questa parcella.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietari oggetti</string>
     <string name="settings_parcel_admin_objects_section_title">Oggetti parcella e restituzione automatica</string>
@@ -3102,6 +3125,9 @@
     <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
     <string name="sound_notif_vip_dnd_status_unknown">Ignora Non disturbare: —</string>
+    <string name="sound_tab_alerts">Avvisi</string>
+    <string name="sound_tab_mixer">Mixer audio</string>
+    <string name="sound_tab_ui_sounds">Suoni UI</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>
@@ -3116,9 +3142,39 @@
     <string name="sound_ui_chimes_summary">Segnali locali per chat, IM, offerte, pagamenti, teletrasporti e foto.</string>
     <string name="sound_ui_chimes_title">Suoni UI e avvisi del viewer</string>
     <string name="sound_ui_chimes_volume_label">Volume suoni UI e avvisi del viewer</string>
+    <string name="sound_ui_copy_uuid_cd">Copia UUID audio</string>
+    <string name="sound_ui_event_alert">Avviso del mondo</string>
+    <string name="sound_ui_event_chat_message">Messaggio di chat</string>
+    <string name="sound_ui_event_friend_offline">Amico offline</string>
+    <string name="sound_ui_event_friend_online">Amico online</string>
+    <string name="sound_ui_event_group_notice">Avviso di gruppo</string>
+    <string name="sound_ui_event_im_received">Messaggio istantaneo</string>
+    <string name="sound_ui_event_inventory_unpacked">Inventario spacchettato</string>
+    <string name="sound_ui_event_keyword_alert">Avviso parola chiave</string>
+    <string name="sound_ui_event_money_decrease">Denaro pagato</string>
+    <string name="sound_ui_event_money_increase">Denaro ricevuto</string>
+    <string name="sound_ui_event_offer_received">Offerta di inventario</string>
+    <string name="sound_ui_event_preview_cd">Anteprima %1$s</string>
+    <string name="sound_ui_event_snapshot_shutter">Otturatore foto</string>
+    <string name="sound_ui_event_teleport">Teletrasporto</string>
+    <string name="sound_ui_filter_clear">Cancella filtro</string>
+    <string name="sound_ui_filter_empty">Nessun suono UI corrisponde al filtro.</string>
+    <string name="sound_ui_filter_placeholder">Filtra suoni UI</string>
+    <string name="sound_ui_money_threshold_decrease">Riduci soglia pagamenti L$</string>
+    <string name="sound_ui_money_threshold_increase">Aumenta soglia pagamenti L$</string>
+    <string name="sound_ui_money_threshold_summary">Silenzia i suoni di pagamento sotto questo importo</string>
+    <string name="sound_ui_money_threshold_title">Soglia audio pagamenti L$</string>
     <string name="sound_ui_panel_subtitle_off">Spento</string>
     <string name="sound_ui_panel_subtitle_on">Attivo (%1$d%%)</string>
     <string name="sound_ui_panel_title">Suoni locali UI e feedback</string>
+    <string name="sound_ui_pick_from_inventory">Scegli dall\'inventario</string>
+    <string name="sound_ui_picker_empty">Nessun suono trovato nel tuo inventario.</string>
+    <string name="sound_ui_picker_preview_cd">Anteprima %1$s</string>
+    <string name="sound_ui_picker_search_placeholder">Cerca suoni nell\'inventario</string>
+    <string name="sound_ui_picker_select">Seleziona</string>
+    <string name="sound_ui_picker_stop_preview_cd">Ferma anteprima audio</string>
+    <string name="sound_ui_picker_title">Scegli suono dall\'inventario</string>
+    <string name="sound_ui_preview_button">Anteprima</string>
     <string name="sound_ui_preview_chat">Chat locale</string>
     <string name="sound_ui_preview_im">Suono IM</string>
     <string name="sound_ui_preview_offer">Offerta</string>
@@ -3126,6 +3182,17 @@
     <string name="sound_ui_preview_section">Anteprima segnali</string>
     <string name="sound_ui_preview_shutter">Otturatore</string>
     <string name="sound_ui_preview_teleport">Teletrasporto</string>
+    <string name="sound_ui_reset_button">Ripristina</string>
+    <string name="sound_ui_source_android_tone">Tono Android</string>
+    <string name="sound_ui_source_custom">Suono SL personalizzato</string>
+    <string name="sound_ui_source_custom_named">Suono SL personalizzato · %1$s</string>
+    <string name="sound_ui_source_default_chime">Suono predefinito</string>
+    <string name="sound_ui_source_muted">Silenziato</string>
+    <string name="sound_ui_source_parent_muted">Silenziato dalla categoria</string>
+    <string name="sound_ui_uuid_error_malformed">Inserisci un UUID valido di 36 caratteri</string>
+    <string name="sound_ui_uuid_error_sentinel">Gli UUID nulli o segnaposto non possono essere usati come suoni UI</string>
+    <string name="sound_ui_uuid_field_label">UUID risorsa audio</string>
+    <string name="sound_ui_uuid_field_placeholder">Incolla UUID audio di Second Life</string>
     <string name="theme_studio_action_export_json">Esporta JSON</string>
     <string name="theme_studio_action_import">Importa</string>
     <string name="theme_studio_action_reset">Ripristina</string>

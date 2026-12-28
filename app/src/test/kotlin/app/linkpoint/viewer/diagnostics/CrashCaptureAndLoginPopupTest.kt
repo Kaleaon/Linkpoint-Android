@@ -634,22 +634,20 @@ class CrashCaptureAndLoginPopupTest {
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
         val bugUiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val meshUiSrc =
-            loadPackage("app", "app.linkpoint.viewer.ui")
-        val loginSrc =
-            loadPackage("app", "app.linkpoint.viewer.ui") +
-                "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
+        val bugUiOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "CrashDetectedDialog")
+        val meshUiSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "MeshAssetIntegrityScannerPanel")
+        val loginSrc = bugUiSrc
+        val loginOnly = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "LoginScreen")
         val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val errorRecoverySrc =
-            loadPackage("app", "app.linkpoint.viewer.ui")
+        val errorRecoverySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "ErrorRecoveryBanner")
 
         assertFalse(
             "BugReportUi must not hardcode Color(...) literals",
-            Regex("""\bColor\s*\(""").containsMatchIn(bugUiSrc),
+            Regex("""\bColor\s*\(""").containsMatchIn(bugUiOnly),
         )
         assertFalse(
             "LoginScreen must not hardcode Color(...) literals",
-            Regex("""\bColor\s*\(""").containsMatchIn(loginSrc),
+            Regex("""\bColor\s*\(""").containsMatchIn(loginOnly),
         )
         assertFalse(
             "ErrorRecoveryComponents must not hardcode Color(...) literals",

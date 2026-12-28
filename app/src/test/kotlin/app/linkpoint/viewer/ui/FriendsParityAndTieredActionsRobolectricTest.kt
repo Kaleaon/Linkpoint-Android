@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -12,6 +14,10 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -51,6 +57,12 @@ class FriendsParityAndTieredActionsRobolectricTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun setSessionSelfId(session: ViewerSession, selfId: UUID) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
     }
 
     @Test
@@ -310,5 +322,228 @@ class FriendsParityAndTieredActionsRobolectricTest {
         val _ = composeRule.onNodeWithTag("friend_remove_$aliceId").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("friend_remove_confirm_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun friendsConferenceSelectionDisablesOfflineAndSurfacesNullAndDisconnectErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("00000000-aaaa-5555-5555-555555555555")
+        val aliceId = UUID.fromString("55555555-aaaa-5555-5555-555555555555")
+        val bobId = UUID.fromString("66666666-bbbb-6666-6666-666666666666")
+        setSessionSelfId(app.host.session, selfId)
+        setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+                Friend(id = bobId, name = "Bob Builder", online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(440.dp).height(900.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        // Enter conference selection mode and select 2 friends while disconnected -> Start stays disabled.
+        val _ = composeRule.onNodeWithTag("friends_conference_select_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
+        val _ = composeRule.onNodeWithTag("friend_row_$bobId").performClick()
+        composeRule.waitForIdle()
+
+        val startButton = composeRule.onNodeWithTag("friends_conference_start_btn")
+        val _ = startButton.assertIsDisplayed().assertIsNotEnabled()
+
+        // Connect and enable RLVa @sendim=n so startConferenceSession returns null.
+        app.host.session.rlva.enabled = true
+        val _ = app.host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@sendim=n")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+
+        val _ = startButton.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        val feedbackBanner = composeRule.onNodeWithTag("friends_conference_feedback_banner")
+        val _ = feedbackBanner
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Unable to start conference right now.")))
+
+        // Cancel clears the selection bar and feedback banner when re-entering selection mode.
+        val _ = composeRule
+            .onNode(hasText("Cancel") and hasAnyAncestor(hasTestTag("friends_conference_action_bar")))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friends_conference_select_toggle").performClick()
+        composeRule.waitForIdle()
+        feedbackBanner.assertDoesNotExist()
+
+        // Disconnect race between enablement and click surfaces reconnecting banner and clears on reconnect.
+        val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
+        val _ = composeRule.onNodeWithTag("friend_row_$bobId").performClick()
+        composeRule.waitForIdle()
+
+        val staleStartClick = startButton.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        setSessionFlow(app.host.session, "_state", ConnectionState.RECONNECTING)
+        composeRule.runOnUiThread { val _ = staleStartClick() }
+        composeRule.waitForIdle()
+
+        val _ = feedbackBanner
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Reconnecting to simulator. Please wait until connected.")))
+
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        feedbackBanner.assertDoesNotExist()
+    }
+
+    @Test
+    fun contactSetBatchConferenceSurfacesNullAndDisconnectErrorsAndClearsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("00000000-aaaa-7777-7777-777777777777")
+        val aliceId = UUID.fromString("77777777-aaaa-7777-7777-777777777777")
+        val bobId = UUID.fromString("88888888-bbbb-8888-8888-888888888888")
+        setSessionSelfId(app.host.session, selfId)
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+                Friend(id = bobId, name = "Bob Builder", online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+        app.host.createContactSet(
+            name = "Club Staff",
+            colorArgb = 0xFF336699L,
+            notifyPresence = true,
+            sortByOnline = true,
+        )
+        val setId = app.host.contactSetState.value.sets.first { it.name == "Club Staff" }.id
+        app.host.setContactSetMembers(setId, setOf(aliceId, bobId))
+
+        app.host.session.rlva.enabled = true
+        val _ = app.host.session.rlva.processCommand(UUID.randomUUID(), "Collar", "@sendim=n")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(440.dp).height(900.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_$setId").performClick()
+        composeRule.waitForIdle()
+
+        val conferenceBtn = composeRule.onNodeWithTag("contact_set_batch_conference_btn")
+        val feedbackBanner = composeRule.onNodeWithTag("contact_set_batch_feedback_banner")
+
+        // Null conference session ID shows conference start failed banner.
+        val _ = conferenceBtn.assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = feedbackBanner
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Unable to start conference right now.")))
+
+        // Disconnect race shows reconnecting banner and auto-clears when connected again.
+        val staleConferenceClick = conferenceBtn.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        setSessionFlow(app.host.session, "_state", ConnectionState.RECONNECTING)
+        composeRule.runOnUiThread { val _ = staleConferenceClick() }
+        composeRule.waitForIdle()
+
+        val _ = feedbackBanner
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Reconnecting to simulator. Please wait until connected.")))
+
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        feedbackBanner.assertDoesNotExist()
+    }
+
+    @Test
+    fun friendListRightsToggleDisconnectRaceShowsInlineBannerAndClearsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val aliceId = UUID.fromString("99999999-aaaa-9999-9999-999999999999")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(440.dp).height(900.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        val mapToggle = composeRule.onNodeWithTag("friend_row_perm_map_$aliceId")
+        val _ = mapToggle.assertIsDisplayed().assertIsEnabled()
+
+        val staleToggleClick = mapToggle.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        setSessionFlow(app.host.session, "_state", ConnectionState.RECONNECTING)
+        composeRule.runOnUiThread { val _ = staleToggleClick() }
+        composeRule.waitForIdle()
+
+        val banner = composeRule.onNodeWithTag("friends_action_feedback_banner")
+        val _ = banner
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Reconnecting to simulator. Please wait until connected.")))
+
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        banner.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun friendDetailSheetRightsToggleDisconnectRaceShowsInlineBannerAndClearsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val aliceId = UUID.fromString("12121212-aaaa-1212-1212-121212121212")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(id = aliceId, name = "Alice Resident", online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(800.dp).height(1100.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
+        composeRule.waitForIdle()
+
+        val detailMapSwitch = composeRule.onNodeWithTag("friend_right_map_$aliceId")
+        val _ = detailMapSwitch.performScrollTo().assertIsDisplayed().assertIsEnabled()
+
+        val staleSwitchClick = detailMapSwitch.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        setSessionFlow(app.host.session, "_state", ConnectionState.RECONNECTING)
+        composeRule.runOnUiThread { val _ = staleSwitchClick() }
+        composeRule.waitForIdle()
+
+        val banner = composeRule.onNodeWithTag("friend_share_feedback_banner")
+        val _ = banner
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasAnyDescendant(hasText("Reconnecting to simulator. Please wait until connected.")))
+
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        banner.assertDoesNotExist()
     }
 }

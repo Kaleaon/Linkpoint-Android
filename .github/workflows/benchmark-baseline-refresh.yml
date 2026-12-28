@@ -90,7 +90,7 @@ jobs:
           scope: benchmarks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -100,6 +100,8 @@ jobs:
         id: benchmark-tests
         run: |
           set -euo pipefail
+          mkdir -p build/reports
+          rm -f build/reports/benchmark-gradle.log
           snapshot_config_cache() {
             if [ -d .gradle/configuration-cache ]; then
               find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
@@ -123,7 +125,7 @@ jobs:
             --max-workers=1 \
             --build-cache \
             --no-daemon \
-            --stacktrace || GRADLE_RC=$?
+            --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
@@ -132,18 +134,42 @@ jobs:
           fi
           exit "$GRADLE_RC"
 
-      # Preserve the successful initial measurement before spread reruns can time out.
+      - name: Publish benchmark JUnit test report
+        if: always() && !cancelled() && steps.benchmark-tests.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.benchmark-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Benchmark Baseline Refresh Tests" \
+            --results-dir core/build/test-results/benchmarkTest \
+            --results-dir world/build/test-results/benchmarkTest \
+            --results-dir viewer-data/build/test-results/benchmarkTest \
+            --results-dir media-audio/build/test-results/benchmarkTest \
+            --results-dir app/build/test-results/benchmarkTest \
+            --step-outcome "$STEP_OUTCOME" \
+            --log-file build/reports/benchmark-gradle.log \
+            --log-title "Benchmark Gradle Console Log (tail)" \
+            --log-on-failure-only
+
+      # Preserve the initial measurement and failure diagnostics before spread reruns can time out.
       # This is diagnostic raw data, not a validated or promotable baseline.
       - name: Upload first-pass benchmark diagnostics
+        if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-first-pass-diagnostics-${{ github.run_attempt }}
           path: |
+            build/reports/benchmark-gradle.log
             core/build/reports/benchmarks/**/*.json
             world/build/reports/benchmarks/**/*.json
             viewer-data/build/reports/benchmarks/**/*.json
             media-audio/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
+            core/build/test-results/benchmarkTest/**/*.xml
+            world/build/test-results/benchmarkTest/**/*.xml
+            viewer-data/build/test-results/benchmarkTest/**/*.xml
+            media-audio/build/test-results/benchmarkTest/**/*.xml
+            app/build/test-results/benchmarkTest/**/*.xml
           if-no-files-found: warn
 
       - name: Generate candidate benchmark baseline JSON

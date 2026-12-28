@@ -169,11 +169,11 @@ class PlacesAndMapSearchTest {
         assertTrue(mapSrc.contains("map_find_button"))
         assertTrue(mapSrc.contains("map_bookmark_dialog"))
         assertTrue(mapSrc.contains("catch (e: CancellationException)"))
-        assertFalse(mapSrc.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(mapSrc))
 
         assertTrue(placesSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue(placesSrc.contains("ThemedSwitchRow("))
-        assertFalse(placesSrc.contains("CircularProgressIndicator"))
+        assertFalse(Regex("""\bCircularProgressIndicator\b""").containsMatchIn(placesSrc))
 
         assertTrue(rootSrc.contains("FavoritesBar(host = host)"))
         assertTrue(rootSrc.contains("PlacesDrawer("))

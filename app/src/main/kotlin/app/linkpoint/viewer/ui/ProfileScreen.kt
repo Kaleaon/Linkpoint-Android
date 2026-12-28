@@ -520,7 +520,10 @@ internal fun ProfileScreen(
                             } else {
                                 val err = res.exceptionOrNull()
                                 if (err is CancellationException) throw err
-                                emitFeedback(err?.message ?: context.getString(R.string.social_profile_error_send_friend_request))
+                                emitFeedback(
+                                    err?.toUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request)
+                                        ?: context.getString(R.string.social_profile_error_send_friend_request),
+                                )
                             }
                         },
                         onOpenFriendControls = {
@@ -580,7 +583,10 @@ internal fun ProfileScreen(
                             } else {
                                 val err = res.exceptionOrNull()
                                 if (err is CancellationException) throw err
-                                emitFeedback(err?.message ?: context.getString(R.string.social_profile_error_update_block_status))
+                                emitFeedback(
+                                    err?.toUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status)
+                                        ?: context.getString(R.string.social_profile_error_update_block_status),
+                                )
                             }
                         },
                         onOpenClassifieds = {
@@ -1339,7 +1345,7 @@ private fun ProfileScreenOverlays(
                         TeleportMessageMode.OFFER -> R.string.social_profile_error_send_tp_offer
                         TeleportMessageMode.REQUEST -> R.string.social_profile_request_tp_failed
                     }
-                    onFeedback(err?.message ?: context.getString(fallbackRes))
+                    onFeedback(err?.toUserFacingError(context, fallbackResId = fallbackRes) ?: context.getString(fallbackRes))
                 }
             },
             onDismiss = onDismissTeleportPrompt,
