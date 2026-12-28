@@ -18,6 +18,67 @@ import java.nio.file.Files
 import java.util.UUID
 
 class OfflineColladaStagingSafetyTest {
+    @Test
+    fun stagingSpaceUsesNearestExistingParentAndDoesNotTreatZeroAsUnknown() {
+        val root = Files.createTempDirectory("collada-space-query").toFile()
+        try {
+            val missing = File(root, "missing/child")
+            var fallbackCalled = false
+            val available = OfflineColladaExportHelper.queryAvailableStagingSpace(
+                dir = missing,
+                fileStoreSpace = {
+                    assertEquals(root, it)
+                    0L
+                },
+                statFsSpace = {
+                    fallbackCalled = true
+                    Long.MAX_VALUE
+                },
+            )
+            assertEquals(0L, available)
+            assertFalse(fallbackCalled)
+            assertFalse(missing.exists())
+        } finally {
+            val _ = root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagingSpaceFallsBackOnlyOnQueryFailureAndFailsClosed() {
+        val root = Files.createTempDirectory("collada-space-fallback").toFile()
+        try {
+            assertEquals(
+                4096L,
+                OfflineColladaExportHelper.queryAvailableStagingSpace(
+                    dir = root,
+                    fileStoreSpace = { throw IOException("unavailable") },
+                    statFsSpace = {
+                        assertEquals(root, it)
+                        4096L
+                    },
+                ),
+            )
+            assertEquals(
+                0L,
+                OfflineColladaExportHelper.queryAvailableStagingSpace(
+                    dir = root,
+                    fileStoreSpace = { throw IOException("unavailable") },
+                    statFsSpace = { throw IllegalArgumentException("unavailable") },
+                ),
+            )
+            assertEquals(
+                0L,
+                OfflineColladaExportHelper.queryAvailableStagingSpace(
+                    dir = root,
+                    fileStoreSpace = { -1L },
+                    statFsSpace = { Long.MAX_VALUE },
+                ),
+            )
+        } finally {
+            val _ = root.deleteRecursively()
+        }
+    }
+
     private fun prim(textureId: UUID = FaceAppearance.BLANK_ID): SimObject = SimObject(
         localId = 1L,
         fullId = UUID(0L, 1L),

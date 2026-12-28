@@ -36,12 +36,14 @@ object WearPresenceDataMapCodec {
         val appLanguageTag = dataMap.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG).orEmpty().trim()
         val uiSoundsEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
+        val paletteKey = dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY).orEmpty().trim()
         if (!connected) {
             return WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             )
         }
         return WearPresenceSnapshot(
@@ -56,6 +58,7 @@ object WearPresenceDataMapCodec {
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         ).normalized()
     }
 
@@ -364,12 +367,14 @@ object WearPresenceStore {
         val appLanguageTag = prefs.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, "").orEmpty().trim()
         val uiSoundsEnabled = prefs.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = prefs.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
+        val paletteKey = prefs.getString(WearPresenceKeys.KEY_PALETTE_KEY, "").orEmpty().trim()
         val presence = if (!connected) {
             WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             )
         } else {
             WearPresenceSnapshot(
@@ -384,6 +389,7 @@ object WearPresenceStore {
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             ).normalized()
         }
 
@@ -417,6 +423,7 @@ object WearPresenceStore {
                 putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, snapshot.appLanguageTag)
                 putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, snapshot.uiSoundsEnabled)
                 putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, snapshot.hapticFeedbackEnabled)
+                putString(WearPresenceKeys.KEY_PALETTE_KEY, snapshot.paletteKey)
             }
         }
     }

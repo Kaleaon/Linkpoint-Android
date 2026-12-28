@@ -258,6 +258,7 @@ object WearPresencePublisher {
     }
     var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
     var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
+    var paletteKeyProvider: (Context) -> String = ::readStoredPaletteKey
     var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
 
     /**
@@ -275,6 +276,16 @@ object WearPresencePublisher {
      * and haptic feedback preferences to any connected Wear OS watch.
      */
     fun publishAudioPreferencesUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current phone theme
+     * palette key to any connected Wear OS watch.
+     */
+    fun publishPaletteUpdate(context: Context): Boolean {
         val appContext = context.applicationContext ?: context
         val latest = latestSnapshotProvider(appContext)
         return publish(appContext, latest, forceImmediate = true)
@@ -432,12 +443,14 @@ object WearPresencePublisher {
         val appLanguageTag = languageTagProvider(appContext)
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -505,12 +518,14 @@ object WearPresencePublisher {
         val appLanguageTag = languageTagProvider(appContext)
         val uiSoundsEnabled = uiSoundsEnabledProvider(appContext)
         val hapticFeedbackEnabled = hapticFeedbackEnabledProvider(appContext)
+        val paletteKey = paletteKeyProvider(appContext)
         val dataMap = SessionPresenceDataMapCodec.toDataMap(
             snapshot = accepted,
             updatedAtMs = nowMs,
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         )
         dataGateway.putPresenceData(
             context = appContext,
@@ -544,6 +559,7 @@ object WearPresencePublisher {
         languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
         uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
         hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
+        paletteKeyProvider = ::readStoredPaletteKey
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }
@@ -559,6 +575,12 @@ object WearPresencePublisher {
             .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.getBoolean("haptic_feedback_enabled", true)
     }.getOrDefault(true)
+
+    private fun readStoredPaletteKey(context: Context): String = runCatching {
+        val prefs = (context.applicationContext ?: context)
+            .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString("palette", "").orEmpty().trim()
+    }.getOrDefault("")
 
     fun ensureWatchConnectedOrProbe(context: Context): Boolean {
         if (!availabilityChecker.isWearableAvailable(context)) {
@@ -749,24 +771,28 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_IM_MIN_INTERVAL_MS else IM_MIN_INTERVAL_MS
 
-        val accepted = synchronized(lock) {
-            imThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestUnreadIms !== normalized) return@synchronized false
+            if (!imThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.IM_UNREAD_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.IM_UNREAD_DATA_PATH,
-            dataMap = dataMap,
-            urgent = forceImmediate && !constrained,
-        )
-        return true
     }
 
     fun publishNearbyRadar(
@@ -787,24 +813,28 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_RADAR_MIN_INTERVAL_MS else RADAR_MIN_INTERVAL_MS
 
-        val accepted = synchronized(lock) {
-            radarThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestRadar !== normalized) return@synchronized false
+            if (!radarThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
-            dataMap = dataMap,
-            urgent = forceImmediate && !constrained,
-        )
-        return true
     }
 
     fun publishRoutinesState(
@@ -907,29 +937,30 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_OFFERS_MIN_INTERVAL_MS else OFFERS_MIN_INTERVAL_MS
 
-        var hasNewOffer = false
-        val accepted = synchronized(lock) {
+        return synchronized(lock) {
+            if (latestOffers !== normalized) return@synchronized false
             val prev = offersThrottler.currentPublished()
             val prevIds = prev?.offers?.mapTo(HashSet()) { it.id }.orEmpty()
-            hasNewOffer = normalized.offers.any { it.id !in prevIds }
-            offersThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
-                priorityBypass = hasNewOffer,
+            val hasNewOffer = normalized.offers.any { it.id !in prevIds }
+            if (!offersThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                    priorityBypass = hasNewOffer,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.OFFERS_PENDING_DATA_PATH,
+                dataMap = dataMap,
+                urgent = !constrained && (forceImmediate || hasNewOffer),
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.OFFERS_PENDING_DATA_PATH,
-            dataMap = dataMap,
-            urgent = !constrained && (forceImmediate || hasNewOffer),
-        )
-        return true
     }
 
     fun publishSavedOutfits(
@@ -974,35 +1005,39 @@ object WearCompanionPublisher {
         val appContext = context.applicationContext ?: context
         val latest = synchronized(lock) {
             LatestSnapshots(
-                ims = latestUnreadIms,
-                radar = latestRadar,
                 routines = latestRoutines,
                 camera = latestCameraStatus,
-                offers = latestOffers,
                 outfits = latestOutfits,
             )
         }
-        val imsSnapshot = unreadImsProvider?.invoke(appContext) ?: latest.ims
-        val radarSnapshot = nearbyRadarProvider?.invoke(appContext) ?: latest.radar
+        // Read sensitive caches/providers at each replay under the same lock as publication. A
+        // redaction interleaved with an earlier channel must never be overwritten by an old copy.
+        synchronized(lock) {
+            val imsSnapshot = unreadImsProvider?.invoke(appContext) ?: latestUnreadIms
+            imsSnapshot?.let {
+                val _ = publishUnreadIms(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
+        }
+        synchronized(lock) {
+            val radarSnapshot = nearbyRadarProvider?.invoke(appContext) ?: latestRadar
+            radarSnapshot?.let {
+                val _ = publishNearbyRadar(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
+        }
         val routinesSnapshot = routinesProvider?.invoke(appContext) ?: latest.routines
-        val offersSnapshot = pendingOffersProvider?.invoke(appContext) ?: latest.offers
-        val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latest.outfits
-
-        imsSnapshot?.let {
-            val _ = publishUnreadIms(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
-        }
-        radarSnapshot?.let {
-            val _ = publishNearbyRadar(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
-        }
         routinesSnapshot?.let {
             val _ = publishRoutinesState(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
         }
         latest.camera?.let {
             val _ = publishCameraStatus(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
         }
-        offersSnapshot?.let {
-            val _ = publishPendingOffers(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+        synchronized(lock) {
+            val offersSnapshot = pendingOffersProvider?.invoke(appContext) ?: latestOffers
+            offersSnapshot?.let {
+                val _ = publishPendingOffers(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
         }
+        val outfitsSnapshot = savedOutfitsProvider?.invoke(appContext) ?: latest.outfits
         outfitsSnapshot?.let {
             val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
         }
@@ -1042,11 +1077,8 @@ object WearCompanionPublisher {
     }
 
     private data class LatestSnapshots(
-        val ims: WearImUnreadSnapshot?,
-        val radar: WearRadarSnapshot?,
         val routines: WearRoutinesSnapshot?,
         val camera: WearCameraStatusSnapshot?,
-        val offers: WearOffersSnapshot?,
         val outfits: WearOutfitsSnapshot?,
     )
 }
