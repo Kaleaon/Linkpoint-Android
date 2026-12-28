@@ -132,7 +132,9 @@ class AppearanceBomPreviewCoordinator(
         val editorState = editorStateProvider()
         for ((bakedIndex, loadingIndices) in loadingSlotsByBakedIndex(wearableTypes)) {
             val bakedLayer = BakedTextureLayer.fromBakeIndex(bakedIndex) ?: continue
-            if (!hasOtherDirtyWearableForBakedSlot(editorState, bakedLayer.textureEntrySlot)) {
+            if (!hasOtherDirtyWearableForBakedSlot(editorState, bakedLayer.textureEntrySlot) &&
+                !hasEphemeralAlphaMaskForBakedSlot(bakedLayer.textureEntrySlot)
+            ) {
                 clearBakedSlot(bakedLayer.textureEntrySlot)
                 continue
             }
@@ -283,9 +285,10 @@ class AppearanceBomPreviewCoordinator(
 
     /**
      * Clear ephemeral appearance preview BoM overrides for all baked channels affected by
-     * [wearableType], evicting any cached worn wearable snapshots for [wearableType] and optionally
+     * [wearableType], evicting any cached worn wearable snapshots for [wearableType] and
      * re-compositing a channel if another dirty wearable draft still targets that same baked
-     * channel.
+     * channel (when [recompositeRemainingDirty] is true) or if an active ephemeral alpha mask
+     * targets that channel.
      */
     fun clearForWearableType(
         wearableType: WearableType,
@@ -299,9 +302,11 @@ class AppearanceBomPreviewCoordinator(
         val editorState = if (recompositeRemainingDirty) editorStateProvider() else null
         for (bakedSlot in affectedBakedSlots) {
             val shouldRecomposite =
-                recompositeRemainingDirty &&
-                    editorState != null &&
-                    hasOtherDirtyWearableForBakedSlot(editorState, bakedSlot)
+                (
+                    recompositeRemainingDirty &&
+                        editorState != null &&
+                        hasOtherDirtyWearableForBakedSlot(editorState, bakedSlot)
+                    ) || hasEphemeralAlphaMaskForBakedSlot(bakedSlot)
             if (shouldRecomposite) {
                 val bakedLayer = BakedTextureLayer.entries.firstOrNull { it.textureEntrySlot == bakedSlot }
                 if (bakedLayer != null) {
