@@ -62,7 +62,7 @@ import app.linkpoint.core.scene.StudioPlanRezProgress
 import app.linkpoint.core.scene.StudioPlanRezSession
 import app.linkpoint.core.scene.StudioPlanTextureQuoteSummary
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
-import app.linkpoint.core.scene.evaluateStudioProjectPreflight
+import app.linkpoint.core.scene.canonicalRegionIdentity
 import app.linkpoint.core.scene.planAssetUploads
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -218,6 +218,7 @@ internal fun RezStudioPlanWizardDialog(
     val connectionState by rezSession.state.collectAsStateWithLifecycle()
     val parcel by rezSession.parcel.collectAsStateWithLifecycle()
     val region by rezSession.region.collectAsStateWithLifecycle()
+    val agentPosition by rezSession.agentPosition.collectAsStateWithLifecycle()
     val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
@@ -245,7 +246,9 @@ internal fun RezStudioPlanWizardDialog(
     var activeQuoteRequestToken by remember { mutableLongStateOf(0L) }
     var isQuoting by remember { mutableStateOf(false) }
     var quoteSummary by remember { mutableStateOf<StudioPlanTextureQuoteSummary?>(null) }
+    var quoteSummaryKey by remember(resolvedInitialProject) { mutableStateOf<StudioPlanQuoteRequestKey?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
+    var confirmUploadFee by remember(resolvedInitialProject) { mutableStateOf(false) }
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var isRunning by remember { mutableStateOf(false) }
@@ -315,20 +318,35 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
-    val reconcilePreview = remember(
+    val verifiedManifest = remember(
+        coordinator,
         effectiveProject,
         effectiveManifestProvenance,
         region,
         manifestStore,
         accountScope,
+    ) {
+        effectiveProject?.let { project ->
+            coordinator.loadManifest(project, provenance = effectiveManifestProvenance)
+        }
+    }
+
+    val reconcilePreview = remember(
+        coordinator,
+        effectiveProject,
+        verifiedManifest,
+        effectiveManifestProvenance,
+        region,
+        agentPosition,
+        manifestStore,
+        accountScope,
         sceneRevision,
     ) {
         effectiveProject?.let { project ->
-            val manifest = coordinator.loadManifest(project, provenance = effectiveManifestProvenance)
-            if (manifest != null) {
+            if (verifiedManifest != null) {
                 coordinator.planReconciliation(
                     project = project,
-                    manifest = manifest,
+                    manifest = verifiedManifest,
                     provenance = effectiveManifestProvenance,
                 )
             } else {
@@ -343,32 +361,75 @@ internal fun RezStudioPlanWizardDialog(
     val hasRenderMaterialsCapability = remember(capabilities) {
         rezSession.hasRenderMaterialsCapability
     }
-    val preflight = remember(
+    val uploadPlan = remember(
         effectiveProject,
-        reconcilePreview,
+        hasModifyMaterialParamsCapability,
+        hasRenderMaterialsCapability,
+    ) {
+        effectiveProject?.planAssetUploads(
+            includePbrMaterials = hasModifyMaterialParamsCapability,
+            includeLegacyMaterials = hasRenderMaterialsCapability,
+        )
+    }
+    val unpromotedUploadableAssetCount = remember(uploadPlan, verifiedManifest) {
+        if (uploadPlan == null) {
+            0
+        } else {
+            val promotedTextures = verifiedManifest?.promotedTextureUuids().orEmpty()
+            val promotedMaterials = verifiedManifest?.promotedMaterialUuids().orEmpty()
+            uploadPlan.textureIds.count { it !in promotedTextures } +
+                uploadPlan.materialIds.count { it !in promotedMaterials }
+        }
+    }
+    val quoteRequestKey = remember(
+        effectiveProject,
+        effectiveManifestProvenance,
+        region,
+        uploadLocalTextures,
+        hasModifyMaterialParamsCapability,
+        hasRenderMaterialsCapability,
+        connectionState,
+        unpromotedUploadableAssetCount,
+    ) {
+        StudioPlanQuoteRequestKey(
+            project = effectiveProject,
+            provenance = effectiveManifestProvenance,
+            regionIdentity = canonicalRegionIdentity(region),
+            uploadLocalTextures = uploadLocalTextures,
+            hasModifyMaterialParamsCapability = hasModifyMaterialParamsCapability,
+            hasRenderMaterialsCapability = hasRenderMaterialsCapability,
+            connectionState = connectionState,
+            unpromotedAssetCount = unpromotedUploadableAssetCount,
+        )
+    }
+    val activeQuoteSummary = quoteSummary?.takeIf { quoteSummaryKey == quoteRequestKey }
+
+    val preflight = remember(
+        coordinator,
+        effectiveProject,
+        verifiedManifest,
+        effectiveManifestProvenance,
         connectionState,
         parcel,
         region,
+        agentPosition,
         activeGroupId,
         groups,
         capabilities,
+        sceneRevision,
         rlvaAllowsRez,
+        rezSession.rlvaAllowsRez,
+        rezSession.rlvaAllowsEdit,
         targetParcelBudget,
     ) {
         effectiveProject?.let { project ->
-            evaluateStudioProjectPreflight(
-                connectionState = connectionState,
-                parcel = parcel,
-                selfId = rezSession.selfId,
-                activeGroupId = activeGroupId,
-                groups = groups,
-                rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
+            coordinator.evaluatePreflight(
                 project = project,
-                requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
+                manifest = verifiedManifest,
+                provenance = effectiveManifestProvenance,
                 targetParcelBudget = targetParcelBudget,
-                hasModifyMaterialParamsCapability = rezSession.hasModifyMaterialParamsCapability,
-                hasRenderMaterialsCapability = rezSession.hasRenderMaterialsCapability,
-                hasObjectMediaCapability = rezSession.hasObjectMediaCapability,
+                rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
+                rlvaAllowsEdit = rezSession.rlvaAllowsEdit,
             )
         }
     }
@@ -380,12 +441,68 @@ internal fun RezStudioPlanWizardDialog(
         isQuoting = false
     }
 
-    LaunchedEffect(effectiveProject) {
-        cancelQuoteJob()
-        quoteSummary = null
+    fun startQuoteRequest(key: StudioPlanQuoteRequestKey) {
+        val project = key.project ?: return
+        if (isLoadingFile || isQueueing || isRunning) return
+        quoteJob?.cancel()
+        val requestToken = ++activeQuoteRequestToken
+        isQuoting = true
         quoteError = null
+        confirmUploadFee = false
+        quoteJob = scope.launch {
+            try {
+                val fresh = coordinator.quoteAssetUploads(
+                    project = project,
+                    provenance = key.provenance,
+                )
+                if (activeQuoteRequestToken != requestToken || quoteRequestKey != key) {
+                    return@launch
+                }
+                quoteSummary = fresh
+                quoteSummaryKey = key
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (activeQuoteRequestToken != requestToken || quoteRequestKey != key) {
+                    return@launch
+                }
+                quoteSummary = null
+                quoteSummaryKey = null
+                quoteError = resources.getString(
+                    R.string.world_build_rez_studio_plan_quote_error,
+                    e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
+                )
+            } finally {
+                if (activeQuoteRequestToken == requestToken) {
+                    quoteJob = null
+                    isQuoting = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(effectiveProject) {
         deleteRemovedPrims = false
         confirmInPlaceUpdates = false
+    }
+
+    LaunchedEffect(quoteRequestKey) {
+        cancelQuoteJob()
+        quoteSummary = null
+        quoteSummaryKey = null
+        quoteError = null
+        confirmUploadFee = false
+        if (
+            quoteRequestKey.project != null &&
+            quoteRequestKey.uploadLocalTextures &&
+            quoteRequestKey.unpromotedAssetCount > 0 &&
+            quoteRequestKey.connectionState == ConnectionState.CONNECTED &&
+            !isRunning &&
+            !isLoadingFile &&
+            !isQueueing
+        ) {
+            startQuoteRequest(quoteRequestKey)
+        }
     }
 
     fun clearSelectedProjectState() {
@@ -395,6 +512,9 @@ internal fun RezStudioPlanWizardDialog(
         importedFromExternalPicker = false
         bindExternalToExistingManifest = false
         confirmInPlaceUpdates = false
+        confirmUploadFee = false
+        quoteSummary = null
+        quoteSummaryKey = null
     }
 
     fun cancelFileLoad() {
@@ -411,7 +531,9 @@ internal fun RezStudioPlanWizardDialog(
                 cancelFileLoad()
                 cancelQuoteJob()
                 quoteSummary = null
+                quoteSummaryKey = null
                 quoteError = null
+                confirmUploadFee = false
                 // Only SAF-loaded documents are reloadable. A caller-supplied plan/project
                 // may have no backing file and is still retained by its caller/remember key.
                 if (importedFromExternalPicker || (hadPendingFileLoad && effectiveProject == null)) {
@@ -430,7 +552,9 @@ internal fun RezStudioPlanWizardDialog(
         cancelFileLoad()
         cancelQuoteJob()
         quoteSummary = null
+        quoteSummaryKey = null
         quoteError = null
+        confirmUploadFee = false
         val requestToken = activeFileLoadToken
         isLoadingFile = true
         loadError = null
@@ -641,11 +765,20 @@ internal fun RezStudioPlanWizardDialog(
                     } else {
                         StudioBuildDeletionPolicy.UNTRACK_ONLY
                     }
+                    val approvedQuote = activeQuoteSummary
+                    val approvedFeeCap = if (uploadLocalTextures && unpromotedUploadableAssetCount > 0) {
+                        approvedQuote
+                            ?.takeIf { it.totalUploadPrice <= 0 || confirmUploadFee }
+                            ?.totalUploadPrice
+                    } else {
+                        null
+                    }
                     val result = coordinator.rezOrReconcileProject(
                         project = project,
                         uploadBundledAssets = uploadLocalTextures,
-                        prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
-                        prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
+                        prequotedTextureUploads = approvedQuote?.quotesByLocalId.orEmpty(),
+                        prequotedMaterialUploads = approvedQuote?.materialQuotesByLocalId.orEmpty(),
+                        approvedUploadFeeLinden = approvedFeeCap,
                         conflictResolution = conflictResolution,
                         deletionPolicy = deletionPolicy,
                         manifestProvenance = effectiveManifestProvenance,
@@ -714,7 +847,7 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning && !isLoadingFile && !isQueueing) {
             val queuedUploadLocalTextures = uploadLocalTextures
-            val queuedQuoteTotal = quoteSummary?.totalUploadPrice
+            val queuedQuoteTotal = if (confirmUploadFee) activeQuoteSummary?.totalUploadPrice else null
             isQueueing = true
             scope.launch {
                 try {
@@ -843,6 +976,14 @@ internal fun RezStudioPlanWizardDialog(
             } else {
                 val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
                 val inPlaceUpdatesApproved = updateInPlaceCount == 0 || confirmInPlaceUpdates
+                val uploadFeeReady = if (!uploadLocalTextures || unpromotedUploadableAssetCount == 0) {
+                    true
+                } else {
+                    activeQuoteSummary != null &&
+                        activeQuoteSummary.missingPayloadIds.isEmpty() &&
+                        activeQuoteSummary.missingMaterialPayloadIds.isEmpty() &&
+                        (activeQuoteSummary.totalUploadPrice <= 0 || confirmUploadFee)
+                }
                 {
                     ThemedButton(
                         onClick = { startRez(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) },
@@ -850,6 +991,7 @@ internal fun RezStudioPlanWizardDialog(
                         enabled = effectiveProject != null &&
                             preflight?.canRez == true &&
                             inPlaceUpdatesApproved &&
+                            uploadFeeReady &&
                             !isQuoting &&
                             !isLoadingFile &&
                             !isQueueing,
@@ -925,63 +1067,19 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val uploadPlan = remember(
-                    effectiveProject,
-                    hasModifyMaterialParamsCapability,
-                    hasRenderMaterialsCapability,
-                ) {
-                    effectiveProject.planAssetUploads(
-                        includePbrMaterials = hasModifyMaterialParamsCapability,
-                        includeLegacyMaterials = hasRenderMaterialsCapability,
-                    )
-                }
-                val totalUploadableAssets = uploadPlan.textureIds.size + uploadPlan.materialIds.size
-                if (totalUploadableAssets > 0) {
+                if (unpromotedUploadableAssetCount > 0) {
                     ThemedHorizontalDivider()
                     RezStudioPlanTexturesSection(
-                        referencedCount = totalUploadableAssets,
+                        referencedCount = unpromotedUploadableAssetCount,
                         uploadEnabled = uploadLocalTextures,
                         onUploadEnabledChange = { uploadLocalTextures = it },
                         isQuoting = isQuoting,
-                        quoteSummary = quoteSummary,
+                        quoteSummary = activeQuoteSummary,
                         quoteError = quoteError,
+                        uploadFeeApproved = confirmUploadFee,
+                        onUploadFeeApprovedChange = { confirmUploadFee = it },
                         canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && !isLoadingFile && !isQueueing,
-                        onRequestQuote = {
-                            if (isLoadingFile || isQueueing) return@RezStudioPlanTexturesSection
-                            val project = effectiveProject
-                            quoteJob?.cancel()
-                            val requestToken = ++activeQuoteRequestToken
-                            isQuoting = true
-                            quoteError = null
-                            quoteJob = scope.launch {
-                                try {
-                                    val fresh = coordinator.quoteAssetUploads(
-                                        project = project,
-                                        provenance = effectiveManifestProvenance,
-                                    )
-                                    if (activeQuoteRequestToken != requestToken || effectiveProject != project) {
-                                        return@launch
-                                    }
-                                    quoteSummary = fresh
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    if (activeQuoteRequestToken != requestToken || effectiveProject != project) {
-                                        return@launch
-                                    }
-                                    quoteSummary = null
-                                    quoteError = resources.getString(
-                                        R.string.world_build_rez_studio_plan_quote_error,
-                                        e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
-                                    )
-                                } finally {
-                                    if (activeQuoteRequestToken == requestToken) {
-                                        quoteJob = null
-                                        isQuoting = false
-                                    }
-                                }
-                            }
-                        },
+                        onRequestQuote = { startQuoteRequest(quoteRequestKey) },
                     )
                 }
             }
@@ -1260,6 +1358,19 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
             blocker.updateCount,
             blocker.updateCount,
         )
+
+    is StudioPlanPreflightBlocker.UploadFeeQuoteRequired ->
+        pluralStringResource(
+            R.plurals.world_build_rez_studio_plan_blocker_upload_fee_quote,
+            blocker.unquotedAssetCount,
+            blocker.unquotedAssetCount,
+        )
+
+    is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
+        stringResource(
+            R.string.world_build_rez_studio_plan_blocker_upload_fee_approval,
+            blocker.quotedUploadFeeLinden,
+        )
 }
 
 @Composable
@@ -1386,6 +1497,8 @@ private fun RezStudioPlanTexturesSection(
     isQuoting: Boolean,
     quoteSummary: StudioPlanTextureQuoteSummary?,
     quoteError: String?,
+    uploadFeeApproved: Boolean,
+    onUploadFeeApprovedChange: (Boolean) -> Unit,
     canQuote: Boolean,
     onRequestQuote: () -> Unit,
 ) {
@@ -1451,6 +1564,27 @@ private fun RezStudioPlanTexturesSection(
                             modifier = Modifier.testTag("rez_studio_plan_quote_total"),
                         )
                     }
+                }
+                if (
+                    !isQuoting &&
+                    quoteSummary != null &&
+                    quoteSummary.missingPayloadIds.isEmpty() &&
+                    quoteSummary.missingMaterialPayloadIds.isEmpty() &&
+                    quoteSummary.totalUploadPrice > 0
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(
+                            R.string.world_build_rez_studio_plan_approve_upload_fee_toggle,
+                            quoteSummary.totalUploadPrice,
+                        ),
+                        summary = stringResource(
+                            R.string.world_build_rez_studio_plan_approve_upload_fee_toggle_summary,
+                            quoteSummary.totalUploadPrice,
+                        ),
+                        checked = uploadFeeApproved,
+                        onCheckedChange = onUploadFeeApprovedChange,
+                        modifier = Modifier.testTag("rez_studio_plan_approve_upload_fee_toggle"),
+                    )
                 }
             }
         }
@@ -1949,6 +2083,17 @@ internal fun stageOfflineOutboxBuild(
         )
     }
 }
+
+private data class StudioPlanQuoteRequestKey(
+    val project: PrimforgeProject?,
+    val provenance: StudioBuildManifestProvenance,
+    val regionIdentity: String,
+    val uploadLocalTextures: Boolean,
+    val hasModifyMaterialParamsCapability: Boolean,
+    val hasRenderMaterialsCapability: Boolean,
+    val connectionState: ConnectionState,
+    val unpromotedAssetCount: Int,
+)
 
 private sealed interface StudioPlanOrOxpRead {
     data class Pfs(val project: PrimforgeProject) : StudioPlanOrOxpRead
