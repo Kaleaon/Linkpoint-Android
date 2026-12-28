@@ -76,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -489,14 +488,14 @@ internal fun ResidentPickerDialog(
                             }
                         },
                         leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(rowEnabled)
-                            .testTag("inventory_share_recipient_${option.id}")
-                            .audioClickable(enabled = rowEnabled, role = Role.Button) {
-                                selectRecipient(option)
-                            },
+                            .testTag("inventory_share_recipient_${option.id}"),
+                        enabled = rowEnabled,
+                        role = Role.Button,
+                        onClick = {
+                            selectRecipient(option)
+                        },
                     )
                 }
             }

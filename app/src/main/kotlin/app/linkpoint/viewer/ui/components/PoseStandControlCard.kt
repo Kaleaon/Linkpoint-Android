@@ -112,6 +112,10 @@ fun PoseStandControlCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
+                            .themedInteractiveState(
+                                interactionSource = toggleInteractionSource,
+                                shape = look.chipShape,
+                            )
                             .audioToggleable(
                                 value = poseStand.active,
                                 interactionSource = toggleInteractionSource,
@@ -165,6 +169,10 @@ fun PoseStandControlCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .linkpointFocusRingIndicator(autoStandInteractionSource, shape = autoStandShape)
                             .clip(autoStandShape)
+                            .themedInteractiveState(
+                                interactionSource = autoStandInteractionSource,
+                                shape = autoStandShape,
+                            )
                             .audioToggleable(
                                 value = poseStand.autoStandOnShapeStudio,
                                 interactionSource = autoStandInteractionSource,
@@ -212,6 +220,10 @@ fun PoseStandControlCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)
+                            .themedInteractiveState(
+                                interactionSource = chipInteractionSource,
+                                shape = look.chipShape,
+                            )
                             .audioSelectable(
                                 selected = isSelected,
                                 interactionSource = chipInteractionSource,

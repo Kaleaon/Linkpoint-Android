@@ -672,12 +672,12 @@ internal fun DanceSyncInviteNearbyDialog(
                         headlineContent = {
                             Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) {
-                                onInvite(avatar.id, displayName)
-                                onDismiss()
-                            }
-                            .testTag("ao_dance_invite_peer_${avatar.id}"),
+                        modifier = Modifier.testTag("ao_dance_invite_peer_${avatar.id}"),
+                        role = Role.Button,
+                        onClick = {
+                            onInvite(avatar.id, displayName)
+                            onDismiss()
+                        },
                     )
                 }
             }

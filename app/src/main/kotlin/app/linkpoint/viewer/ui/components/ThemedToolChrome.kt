@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -1340,9 +1341,18 @@ internal fun PanelChromeHeader(
         null
     }
     val interactiveHeaderModifier = if (isCollapsible) {
+        val headerInteractionSource = remember { MutableInteractionSource() }
+        val headerShape = LocalLinkpointLook.current.tileShape
         Modifier
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointFocusRingIndicator(headerInteractionSource, shape = headerShape)
+            .themedInteractiveState(
+                interactionSource = headerInteractionSource,
+                shape = headerShape,
+            )
             .audioClickable(
+                interactionSource = headerInteractionSource,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = toggleLabel,
                 sound = if (playToggleSound) {

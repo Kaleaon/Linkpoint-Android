@@ -224,6 +224,8 @@ fun ThemedLabeledSlider(
                     if (useValuePill) {
                         val pillCd = stringResource(R.string.shell_slider_value_pill_cd, label, formattedValue)
                         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
+                        val pillInteractionSource = remember { MutableInteractionSource() }
+                        val pillShape = MaterialTheme.shapes.small
                         val pillTagModifier = if (testTagPrefix != null) {
                             Modifier.testTag("${testTagPrefix}_value_pill")
                         } else {
@@ -238,8 +240,16 @@ fun ThemedLabeledSlider(
                                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                                 )
                                 .then(pillTagModifier)
+                                .linkpointFocusRingIndicator(pillInteractionSource, shape = pillShape)
+                                .themedInteractiveState(
+                                    interactionSource = pillInteractionSource,
+                                    enabled = enabled,
+                                    shape = pillShape,
+                                )
                                 // ui-audio-primitive: AccessibleHoldButton wraps combinedClickable with UI audio
                                 .combinedClickable(
+                                    interactionSource = pillInteractionSource,
+                                    indication = LocalIndication.current,
                                     enabled = enabled,
                                     role = Role.Button,
                                     onClick = {
@@ -276,7 +286,7 @@ fun ThemedLabeledSlider(
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                shape = MaterialTheme.shapes.small,
+                                shape = pillShape,
                                 containerColor = cs.surfaceContainerLowest,
                                 borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
                             ) {
@@ -528,27 +538,27 @@ fun ThemedLabeledSlider(
                 // ThemedTextField's automatic soft-key tracking, but do not acquire a
                 // second world-focus handle from the composition local.
                 CompositionLocalProvider(LocalWorldInputController provides null) {
-                ThemedTextField(
-                    value = draftText,
-                    onValueChange = { next ->
-                        draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
-                    },
-                    accessibilityLabel = inputCd,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.labelMedium.copy(
-                        textAlign = TextAlign.Center,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
-                        allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { commitNumericDraft(explicitDismiss = true) },
-                    ),
-                    modifier = baseFieldModifier,
-                )
+                    ThemedTextField(
+                        value = draftText,
+                        onValueChange = { next ->
+                            draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
+                        },
+                        accessibilityLabel = inputCd,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.labelMedium.copy(
+                            textAlign = TextAlign.Center,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
+                            allowsNegative = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            allowsDecimal = numericInputConfig.mode == SliderNumericInputMode.SIGNED_METERS_2M,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { commitNumericDraft(explicitDismiss = true) },
+                        ),
+                        modifier = baseFieldModifier,
+                    )
                 }
             } else {
                 SliderNumericValueChip(
@@ -847,6 +857,11 @@ private fun SliderNumericValueChip(
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .themedInteractiveState(
+                    interactionSource = chipInteractionSource,
+                    enabled = enabled,
+                    shape = chipShape,
                 )
                 .linkpointFocusRingIndicator(chipInteractionSource, shape = chipShape),
         ) {

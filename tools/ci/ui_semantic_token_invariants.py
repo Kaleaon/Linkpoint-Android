@@ -383,6 +383,11 @@ class UiRatchetedTokenAllowlists:
     legacy_fixed_height_container_allowlist: Mapping[str, int]
     legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
+    legacy_raw_clickable_surface_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.legacy_raw_clickable_surface_allowlist is None:
+            object.__setattr__(self, "legacy_raw_clickable_surface_allowlist", {})
 
 
 _RATCHETED_ALLOWLIST_MAP_KEYS = (
@@ -394,6 +399,7 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_fixed_height_container_allowlist",
     "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
+    "legacy_raw_clickable_surface_allowlist",
 )
 
 
@@ -409,6 +415,7 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_fixed_height_container_allowlist={},
         legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
+        legacy_raw_clickable_surface_allowlist={},
     )
 
 
@@ -472,6 +479,7 @@ def load_ui_ratcheted_token_allowlists(
             legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
             legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
+            legacy_raw_clickable_surface_allowlist=parsed_maps["legacy_raw_clickable_surface_allowlist"],
         ),
         errors,
     )
@@ -3276,6 +3284,7 @@ def check_ui_semantic_token_invariants(
     observed_fixed_height: dict[str, list[str]] = {}
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
+    observed_raw_clickable_surfaces: dict[str, list[str]] = {}
 
     for rel_ui, source in ui_sources.items():
         display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
@@ -3620,6 +3629,22 @@ def check_ui_semantic_token_invariants(
         if override_hits:
             observed_inline_spacing_overrides[rel_ui] = override_hits
 
+        # Interactive state guardrails: zero raw click modifiers on SafeListItem,
+        # zero missing themedInteractiveState in audited shared component wrappers,
+        # and ratcheted legacy raw clickable ThemedSurface / ThemedCard allowlist.
+        violations.extend(find_raw_clickable_safe_list_item_violations(source, display))
+        violations.extend(
+            find_shared_component_missing_themed_interactive_state_violations(
+                source, display, rel_ui=rel_ui
+            )
+        )
+        raw_surface_hits = find_raw_clickable_themed_surface_or_card_violations(source, display)
+        if raw_surface_hits:
+            if rel_ui.startswith("components/"):
+                violations.extend(raw_surface_hits)
+            else:
+                observed_raw_clickable_surfaces[rel_ui] = raw_surface_hits
+
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
     if widgets_dir.is_dir():
@@ -3730,6 +3755,16 @@ def check_ui_semantic_token_invariants(
             allowlist_name="inline_spacing_override_allowlist",
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+    violations.extend(
+        _evaluate_ratcheted_count_map(
+            observed_raw_clickable_surfaces,
+            ratcheted_allowlists.legacy_raw_clickable_surface_allowlist,
+            allowlist_name="legacy_raw_clickable_surface_allowlist",
+            label="raw clickable ThemedSurface/ThemedCard without themedInteractiveState",
+            display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
         )
     )
@@ -4017,3 +4052,124 @@ def find_wear_semantic_token_violations(source: str, rel_path: str) -> list[str]
             )
 
     return violations
+
+
+_RAW_INTERACTIVE_MODIFIER_RE = re.compile(
+    r"\.\s*(?:audioClickable|clickable|audioToggleable|toggleable|audioSelectable|selectable|audioCombinedClickable|combinedClickable)\s*\("
+)
+_SAFE_LIST_ITEM_CALL_RE = re.compile(r"\bSafeListItem\s*\(")
+_THEMED_SURFACE_OR_CARD_CALL_RE = re.compile(r"\b(ThemedSurface|ThemedCard)\s*\(")
+_MODIFIER_NAMED_ARG_RE = re.compile(r"^\s*modifier\s*=\s*(.*)$", re.DOTALL)
+
+# Audited shared component wrappers that must wire themedInteractiveState (or clickable ThemedSurface).
+SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES = frozenset(
+    {
+        "components/ThemedSegmentedSubViewBar.kt",
+        "components/AccessiblePrecisionSliders.kt",
+        "components/AccessibleToggleAndMenuControls.kt",
+        "components/ParcelAudioBar.kt",
+        "components/ThemedToolChrome.kt",
+        "components/TeleportHistoryDropdown.kt",
+        "components/QuickReplyToastHost.kt",
+        "components/PoseStandControlCard.kt",
+    }
+)
+
+
+def _find_matching_paren_masked(masked: str, open_idx: int) -> int:
+    depth = 0
+    for pos in range(open_idx, len(masked)):
+        ch = masked[pos]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return pos
+    return -1
+
+
+def _extract_modifier_arg_from_call(args_masked: str) -> str:
+    depth_p = depth_b = depth_s = 0
+    start = 0
+    parts: list[str] = []
+    for idx, ch in enumerate(args_masked):
+        if ch == "(":
+            depth_p += 1
+        elif ch == ")":
+            depth_p -= 1
+        elif ch == "{":
+            depth_b += 1
+        elif ch == "}":
+            depth_b -= 1
+        elif ch == "[":
+            depth_s += 1
+        elif ch == "]":
+            depth_s -= 1
+        elif ch == "," and depth_p == 0 and depth_b == 0 and depth_s == 0:
+            parts.append(args_masked[start:idx])
+            start = idx + 1
+    parts.append(args_masked[start:])
+    for part in parts:
+        match = _MODIFIER_NAMED_ARG_RE.match(part)
+        if match is not None:
+            return match.group(1)
+    return ""
+
+
+def find_raw_clickable_safe_list_item_violations(source: str, rel_path: str) -> list[str]:
+    """Flag SafeListItem(...) calls attaching raw click/toggle/select modifiers without themedInteractiveState."""
+    if "SafeListItem" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _SAFE_LIST_ITEM_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        modifier_arg = _extract_modifier_arg_from_call(masked[match.end() : close_idx])
+        if _RAW_INTERACTIVE_MODIFIER_RE.search(modifier_arg) and "themedInteractiveState" not in modifier_arg:
+            line_no = masked.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: SafeListItem attaches raw click/toggle/select modifier without "
+                f"themedInteractiveState (pass onClick = ... to SafeListItem or wire themedInteractiveState)"
+            )
+    return violations
+
+
+def find_raw_clickable_themed_surface_or_card_violations(source: str, rel_path: str) -> list[str]:
+    """Flag ThemedSurface/ThemedCard calls attaching raw click/toggle/select modifiers without themedInteractiveState."""
+    if "ThemedSurface" not in source and "ThemedCard" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _THEMED_SURFACE_OR_CARD_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        modifier_arg = _extract_modifier_arg_from_call(masked[match.end() : close_idx])
+        if _RAW_INTERACTIVE_MODIFIER_RE.search(modifier_arg) and "themedInteractiveState" not in modifier_arg:
+            line_no = masked.count("\n", 0, match.start()) + 1
+            surface_name = match.group(1)
+            violations.append(
+                f"{rel_path}:{line_no}: {surface_name} attaches raw click/toggle/select modifier without "
+                f"themedInteractiveState (use clickable {surface_name}(onClick = ...) or wire themedInteractiveState)"
+            )
+    return violations
+
+
+def find_shared_component_missing_themed_interactive_state_violations(
+    source: str,
+    rel_path: str,
+    *,
+    rel_ui: str,
+) -> list[str]:
+    """Verify audited shared interactive component wrappers wire themedInteractiveState."""
+    if rel_ui not in SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "themedInteractiveState(" not in masked:
+        return [
+            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
+        ]
+    return []

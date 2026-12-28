@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
@@ -843,6 +846,7 @@ private fun ParcelAudioBarActionButton(
     }
 
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -852,9 +856,15 @@ private fun ParcelAudioBarActionButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .themedEnabledState(enabled)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -863,6 +873,8 @@ private fun ParcelAudioBarActionButton(
                     },
                 )
                 .audioClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Button,
                     sound = null,
@@ -965,6 +977,7 @@ private fun ParcelAudioToggleButton(
     val look = LocalLinkpointLook.current
     val shape = look.buttonShape
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -974,8 +987,14 @@ private fun ParcelAudioToggleButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = true,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -985,6 +1004,8 @@ private fun ParcelAudioToggleButton(
                 )
                 .audioToggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     sound = { null },
                     onValueChange = { _ -> onToggle() },

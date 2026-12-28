@@ -153,6 +153,8 @@ fun Modifier.audioCombinedClickable(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     longClickSound: UiInteractionSound? = sound,
     hapticEffect: HapticEffect? = null,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = null,
     onClick: () -> Unit,
 ): Modifier {
     require(onClickLabel.isNotBlank()) {
@@ -174,35 +176,52 @@ fun Modifier.audioCombinedClickable(
             handler()
         }
     }
-    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
-    val base = this.combinedClickable(
-        enabled = enabled,
-        onClickLabel = onClickLabel,
-        role = role,
-        onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
-        onLongClick = wrappedLongClick,
-        onDoubleClick = onDoubleClick?.let { handler ->
-            {
-                if (sound != null) {
-                    performUiAudio(sound)
-                }
-                if (hapticEffect != null) {
-                    performHaptic(hapticEffect)
-                }
-                handler()
-            }
-        },
-        hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
-        onClick = {
+    val wrappedDoubleClick: (() -> Unit)? = onDoubleClick?.let { handler ->
+        {
             if (sound != null) {
                 performUiAudio(sound)
             }
             if (hapticEffect != null) {
                 performHaptic(hapticEffect)
             }
-            onClick()
-        },
-    )
+            handler()
+        }
+    }
+    val wrappedOnClick: () -> Unit = {
+        if (sound != null) {
+            performUiAudio(sound)
+        }
+        if (hapticEffect != null) {
+            performHaptic(hapticEffect)
+        }
+        onClick()
+    }
+    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
+    val base = if (interactionSource != null || indication != null) {
+        this.combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
+            onLongClick = wrappedLongClick,
+            onDoubleClick = wrappedDoubleClick,
+            hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
+            onClick = wrappedOnClick,
+        )
+    } else {
+        this.combinedClickable(
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onLongClickLabel = if (wrappedLongClick != null) onLongClickLabel else null,
+            onLongClick = wrappedLongClick,
+            onDoubleClick = wrappedDoubleClick,
+            hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
+            onClick = wrappedOnClick,
+        )
+    }
     return if (enabled && wrappedLongClick != null && !onLongClickLabel.isNullOrBlank()) {
         base.semantics {
             customActions = listOf(

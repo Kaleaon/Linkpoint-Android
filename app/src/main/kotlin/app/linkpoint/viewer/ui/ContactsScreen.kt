@@ -589,7 +589,8 @@ internal fun ContactsScreen(
                                                             }
                                                         }
                                                     },
-                                                    modifier = Modifier.audioClickable(role = Role.Button) { editing = c },
+                                                    role = Role.Button,
+                                                    onClick = { editing = c },
                                                 )
                                                 ThemedFlowActionRow(
                                                     modifier = Modifier.padding(

@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -520,19 +519,20 @@ fun AttachmentPointPickerDialog(
                                 )
                             }
                         },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(pointEnabled)
-                            .audioClickable(enabled = pointEnabled, role = Role.Button) {
-                                if (!pointEnabled) return@audioClickable
-                                if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
-                                    pendingReplacePoint = ptId to ptName
-                                } else {
-                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
-                                    onSelect(encoded, ptName, addMode)
-                                }
-                            }
                             .testTag("attach_picker_point_$ptId"),
+                        enabled = pointEnabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (!pointEnabled) return@SafeListItem
+                            if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
+                                pendingReplacePoint = ptId to ptName
+                            } else {
+                                val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                                onSelect(encoded, ptName, addMode)
+                            }
+                        },
                     )
                 }
             }

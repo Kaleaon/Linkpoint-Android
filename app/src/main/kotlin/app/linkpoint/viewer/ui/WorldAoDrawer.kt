@@ -722,15 +722,14 @@ fun WorldAoDrawer(
                                         )
                                     }
                                 },
-                                modifier =
-                                Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        when (animPickerTarget) {
-                                            AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
-                                            AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
-                                        }
-                                        showAnimPicker = false
-                                    },
+                                role = Role.Button,
+                                onClick = {
+                                    when (animPickerTarget) {
+                                        AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
+                                        AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
+                                    }
+                                    showAnimPicker = false
+                                },
                             )
                         }
                     }
@@ -827,29 +826,30 @@ fun WorldAoDrawer(
                                 folderName?.let { folder ->
                                     { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 },
-                                modifier = Modifier
-                                    .themedEnabledState(!importingNotecard)
-                                    .audioClickable(enabled = !importingNotecard, role = Role.Button) {
-                                        scope.launch {
-                                            importingNotecard = true
-                                            importError = null
-                                            try {
-                                                val res = host.importZhaoAoNotecard(item)
-                                                showNotecardPicker = false
-                                                importResult = res
-                                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                importError = e.toUserFacingError(
-                                                    context = context,
-                                                    fallbackMessage = genericImportError,
-                                                    logTag = "WorldAoDrawer",
-                                                )
-                                            } finally {
-                                                importingNotecard = false
-                                            }
+                                modifier = Modifier.themedEnabledState(!importingNotecard),
+                                enabled = !importingNotecard,
+                                role = Role.Button,
+                                onClick = {
+                                    scope.launch {
+                                        importingNotecard = true
+                                        importError = null
+                                        try {
+                                            val res = host.importZhaoAoNotecard(item)
+                                            showNotecardPicker = false
+                                            importResult = res
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            importError = e.toUserFacingError(
+                                                context = context,
+                                                fallbackMessage = genericImportError,
+                                                logTag = "WorldAoDrawer",
+                                            )
+                                        } finally {
+                                            importingNotecard = false
                                         }
-                                    },
+                                    }
+                                },
                             )
                         }
                     }

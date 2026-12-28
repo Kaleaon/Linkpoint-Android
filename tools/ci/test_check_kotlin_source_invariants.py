@@ -3457,6 +3457,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
             allowlists.legacy_fixed_height_container_allowlist,
             allowlists.legacy_ungated_multi_button_row_allowlist,
+            allowlists.legacy_raw_clickable_surface_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -3732,6 +3733,96 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_raw_clickable_safe_list_item_and_surface_guardrails(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiRatchetedTokenAllowlists,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_raw_clickable_safe_list_item_violations,
+            find_raw_clickable_themed_surface_or_card_violations,
+            find_shared_component_missing_themed_interactive_state_violations,
+        )
+
+        offending_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        modifier = Modifier.audioClickable(role = Role.Button) { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(len(find_raw_clickable_safe_list_item_violations(offending_row, "Sample.kt")), 1)
+
+        clean_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        role = Role.Button,\n"
+            "        onClick = { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(find_raw_clickable_safe_list_item_violations(clean_row, "Sample.kt"), [])
+
+        clean_toggle_row = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    SafeListItem(\n"
+            "        headlineContent = { Text(\"A\") },\n"
+            "        modifier = Modifier\n"
+            "            .themedInteractiveState(interactionSource = src)\n"
+            "            .audioToggleable(value = true, interactionSource = src, indication = null) { },\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(find_raw_clickable_safe_list_item_violations(clean_toggle_row, "Sample.kt"), [])
+
+        offending_surface = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    ThemedSurface(\n"
+            "        modifier = Modifier.audioClickable(role = Role.Button) { },\n"
+            "    ) { }\n"
+            "    ThemedCard(\n"
+            "        modifier = Modifier.audioSelectable(selected = true) { },\n"
+            "    ) { }\n"
+            "}\n"
+        )
+        self.assertEqual(len(find_raw_clickable_themed_surface_or_card_violations(offending_surface, "Sample.kt")), 2)
+
+        missing_shared = find_shared_component_missing_themed_interactive_state_violations(
+            "package app.linkpoint.viewer.ui.components\nfun Bar() = Unit\n",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt",
+            rel_ui="components/ParcelAudioBar.kt",
+        )
+        self.assertEqual(len(missing_shared), 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            allowlists = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+                legacy_raw_clickable_surface_allowlist={"LegacyScreen.kt": 1},
+            )
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {"LegacyScreen.kt": offending_surface},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+                ratcheted_allowlists=allowlists,
+            )
+            budget_hits = [v for v in violations if "legacy_raw_clickable_surface_allowlist" in v]
+            self.assertTrue(budget_hits, f"Expected ratcheted budget overflow violation, got: {violations}")
 
 
 if __name__ == "__main__":

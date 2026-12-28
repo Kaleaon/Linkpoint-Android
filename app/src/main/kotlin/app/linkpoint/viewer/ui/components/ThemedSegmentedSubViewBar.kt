@@ -1707,7 +1707,13 @@ internal fun ThemedHairlineChipTab(
     role: Role? = null,
     onClickLabel: String? = null,
 ) {
+    val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
+    val drawInteractiveBorder = shouldDrawInteractiveBorderForTabStyle(
+        segStyle = look.segStyle,
+        isRetroBevel = look.usesRetroBevelChrome(),
+        isSkeuomorphBevel = look.usesSkeuomorphTactileBevel(),
+    )
     val isActive = checked ?: (selected == true)
     val interactionModifier = when {
         checked != null -> {
@@ -1785,6 +1791,12 @@ internal fun ThemedHairlineChipTab(
                 .clip(tokens.shape)
                 .background(tokens.containerColor)
                 .then(underlineModifier)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = tokens.shape,
+                    drawBorder = drawInteractiveBorder,
+                )
                 .then(interactionModifier)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             contentAlignment = Alignment.Center,

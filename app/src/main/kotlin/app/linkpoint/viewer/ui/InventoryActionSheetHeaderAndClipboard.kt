@@ -34,7 +34,6 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -172,7 +171,8 @@ internal fun InventoryActionSheetDestructiveActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            modifier = Modifier.audioClickable(role = Role.Button) { onMoveToTrash(target) },
+            role = Role.Button,
+            onClick = { onMoveToTrash(target) },
         )
     }
 
@@ -188,7 +188,8 @@ internal fun InventoryActionSheetDestructiveActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            modifier = Modifier.audioClickable(role = Role.Button) { onDeletePermanentlyRequest(target) },
+            role = Role.Button,
+            onClick = { onDeletePermanentlyRequest(target) },
         )
     }
 
@@ -204,7 +205,8 @@ internal fun InventoryActionSheetDestructiveActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            modifier = Modifier.audioClickable(role = Role.Button) { onEmptyTrashRequest() },
+            role = Role.Button,
+            onClick = { onEmptyTrashRequest() },
         )
     }
 
@@ -220,10 +222,10 @@ internal fun InventoryActionSheetDestructiveActions(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_empty_lost_and_found"),
+            role = Role.Button,
+            onClick = { onEmptyLostAndFoundRequest() },
         )
     }
 
@@ -309,10 +311,10 @@ internal fun InventoryChangeThumbnailActionRow(
             headlineContent = { Text(stringResource(R.string.inventory_action_change_thumbnail)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_change_thumbnail_subtitle)) },
             leadingContent = { Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onChangeThumbnail.invoke(target) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_change_thumbnail"),
+            role = Role.Button,
+            onClick = { onChangeThumbnail.invoke(target) },
         )
     }
 }
@@ -336,10 +338,10 @@ internal fun InventoryCopyToFolderActionRow(
         headlineContent = { Text(stringResource(copyLabelRes)) },
         supportingContent = { Text(stringResource(copySubtitleRes)) },
         leadingContent = { Icon(Icons.Filled.FolderCopy, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onClick)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_copy_item"),
+        role = Role.Button,
+        onClick = onClick,
     )
 }
 
@@ -372,10 +374,10 @@ internal fun InventoryClipboardActionSection(
             headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
             supportingContent = { Text(stringResource(copyClipboardSubtitleRes)) },
             leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_copy_clipboard"),
+            role = Role.Button,
+            onClick = { onCopyToClipboard(target.item) },
         )
     }
 
@@ -412,14 +414,15 @@ internal fun InventoryClipboardActionSection(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
                 supportingContent = { Text(copySummary) },
                 leadingContent = { Icon(LinkpointIcons.Action.Paste, contentDescription = null) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .themedEnabledState(pasteEnabled)
-                    .audioClickable(enabled = pasteEnabled, role = Role.Button) {
-                        onPasteIntoFolder(target.folder)
-                    }
                     .semantics { contentDescription = pasteCd }
                     .testTag("inventory_sheet_paste"),
+                enabled = pasteEnabled,
+                role = Role.Button,
+                onClick = {
+                    onPasteIntoFolder(target.folder)
+                },
             )
         }
 
@@ -442,14 +445,15 @@ internal fun InventoryClipboardActionSection(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
                 supportingContent = { Text(linkSummary) },
                 leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .themedEnabledState(pasteEnabled)
-                    .audioClickable(enabled = pasteEnabled, role = Role.Button) {
-                        onPasteLinkIntoFolder(target.folder)
-                    }
                     .semantics { contentDescription = pasteLinkCd }
                     .testTag("inventory_sheet_paste_as_link"),
+                enabled = pasteEnabled,
+                role = Role.Button,
+                onClick = {
+                    onPasteLinkIntoFolder(target.folder)
+                },
             )
         }
     }

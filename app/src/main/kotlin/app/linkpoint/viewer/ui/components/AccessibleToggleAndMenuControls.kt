@@ -129,8 +129,14 @@ fun MasterAudioMuteButton(
                     minHeight = minSize,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .clip(shape)
                 .background(colors.containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = true,
+                    shape = shape,
+                )
                 .then(
                     when {
                         isRetroBevel -> Modifier.retroBevelChrome(

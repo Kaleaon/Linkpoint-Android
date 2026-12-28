@@ -567,16 +567,14 @@ internal fun HeaderActionIcons(
                                     supportingContent = {
                                         Text(stringResource(R.string.dest_transactions_subtitle))
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(
-                                            role = Role.Button,
-                                            onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                                            sound = null,
-                                        ) {
-                                            showAccountHub = false
-                                            onOpenBalance()
-                                        }.testTag("account_hub_balance_button"),
+                                    modifier = Modifier.testTag("account_hub_balance_button"),
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        showAccountHub = false
+                                        onOpenBalance()
+                                    },
                                 )
                             }
                             if (showBalance && showAppearance) {
@@ -595,15 +593,13 @@ internal fun HeaderActionIcons(
                                     supportingContent = {
                                         Text(stringResource(R.string.more_settings_label))
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(
-                                            role = Role.Button,
-                                            sound = null,
-                                        ) {
-                                            showAccountHub = false
-                                            onOpenAppearance()
-                                        }.testTag("account_hub_appearance_button"),
+                                    modifier = Modifier.testTag("account_hub_appearance_button"),
+                                    role = Role.Button,
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        showAccountHub = false
+                                        onOpenAppearance()
+                                    },
                                 )
                             }
                         }
@@ -756,12 +752,12 @@ internal fun HeaderActionIcons(
                                         },
                                     )
                                 },
-                                modifier =
-                                Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        showAccountHub = false
-                                        showAltSwitcher = true
-                                    }.testTag("topbar_alt_switcher_button"),
+                                modifier = Modifier.testTag("topbar_alt_switcher_button"),
+                                role = Role.Button,
+                                onClick = {
+                                    showAccountHub = false
+                                    showAltSwitcher = true
+                                },
                             )
                             if (companionAlts.isNotEmpty()) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -779,12 +775,12 @@ internal fun HeaderActionIcons(
                                             stringResource(R.string.alt_monitor_topbar_badge_cd),
                                         )
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(role = Role.Button) {
-                                            showAccountHub = false
-                                            host.openAltMonitorSheet()
-                                        }.testTag("account_hub_alt_monitor_button"),
+                                    modifier = Modifier.testTag("account_hub_alt_monitor_button"),
+                                    role = Role.Button,
+                                    onClick = {
+                                        showAccountHub = false
+                                        host.openAltMonitorSheet()
+                                    },
                                 )
                             }
                         }

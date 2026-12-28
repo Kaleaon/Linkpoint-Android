@@ -7,6 +7,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 
 internal fun resolveTeleportHistoryTriggerBorder(
@@ -415,11 +418,22 @@ fun SearchableTeleportHistoryDropdown(
                                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }
                                     val ageLabel = formatRecentTeleportAge(entry.timestampMs, context = LocalContext.current)
+                                    val rowInteractionSource = remember(entry) { MutableInteractionSource() }
+                                    val rowShape = LocalLinkpointLook.current.tileShape
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .audioClickable(role = Role.Button) {
+                                            .linkpointFocusRingIndicator(rowInteractionSource, shape = rowShape)
+                                            .themedInteractiveState(
+                                                interactionSource = rowInteractionSource,
+                                                shape = rowShape,
+                                            )
+                                            .audioClickable(
+                                                interactionSource = rowInteractionSource,
+                                                indication = LocalIndication.current,
+                                                role = Role.Button,
+                                            ) {
                                                 searchQuery = ""
                                                 setExpanded(false)
                                                 onSelectEntry(entry)
