@@ -379,6 +379,12 @@ internal class WorldRendererFrameLoopDelegate(
                 return
             }
             if (renderer.beginFrame(extSc, frameTimeNanos)) {
+                framePacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = displayPowerMonitor.telemetry.value,
+                    bypassForCapture = capturingCubemap,
+                    decision = decision,
+                )?.let(renderer::setPresentationTime)
                 beginFrameBackoff.onBeginFrameAccepted()
                 consecutiveSkippedBeginFrames = 0L
                 val useNativeCompletionCallback = shouldUseNativeFirstFrameCallback(postProcessingSupported)
@@ -1190,7 +1196,7 @@ internal class WorldRendererFrameLoopDelegate(
                         val diffuseShScratch = localProbeDiffuseShScratch
                         for (candidateObj in activeLocalProbes) {
                             val params = candidateObj.reflectionProbe ?: continue
-                            if (params.isMirror || !params.isBox) continue
+                            if (params.isMirror) continue
                             val readyProbe = localProbeCapturePass.readyResultFor(candidateObj.localId) ?: continue
                             if (!session.scene.worldTransformInto(candidateObj, transformScratch)) continue
                             val probeWeight = if (candidateObj.localId == cameraProbeId) {
@@ -1220,6 +1226,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 maxMipLevel = maxMipLevel,
                                 iblIntensity = probeIblIntensity,
                                 weight = probeWeight,
+                                isSphere = !params.isBox,
                                 diffuseSh12 = probeDiffuseSh,
                             )
                             val _ = boundProbeIds.add(candidateObj.localId)
@@ -1916,6 +1923,12 @@ internal class WorldRendererFrameLoopDelegate(
                 return
             }
             if (renderer.beginFrame(sc, frameTimeNanos)) {
+                framePacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    telemetry = displayPowerMonitor.telemetry.value,
+                    bypassForCapture = capturingCubemap,
+                    decision = decision,
+                )?.let(renderer::setPresentationTime)
                 renderedFrameCount++
                 beginFrameBackoff.onBeginFrameAccepted()
                 consecutiveSkippedBeginFrames = 0L
@@ -2372,38 +2385,6 @@ internal class WorldRendererFrameLoopDelegate(
                 applyPostFrameGovernorResult(frameResult)
             }
             updateFpsStatsWindow(frameTimeNanos)
-        }
-    }
-
-    private fun applyPostFrameGovernorResult(
-        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
-    ) {
-        with(host) {
-            PostFrameGovernorReconciliation.apply(
-                frameResult = frameResult,
-                lastBudgetAllowSecondaryMaps = lastBudgetAllowSecondaryMaps,
-                onVsyncDirty = { vsyncDirty = true },
-                onDynamicResDirty = { dynamicResDirty = true },
-                onSunShadowsDirty = { sunShadowsDirty = true },
-                onQualityPostDirty = { qualityPostDirty = true },
-                onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
-                    lastBudgetAllowSecondaryMaps = allowSecondaryMaps
-                    staticInstancePool.destroyAll()
-                    forceSync = true
-                    hudRenderer.invalidateTextures()
-                },
-                onBudgetTierChanged = {
-                    hudRenderer.invalidateTextures()
-                    lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
-                        previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
-                        userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
-                        avatarComplexityScale = frameResult.budget.avatarComplexityScale,
-                        deviceTier = deviceTier,
-                    ) {
-                        forceSync = true
-                    }
-                },
-            )
         }
     }
 

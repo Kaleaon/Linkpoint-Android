@@ -811,6 +811,7 @@ internal fun ShellHeaderRow(
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
     collapseToSingleLine: Boolean = state.isCompactHeight,
     titleTransform: (String) -> String = { it },
+    subscreenTitleTransform: (String) -> String = { it },
     showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
@@ -830,7 +831,8 @@ internal fun ShellHeaderRow(
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
-    val effectiveTitleText = titleTransform(subscreenHeader?.title ?: titleText)
+    val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform)?.let(titleTransform)
+        ?: titleTransform(titleText)
     val effectiveSubtitleText = if (!showInlineSubtitle) {
         ""
     } else if (subscreenHeader != null) {

@@ -383,34 +383,47 @@ class ArCoreTierLightingAndTrimGuardTest {
         val trimMaterialModes = ArrayList<Boolean>()
         val destroyedTextures = ArrayList<String>()
 
+        val trimHost = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = textureLoadQueue.clearPendingAndInFlight()
+            override fun clearSceneGeometry() = Unit
+            override fun flushAndWait(reason: String): Boolean = true
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+            override fun destroyTexture(texture: String) {
+                val _ = destroyedTextures.add(texture)
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = trimMaterialModes.add(aggressive)
+            }
+
+            override fun reclaimRetiredMaterials() = Unit
+            override fun clearStagingPool() = Unit
+            override fun markSceneGeometryDirty() {
+                subjectGeometryDirty = true
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                if (!fromStoppedHandler && started && !paused && hasSwapChain) {
+                    frameRequests++
+                }
+            }
+        }
+
         lateinit var trimDispatcher: RenderThreadTrimDispatcher
         fun drainTrim(fromStoppedHandler: Boolean) {
             if (destroyed) return
             val tier = pendingTrim.consumeTier() ?: return
-            val _ = executeArSpatialInspectorTrim(
+            val _ = trimCoordinator.drainTrim(
                 tier = tier,
-                fromStoppedHandler = fromStoppedHandler,
-                hasVisibleActiveSurface = started && !paused && hasSwapChain,
-                trimCoordinator = trimCoordinator,
-                textureBudgetController = textureBudgetController,
+                host = trimHost,
                 textureLoadQueue = textureLoadQueue,
                 trimDispatcher = trimDispatcher,
-                cancelTextureLoad = { textureLoadQueue.clearPendingAndInFlight() },
-                clearSubjectGeometry = {},
-                flushAndWait = { true },
-                onBeforeDestroyTexture = {},
-                destroyTexture = { tex -> val _ = destroyedTextures.add(tex) },
-                trimMaterials = { aggressive -> val _ = trimMaterialModes.add(aggressive) },
-                reclaimRetiredMaterials = {},
-                clearStagingPool = {},
-                releaseScratchBuffers = {},
+                fromStoppedHandler = fromStoppedHandler,
                 onAggressiveTrimCompleted = {
                     arSessionActive = false
                     arHdrIndirectLightCleared = true
                     lightingDirty = true
                 },
-                markSceneGeometryDirty = { subjectGeometryDirty = true },
-                requestActiveFrame = { frameRequests++ },
             )
         }
 
@@ -476,31 +489,31 @@ class ArCoreTierLightingAndTrimGuardTest {
         var trimAttempts = 0
         var aggressiveCleanupCount = 0
 
+        val trimHost = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() = textureLoadQueue.clearPendingAndInFlight()
+            override fun clearSceneGeometry() = Unit
+            override fun flushAndWait(reason: String): Boolean = flushSucceeds
+            override fun onBeforeDestroyTexture(texture: String) = Unit
+            override fun destroyTexture(texture: String) = Unit
+            override fun trimMaterials(aggressive: Boolean) = Unit
+            override fun reclaimRetiredMaterials() = Unit
+            override fun clearStagingPool() = Unit
+            override fun markSceneGeometryDirty() = Unit
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) = Unit
+        }
+
         lateinit var trimDispatcher: RenderThreadTrimDispatcher
         fun drainTrim(fromStoppedHandler: Boolean) {
             if (destroyed) return
             val tier = pendingTrim.consumeTier() ?: return
             trimAttempts++
-            val _ = executeArSpatialInspectorTrim(
+            val _ = trimCoordinator.drainTrim(
                 tier = tier,
-                fromStoppedHandler = fromStoppedHandler,
-                hasVisibleActiveSurface = started && !paused && true,
-                trimCoordinator = trimCoordinator,
-                textureBudgetController = textureBudgetController,
+                host = trimHost,
                 textureLoadQueue = textureLoadQueue,
                 trimDispatcher = trimDispatcher,
-                cancelTextureLoad = { textureLoadQueue.clearPendingAndInFlight() },
-                clearSubjectGeometry = {},
-                flushAndWait = { flushSucceeds },
-                onBeforeDestroyTexture = {},
-                destroyTexture = {},
-                trimMaterials = {},
-                reclaimRetiredMaterials = {},
-                clearStagingPool = {},
-                releaseScratchBuffers = {},
+                fromStoppedHandler = fromStoppedHandler,
                 onAggressiveTrimCompleted = { aggressiveCleanupCount++ },
-                markSceneGeometryDirty = {},
-                requestActiveFrame = {},
             )
         }
 

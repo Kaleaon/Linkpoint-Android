@@ -10,6 +10,9 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +70,7 @@ interface StudioPlanRezSession : PrimRezSession {
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult
 
+    suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? = null
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = true
     suspend fun flushMaterialUpdates(): Boolean
@@ -159,6 +163,7 @@ interface StudioPlanRezSession : PrimRezSession {
 /** Direct adapter from a live [ViewerSession] to [StudioPlanRezSession]. */
 class ViewerSessionStudioPlanAdapter(
     private val session: ViewerSession,
+    private val materialFetcher: MaterialFetcher? = null,
 ) : StudioPlanRezSession {
     override val state: StateFlow<ConnectionState> get() = session.state
     override val parcel: StateFlow<ParcelInfo?> get() = session.parcel
@@ -211,6 +216,19 @@ class ViewerSessionStudioPlanAdapter(
         description = description,
         quote = quote,
     )
+
+    override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+        currentCoroutineContext().ensureActive()
+        val fetcher = materialFetcher ?: return null
+        fetcher.peek(assetId)?.let { return it }
+        val deferred = fetcher.request(assetId) ?: return null
+        return try {
+            deferred.await().getOrNull()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
 
     override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
 

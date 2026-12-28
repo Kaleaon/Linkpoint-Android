@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 private const val MAX_FOCUS_PILL_NAME_CHARS = 24
@@ -93,8 +94,7 @@ internal fun ShowFriendsOnlyHudBanner(
     val look = LocalLinkpointLook.current
     val actionColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     val bannerSurface = cs.hudOverlaySurface(look)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+    ThemedViewportOverlay(
         shape = look.badgeShape,
         containerColor = bannerSurface,
         contentColor = cs.onSurface,
@@ -166,8 +166,7 @@ internal fun WorldFrozenBanner(
     val look = LocalLinkpointLook.current
     val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     val bannerSurface = cs.hudOverlaySurface(look)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+    ThemedViewportOverlay(
         shape = look.badgeShape,
         containerColor = bannerSurface,
         contentColor = cs.onSurface,
@@ -297,8 +296,7 @@ internal fun WorldQuickTouchBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val bannerSurface = cs.hudOverlaySurface(look)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+    ThemedViewportOverlay(
         shape = MaterialTheme.shapes.small,
         containerColor = bannerSurface,
         contentColor = cs.onSurface,

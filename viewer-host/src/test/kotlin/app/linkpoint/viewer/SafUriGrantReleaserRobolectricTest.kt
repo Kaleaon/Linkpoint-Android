@@ -32,6 +32,8 @@ import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.data.saveLslPreprocessorConfig
+import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
@@ -93,16 +95,27 @@ class SafUriGrantReleaserRobolectricTest {
     private fun clearAllPersistedUriPermissions() {
         val cr = app.contentResolver
         for (perm in cr.persistedUriPermissions.toList()) {
-            val _ = runCatching {
-                cr.releasePersistableUriPermission(perm.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val flags = (if (perm.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (perm.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            if (flags != 0) {
+                val _ = runCatching {
+                    cr.releasePersistableUriPermission(perm.uri, flags)
+                }
             }
         }
     }
 
-    private fun createHost(prefsName: String): ViewerHost {
+    private fun createHost(
+        prefsName: String,
+        persistenceIoDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    ): ViewerHost {
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        return ViewerHost(app, Prefs(sp)).apply {
+        return ViewerHost(
+            app = app,
+            prefs = Prefs(sp),
+            persistenceIoDispatcher = persistenceIoDispatcher,
+        ).apply {
             toneRotationDispatcher = Dispatchers.Unconfined
         }
     }
@@ -111,8 +124,21 @@ class SafUriGrantReleaserRobolectricTest {
         app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
+    private fun persistWriteGrant(uri: Uri, includeRead: Boolean = false) {
+        val flags = if (includeRead) {
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        } else {
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        }
+        app.contentResolver.takePersistableUriPermission(uri, flags)
+    }
+
     private fun hasPersistedReadGrant(uri: Uri): Boolean = app.contentResolver.persistedUriPermissions.any { perm ->
         perm.uri == uri && perm.isReadPermission
+    }
+
+    private fun hasPersistedWriteGrant(uri: Uri): Boolean = app.contentResolver.persistedUriPermissions.any { perm ->
+        perm.uri == uri && perm.isWritePermission
     }
 
     private fun registerPersistedGrantToneProvider(authority: String = "app.linkpoint.test.saf"): File {
@@ -952,5 +978,184 @@ class SafUriGrantReleaserRobolectricTest {
             "CONSTRAINED profile localMeshCacheBytes must scale below legacy 16 MiB hardcoded cap",
             host.memoryBudgetProfile.localMeshCacheBytes < LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
         )
+    }
+
+    @Test
+    fun reconcileOrphanedReadGrantsReleasesOnlyUnreferencedReadOnlyGrantsAndPreservesAllOwnersAndWriteGrants() = runBlocking {
+        val host = createHost("saf_reconcile_owners_test")
+
+        val orphanMesh1 = "content://app.linkpoint.test.saf/orphan/mesh_1.dae".toUri()
+        val orphanMesh2 = "content://app.linkpoint.test.saf/orphan/mesh_2.gltf".toUri()
+        val notifToneUri = "content://app.linkpoint.test.saf/tones/im_active.ogg".toUri()
+        val incomingToneUri = "content://app.linkpoint.test.saf/tones/incoming_active.ogg".toUri()
+        val missedToneUri = "content://app.linkpoint.test.saf/tones/missed_active.ogg".toUri()
+        val updatesToneUri = "content://app.linkpoint.test.saf/tones/updates_active.ogg".toUri()
+        val rollbackHeldUri = "content://app.linkpoint.test.saf/tones/rollback_held.ogg".toUri()
+        val activeMeshUri = "content://app.linkpoint.test.saf/meshes/active.dae".toUri()
+        val lslFolderUri = "content://app.linkpoint.test.saf/tree/lsl_includes".toUri()
+        val readWriteUri = "content://app.linkpoint.test.saf/write/read_write_doc".toUri()
+        val writeOnlyUri = "content://app.linkpoint.test.saf/write/write_only_doc".toUri()
+
+        listOf(
+            orphanMesh1,
+            orphanMesh2,
+            notifToneUri,
+            incomingToneUri,
+            missedToneUri,
+            updatesToneUri,
+            rollbackHeldUri,
+            activeMeshUri,
+            lslFolderUri,
+        ).forEach(::persistReadGrant)
+        persistWriteGrant(readWriteUri, includeRead = true)
+        persistWriteGrant(writeOnlyUri, includeRead = false)
+
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, notifToneUri.toString())
+        host.setIncomingVoiceCallRingtone(incomingToneUri.toString())
+        host.setMissedVoiceCallTone(missedToneUri.toString())
+        host.setAppUpdatesTone(updatesToneUri.toString())
+        host.awaitPendingToneRotations()
+
+        val rollbackToken = Any()
+        host.safUriGrantReleaser.registerRollbackHold(rollbackToken, listOf(rollbackHeldUri.toString()))
+        val _ = host.localMeshController.registerLocalMesh(
+            displayName = "ActiveMesh",
+            sourceBytes = minimalColladaBytes(),
+            sourceFileName = "active.dae",
+            sourceUriString = activeMeshUri.toString(),
+        )
+        host.updateLslPreprocessorConfig {
+            LslPreprocessorConfig(enabled = true, localIncludeFolderUri = lslFolderUri.toString())
+        }
+
+        val releasedCount = host.safUriGrantReleaser.reconcileOrphanedReadGrants()
+
+        assertEquals(2, releasedCount)
+        assertFalse("Orphaned Local Mesh read grant 1 must be released", hasPersistedReadGrant(orphanMesh1))
+        assertFalse("Orphaned Local Mesh read grant 2 must be released", hasPersistedReadGrant(orphanMesh2))
+        assertTrue("Active IM notification tone grant must be retained", hasPersistedReadGrant(notifToneUri))
+        assertTrue("Active incoming call ringtone grant must be retained", hasPersistedReadGrant(incomingToneUri))
+        assertTrue("Active missed call tone grant must be retained", hasPersistedReadGrant(missedToneUri))
+        assertTrue("Active app updates tone grant must be retained", hasPersistedReadGrant(updatesToneUri))
+        assertTrue("Rollback-held tone grant must be retained", hasPersistedReadGrant(rollbackHeldUri))
+        assertTrue("Active Local Mesh grant must be retained", hasPersistedReadGrant(activeMeshUri))
+        assertTrue("Configured LSL include folder grant must be retained", hasPersistedReadGrant(lslFolderUri))
+        assertTrue("Read+write grant must be retained", hasPersistedReadGrant(readWriteUri))
+        assertTrue("Read+write grant write bit must be retained", hasPersistedWriteGrant(readWriteUri))
+        assertTrue("Write-only grant must be retained", hasPersistedWriteGrant(writeOnlyUri))
+        assertEquals(lslFolderUri.toString(), host.lslPreprocessorConfig.value.localIncludeFolderUri)
+        assertEquals(notifToneUri.toString(), host.notificationToneUris.value[BackgroundNotificationChannel.PRIVATE_IM])
+
+        host.safUriGrantReleaser.releaseRollbackHold(rollbackToken)
+        assertFalse("Rollback-held URI should release once hold is cleared", hasPersistedReadGrant(rollbackHeldUri))
+    }
+
+    @Test
+    fun reconcileOrphanedReadGrantsContinuesAfterSecurityAndIllegalArgumentExceptions() {
+        val securityFailUri = "content://app.linkpoint.test.saf/orphan/throws_security.dae".toUri()
+        val illegalArgFailUri = "content://app.linkpoint.test.saf/orphan/throws_illegal_arg.dae".toUri()
+        val healthyOrphan1 = "content://app.linkpoint.test.saf/orphan/healthy_1.dae".toUri()
+        val healthyOrphan2 = "content://app.linkpoint.test.saf/orphan/healthy_2.dae".toUri()
+
+        val sp = app.getSharedPreferences("saf_reconcile_error_isolation_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val attemptedUris = ArrayList<Uri>()
+        val faultyApp = object : Application() {
+            init {
+                attachBaseContext(app)
+            }
+
+            private val fakeResolver = object : ContentResolver(app) {
+                override fun getPersistedUriPermissions(): List<UriPermission> = app.contentResolver.persistedUriPermissions
+
+                override fun releasePersistableUriPermission(uri: Uri, modeFlags: Int) {
+                    val _ = attemptedUris.add(uri)
+                    when (uri) {
+                        securityFailUri -> throw SecurityException("provider revoked grant")
+                        illegalArgFailUri -> throw IllegalArgumentException("invalid uri")
+                        else -> app.contentResolver.releasePersistableUriPermission(uri, modeFlags)
+                    }
+                }
+            }
+
+            override fun getContentResolver(): ContentResolver = fakeResolver
+            override fun getApplicationContext(): Context = app
+        }
+
+        val host = ViewerHost(
+            app = faultyApp,
+            prefs = Prefs(sp),
+            persistenceIoDispatcher = Dispatchers.Unconfined,
+        )
+        listOf(securityFailUri, healthyOrphan1, illegalArgFailUri, healthyOrphan2).forEach(::persistReadGrant)
+
+        val releasedCount = host.safUriGrantReleaser.reconcileOrphanedReadGrants()
+
+        assertEquals(2, releasedCount)
+        assertTrue("SecurityException URI should have been attempted", securityFailUri in attemptedUris)
+        assertTrue("IllegalArgumentException URI should have been attempted", illegalArgFailUri in attemptedUris)
+        assertFalse("First healthy orphan must still be released", hasPersistedReadGrant(healthyOrphan1))
+        assertFalse("Second healthy orphan must still be released", hasPersistedReadGrant(healthyOrphan2))
+        assertTrue("Failing SecurityException URI remains untouched in shadow", hasPersistedReadGrant(securityFailUri))
+        assertTrue("Failing IllegalArgumentException URI remains untouched in shadow", hasPersistedReadGrant(illegalArgFailUri))
+    }
+
+    @Test
+    fun viewerHostStartupSchedulesOrphanedGrantReconciliationOnceAsyncOnIoDispatcher() = runBlocking {
+        val sp = app.getSharedPreferences("saf_startup_wiring_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+
+        val orphanedMeshUri = "content://app.linkpoint.test.saf/cold_launch/orphaned_mesh.dae".toUri()
+        val persistedToneUri = "content://app.linkpoint.test.saf/cold_launch/active_tone.ogg".toUri()
+        val persistedLslUri = "content://app.linkpoint.test.saf/tree/cold_launch_lsl".toUri()
+        val persistedWriteUri = "content://app.linkpoint.test.saf/cold_launch/write_doc".toUri()
+
+        // Simulate durable user preferences plus a Local Mesh grant leaked before process death.
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, persistedToneUri.toString())
+        prefs.saveLslPreprocessorConfig(
+            LslPreprocessorConfig(enabled = true, localIncludeFolderUri = persistedLslUri.toString()),
+        )
+        persistReadGrant(orphanedMeshUri)
+        persistReadGrant(persistedToneUri)
+        persistReadGrant(persistedLslUri)
+        persistWriteGrant(persistedWriteUri, includeRead = true)
+
+        val queuedIoBlocks = ArrayDeque<Runnable>()
+        val recordingIoDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                queuedIoBlocks.addLast(block)
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            prefs = prefs,
+            persistenceIoDispatcher = recordingIoDispatcher,
+        )
+
+        // Reconciliation must be scheduled off-thread without blocking ViewerHost initialization.
+        assertNotNull("Startup reconciliation job must be scheduled on ViewerHost init", host.safUriGrantReleaser.startupReconciliationJob)
+        assertTrue("Orphaned grant must not be released synchronously during ViewerHost init", hasPersistedReadGrant(orphanedMeshUri))
+        val initialQueuedCount = queuedIoBlocks.size
+        assertTrue("Expected at least one queued I/O task from ViewerHost startup", initialQueuedCount >= 1)
+
+        // Calling scheduleStartupReconciliation() again must be a no-op (runs once per ViewerHost instance).
+        val firstJob = host.safUriGrantReleaser.startupReconciliationJob
+        host.safUriGrantReleaser.scheduleStartupReconciliation()
+        assertEquals(firstJob, host.safUriGrantReleaser.startupReconciliationJob)
+        assertEquals(initialQueuedCount, queuedIoBlocks.size)
+
+        // Drain the queued I/O dispatcher tasks and await completion.
+        while (queuedIoBlocks.isNotEmpty()) {
+            queuedIoBlocks.removeFirst().run()
+        }
+        firstJob?.join()
+
+        assertFalse("Cold-launch reconciliation must release orphaned Local Mesh read grant", hasPersistedReadGrant(orphanedMeshUri))
+        assertTrue("Cold-launch reconciliation must retain persisted notification tone grant", hasPersistedReadGrant(persistedToneUri))
+        assertTrue("Cold-launch reconciliation must retain configured LSL include folder grant", hasPersistedReadGrant(persistedLslUri))
+        assertTrue("Cold-launch reconciliation must retain write-capable grant", hasPersistedReadGrant(persistedWriteUri))
+        assertTrue("Cold-launch reconciliation must retain write permission bit", hasPersistedWriteGrant(persistedWriteUri))
     }
 }
