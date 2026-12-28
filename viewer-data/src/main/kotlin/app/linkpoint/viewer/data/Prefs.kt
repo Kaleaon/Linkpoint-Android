@@ -714,6 +714,7 @@ class Prefs(
         internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
         const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
+        const val KEY_CACHED_GPU_MAX_TEXTURE_SIZE = "cached_gpu_max_texture_size"
         const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
@@ -1393,6 +1394,11 @@ class Prefs(
     override var cachedGpuRendererFingerprint: String
         get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
         set(v) = editPrefs { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
+
+    /** Cached EGL `GL_MAX_TEXTURE_SIZE` probed on this device, invalidated when `Build.FINGERPRINT` changes. */
+    override var cachedGpuMaxTextureSize: Int
+        get() = sp.getInt(KEY_CACHED_GPU_MAX_TEXTURE_SIZE, 0)
+        set(v) = editPrefs { putInt(KEY_CACHED_GPU_MAX_TEXTURE_SIZE, v) }
 
     /**
      * `Build.FINGERPRINT` recorded when a previous process exited with a native Filament Vulkan

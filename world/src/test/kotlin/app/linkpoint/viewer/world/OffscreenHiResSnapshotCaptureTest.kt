@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorSpace
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Unit tests for offscreen high-resolution Filament snapshot capture policy, resolution clamping,
@@ -491,5 +496,354 @@ class OffscreenHiResSnapshotCaptureTest {
         assertEquals(0, tracker.activeCount)
         assertTrue(abandonedHandle.isReleased)
         assertEquals(0, abandonedHandle.nativeReleaseCalls)
+    }
+
+    @Test
+    fun `decodeRgba8ToBitmap from direct ByteBuffer matches ARGB_8888 output for bottom-up and top-down inputs`() {
+        val width = 3
+        val height = 2
+        val rgba = byteArrayOf(
+            // Row 0
+            255.toByte(), 0, 0, 255.toByte(),
+            0, 255.toByte(), 0, 255.toByte(),
+            0, 0, 255.toByte(), 255.toByte(),
+            // Row 1
+            12, 34, 56, 255.toByte(),
+            200.toByte(), 150.toByte(), 100.toByte(), 255.toByte(),
+            255.toByte(), 255.toByte(), 255.toByte(), 128.toByte(),
+        )
+        // Allocate a direct ByteBuffer with a non-zero leading offset to verify slice/position safety.
+        val direct = ByteBuffer.allocateDirect(rgba.size + 8).order(ByteOrder.nativeOrder())
+        val _ = direct.position(8)
+        val _ = direct.put(rgba)
+        val _ = direct.position(8)
+
+        for (bottomUp in listOf(true, false)) {
+            val expected = OffscreenHiResSnapshotPolicy.decodeRgba8ToArgbPixels(
+                rgbaBytes = rgba,
+                width = width,
+                height = height,
+                isBottomUp = bottomUp,
+            )
+            val displayP3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+            val bitmap = OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+                rgbaBuffer = direct,
+                width = width,
+                height = height,
+                preferredColorSpace = displayP3,
+                isBottomUp = bottomUp,
+            )
+            try {
+                assertEquals(Bitmap.Config.ARGB_8888, bitmap.config)
+                assertEquals(displayP3, bitmap.colorSpace)
+                assertEquals("Direct buffer position must remain unchanged", 8, direct.position())
+                val actual = IntArray(width * height)
+                bitmap.getPixels(actual, 0, width, 0, 0, width, height)
+                for (i in expected.indices) {
+                    assertEquals("Pixel mismatch at index $i (isBottomUp=$bottomUp)", expected[i], actual[i])
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun `readback callback releases direct buffer reference before delivering bitmap to finishRequest`() {
+        val tracker = HdrCaptureResourceTracker<FakeOffscreenGpuResources>()
+        val handle = FakeOffscreenGpuResources()
+        tracker.track(handle)
+
+        var directBuffer: ByteBuffer? = ByteBuffer.allocateDirect(16)
+        var bufferWasNullDuringFinish = false
+
+        finishOffscreenSnapshotReadbackCallback(
+            cancelled = false,
+            destroyed = false,
+            teardownAbandoned = { false },
+            hasBuffer = directBuffer != null,
+            decodeBitmap = {
+                assertNotNull("Buffer must be present during decode", directBuffer)
+                "decoded-bitmap"
+            },
+            finishRequest = { bmp ->
+                assertEquals("decoded-bitmap", bmp)
+                bufferWasNullDuringFinish = directBuffer == null
+            },
+            clearBuffer = { directBuffer = null },
+            tracker = tracker,
+            handle = handle,
+            scheduleNativeCleanup = { it() },
+            releaseNative = { it.releaseNative() },
+        )
+
+        assertTrue("Direct readback buffer must be cleared before finishRequest runs", bufferWasNullDuringFinish)
+        assertNull(directBuffer)
+    }
+
+    @Test
+    fun `isRenderStateEligible gates offscreen capture on constrained tier, Battery Saver, and thermal throttling`() {
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+                started = true,
+                destroyed = false,
+                teardownAbandoned = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+                started = true,
+                destroyed = false,
+                teardownAbandoned = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                batterySaverActive = true,
+            ),
+        )
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+                started = true,
+                destroyed = false,
+                teardownAbandoned = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                thermalProtectionActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolve2dSnapshotSource falls back to PixelCopy on constrained tier, Battery Saver, and thermal throttling`() = runTest {
+        val fallbackBmp = createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        try {
+            val cases = listOf(
+                Triple(DeviceTier.CONSTRAINED, false, false),
+                Triple(DeviceTier.STANDARD, true, false),
+                Triple(DeviceTier.STANDARD, false, true),
+            )
+            for ((tier, batterySaver, thermal) in cases) {
+                var offscreenInvoked = false
+                val resolved = SnapshotCapture.resolve2dSnapshotSource(
+                    liveViewportWidth = 1080,
+                    liveViewportHeight = 1920,
+                    resolution = SnapshotResolution.CUSTOM,
+                    framingMode = SnapshotFramingMode.CROP,
+                    deviceTier = tier,
+                    customSize = CustomSnapshotSize(width = 2048, height = 2048, lockAspectRatio = false),
+                    showUiInSnapshot = false,
+                    maxOffscreenDimensionPx = 4096,
+                    offscreenCaptureProvider = { _, _ ->
+                        offscreenInvoked = true
+                        createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
+                    },
+                    fallbackPixelCopy = { fallbackBmp },
+                    batterySaverEnabled = batterySaver,
+                    thermalProtectionActive = thermal,
+                )
+                assertNotNull(resolved)
+                assertFalse("Offscreen provider must not run for ($tier, battery=$batterySaver, thermal=$thermal)", offscreenInvoked)
+                assertFalse(resolved!!.usedOffscreenCapture)
+                assertSame(fallbackBmp, resolved.bitmap)
+            }
+        } finally {
+            fallbackBmp.recycle()
+        }
+    }
+
+    @Test
+    fun `shouldStripHeavyPostProcessingForOffscreen strips on constrained RAM or high pixel counts`() {
+        val eightGib = 8L * 1024L * 1024L * 1024L
+        val fourGib = 4L * 1024L * 1024L * 1024L
+
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                renderWidth = 1920,
+                renderHeight = 1080,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                renderWidth = 2048,
+                renderHeight = 2048,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                renderWidth = 1280,
+                renderHeight = 720,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = fourGib,
+                isLowRamDevice = false,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                renderWidth = 1280,
+                renderHeight = 720,
+                deviceTier = DeviceTier.STANDARD,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = true,
+            ),
+        )
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                renderWidth = 1280,
+                renderHeight = 720,
+                deviceTier = DeviceTier.CONSTRAINED,
+                totalPhysicalRamBytes = eightGib,
+                isLowRamDevice = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `aggressive memory trim teardown cancels queued PendingHiResSnapshotRequest and completes with null`() {
+        val completed = AtomicReference<String>("pending")
+        val request = PendingHiResSnapshotRequest(
+            width = 2048,
+            height = 2048,
+            preferredColorSpace = null,
+            onComplete = { bmp -> completed.set(if (bmp == null) "null" else "bitmap") },
+        )
+        val pendingSlot = AtomicReference<PendingHiResSnapshotRequest?>(request)
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = {},
+            unbindAndReleaseRefraction = {},
+            unbindPlanarMirror = {},
+            releasePlanarMirrorTarget = {},
+            hasActiveLocalProbe = false,
+            restoreOutdoorReflections = {},
+            hasAllocatedLocalProbeTargets = false,
+            releaseLocalProbeTargets = {},
+            cancelPendingOffscreenSnapshot = {
+                val _ = cancelPendingHiResSnapshotRequest(pendingSlot)
+            },
+        )
+
+        assertNull("Pending snapshot slot must be cleared on aggressive trim", pendingSlot.get())
+        assertTrue("Queued snapshot request must be marked cancelled", request.cancelled.get())
+        assertEquals("null", completed.get())
+    }
+
+    @Test
+    fun `RenderBackendProbe persists and restores GL_MAX_TEXTURE_SIZE keyed by buildFingerprint`() {
+        val prefs = object : RenderBackendPrefs {
+            override var cachedGpuRenderer: String = ""
+            override var cachedGpuRendererFingerprint: String = ""
+            override var cachedGpuMaxTextureSize: Int = 0
+            override var vulkanAutoFallbackFingerprint: String = ""
+            override var vulkanAutoFallbackAppVersion: String = ""
+            override var vulkanAutoFallbackReason: String = ""
+            override var vulkanAutoFallbackDetail: String = ""
+
+            override fun setVulkanAutoFallbackLatch(
+                fingerprint: String,
+                appVersion: String,
+                reason: String,
+                detail: String,
+            ) = Unit
+
+            override fun clearVulkanAutoFallbackLatch() = Unit
+        }
+        val fpV1 = "vendor/device/build-v1"
+        val fpV2 = "vendor/device/build-v2"
+
+        try {
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            // 1. Cold launch probes renderer and GL_MAX_TEXTURE_SIZE and persists both.
+            val probeCalls = AtomicInteger(0)
+            val renderer = RenderBackendProbe.resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = fpV1,
+                allowEglProbe = true,
+                eglProbe = {
+                    probeCalls.incrementAndGet()
+                    RenderBackendProbe.recordProbedGpuMaxTextureSize(2048)
+                    "Adreno (TM) 610"
+                },
+            )
+            assertEquals("Adreno (TM) 610", renderer)
+            assertEquals(1, probeCalls.get())
+            assertEquals(2048, prefs.cachedGpuMaxTextureSize)
+            assertEquals(2048, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+            // 2. Repeat launch (in-memory cache cleared): allowEglProbe=false restores persisted limit.
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            val reloaded = RenderBackendProbe.resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = fpV1,
+                allowEglProbe = false,
+                eglProbe = { error("Must not probe EGL on repeat launch with persisted GL_MAX_TEXTURE_SIZE") },
+            )
+            assertEquals("Adreno (TM) 610", reloaded)
+            assertEquals(2048, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+            // 3. Upgraded install (renderer persisted, GL_MAX_TEXTURE_SIZE missing == 0):
+            //    cold start with allowEglProbe=false must not probe; subsequent allowEglProbe=true
+            //    runs a one-shot probe and persists the limit.
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            prefs.cachedGpuMaxTextureSize = 0
+            val coldUpgraded = RenderBackendProbe.resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = fpV1,
+                allowEglProbe = false,
+                eglProbe = { error("Must not probe EGL on main-thread cold start") },
+            )
+            assertEquals("Adreno (TM) 610", coldUpgraded)
+            assertEquals(0, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+            val upgradedProbeCalls = AtomicInteger(0)
+            val warmUpgraded = RenderBackendProbe.resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = fpV1,
+                allowEglProbe = true,
+                eglProbe = {
+                    upgradedProbeCalls.incrementAndGet()
+                    RenderBackendProbe.recordProbedGpuMaxTextureSize(3072)
+                    "Adreno (TM) 610"
+                },
+            )
+            assertEquals("Adreno (TM) 610", warmUpgraded)
+            assertEquals(1, upgradedProbeCalls.get())
+            assertEquals(3072, prefs.cachedGpuMaxTextureSize)
+            assertEquals(3072, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+            // 4. Fingerprint change invalidates persisted GL_MAX_TEXTURE_SIZE and re-probes.
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            val updated = RenderBackendProbe.resolveGpuRenderer(
+                prefs = prefs,
+                buildFingerprint = fpV2,
+                allowEglProbe = true,
+                eglProbe = {
+                    RenderBackendProbe.recordProbedGpuMaxTextureSize(8192)
+                    "Adreno (TM) 740"
+                },
+            )
+            assertEquals("Adreno (TM) 740", updated)
+            assertEquals(8192, prefs.cachedGpuMaxTextureSize)
+            assertEquals(8192, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+        } finally {
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+        }
     }
 }

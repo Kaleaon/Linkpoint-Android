@@ -257,7 +257,10 @@ internal class WorldRendererHudDelegate(
      * Returns true when this Filament renderer can execute an on-demand offscreen high-resolution
      * `RenderTarget` snapshot pass.
      */
-    fun isOffscreenSnapshotEligible(): Boolean = with(host) {
+    fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean = false,
+        thermalProtectionActive: Boolean = false,
+    ): Boolean = with(host) {
         OffscreenHiResSnapshotPolicy.isRenderStateEligible(
             started = started,
             destroyed = destroyed,
@@ -270,6 +273,9 @@ internal class WorldRendererHudDelegate(
             externalViewportWidth = externalViewportWidth,
             externalViewportHeight = externalViewportHeight,
             isSoftwareGlRenderer = isSoftwareGlRenderer,
+            deviceTier = deviceTier,
+            batterySaverActive = batterySaverActive || effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive || appliedThermalTier == ThermalHeadroomTier.THROTTLED,
         )
     }
 
@@ -425,6 +431,13 @@ internal class WorldRendererHudDelegate(
                     )
                 }
 
+                val stripHeavyPostFx = OffscreenHiResSnapshotPolicy.shouldStripHeavyPostProcessingForOffscreen(
+                    renderWidth = capW,
+                    renderHeight = capH,
+                    deviceTier = deviceTier,
+                    totalPhysicalRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+                    isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+                )
                 val builtView = engine.createView().apply {
                     scene = host.scene
                     camera = offscreenCamera
@@ -439,8 +452,16 @@ internal class WorldRendererHudDelegate(
                     shadowType = view.shadowType
                     softShadowOptions = view.softShadowOptions
                     fogOptions = view.fogOptions
-                    bloomOptions = view.bloomOptions
-                    depthOfFieldOptions = view.depthOfFieldOptions
+                    bloomOptions = if (stripHeavyPostFx) {
+                        View.BloomOptions().apply { enabled = false }
+                    } else {
+                        view.bloomOptions
+                    }
+                    depthOfFieldOptions = if (stripHeavyPostFx) {
+                        View.DepthOfFieldOptions().apply { enabled = false }
+                    } else {
+                        view.depthOfFieldOptions
+                    }
                     vignetteOptions = view.vignetteOptions
                     colorGrading = view.colorGrading
                     dithering = view.dithering
@@ -448,7 +469,7 @@ internal class WorldRendererHudDelegate(
                     renderQuality = view.renderQuality
                     isScreenSpaceRefractionEnabled = view.isScreenSpaceRefractionEnabled
                     // Single-frame offscreen render has no prior temporal history; disable TAA and
-                    // keep FXAA/MSAA anti-aliasing active for sharp edges.
+                    // keep FXAA anti-aliasing active for sharp edges.
                     temporalAntiAliasingOptions = View.TemporalAntiAliasingOptions().apply {
                         enabled = false
                     }
@@ -457,9 +478,24 @@ internal class WorldRendererHudDelegate(
                     } else {
                         view.antiAliasing
                     }
-                    multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions
-                    ambientOcclusionOptions = view.ambientOcclusionOptions
-                    screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions
+                    multiSampleAntiAliasingOptions = if (stripHeavyPostFx) {
+                        View.MultiSampleAntiAliasingOptions().apply {
+                            enabled = false
+                            sampleCount = 1
+                        }
+                    } else {
+                        view.multiSampleAntiAliasingOptions
+                    }
+                    ambientOcclusionOptions = if (stripHeavyPostFx) {
+                        View.AmbientOcclusionOptions().apply { enabled = false }
+                    } else {
+                        view.ambientOcclusionOptions
+                    }
+                    screenSpaceReflectionsOptions = if (stripHeavyPostFx) {
+                        View.ScreenSpaceReflectionsOptions().apply { enabled = false }
+                    } else {
+                        view.screenSpaceReflectionsOptions
+                    }
                     guardBandOptions = view.guardBandOptions
                     dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
                         enabled = false
@@ -509,11 +545,10 @@ internal class WorldRendererHudDelegate(
                         hasBuffer = directBuffer != null,
                         decodeBitmap = {
                             val buf = directBuffer ?: return@finishOffscreenSnapshotReadbackCallback null
-                            val copy = ByteArray(byteCount)
-                            buf.rewind()
-                            buf.get(copy)
+                            directBuffer = null
+                            val _ = buf.rewind()
                             OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
-                                rgbaBytes = copy,
+                                rgbaBuffer = buf,
                                 width = capW,
                                 height = capH,
                                 preferredColorSpace = request.preferredColorSpace,

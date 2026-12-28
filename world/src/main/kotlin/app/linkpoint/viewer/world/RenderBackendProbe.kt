@@ -210,6 +210,7 @@ data class RenderBackendStatus(
 object RenderBackendProbe {
     private const val TAG = "RenderBackendProbe"
     private const val FILAMENT_MIN_GLES_MAJOR = 3
+    private const val GPU_MAX_TEXTURE_SIZE_UNAVAILABLE = -1
 
     private val gpuProbeLock = Any()
 
@@ -413,7 +414,9 @@ object RenderBackendProbe {
 
     /**
      * Thread-safe lookup for the device's `GL_RENDERER` string, checking in-memory cache and
-     * [Prefs] (keyed by [buildFingerprint]) before invoking [eglProbe].
+     * [Prefs] (keyed by [buildFingerprint]) before invoking [eglProbe]. Also reloads and persists
+     * `GL_MAX_TEXTURE_SIZE` alongside the renderer string, triggering a one-shot probe on upgraded
+     * installs when `allowEglProbe` is `true` and the persisted texture size is missing.
      */
     fun resolveGpuRenderer(
         prefs: RenderBackendPrefs?,
@@ -425,26 +428,74 @@ object RenderBackendProbe {
         synchronized(gpuProbeLock) {
             val memRenderer = cachedGpuRenderer
             if (!memRenderer.isNullOrBlank() && cachedGpuRendererFingerprint == normalizedFingerprint) {
+                if (cachedGpuMaxTextureSize != 0 || !allowEglProbe) {
+                    return memRenderer
+                }
+                val persistedMaxTex = runCatching { prefs?.cachedGpuMaxTextureSize ?: 0 }.getOrDefault(0)
+                if (persistedMaxTex != 0) {
+                    cachedGpuMaxTextureSize = persistedMaxTex
+                    return memRenderer
+                }
+                val _ = runCatching { eglProbe().trim() }
+                val resolvedMaxTex = if (cachedGpuMaxTextureSize > 0) {
+                    cachedGpuMaxTextureSize
+                } else {
+                    GPU_MAX_TEXTURE_SIZE_UNAVAILABLE
+                }
+                cachedGpuMaxTextureSize = resolvedMaxTex
+                try {
+                    prefs?.cachedGpuMaxTextureSize = resolvedMaxTex
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to persist cached GPU max texture size", t)
+                }
                 return memRenderer
             }
             val persistedRenderer = runCatching { prefs?.cachedGpuRenderer?.trim().orEmpty() }.getOrDefault("")
             val persistedFingerprint = runCatching { prefs?.cachedGpuRendererFingerprint?.trim().orEmpty() }.getOrDefault("")
+            val persistedMaxTextureSize = runCatching { prefs?.cachedGpuMaxTextureSize ?: 0 }.getOrDefault(0)
             if (persistedRenderer.isNotBlank() && persistedFingerprint == normalizedFingerprint) {
                 cachedGpuRenderer = persistedRenderer
                 cachedGpuRendererFingerprint = normalizedFingerprint
+                if (persistedMaxTextureSize != 0) {
+                    cachedGpuMaxTextureSize = persistedMaxTextureSize
+                    return persistedRenderer
+                }
+                if (!allowEglProbe) {
+                    return persistedRenderer
+                }
+                val _ = runCatching { eglProbe().trim() }
+                val resolvedMaxTex = if (cachedGpuMaxTextureSize > 0) {
+                    cachedGpuMaxTextureSize
+                } else {
+                    GPU_MAX_TEXTURE_SIZE_UNAVAILABLE
+                }
+                cachedGpuMaxTextureSize = resolvedMaxTex
+                try {
+                    prefs?.cachedGpuMaxTextureSize = resolvedMaxTex
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to persist cached GPU max texture size", t)
+                }
                 return persistedRenderer
             }
             if (!allowEglProbe) {
                 return ""
             }
+            cachedGpuMaxTextureSize = 0
             val probed = runCatching { eglProbe().trim() }.getOrDefault("")
             if (probed.isNotBlank()) {
+                val resolvedMaxTex = if (cachedGpuMaxTextureSize > 0) {
+                    cachedGpuMaxTextureSize
+                } else {
+                    GPU_MAX_TEXTURE_SIZE_UNAVAILABLE
+                }
                 cachedGpuRenderer = probed
                 cachedGpuRendererFingerprint = normalizedFingerprint
+                cachedGpuMaxTextureSize = resolvedMaxTex
                 try {
                     prefs?.let {
                         it.cachedGpuRenderer = probed
                         it.cachedGpuRendererFingerprint = normalizedFingerprint
+                        it.cachedGpuMaxTextureSize = resolvedMaxTex
                     }
                 } catch (t: Throwable) {
                     Log.w(TAG, "Failed to persist cached GPU renderer", t)
@@ -470,20 +521,27 @@ object RenderBackendProbe {
      */
     fun probeGpuMaxTextureSize(allowEglProbe: Boolean = false): Int {
         val cached = cachedGpuMaxTextureSize
-        if (cached > 0 || !allowEglProbe) return cached
+        if (cached > 0) return cached
+        if (cached < 0 || !allowEglProbe) return 0
         synchronized(gpuProbeLock) {
-            if (cachedGpuMaxTextureSize > 0) return cachedGpuMaxTextureSize
+            val locked = cachedGpuMaxTextureSize
+            if (locked > 0) return locked
+            if (locked < 0) return 0
             val _ = probeGpuRendererViaEgl()
-            return cachedGpuMaxTextureSize
+            return cachedGpuMaxTextureSize.coerceAtLeast(0)
+        }
+    }
+
+    internal fun recordProbedGpuMaxTextureSize(sizePx: Int) {
+        if (sizePx > 0) {
+            cachedGpuMaxTextureSize = sizePx
         }
     }
 
     private fun recordCurrentContextMaxTextureSize() {
         val tmp = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, tmp, 0)
-        if (tmp[0] > 0) {
-            cachedGpuMaxTextureSize = tmp[0]
-        }
+        recordProbedGpuMaxTextureSize(tmp[0])
     }
 
     /**

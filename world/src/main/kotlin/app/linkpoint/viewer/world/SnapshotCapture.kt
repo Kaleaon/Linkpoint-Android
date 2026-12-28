@@ -1050,8 +1050,14 @@ object SnapshotCapture {
         offscreenCaptureProvider: (suspend (width: Int, height: Int) -> Bitmap?)? = null,
         onResolutionClamped: ((requestedWidth: Int, requestedHeight: Int, actualWidth: Int, actualHeight: Int) -> Unit)? = null,
         fallbackPixelCopy: suspend () -> Bitmap?,
+        batterySaverEnabled: Boolean = false,
+        thermalProtectionActive: Boolean = false,
     ): Resolved2dSnapshotSource? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
+        val offscreenAllowed = offscreenCaptureProvider != null &&
+            deviceTier != DeviceTier.CONSTRAINED &&
+            !batterySaverEnabled &&
+            !thermalProtectionActive
         val plan = OffscreenHiResSnapshotPolicy.planCapture(
             liveViewportWidth = liveViewportWidth,
             liveViewportHeight = liveViewportHeight,
@@ -1060,7 +1066,7 @@ object SnapshotCapture {
             framingMode = framingMode,
             showUiInSnapshot = showUiInSnapshot,
             passthroughActive = false,
-            offscreenCaptureSupported = offscreenCaptureProvider != null,
+            offscreenCaptureSupported = offscreenAllowed,
             deviceTier = deviceTier,
             maxOffscreenDimensionPx = maxOffscreenDimensionPx,
         )
@@ -1142,6 +1148,8 @@ object SnapshotCapture {
             fallbackPixelCopy = {
                 captureSnapshotSourceBitmap(surfaceView, showUiInSnapshot, hostWindowView, preferredColorSpace)
             },
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
         ) ?: return null
         val bmp = resolved.bitmap
         return try {

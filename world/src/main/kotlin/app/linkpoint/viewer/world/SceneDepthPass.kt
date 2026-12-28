@@ -506,6 +506,7 @@ inline fun runAggressiveOffscreenPassTeardown(
     hasAllocatedLocalProbeTargets: Boolean,
     releaseLocalProbeTargets: () -> Unit,
     teardownArCorePassthrough: () -> Unit = {},
+    cancelPendingOffscreenSnapshot: () -> Unit = {},
 ) {
     unbindAndReleaseProjectorShadow()
     unbindAndReleaseProjectorGoboAtlas()
@@ -522,6 +523,7 @@ inline fun runAggressiveOffscreenPassTeardown(
         releaseLocalProbeTargets()
     }
     teardownArCorePassthrough()
+    cancelPendingOffscreenSnapshot()
 }
 
 /**

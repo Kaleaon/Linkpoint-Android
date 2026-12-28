@@ -554,8 +554,10 @@ class FilamentVulkanBackendTest {
     fun `resolveGpuRenderer populates denylist selection in evaluatePreFlight and excludes keys from backup`() {
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER))
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE))
         assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER))
         assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE))
 
         val denylistedPrefs = Prefs(InMemorySharedPreferences())
         val denylistedRenderer = RenderBackendProbe.resolveGpuRenderer(
