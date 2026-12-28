@@ -860,6 +860,8 @@ class ClassificationTest(unittest.TestCase):
             "app/src/main/res/xml/file_paths.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             ".github/workflows/pr-audit.yml",
@@ -7027,22 +7029,22 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(len(results), 1)
         item = results[0]
         self.assertTrue(item["should_close"])
-        self.assertTrue(item["closed"])
+        self.assertFalse(item["closed"])
         self.assertIn("#3936", item["close_reason"] or "")
         self.assertFalse(item["enable_auto_merge"])
         self.assertFalse(item["direct_merge"])
         self.assertFalse(item["branch_updated"])
         self.assertIn(("disable_auto_merge", "PR_3970"), client.calls)
-        self.assertIn(
+        self.assertNotIn(
             ("cancel_active_pr_workflow_runs", 3970, pr_3970.head_ref_oid),
             client.calls,
         )
-        self.assertIn(("close_pull_request", "PR_3970"), client.calls)
+        self.assertNotIn(("close_pull_request", "PR_3970"), client.calls)
         # Avoid removing duplicate-pr right before closing (prevents spurious unlabeled workflow fan-out).
         self.assertNotIn(("remove_label", 3970, audit.LABEL_DUPLICATE_PR), client.calls)
         updated_comments = [c[2] for c in client.calls if c[0] == "update_comment"]
         self.assertEqual(len(updated_comments), 1)
-        self.assertIn("#### Superseded Pull Request Auto-Closed", updated_comments[0])
+        self.assertIn("#### Possible Supersession (Manual Review)", updated_comments[0])
         self.assertIn("#3936", updated_comments[0])
 
     def test_auto_close_when_recorded_canonical_sibling_merged_into_main(self) -> None:
@@ -7084,9 +7086,9 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             sensitive_policy={},
         )
         self.assertTrue(results[0]["should_close"])
-        self.assertTrue(results[0]["closed"])
+        self.assertFalse(results[0]["closed"])
         self.assertIn("#2797", results[0]["close_reason"] or "")
-        self.assertIn(("close_pull_request", "PR_2853"), client.calls)
+        self.assertNotIn(("close_pull_request", "PR_2853"), client.calls)
 
         # Non-bot spoofed comment must never trigger closure.
         spoofed_comment = audit.ExistingComment(
@@ -7133,8 +7135,8 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             sensitive_policy={},
         )
         self.assertTrue(results[0]["should_close"])
-        self.assertTrue(results[0]["closed"])
-        self.assertIn(("close_pull_request", "PR_3990"), client.calls)
+        self.assertFalse(results[0]["closed"])
+        self.assertNotIn(("close_pull_request", "PR_3990"), client.calls)
 
         # Truncated file list or missing duplicate-pr label must NOT close.
         for label, overrides in (
@@ -7250,13 +7252,13 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(by_num[3845]["is_duplicate"])
         self.assertEqual(by_num[3845]["duplicate_of"], 3908)
         self.assertFalse(by_num[3908]["is_duplicate"])
-        self.assertIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3908, pr_2.head_ref_oid), rec.calls)
         self.assertIn(audit.LABEL_DUPLICATE_PR, by_num[3845]["desired_labels"])
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3908]["desired_labels"])
         self.assertFalse(by_num[3845]["should_close"])
-        self.assertTrue(any("cancel workflow runs [7001, 7002]" in a for a in by_num[3845]["actions"]))
-        self.assertFalse(any("cancel workflow runs" in a for a in by_num[3908]["actions"]))
+        self.assertTrue(any("report only: preserve active pull_request workflow runs" in a for a in by_num[3845]["actions"]))
+        self.assertFalse(any("report only: preserve active pull_request workflow runs" in a for a in by_num[3908]["actions"]))
 
         # Non-empty heuristic duplicate with an open viable canonical sibling receives duplicate-pr
         # and cancels competing CI runs while staying open; canonical #3850 stays unlabeled and keeps CI.
@@ -7275,11 +7277,11 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(heur_by_num[3910]["duplicate_of"], 3850)
         self.assertIn(audit.LABEL_DUPLICATE_PR, heur_by_num[3910]["desired_labels"])
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, heur_by_num[3850]["desired_labels"])
-        self.assertIn(("cancel_active_pr_workflow_runs", 3910, heur_2.head_ref_oid), rec_heur.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3910, heur_2.head_ref_oid), rec_heur.calls)
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3850, heur_1.head_ref_oid), rec_heur.calls)
         self.assertFalse(heur_by_num[3910]["should_close"])
-        self.assertTrue(any("cancel workflow runs [8002]" in a for a in heur_by_num[3910]["actions"]))
-        self.assertFalse(any("cancel workflow runs" in a for a in heur_by_num[3850]["actions"]))
+        self.assertTrue(any("report only: preserve active pull_request workflow runs" in a for a in heur_by_num[3910]["actions"]))
+        self.assertFalse(any("report only: preserve active pull_request workflow runs" in a for a in heur_by_num[3850]["actions"]))
 
         # Supersedes #N cancels active CI on the superseded non-queued target, while a merge-queue
         # target stays canonical, unlabeled, and retains CI.
@@ -7298,7 +7300,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(sup_by_num[3621]["duplicate_of"], 3918)
         self.assertIn(audit.LABEL_DUPLICATE_PR, sup_by_num[3621]["desired_labels"])
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, sup_by_num[3918]["desired_labels"])
-        self.assertIn(("cancel_active_pr_workflow_runs", 3621, sup_old.head_ref_oid), rec_sup.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3621, sup_old.head_ref_oid), rec_sup.calls)
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_sup.calls)
 
         queued_old = make_pr(
@@ -7323,7 +7325,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, queued_by_num[3621]["desired_labels"])
         self.assertIn(audit.LABEL_DUPLICATE_PR, queued_by_num[3918]["desired_labels"])
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3621, queued_old.head_ref_oid), rec_queued.calls)
-        self.assertIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_queued.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3918, sup_new.head_ref_oid), rec_queued.calls)
 
         # GitHubClient.cancel_active_pr_workflow_runs filters only active pull_request runs and ignores 409.
         requests_made: list[tuple[str, str]] = []
@@ -7395,6 +7397,17 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
         self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
 
+    def test_hand_constructed_destructive_plan_is_report_only(self) -> None:
+        pr = make_pr(number=12345, changed_files=("app/Unique.kt",))
+        plan = audit.AuditActionPlan(close_pr=True, close_reason="untrusted title", cancel_workflow_runs=True)
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                client = RecordingClient(active_run_ids_by_pr={12345: [99]})
+                actions = audit.apply_actions(client, pr, plan, "MERGE", dry_run=dry_run)
+                self.assertEqual(client.calls, [])
+                self.assertTrue(any("report only: possible supersession" in a for a in actions))
+                self.assertTrue(any("report only: preserve active pull_request workflow runs" in a for a in actions))
+
     def test_dry_run_flags_duplicates_and_superseded_closure_without_mutating(self) -> None:
         pr_3845 = make_pr(number=3845, node_id="PR_3845", title="Refactor voice controls")
         pr_3908 = make_pr(number=3908, node_id="PR_3908", title="Refactor voice controls (Replaces #3845)")
@@ -7423,18 +7436,34 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(by_num[3845]["is_duplicate"])
         self.assertEqual(by_num[3845]["duplicate_of"], 3908)
         self.assertFalse(by_num[3908]["is_duplicate"])
-        self.assertTrue(any("[dry-run] cancel active pull_request workflow runs" in a for a in by_num[3845]["actions"]))
-        self.assertFalse(any("cancel active pull_request workflow runs" in a for a in by_num[3908]["actions"]))
+        self.assertTrue(any("[dry-run] report only: preserve active pull_request workflow runs" in a for a in by_num[3845]["actions"]))
+        self.assertFalse(any("report only: preserve active pull_request workflow runs" in a for a in by_num[3908]["actions"]))
         self.assertTrue(by_num[3970]["should_close"])
-        self.assertTrue(by_num[3970]["closed"])
-        self.assertTrue(any("[dry-run] close superseded PR" in a for a in by_num[3970]["actions"]))
-        self.assertTrue(any("[dry-run] cancel active pull_request workflow runs" in a for a in by_num[3970]["actions"]))
+        self.assertFalse(by_num[3970]["closed"])
+        self.assertTrue(any("[dry-run] report only: possible supersession" in a for a in by_num[3970]["actions"]))
+        self.assertTrue(any("[dry-run] report only: preserve active pull_request workflow runs" in a for a in by_num[3970]["actions"]))
         # Zero mutating API calls were executed in dry-run mode.
         self.assertEqual(client.calls, [])
 
         summary = audit.format_step_summary(results, dry_run=True)
-        self.assertIn("### Superseded Pull Requests Flagged for Closure (Dry-Run)", summary)
+        self.assertIn("### Possible Supersession (Manual Review Only)", summary)
         self.assertIn("PR #3970", summary)
+
+        # #5127 added a distinct draft summary. Preserve it without relabeling
+        # possible supersession as an automatic closure in the live summary.
+        draft_result = {
+            "number": 5050,
+            "is_draft": True,
+            "classification": "conflicting",
+            "head_ref_name": "dot/draft",
+            "desired_labels": [audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH],
+        }
+        mixed_summary = audit.format_step_summary([*results, draft_result], dry_run=False)
+        self.assertIn("### Possible Supersession (Manual Review Only)", mixed_summary)
+        self.assertIn("### Draft Pull Requests", mixed_summary)
+        self.assertIn("| `dot/` | 1 | 1 | 1 |", mixed_summary)
+        self.assertIn("#5050", mixed_summary)
+        self.assertNotIn("Auto-Closed", mixed_summary)
 
     def test_duplicate_ci_gating_workflows_fail_closed_and_preserve_guardrails(self) -> None:
         def load_wf(rel_path: str) -> dict[str, Any]:
@@ -7465,109 +7494,57 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         pr_audit_wf = load_wf(".github/workflows/pr-audit.yml")
         self.assertEqual(
             pr_audit_wf["jobs"]["audit-open-prs"]["permissions"].get("actions"),
-            "write",
+            "read",
         )
 
         ci_wf = load_wf(".github/workflows/ci.yml")
         ci_on = ci_wf.get("on", ci_wf.get("true"))
-        self.assertIn("labeled", ci_on["pull_request"]["types"])
-        self.assertIn("unlabeled", ci_on["pull_request"]["types"])
+        ci_event_types = ci_on["pull_request"]["types"]
+        self.assertEqual(set(ci_event_types), {"opened", "synchronize", "reopened", "ready_for_review", "closed"})
         verify_if = str(ci_wf["jobs"]["verify"].get("if") or "")
-        self.assertIn("duplicate-pr", verify_if)
-        self.assertIn(
-            "((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
-            verify_if,
-        )
+        self.assertNotIn("duplicate-pr", verify_if)
+        self.assertNotIn("label", verify_if)
         ci_group_expr = str((ci_wf.get("concurrency") or {}).get("group") or "")
         eval_group = WorkflowConfigTest._eval_gha_concurrency_group
-        self.assertEqual(
-            eval_group(
-                ci_group_expr,
-                {
+
+        # Label-only changes have no CI run and cannot take its concurrency slot.
+        for action in ("labeled", "unlabeled"):
+            self.assertNotIn(action, ci_event_types)
+        # Every eligible code event verifies even if duplicate-pr is present;
+        # dedicated Sensitive/OpenSim gates still reject duplicates below.
+        for action in ("opened", "synchronize", "reopened", "ready_for_review"):
+            with self.subTest(action=action):
+                ctx = {
                     "github": {
                         "workflow": "CI",
                         "event_name": "pull_request",
-                        "run_id": 5001,
                         "ref": "refs/pull/42/merge",
                         "event": {
-                            "action": "labeled",
-                            "label": {"name": "merge-conflict"},
-                            "pull_request": {"number": 42},
+                            "action": action,
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "state": "open",
+                                "merged": False,
+                                "labels": [{"name": "duplicate-pr"}],
+                            },
                         },
-                    }
-                },
+                    },
+                }
+                self.assertIn(action, ci_event_types)
+                self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-42")
+                self.assertEqual(eval_group("${{ " + verify_if + " }}", ctx), "True")
+        self.assertEqual(
+            eval_group(
+                ci_group_expr,
+                {"github": {"workflow": "CI", "event_name": "workflow_dispatch", "run_id": 5006, "ref": "refs/heads/main", "event": {}}},
             ),
-            "ci-noop-5001",
+            "ci-dispatch-5006",
         )
         self.assertEqual(
             eval_group(
                 ci_group_expr,
-                {
-                    "github": {
-                        "workflow": "CI",
-                        "event_name": "pull_request",
-                        "run_id": 5002,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "unlabeled",
-                            "label": {"name": "stale-branch"},
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "ci-noop-5002",
-        )
-        self.assertEqual(
-            eval_group(
-                ci_group_expr,
-                {
-                    "github": {
-                        "workflow": "CI",
-                        "event_name": "pull_request",
-                        "run_id": 5003,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "labeled",
-                            "label": {"name": "duplicate-pr"},
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "ci-CI-42",
-        )
-        self.assertEqual(
-            eval_group(
-                ci_group_expr,
-                {
-                    "github": {
-                        "workflow": "CI",
-                        "event_name": "pull_request",
-                        "run_id": 5004,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "unlabeled",
-                            "label": {"name": "duplicate-pr"},
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "ci-CI-42",
-        )
-        self.assertEqual(
-            eval_group(
-                ci_group_expr,
-                {
-                    "github": {
-                        "workflow": "CI",
-                        "event_name": "push",
-                        "run_id": 5005,
-                        "ref": "refs/heads/main",
-                        "event": {},
-                    }
-                },
+                {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
             ),
             "ci-CI-refs/heads/main",
         )
@@ -7902,15 +7879,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         by_num = {r["number"]: r for r in results}
         self.assertTrue(by_num[3912]["should_close"])
-        self.assertTrue(by_num[3912]["closed"])
+        self.assertFalse(by_num[3912]["closed"])
         self.assertIn("#4941", by_num[3912]["close_reason"] or "")
         self.assertIn(("disable_auto_merge", "PR_3912"), client.calls)
-        self.assertIn(("cancel_active_pr_workflow_runs", 3912, pr_3912.head_ref_oid), client.calls)
-        self.assertIn(("close_pull_request", "PR_3912"), client.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3912, pr_3912.head_ref_oid), client.calls)
+        self.assertNotIn(("close_pull_request", "PR_3912"), client.calls)
         self.assertEqual([c for c in client.calls if c[0] == "delete_branch"], [])
         comments_3912 = [c[2] for c in client.calls if c[0] == "create_comment" and c[1] == 3912]
         self.assertEqual(len(comments_3912), 1)
-        self.assertIn("#### Superseded Pull Request Auto-Closed", comments_3912[0])
+        self.assertIn("#### Possible Supersession (Manual Review)", comments_3912[0])
         self.assertIn("#4941", comments_3912[0])
 
         self.assertFalse(by_num[3436]["should_close"])
@@ -7931,11 +7908,11 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         dry_by_num = {r["number"]: r for r in dry_results}
         self.assertTrue(dry_by_num[3912]["should_close"])
-        self.assertTrue(dry_by_num[3912]["closed"])
+        self.assertFalse(dry_by_num[3912]["closed"])
         self.assertIn("#4941", dry_by_num[3912]["close_reason"] or "")
         self.assertEqual(dry_client.calls, [])
         dry_summary = audit.format_step_summary(dry_results, dry_run=True)
-        self.assertIn("### Superseded Pull Requests Flagged for Closure (Dry-Run)", dry_summary)
+        self.assertIn("### Possible Supersession (Manual Review Only)", dry_summary)
         self.assertIn("#4941", dry_summary)
 
         # --no-close-superseded keeps #3912 open and skips merged-PR lookup.
@@ -7991,8 +7968,8 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(chain_by_num[3436]["should_close"])
         self.assertIn("#4941", chain_by_num[3436]["close_reason"] or "")
         self.assertIn("#3912", chain_by_num[3436]["close_reason"] or "")
-        self.assertIn(("close_pull_request", "PR_3912"), chain_client.calls)
-        self.assertIn(("close_pull_request", "PR_3436"), chain_client.calls)
+        self.assertNotIn(("close_pull_request", "PR_3912"), chain_client.calls)
+        self.assertNotIn(("close_pull_request", "PR_3436"), chain_client.calls)
 
         # 2. Empty-diff duplicate sibling closes when canonical is replaced by merged PR,
         #    while non-empty heuristic sibling stays open.
@@ -8192,7 +8169,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, pass1_by_num[4200]["desired_labels"])
         self.assertIn(audit.LABEL_DUPLICATE_PR, pass1_by_num[4201]["desired_labels"])
         self.assertIn(("add_labels", 4201, [audit.LABEL_DUPLICATE_PR]), pass1_client.calls)
-        self.assertIn(("cancel_active_pr_workflow_runs", 4201, pr_dup.head_ref_oid), pass1_client.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 4201, pr_dup.head_ref_oid), pass1_client.calls)
 
         # Pass 2: canonical #4200 closed unmerged; #4201 has duplicate-pr label and triage comment from pass 1.
         created_comment = next(
