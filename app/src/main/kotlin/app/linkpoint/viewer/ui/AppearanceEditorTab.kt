@@ -1224,99 +1224,39 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
-                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
-                                    val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
                                     val baseLabel =
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_label)
                                         } else {
                                             spec.label
                                         }
-                                    ThemedLabeledSlider(
+                                    AppearanceVisualParamSlider(
+                                        host = host,
+                                        selfId = selfId,
+                                        selectedSlot = selectedSlot,
+                                        wornItemId = wornItemId,
+                                        editorState = editorState,
+                                        activeWearable = activeWearable,
+                                        params = params,
+                                        spec = spec,
+                                        enabled = canEditSliders,
                                         label =
                                         if (trimmedShapeQuery.isNotEmpty()) {
                                             "$baseLabel (${shapeCategoryLabel(spec.category)})"
                                         } else {
                                             baseLabel
                                         },
-                                        value = value,
-                                        onValueChange = { nextVal ->
-                                            val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, wornItemId)
-                                            statusMessage = null
-                                            errorMessage = null
-                                            applyShapePreviewToScene(
-                                                host = host,
-                                                selfId = selfId,
-                                                nextParams = nextState.previewParams,
-                                                editedSpec = spec,
-                                                authoritative = false,
-                                            )
-                                        },
-                                        onValueChangeFinished = {
-                                            host.appearanceDraft.onSliderDragFinished()
-                                        },
-                                        valueRange = 0f..1f,
-                                        enabled = canEditSliders,
-                                        unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
-                                        valueFormatter =
-                                        if (isWearableHover) {
-                                            { normalized ->
-                                                val meters = (-2.0f + normalized * 4.0f).let { if (abs(it) < 0.016f) 0f else it }
-                                                AccessibleControlsDefaults.formatSignedMeters(meters)
-                                            }
-                                        } else {
-                                            null
-                                        },
+                                        resetStatusLabel = baseLabel,
                                         summary =
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_summary)
                                         } else {
                                             BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
                                         },
-                                        sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
-                                        numericInputConfig = SliderNumericInputConfig(
-                                            mode = if (isWearableHover) {
-                                                SliderNumericInputMode.SIGNED_METERS_2M
-                                            } else {
-                                                SliderNumericInputMode.INTEGER_0_TO_100
-                                            },
-                                            worldInput = host.worldInput,
-                                            onNumericCommit = { committedVal ->
-                                                val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, wornItemId)
-                                                statusMessage = null
-                                                errorMessage = null
-                                                applyShapePreviewToScene(
-                                                    host = host,
-                                                    selfId = selfId,
-                                                    nextParams = nextState.previewParams,
-                                                    editedSpec = spec,
-                                                    authoritative = false,
-                                                )
-                                            },
-                                        ),
-                                        onResetToBaseline = if (isModified) {
-                                            {
-                                                val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, wornItemId)
-                                                errorMessage = null
-                                                statusMessage = ctx.getString(
-                                                    R.string.settings_outfits_appearance_reset_slider_status,
-                                                    baseLabel,
-                                                )
-                                                applyShapePreviewToScene(
-                                                    host = host,
-                                                    selfId = selfId,
-                                                    nextParams = nextState.previewParams,
-                                                    editedSpec = spec,
-                                                    authoritative = false,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        valueChipTestTag = "appearance_value_chip_${spec.id}",
-                                        numericFieldTestTag = "appearance_numeric_input_${spec.id}",
-                                        resetButtonTestTag = "appearance_slider_reset_${spec.id}",
+                                        isWearableHover = isWearableHover,
+                                        onStatusChanged = { statusMessage = it },
+                                        onErrorCleared = { errorMessage = null },
                                     )
                                 }
                             }
@@ -1555,51 +1495,18 @@ internal fun AppearanceEditorTab(
                                             ),
                                         ) {
                                             for (spec in sliders) {
-                                                val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
-                                                val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
-                                                ThemedLabeledSlider(
-                                                    label = spec.label,
-                                                    value = value,
-                                                    onValueChange = { nextVal ->
-                                                        val updatedWearable = activeWearable?.withSliderNormalized(spec, nextVal)
-                                                        val nextParams = VisualParams.writeSlider(params, spec, nextVal)
-                                                        applyPreview(updatedWearable, nextParams, editedSpec = spec)
-                                                    },
-                                                    valueRange = 0f..1f,
+                                                AppearanceVisualParamSlider(
+                                                    host = host,
+                                                    selfId = selfId,
+                                                    selectedSlot = selectedSlot,
+                                                    wornItemId = wornItemId,
+                                                    editorState = editorState,
+                                                    activeWearable = activeWearable,
+                                                    params = params,
+                                                    spec = spec,
                                                     enabled = canEditSliders,
-                                                    unit = SliderValueUnit.PERCENT,
-                                                    sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
-                                                    numericInputConfig = SliderNumericInputConfig(
-                                                        mode = SliderNumericInputMode.INTEGER_0_TO_100,
-                                                        worldInput = host.worldInput,
-                                                        onNumericCommit = { committedVal ->
-                                                            val updatedWearable = activeWearable?.withSliderNormalized(spec, committedVal)
-                                                            val nextParams = VisualParams.writeSlider(params, spec, committedVal)
-                                                            applyPreview(updatedWearable, nextParams, editedSpec = spec)
-                                                        },
-                                                    ),
-                                                    onResetToBaseline = if (isModified) {
-                                                        {
-                                                            val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, wornItemId)
-                                                            errorMessage = null
-                                                            statusMessage = ctx.getString(
-                                                                R.string.settings_outfits_appearance_reset_slider_status,
-                                                                spec.label,
-                                                            )
-                                                            applyShapePreviewToScene(
-                                                                host = host,
-                                                                selfId = selfId,
-                                                                nextParams = nextState.previewParams,
-                                                                editedSpec = spec,
-                                                                authoritative = false,
-                                                            )
-                                                        }
-                                                    } else {
-                                                        null
-                                                    },
-                                                    valueChipTestTag = "appearance_value_chip_${spec.id}",
-                                                    numericFieldTestTag = "appearance_numeric_input_${spec.id}",
-                                                    resetButtonTestTag = "appearance_slider_reset_${spec.id}",
+                                                    onStatusChanged = { statusMessage = it },
+                                                    onErrorCleared = { errorMessage = null },
                                                 )
                                             }
                                         }
@@ -1702,19 +1609,18 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
-                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
-                                    ThemedLabeledSlider(
-                                        label = spec.label,
-                                        value = value,
-                                        onValueChange = { nextVal ->
-                                            val updatedWearable = activeWearable?.withSliderNormalized(spec, nextVal)
-                                            val nextParams = VisualParams.writeSlider(params, spec, nextVal)
-                                            applyPreview(updatedWearable, nextParams, editedSpec = spec)
-                                        },
-                                        valueRange = 0f..1f,
+                                    AppearanceVisualParamSlider(
+                                        host = host,
+                                        selfId = selfId,
+                                        selectedSlot = selectedSlot,
+                                        wornItemId = wornItemId,
+                                        editorState = editorState,
+                                        activeWearable = activeWearable,
+                                        params = params,
+                                        spec = spec,
                                         enabled = canEditSliders,
-                                        unit = SliderValueUnit.PERCENT,
-                                        sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+                                        onStatusChanged = { statusMessage = it },
+                                        onErrorCleared = { errorMessage = null },
                                     )
                                 }
                             }
@@ -1939,4 +1845,103 @@ internal fun AppearanceEditorTab(
             },
         )
     }
+}
+
+@Composable
+internal fun AppearanceVisualParamSlider(
+    host: ViewerHost,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    editorState: BodyShapeEditorState,
+    activeWearable: LLWearable?,
+    params: ByteArray,
+    spec: ShapeSliderSpec,
+    enabled: Boolean,
+    label: String = spec.label,
+    resetStatusLabel: String = spec.label,
+    summary: String? = null,
+    isWearableHover: Boolean = false,
+    onStatusChanged: (String?) -> Unit,
+    onErrorCleared: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
+    val isModified = editorState.isSliderModifiedFromBaseline(spec, wornItemId)
+
+    fun applyAtomicSliderPreview(nextState: BodyShapeEditorState) {
+        applyShapePreviewToScene(
+            host = host,
+            selfId = selfId,
+            nextParams = nextState.previewParams,
+            editedSpec = spec,
+            authoritative = false,
+        )
+        if (AvatarLayerCompositor.isWearableTintParam(selectedSlot, spec.id)) {
+            host.appearanceBomPreview.previewWearableChannels(
+                wearableType = selectedSlot,
+                debounceMs = AppearanceBomPreviewCoordinator.TINT_PREVIEW_DEBOUNCE_MS,
+            )
+        }
+    }
+
+    ThemedLabeledSlider(
+        label = label,
+        value = value,
+        onValueChange = { nextVal ->
+            val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, wornItemId)
+            onStatusChanged(null)
+            onErrorCleared()
+            applyAtomicSliderPreview(nextState)
+        },
+        onValueChangeFinished = {
+            host.appearanceDraft.onSliderDragFinished()
+        },
+        valueRange = 0f..1f,
+        enabled = enabled,
+        unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
+        valueFormatter =
+        if (isWearableHover) {
+            { normalized ->
+                val meters = (-2.0f + normalized * 4.0f).let { if (abs(it) < 0.016f) 0f else it }
+                AccessibleControlsDefaults.formatSignedMeters(meters)
+            }
+        } else {
+            null
+        },
+        summary = summary,
+        sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+        numericInputConfig = SliderNumericInputConfig(
+            mode = if (isWearableHover) {
+                SliderNumericInputMode.SIGNED_METERS_2M
+            } else {
+                SliderNumericInputMode.INTEGER_0_TO_100
+            },
+            worldInput = host.worldInput,
+            onNumericCommit = { committedVal ->
+                val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, wornItemId)
+                onStatusChanged(null)
+                onErrorCleared()
+                applyAtomicSliderPreview(nextState)
+            },
+        ),
+        onResetToBaseline = if (isModified) {
+            {
+                val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, wornItemId)
+                onErrorCleared()
+                onStatusChanged(
+                    ctx.getString(
+                        R.string.settings_outfits_appearance_reset_slider_status,
+                        resetStatusLabel,
+                    ),
+                )
+                applyAtomicSliderPreview(nextState)
+            }
+        } else {
+            null
+        },
+        valueChipTestTag = "appearance_value_chip_${spec.id}",
+        numericFieldTestTag = "appearance_numeric_input_${spec.id}",
+        resetButtonTestTag = "appearance_slider_reset_${spec.id}",
+    )
 }

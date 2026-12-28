@@ -13,6 +13,7 @@ import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsWorkspaceSettings
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.sim.StudioJournalEntry
@@ -234,13 +235,17 @@ class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    // Capture the scene and pending journal ordinal together on the scene owner.
-                    val (prims, capturedOrdinal) = withContext(mainDispatcher) {
+                    // Capture the scene, workspace settings, and pending journal ordinal together on the scene owner.
+                    val (prims, workspaceSettings, capturedOrdinal) = withContext(mainDispatcher) {
                         synchronized(journalStateLock) {
-                            state.buildLocalScenePrims() to nextPendingJournalOrdinal.get()
+                            Triple(
+                                state.buildLocalScenePrims(),
+                                state.snapshotWorkspaceSettings(),
+                                nextPendingJournalOrdinal.get(),
+                            )
                         }
                     }
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims)
+                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims, workspaceSettings)
                     val store = projectStore()
                     val drainBeforeSave = drainPendingJournalEntriesLocked(
                         store = store,
@@ -668,7 +673,10 @@ class OfflineBuildStudioController(
                     taskInventoryByLocalId = restored.taskInventoryByLocalId,
                     faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
                     faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                    linkOrderByLocalId = restored.linkOrderByLocalId,
+                    primNameByLocalId = restored.primNameByLocalId,
                 )
+                state.restoreWorkspaceSettings(project.workspaceSettings)
                 syncJournalBaseline(project.prims)
                 if (resetSessionEditTracking) {
                     synchronized(journalStateLock) {
@@ -683,12 +691,18 @@ class OfflineBuildStudioController(
         }
     }
 
-    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject = buildProjectSnapshot(
-        projectName,
-        withContext(mainDispatcher) { state.buildLocalScenePrims() },
-    )
+    private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
+        val (prims, workspaceSettings) = withContext(mainDispatcher) {
+            state.buildLocalScenePrims() to state.snapshotWorkspaceSettings()
+        }
+        return buildProjectSnapshot(projectName, prims, workspaceSettings)
+    }
 
-    private fun buildProjectSnapshot(projectName: String, prims: List<LocalScenePrim>): PrimforgeProject {
+    private fun buildProjectSnapshot(
+        projectName: String,
+        prims: List<LocalScenePrim>,
+        workspaceSettings: PfsWorkspaceSettings,
+    ): PrimforgeProject {
         val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
             prims = prims,
             pbrMaterials = retainedPbrMaterials,
@@ -730,6 +744,7 @@ class OfflineBuildStudioController(
             prims = prims,
             pbrMaterials = livePbrMaterials,
             assets = mergedAssets,
+            workspaceSettings = workspaceSettings,
         )
     }
 
