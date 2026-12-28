@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
@@ -1671,6 +1672,7 @@ internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
     allowEveryoneCopy: Boolean,
     packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS,
     inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS,
+    inventoryFetchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     onProgress: (BulkContentPermissionsProgress) -> Unit = {},
 ): BulkContentPermissionsResult = executeBulkUpdateTaskInventoryPermissions(
     selectedLocalId = selectedLocalId,
@@ -1681,6 +1683,7 @@ internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
     allowEveryoneCopy = allowEveryoneCopy,
     packetDelayMs = packetDelayMs,
     inventoryFetchTimeoutMs = inventoryFetchTimeoutMs,
+    inventoryFetchConcurrency = inventoryFetchConcurrency,
     onProgress = onProgress,
 )
 
