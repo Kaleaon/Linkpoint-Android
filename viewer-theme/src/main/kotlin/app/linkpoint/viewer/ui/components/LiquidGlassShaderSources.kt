@@ -1554,22 +1554,11 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
         borderColor
     }
 
-    if (!glassEnabled) {
-        drawOutline(
-            outline = frameOutline,
-            color = fillTint.copy(alpha = clampedScale),
-        )
-        if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawOutline(
-                outline = frameOutline,
-                color = effectiveBorder,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-        return
-    }
-
-    val effectiveFill = if (clampedScale < 1f) {
+    // Both modes use the same rounded frame geometry. Only enabled glass
+    // contributes the specular fill and inset highlight before the outer rim.
+    val effectiveFill = if (!glassEnabled) {
+        fillTint.copy(alpha = clampedScale)
+    } else if (clampedScale < 1f) {
         fillTint.copy(alpha = fillTint.alpha * clampedScale)
     } else {
         fillTint
@@ -1579,50 +1568,52 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
         color = effectiveFill,
     )
 
-    val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * clampedScale
-    val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
-    val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
-    val specularBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = topSpecularAlpha),
-            0.28f to highlight.copy(alpha = midSpecularAlpha),
-            0.62f to Color.Transparent,
-            1.0f to highlight.copy(alpha = bottomCausticAlpha),
-        ),
-        startY = topLeft.y,
-        endY = topLeft.y + size.height,
-    )
-    drawOutline(
-        outline = frameOutline,
-        brush = specularBrush,
-    )
+    if (glassEnabled) {
+        val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * clampedScale
+        val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
+        val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
+        val specularBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlight.copy(alpha = topSpecularAlpha),
+                0.28f to highlight.copy(alpha = midSpecularAlpha),
+                0.62f to Color.Transparent,
+                1.0f to highlight.copy(alpha = bottomCausticAlpha),
+            ),
+            startY = topLeft.y,
+            endY = topLeft.y + size.height,
+        )
+        drawOutline(
+            outline = frameOutline,
+            brush = specularBrush,
+        )
 
-    if (drawRim) {
-        val insetPx = 1.dp.toPx()
-        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            val innerOutline = Outline.Rounded(
-                RoundRect(
-                    left = topLeft.x + insetPx,
-                    top = topLeft.y + insetPx,
-                    right = topLeft.x + size.width - insetPx,
-                    bottom = topLeft.y + size.height - insetPx,
-                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
-                ),
-            )
-            drawOutline(
-                outline = innerOutline,
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                style = Stroke(width = insetPx),
-            )
+        if (drawRim) {
+            val insetPx = 1.dp.toPx()
+            if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+                val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
+                val innerOutline = Outline.Rounded(
+                    RoundRect(
+                        left = topLeft.x + insetPx,
+                        top = topLeft.y + insetPx,
+                        right = topLeft.x + size.width - insetPx,
+                        bottom = topLeft.y + size.height - insetPx,
+                        cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                    ),
+                )
+                drawOutline(
+                    outline = innerOutline,
+                    color = highlight.copy(alpha = innerStrokeAlpha),
+                    style = Stroke(width = insetPx),
+                )
+            }
         }
-        if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawOutline(
-                outline = frameOutline,
-                color = effectiveBorder,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
+    }
+    if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+        drawOutline(
+            outline = frameOutline,
+            color = effectiveBorder,
+            style = Stroke(width = borderWidthPx),
+        )
     }
 }
 
