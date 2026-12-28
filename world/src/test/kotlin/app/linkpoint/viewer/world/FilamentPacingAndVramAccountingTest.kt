@@ -219,6 +219,24 @@ class FilamentPacingAndVramAccountingTest {
             sunCascadeReduction = 2,
             deviceTier = DeviceTier.HIGH_END,
         )
+        val batterySaverBytes = estimateFilamentSunShadowBufferBytes(
+            sunShadowsActive = true,
+            shadowDetail = 3,
+            shadowResolutionScale = 1.0f,
+            gpuOverloaded = false,
+            batterySaver = true,
+            sunCascadeReduction = 0,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val gpuOverloadedBytes = estimateFilamentSunShadowBufferBytes(
+            sunShadowsActive = true,
+            shadowDetail = 3,
+            shadowResolutionScale = 1.0f,
+            gpuOverloaded = true,
+            batterySaver = false,
+            sunCascadeReduction = 0,
+            deviceTier = DeviceTier.HIGH_END,
+        )
         val disabledBytes = estimateFilamentSunShadowBufferBytes(
             sunShadowsActive = false,
             shadowDetail = 3,
@@ -246,6 +264,10 @@ class FilamentPacingAndVramAccountingTest {
         )
 
         assertEquals(0L, disabledBytes)
+        assertEquals(0, reduced2Cascades)
+        assertEquals(0L, reducedBy2Bytes)
+        assertEquals(0L, batterySaverBytes)
+        assertEquals(0L, gpuOverloadedBytes)
         assertTrue(fullCascades > reduced1Cascades && reduced1Cascades > reduced2Cascades)
         assertTrue("Reduced cascade budgets must reduce estimated sun shadow VRAM", fullBytes > reducedBy1Bytes)
         assertTrue("Stronger cascade reduction must reduce estimated sun shadow VRAM further", reducedBy1Bytes > reducedBy2Bytes)

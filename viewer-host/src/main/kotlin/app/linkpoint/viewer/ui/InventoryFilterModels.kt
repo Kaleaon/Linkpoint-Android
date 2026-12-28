@@ -7,7 +7,7 @@ enum class EmptyFolderVisibility(val prefValue: String) {
     ;
 
     companion object {
-        val DEFAULT: EmptyFolderVisibility = SHOW_EMPTY_SYSTEM
+        val DEFAULT: EmptyFolderVisibility = ALWAYS_SHOW
 
         fun fromPrefValue(raw: String?): EmptyFolderVisibility = entries.firstOrNull {
             it.prefValue == raw || it.name.equals(raw, ignoreCase = true)
