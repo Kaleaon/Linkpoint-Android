@@ -851,6 +851,13 @@ class SceneStore(
     internal fun withAuthoritativeBakeGeneration(avatarId: java.util.UUID, generation: Long, publish: () -> Unit): Boolean = withAuthoritativeBakeGenerationHelper(avatarId, generation, publish)
 
     /**
+     * Atomically verify [generation], run [publish] to transmit `AgentSetAppearance` and obtain
+     * the baked `TextureEntry` bytes, and update local avatar textures without overwriting
+     * visual-parameter or authoritative metadata.
+     */
+    internal fun publishLegacyBakedTextures(avatarId: java.util.UUID, generation: Long, publish: () -> ByteArray): Boolean = publishLegacyBakedTexturesHelper(avatarId, generation, publish)
+
+    /**
      * Immediately apply a client-side hover-height Z offset (in meters, clamped to [-2.00, +2.00])
      * to [avatarId] and bump [version] so both Filament and OpenGL ES reflect the adjustment on
      * the very next frame (Aurora-Viewer quick hover-height flow).

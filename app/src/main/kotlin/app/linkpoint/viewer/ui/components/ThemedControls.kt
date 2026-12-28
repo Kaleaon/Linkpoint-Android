@@ -396,15 +396,25 @@ fun ThemedButton(
         null
     }
     val treatmentModifier = when {
-        applySkeuomorphBevel ->
+        applySkeuomorphBevel -> {
+            val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+            val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
+                ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
+                ?: layout.cornerSmall.coerceAtLeast(8.dp)
+            val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
+                ?: buttonCornerRadius
             Modifier
                 .clip(resolvedShape)
                 .roundedTactileBevel(
-                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    cornerRadius = buttonCornerRadius,
+                    bottomCornerRadius = buttonBottomCornerRadius,
                     raised = !isPressed,
                     drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+                    omitBottomEdgeWhenFlat = false,
+                    cornerRadii = buttonCornerRadii,
                     enabled = enabled,
                 )
+        }
 
         !applySurfaceTreatment -> Modifier
 
@@ -1430,7 +1440,7 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
                 progress = progress,
                 modifier = modifier,
@@ -1471,7 +1481,7 @@ fun ThemedLinearProgressIndicator(
  * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
  * fill. Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
  * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
@@ -1494,7 +1504,7 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
                 progress = null,
                 modifier = modifier,
@@ -1531,7 +1541,7 @@ fun ThemedLinearProgressIndicator(
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
  * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a smooth Aqua chasing
  * spinner. Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
@@ -1554,7 +1564,7 @@ fun ThemedCircularProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaCircularProgressIndicator(
                 progress = null,
                 modifier = modifier,
@@ -1580,7 +1590,7 @@ fun ThemedCircularProgressIndicator(
  *
  * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
  * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN], delegates to
+ * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a gel-shaded active arc.
  * Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
  */
@@ -1604,7 +1614,7 @@ fun ThemedCircularProgressIndicator(
             )
         }
 
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        look.usesMacAquaControls -> {
             SkinMacAquaCircularProgressIndicator(
                 progress = progress,
                 modifier = modifier,

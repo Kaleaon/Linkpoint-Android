@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -55,8 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.QueuedChatMessage
-import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.LureResponseStatus
 import app.linkpoint.core.model.PendingOffer
@@ -71,9 +69,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -107,8 +103,12 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -1363,6 +1363,7 @@ internal fun ImComposeResidentSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = density.cardPadding)
+                    .linkpointPoliteStatus()
                     .testTag("im_compose_empty_state"),
             )
         } else {
@@ -1811,7 +1812,13 @@ internal fun ConferenceParticipantPickerSheet(
                 ) {
                     items(selectedEntries, key = { it.key }) { (selectedId, selectedName) ->
                         ThemedChip(
-                            selected = true,
+                            selected = null,
+                            active = true,
+                            role = Role.Button,
+                            contentDescription = stringResource(
+                                R.string.chat_conference_picker_remove_chip_cd,
+                                LocaleFormatters.isolateBidi(selectedName),
+                            ),
                             enabled = !isSubmitting,
                             onClick = { toggleResident(selectedId, selectedName) },
                             label = {
@@ -1826,10 +1833,7 @@ internal fun ConferenceParticipantPickerSheet(
                                     )
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = stringResource(
-                                            R.string.chat_conference_picker_remove_chip_cd,
-                                            LocaleFormatters.isolateBidi(selectedName),
-                                        ),
+                                        contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -1854,6 +1858,7 @@ internal fun ConferenceParticipantPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                        .linkpointPoliteStatus()
                         .testTag("conference_picker_empty"),
                 )
             } else {
@@ -1865,12 +1870,29 @@ internal fun ConferenceParticipantPickerSheet(
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
                         val isSelected = suggestion.agentId in eligibleSelection
-                        ThemedClickableSurface(
-                            onClick = { toggleResident(suggestion.agentId, suggestion.name) },
-                            color = Color.Transparent,
+                        val rowInteractionSource = remember(suggestion.agentId) { MutableInteractionSource() }
+                        val tileShape = LocalLinkpointLook.current.tileShape
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = Color.Transparent,
+                            enabled = !isSubmitting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
+                                .linkpointFocusRingIndicator(rowInteractionSource, shape = tileShape)
+                                .themedInteractiveState(
+                                    interactionSource = rowInteractionSource,
+                                    enabled = !isSubmitting,
+                                    shape = tileShape,
+                                )
+                                .audioToggleable(
+                                    value = isSelected,
+                                    interactionSource = rowInteractionSource,
+                                    indication = LocalIndication.current,
+                                    enabled = !isSubmitting,
+                                    role = Role.Checkbox,
+                                    onValueChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                                )
                                 .testTagForPersonId("conference_picker_row", suggestion.agentId),
                         ) {
                             SafeListItem(
@@ -1907,143 +1929,13 @@ internal fun ConferenceParticipantPickerSheet(
                                     ThemedCheckbox(
                                         checked = isSelected,
                                         enabled = !isSubmitting,
-                                        onCheckedChange = { toggleResident(suggestion.agentId, suggestion.name) },
+                                        onCheckedChange = null,
                                         modifier = Modifier.testTagForPersonId("conference_picker_checkbox", suggestion.agentId),
                                     )
                                 },
                             )
                         }
                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun QueuedChatBubble(
-    queued: QueuedChatMessage,
-    onCancel: (() -> Unit)?,
-    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
-    showChatTimestamps: Boolean = true,
-    showChatTimestampSeconds: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
-    val isQuietCard = look.look.card == CardStyle.QUIET
-    val isFailed = queued.status == QueuedChatStatus.FAILED
-    val statusText = when (queued.status) {
-        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
-        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
-        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
-    }
-    val accentColor = if (isFailed) cs.error else lp.warn
-    val bubbleBg = if (isFailed) {
-        cs.themedSubtleContainerTint(ContainerTone.ERROR)
-    } else {
-        cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
-    }
-    val rowSurfaceStyle = resolveQueuedChatRowSurfaceStyle(
-        look = look,
-        colorScheme = cs,
-        rawAccentColor = accentColor,
-        bubbleBg = bubbleBg,
-        bubbleBorder = accentColor.copy(alpha = 0.50f),
-    )
-    val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
-        formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("chat_queued_row_${queued.clientId}"),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-                .semantics(mergeDescendants = true) {},
-        ) {
-            Icon(
-                imageVector = if (isFailed) Icons.Filled.SyncProblem else LinkpointIcons.Status.PresenceAway,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (time != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "· $time",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                )
-            }
-        }
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = rowSurfaceStyle.containerColor,
-            border = rowSurfaceStyle.border,
-            borderColor = rowSurfaceStyle.borderColor,
-            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
-            modifier = Modifier
-                .then(
-                    if (isQuietCard) {
-                        Modifier.fillMaxWidth().clip(look.cardShape).chatTranscriptRowDecoration(rowSurfaceStyle)
-                    } else {
-                        Modifier.widthIn(max = 320.dp)
-                    },
-                )
-                .testTag("chat_queued_surface_${queued.clientId}"),
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(start = rowSurfaceStyle.startAccentBarWidth)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-            ) {
-                Text(
-                    text = queued.text,
-                    style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
-                    color = cs.onSurface,
-                )
-                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        ThemedButton(
-                            onClick = onCancel,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("chat_queued_cancel_${queued.clientId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_queued_cancel),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = accentColor,
-                            )
-                        }
                     }
                 }
             }
