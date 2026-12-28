@@ -285,6 +285,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
+_WIDTH_IN_OR_THEN_START_RE = re.compile(r"\b(?:widthIn|then)\s*\(")
+_FILL_MAX_WIDTH_CALL_RE = re.compile(r"\bfillMaxWidth\s*\(")
+_FULL_WIDTH_ONE_ARG_RE = re.compile(r"(?:fraction\s*=\s*)?1(?:\.0+)?[fF]")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
 _LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
     r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
@@ -612,6 +615,88 @@ def find_inverted_fill_max_before_width_in(source: str) -> list[tuple[int, str]]
             elif call_name == "then":
                 args = masked[pos + 1 : call_end - 1]
                 if _contains_width_in_max(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            pos = call_end
+
+    return results
+
+
+def _is_fractional_fill_max_width_args(masked_args: str) -> bool:
+    """Return True if fillMaxWidth(...) specifies a non-1f fraction argument."""
+    stripped = masked_args.strip()
+    if not stripped:
+        return False
+    return _FULL_WIDTH_ONE_ARG_RE.fullmatch(stripped) is None
+
+
+def _contains_fractional_fill_max_width(masked_expr: str) -> bool:
+    """Return True if masked_expr contains a fillMaxWidth(...) call with a non-1f fraction."""
+    for fill_match in _FILL_MAX_WIDTH_CALL_RE.finditer(masked_expr):
+        open_paren = fill_match.end() - 1
+        call_end = _skip_balanced_parens(masked_expr, open_paren)
+        args = (
+            masked_expr[open_paren + 1 :]
+            if call_end < 0
+            else masked_expr[open_paren + 1 : call_end - 1]
+        )
+        if _is_fractional_fill_max_width_args(args):
+            return True
+    return False
+
+
+def find_width_in_before_fractional_fill_max_width(source: str) -> list[tuple[int, str]]:
+    """Find Compose modifier chains placing widthIn(max = ...) before fractional fillMaxWidth(fraction)."""
+    masked = mask_kotlin_strings_and_comments(source)
+    results: list[tuple[int, str]] = []
+    n = len(masked)
+
+    for match in _WIDTH_IN_OR_THEN_START_RE.finditer(masked):
+        open_paren_idx = match.end() - 1
+        pos = _skip_balanced_parens(masked, open_paren_idx)
+        if pos < 0:
+            continue
+        start_args = masked[open_paren_idx + 1 : pos - 1]
+        if match.group(0).startswith("widthIn"):
+            if _MAX_ARG_RE.search(start_args) is None:
+                continue
+        else:
+            if not _contains_width_in_max(start_args):
+                continue
+
+        while 0 <= pos < n:
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != ".":
+                break
+            pos += 1
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            name_start = pos
+            while pos < n and (masked[pos].isalnum() or masked[pos] == "_"):
+                pos += 1
+            call_name = masked[name_start:pos]
+            if not call_name:
+                break
+            while pos < n and masked[pos].isspace():
+                pos += 1
+            if pos >= n or masked[pos] != "(":
+                break
+            call_end = _skip_balanced_parens(masked, pos)
+            if call_end < 0:
+                break
+            if call_name == "fillMaxWidth":
+                args = masked[pos + 1 : call_end - 1]
+                if _is_fractional_fill_max_width_args(args):
+                    line = source.count("\n", 0, match.start()) + 1
+                    snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
+                    results.append((line, snippet))
+                    break
+            elif call_name == "then":
+                args = masked[pos + 1 : call_end - 1]
+                if _contains_fractional_fill_max_width(args):
                     line = source.count("\n", 0, match.start()) + 1
                     snippet = re.sub(r"\s+", " ", source[match.start() : call_end])
                     results.append((line, snippet))
@@ -2095,6 +2180,12 @@ def check_repo(
                 f"{rel_repo}:{line}: "
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
+            )
+        for line, snippet in find_width_in_before_fractional_fill_max_width(source):
+            violations.append(
+                f"{rel_repo}:{line}: "
+                f"widthIn(max = ...) before fractional fillMaxWidth(...) shrinks the capped width "
+                f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
             )
 
     violations.extend(
