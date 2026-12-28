@@ -2149,11 +2149,9 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
-    <string name="tab_inventory_rail">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>
-    <string name="tab_mute_list_rail">已静音</string>
     <string name="tab_objects">物体</string>
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>

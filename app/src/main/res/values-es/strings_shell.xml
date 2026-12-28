@@ -2299,11 +2299,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_groups">Grupos</string>
     <string name="tab_inventory">Inventario</string>
-    <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_more">Más</string>
     <string name="tab_mute_list">Bloqueados</string>
-    <string name="tab_mute_list_rail">Silenciado</string>
     <string name="tab_objects">Objetos</string>
     <string name="tab_outfits">Atuendos</string>
     <string name="tab_parcel">Parcela</string>

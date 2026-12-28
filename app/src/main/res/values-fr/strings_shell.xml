@@ -2299,11 +2299,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
-    <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Carte</string>
     <string name="tab_more">Plus</string>
     <string name="tab_mute_list">Liste ignorée</string>
-    <string name="tab_mute_list_rail">Muet</string>
     <string name="tab_objects">Objets</string>
     <string name="tab_outfits">Tenues</string>
     <string name="tab_parcel">Parcelle</string>

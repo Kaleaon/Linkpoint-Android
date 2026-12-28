@@ -2149,11 +2149,9 @@
     <string name="tab_friends">フレンド</string>
     <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
-    <string name="tab_inventory_rail">所持品</string>
     <string name="tab_map">マップ</string>
     <string name="tab_more">その他</string>
     <string name="tab_mute_list">ミュート一覧</string>
-    <string name="tab_mute_list_rail">ミュート中</string>
     <string name="tab_objects">オブジェクト</string>
     <string name="tab_outfits">アウトフィット</string>
     <string name="tab_parcel">区画</string>

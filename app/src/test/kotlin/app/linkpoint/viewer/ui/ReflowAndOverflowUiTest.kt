@@ -100,8 +100,15 @@ class ReflowAndOverflowUiTest {
         val src = listOf("RootHeaderActions.kt", "RootLcarsShell.kt").joinToString("\n", transform = ::uiFile)
         val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
-        assertTrue(src.contains("topbar_more_actions_button"))
-        assertTrue(src.contains("ThemedOverflowActionMenu("))
+        assertTrue(src.contains("topbar_sound_button"))
+        assertTrue(src.contains("topbar_account_hub_button"))
+        assertTrue(src.contains("account_hub_balance_button"))
+        assertTrue(src.contains("account_hub_appearance_button"))
+        assertTrue(src.contains("sound_sheet_master_mute_toggle"))
+        assertFalse(
+            "HeaderActionIcons must not render a standalone balance pill or overflow menu button",
+            src.contains("topbar_balance_pill") || src.contains("topbar_more_actions_button"),
+        )
         assertTrue(lcarsPrimitivesSrc.contains(".height(IntrinsicSize.Min)"))
         assertFalse(
             "LcarsSplitFrameShell must not hard-clip its top bar to .height(58.dp)",
