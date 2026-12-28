@@ -525,7 +525,10 @@ private fun MarketplaceListingsBody(
 
         else -> {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ).withShellOverlayBottom(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                 modifier = Modifier
                     .fillMaxSize()

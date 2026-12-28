@@ -584,7 +584,7 @@ internal fun FavoriteWearablesTab(
                 contentPadding = PaddingValues(
                     top = if (scrollChromeWithList) densityTokens.microSpacing else 0.dp,
                     bottom = densityTokens.sectionSpacing,
-                ),
+                ).withShellOverlayBottom(),
             ) {
                 if (scrollChromeWithList) {
                     item(key = "favorites_subfolder_strip") {
