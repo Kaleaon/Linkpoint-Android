@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -325,21 +327,18 @@ fun LinkpointInlineTextField(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .autoWorldTextInputFocus()
+                    .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
                     .defaultMinSize(minHeight = 48.dp)
                     .linkpointFieldLabel(fieldLabel)
                     .then(
                         if (onSubmit != null) {
                             // ui-audio-primitive: inline text field delegates Enter submission to caller onSubmit callback
                             Modifier.onPreviewKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown &&
-                                    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                                ) {
-                                    onSubmit()
-                                    true
-                                } else {
-                                    false
-                                }
+                                handleInlineTextFieldEnterKeyEvent(
+                                    keyEvent = keyEvent,
+                                    singleLine = singleLine,
+                                    onSubmit = onSubmit,
+                                )
                             }
                         } else {
                             Modifier
@@ -352,6 +351,86 @@ fun LinkpointInlineTextField(
             }
         }
     }
+}
+
+/**
+ * Outcome for hardware `Key.Enter` / `Key.NumPadEnter` preview handling in single-line inline text
+ * fields.
+ */
+internal enum class InlineTextFieldEnterAction {
+    /** Event is not an unmodified single-line Enter key; let Compose or parents handle it. */
+    PASS_THROUGH,
+
+    /** Initial `KeyDown` (`repeatCount == 0`): trigger submission and consume the event. */
+    SUBMIT,
+
+    /** Repeated `KeyDown` (`repeatCount > 0`) or matching `KeyUp`: consume without submitting. */
+    CONSUME_ONLY,
+}
+
+/**
+ * Pure key-event predicate classifying hardware `Key.Enter` and `Key.NumPadEnter` events for
+ * single-line inline text fields.
+ *
+ * Only intercepts unmodified (`!isShiftPressed && !isCtrlPressed && !isAltPressed`) Enter keys
+ * when [singleLine] is `true`. Returns [InlineTextFieldEnterAction.SUBMIT] for the initial
+ * `KeyDown` (`repeatCount == 0`), [InlineTextFieldEnterAction.CONSUME_ONLY] for held repeat
+ * `KeyDown` (`repeatCount > 0`) and matching `KeyUp` events, and
+ * [InlineTextFieldEnterAction.PASS_THROUGH] otherwise.
+ */
+internal fun classifyInlineTextFieldEnterKey(
+    key: Key,
+    type: KeyEventType,
+    singleLine: Boolean,
+    isShiftPressed: Boolean = false,
+    isCtrlPressed: Boolean = false,
+    isAltPressed: Boolean = false,
+    repeatCount: Int = 0,
+): InlineTextFieldEnterAction {
+    if (!singleLine) return InlineTextFieldEnterAction.PASS_THROUGH
+    if (key != Key.Enter && key != Key.NumPadEnter) return InlineTextFieldEnterAction.PASS_THROUGH
+    if (isShiftPressed || isCtrlPressed || isAltPressed) return InlineTextFieldEnterAction.PASS_THROUGH
+    return when (type) {
+        KeyEventType.KeyDown -> if (repeatCount == 0) {
+            InlineTextFieldEnterAction.SUBMIT
+        } else {
+            InlineTextFieldEnterAction.CONSUME_ONLY
+        }
+
+        KeyEventType.KeyUp -> InlineTextFieldEnterAction.CONSUME_ONLY
+
+        else -> InlineTextFieldEnterAction.PASS_THROUGH
+    }
+}
+
+/**
+ * Shared `onPreviewKeyEvent` handler for single-line inline text fields. Invokes [onSubmit] once
+ * on the initial unmodified `KeyDown` (`repeatCount == 0`), consumes held repeats and matching
+ * `KeyUp` events without re-submitting, and passes through modified or multiline Enter events.
+ */
+internal fun handleInlineTextFieldEnterKeyEvent(
+    keyEvent: KeyEvent,
+    singleLine: Boolean,
+    onSubmit: () -> Unit,
+): Boolean = when (
+    classifyInlineTextFieldEnterKey(
+        key = keyEvent.key,
+        type = keyEvent.type,
+        singleLine = singleLine,
+        isShiftPressed = keyEvent.isShiftPressed,
+        isCtrlPressed = keyEvent.isCtrlPressed,
+        isAltPressed = keyEvent.isAltPressed,
+        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+    )
+) {
+    InlineTextFieldEnterAction.SUBMIT -> {
+        onSubmit()
+        true
+    }
+
+    InlineTextFieldEnterAction.CONSUME_ONLY -> true
+
+    InlineTextFieldEnterAction.PASS_THROUGH -> false
 }
 
 /**

@@ -928,12 +928,14 @@ internal fun DesktopInlineChatInput(
                     }
                     .onPreviewKeyEvent { keyEvent ->
                         when {
-                            keyEvent.type == KeyEventType.KeyDown &&
-                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
-                                submitSound?.let { performUiAudio(it) }
-                                onSubmit()
-                                true
-                            }
+                            handleInlineTextFieldEnterKeyEvent(
+                                keyEvent = keyEvent,
+                                singleLine = true,
+                                onSubmit = {
+                                    submitSound?.let { performUiAudio(it) }
+                                    onSubmit()
+                                },
+                            ) -> true
 
                             keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
                                 focusManager.clearFocus(force = true)

@@ -32,7 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +77,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -139,6 +142,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -174,6 +178,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.Executors
+import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -8634,6 +8639,103 @@ class DesktopChromeComposeRobolectricTest {
                 headerBounds.right <= menuRowBounds.right + 1.dp,
             )
         }
+    }
+
+    @Test
+    fun desktopInlineChatInput_guardsHardwareEnterRepeatsModifiersKeyUpAndPreservesEscape() {
+        var submitCount = 0
+        var returnFocusCount = 0
+        var parentReceivedCount = 0
+        val playedSounds = mutableListOf<UiInteractionSound>()
+
+        fun keyEvent(
+            action: Int,
+            keyCode: Int,
+            repeatCount: Int = 0,
+            metaState: Int = 0,
+        ): KeyEvent = KeyEvent(AndroidKeyEvent(0L, 0L, action, keyCode, repeatCount, metaState))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> playedSounds.add(sound) },
+                ) {
+                    var draft by remember { mutableStateOf("Hello grid") }
+                    Box(
+                        modifier = Modifier.onKeyEvent {
+                            parentReceivedCount += 1
+                            true
+                        },
+                    ) {
+                        DesktopInlineChatInput(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            onSubmit = { submitCount += 1 },
+                            minWidth = 220.dp,
+                            maxWidth = 360.dp,
+                            height = 48.dp,
+                            onReturnFocusToViewport = { returnFocusCount += 1 },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chatInput = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val _ = chatInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = chatInput.assertIsFocused()
+
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER, repeatCount = 0)))
+        assertEquals(1, submitCount)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), playedSounds)
+
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER, repeatCount = 1)))
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER, repeatCount = 2)))
+        assertEquals("Held Enter repeats must not re-submit DesktopInlineChatInput", 1, submitCount)
+        assertEquals("Held Enter repeats must not replay submit audio", 1, playedSounds.size)
+
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ENTER)))
+        assertEquals("Matching Enter KeyUp must be consumed without re-submitting", 1, submitCount)
+        assertEquals(1, playedSounds.size)
+
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, repeatCount = 0)))
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, repeatCount = 1)))
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER)))
+        assertEquals(2, submitCount)
+        assertEquals(2, playedSounds.size)
+        assertEquals("Unmodified Enter events must not leak to parent container", 0, parentReceivedCount)
+
+        val modifierMasks = listOf(
+            AndroidKeyEvent.META_SHIFT_ON,
+            AndroidKeyEvent.META_CTRL_ON,
+            AndroidKeyEvent.META_ALT_ON,
+        )
+        for (metaState in modifierMasks) {
+            assertTrue(
+                chatInput.performKeyPress(
+                    keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ENTER, metaState = metaState),
+                ),
+            )
+            assertTrue(
+                chatInput.performKeyPress(
+                    keyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ENTER, metaState = metaState),
+                ),
+            )
+        }
+        assertEquals("Modified Enter must not submit DesktopInlineChatInput", 2, submitCount)
+        assertEquals("Modified Enter must not play submit audio", 2, playedSounds.size)
+        assertEquals(
+            "Modified Enter KeyDown and KeyUp events must pass through to parent",
+            modifierMasks.size * 2,
+            parentReceivedCount,
+        )
+
+        assertTrue(chatInput.performKeyPress(keyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE)))
+        composeRule.waitForIdle()
+        val _ = chatInput.assertIsNotFocused()
+        assertEquals("Escape must still return focus to viewport", 1, returnFocusCount)
     }
 
     private fun readTextStyle(
