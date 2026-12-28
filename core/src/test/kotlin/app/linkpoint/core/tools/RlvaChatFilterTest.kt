@@ -220,4 +220,59 @@ class RlvaChatFilterTest {
         assertTrue(rlva.canShowNames())
         assertTrue(rlva.canShowNametags())
     }
+
+    @Test
+    fun incomingLocalChatAlwaysExemptsLindenLabStaff() {
+        val rlva = enabledEngine()
+        val obj = UUID.randomUUID()
+        val lindenId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+
+        val _ = rlva.processCommand(
+            obj,
+            "Collar",
+            "@recvchat=n,recvchat_sec=n,recvchatfrom:$lindenId=n,recvemote=n,recvemote_sec=n,recvemotefrom:$lindenId=n",
+        )
+
+        assertEquals(
+            RlvaIncomingChatDecision.ALLOW,
+            RlvaChatFilter.evaluateIncoming(
+                rlva = rlva,
+                sourceType = 1,
+                senderId = lindenId,
+                message = "Official announcement",
+                fromName = "Governor Linden",
+            ),
+        )
+        assertEquals(
+            RlvaIncomingChatDecision.ALLOW,
+            RlvaChatFilter.evaluateIncoming(
+                rlva = rlva,
+                sourceType = 1,
+                senderId = lindenId,
+                message = "/me waves officially",
+                fromName = "Support Linden",
+            ),
+        )
+        assertEquals(
+            RlvaIncomingChatDecision.DROP,
+            RlvaChatFilter.evaluateIncoming(
+                rlva = rlva,
+                sourceType = 1,
+                senderId = residentId,
+                message = "hello",
+                fromName = "Regular Resident",
+            ),
+        )
+        assertEquals(
+            RlvaIncomingChatDecision.DROP,
+            RlvaChatFilter.evaluateIncoming(
+                rlva = rlva,
+                sourceType = 1,
+                senderId = residentId,
+                message = "/me waves",
+                fromName = "Regular Resident",
+            ),
+        )
+    }
 }

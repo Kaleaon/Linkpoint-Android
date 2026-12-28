@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.appsearch.app.GenericDocument
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -29,6 +31,7 @@ import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,6 +59,7 @@ class RecursiveOutfitSyncRobolectricTest {
         override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM,
     ) : AppSearchSessionBackend {
         val store: LinkedHashMap<Pair<String, String>, GenericDocument> = LinkedHashMap()
+        val signal = TestSignal()
 
         override suspend fun putDocuments(documents: List<Any>) {
             synchronized(store) {
@@ -64,6 +68,7 @@ class RecursiveOutfitSyncRobolectricTest {
                     store[generic.namespace to generic.id] = generic
                 }
             }
+            signal.signal()
         }
 
         override suspend fun removeByIds(namespace: String, ids: Set<String>) {
@@ -72,6 +77,7 @@ class RecursiveOutfitSyncRobolectricTest {
                     val _ = store.remove(namespace to id)
                 }
             }
+            signal.signal()
         }
 
         override suspend fun removeByNamespaces(namespaces: List<String>) {
@@ -79,12 +85,14 @@ class RecursiveOutfitSyncRobolectricTest {
             synchronized(store) {
                 val _ = store.entries.removeIf { it.key.first in target }
             }
+            signal.signal()
         }
 
         override suspend fun removeAll() {
             synchronized(store) {
                 store.clear()
             }
+            signal.signal()
         }
 
         override suspend fun queryDocumentIds(namespace: String): Set<String> = synchronized(store) {
@@ -261,17 +269,18 @@ class RecursiveOutfitSyncRobolectricTest {
         return scope
     }
 
-    private fun waitUntil(
-        timeoutMs: Long = 5_000L,
-        step: () -> Unit = {},
-        condition: () -> Boolean,
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            step()
-            Thread.sleep(20L)
+    @Suppress("UNCHECKED_CAST")
+    private fun drainPendingLookbookJobs(host: ViewerHost) {
+        val lockField = ViewerHost::class.java.getDeclaredField("lookbookWriteJobsLock").apply { isAccessible = true }
+        val jobsField = ViewerHost::class.java.getDeclaredField("pendingLookbookWriteJobsByAccount").apply { isAccessible = true }
+        val lock = lockField.get(host)!!
+        val map = jobsField.get(host) as Map<String, Set<Job>>
+        val snapshot = synchronized(lock) { map.values.flatten() }
+        runBlocking {
+            for (job in snapshot) {
+                job.join()
+            }
         }
-        assertTrue("Condition was not met within ${timeoutMs}ms", condition())
     }
 
     private fun makeItem(folderId: UUID, name: String, assetType: Int = 5, assetId: UUID? = UUID.randomUUID()): InventoryItem = InventoryItem(
@@ -336,10 +345,11 @@ class RecursiveOutfitSyncRobolectricTest {
         setSessionFlow(host.session, "_inventory", inv)
         scopeScheduler.runCurrent()
 
-        waitUntil(
-            step = { scopeScheduler.runCurrent() },
-            condition = { host.outfitLookbookStore.hasAppearanceSnapshot(agniScope.accountKey, nestedOutfitId) },
-        )
+        runBlocking {
+            val _ = host.outfitThumbnailRevision.awaitState(timeoutMs = 5_000L, what = "nested outfit appearance snapshot") {
+                host.outfitLookbookStore.hasAppearanceSnapshot(agniScope.accountKey, nestedOutfitId)
+            }
+        }
 
         assertTrue(
             "Wearing a 4-level nested outfit must capture an automatic Lookbook appearance snapshot",
@@ -402,7 +412,7 @@ class RecursiveOutfitSyncRobolectricTest {
             ),
         )
         scopeScheduler.runCurrent()
-        Thread.sleep(900L)
+        drainPendingLookbookJobs(host)
         scopeScheduler.runCurrent()
 
         assertFalse(
@@ -432,7 +442,7 @@ class RecursiveOutfitSyncRobolectricTest {
             ),
         )
         scopeScheduler.runCurrent()
-        Thread.sleep(900L)
+        drainPendingLookbookJobs(host)
         scopeScheduler.runCurrent()
 
         assertFalse(
@@ -515,14 +525,11 @@ class RecursiveOutfitSyncRobolectricTest {
         setSessionFlow(host.session, "_inventory", partialInventory)
         scopeScheduler.runCurrent()
 
-        waitUntil(
-            step = { scopeScheduler.runCurrent() },
-            condition = {
-                host.outfitThumbnailRevision.value > revBeforePartial &&
-                    host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey)
-                        .firstOrNull { it.folderId == topOutfitId }?.itemCount == 2
-            },
-        )
+        val _ = host.outfitThumbnailRevision.awaitState(timeoutMs = 5_000L, what = "partial outfit metadata sync") {
+            it > revBeforePartial &&
+                host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey)
+                    .firstOrNull { meta -> meta.folderId == topOutfitId }?.itemCount == 2
+        }
 
         val partialCached = host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).associateBy { it.folderId }
         assertFalse("Stale category folder must be removed on partial load", formalCategoryId in partialCached)
@@ -560,15 +567,12 @@ class RecursiveOutfitSyncRobolectricTest {
         setSessionFlow(host.session, "_inventory", fullInventory)
         scopeScheduler.runCurrent()
 
-        waitUntil(
-            step = { scopeScheduler.runCurrent() },
-            condition = {
-                val cached = host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey)
-                val byId = cached.associateBy { it.folderId }
-                byId.keys == setOf(topOutfitId, nestedOutfitId) &&
-                    byId[nestedOutfitId]?.itemCount == 3
-            },
-        )
+        val _ = host.outfitThumbnailRevision.awaitState(timeoutMs = 5_000L, what = "full outfit metadata sync") {
+            val cached = host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey)
+            val byId = cached.associateBy { meta -> meta.folderId }
+            byId.keys == setOf(topOutfitId, nestedOutfitId) &&
+                byId[nestedOutfitId]?.itemCount == 3
+        }
 
         val fullCached = host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).associateBy { it.folderId }
         assertEquals(setOf(topOutfitId, nestedOutfitId), fullCached.keys)
@@ -583,14 +587,11 @@ class RecursiveOutfitSyncRobolectricTest {
 
         // Verify AppSearch indexes nested wearable outfits with item counts and tags,
         // excludes organizing category folders, and drops pruned outfits.
-        waitUntil(
-            step = { scopeScheduler.runCurrent() },
-            condition = {
-                val docs = searchBackend.outfitDocsFor(agniScope.accountKey)
-                val names = docs.mapNotNull { it.getPropertyString("name") }.toSet()
-                names == setOf("Daily Casual", "Evening Gown")
-            },
-        )
+        searchBackend.signal.awaitCondition(timeoutMs = 5_000L, what = "AppSearch outfit index sync") {
+            val docs = searchBackend.outfitDocsFor(agniScope.accountKey)
+            val names = docs.mapNotNull { it.getPropertyString("name") }.toSet()
+            names == setOf("Daily Casual", "Evening Gown")
+        }
 
         val indexedOutfits = searchBackend.outfitDocsFor(agniScope.accountKey)
         val gownDoc = indexedOutfits.first { it.getPropertyString("name") == "Evening Gown" }
