@@ -9,25 +9,30 @@ name: Drain Dynamic Workflow Runs
 # - Triggers ONLY on manual `workflow_dispatch` (never `pull_request` or
 #   `pull_request_target`).
 # - Defaults to `dry_run: true` so operators preview matching run IDs first.
-# - Cancels ONLY `queued` runs whose path starts with `dynamic/` when
-#   `dry_run` is explicitly set to `false` and the queued count exceeds
-#   `min_queued_threshold`.
+# - Cancels ONLY `queued` runs (or `queued` and `in_progress` runs when
+#   `include_in_progress` is explicitly set to `true`) whose path starts with
+#   `dynamic/` when `dry_run` is explicitly set to `false` and the matching
+#   count exceeds `min_queued_threshold`.
 
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Preview matching queued dynamic/* run IDs without cancelling any runs'
+        description: 'Preview matching dynamic/* run IDs without cancelling any runs'
         type: boolean
         default: true
       min_queued_threshold:
-        description: 'Minimum queued dynamic/* run count that must be exceeded before cancelling (set 0 to drain all)'
+        description: 'Minimum matching dynamic/* run count that must be exceeded before cancelling (set 0 to drain all)'
         type: string
         default: '10'
       workflow_path:
         description: 'Optional exact dynamic/* workflow path filter (leave empty for all dynamic/* workflows)'
         type: string
         default: ''
+      include_in_progress:
+        description: 'Also cancel in-progress dynamic/* runs in addition to queued runs'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,12 +57,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: tools/ci
 
-      - name: Inspect or drain queued dynamic/* workflow runs
+      - name: Inspect or drain dynamic/* workflow runs
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == false && 'false' || 'true' }}
           MIN_QUEUED_THRESHOLD: ${{ inputs.min_queued_threshold }}
           WORKFLOW_PATH: ${{ inputs.workflow_path }}
+          INCLUDE_IN_PROGRESS: ${{ inputs.include_in_progress == true && 'true' || 'false' }}
         run: |
           set -euo pipefail
           ARGS=(
@@ -66,6 +72,11 @@ jobs:
           )
           if [ -n "${WORKFLOW_PATH:-}" ]; then
             ARGS+=(--workflow-path "${WORKFLOW_PATH}")
+          fi
+          if [ "${INCLUDE_IN_PROGRESS}" = "true" ]; then
+            ARGS+=(--include-in-progress)
+          else
+            ARGS+=(--no-include-in-progress)
           fi
           if [ "${DRY_RUN}" = "false" ]; then
             ARGS+=(--no-dry-run)

@@ -44,11 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -58,6 +60,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -155,19 +159,38 @@ private fun Modifier.sharedRailItemModifier(
     destination: NavDestination?,
     clampCompressedHeight: Boolean,
     scrollState: ScrollState,
+    scrollViewportCoordinates: LayoutCoordinates?,
     coroutineScope: CoroutineScope,
 ): Modifier {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val isScrollable = scrollState.maxValue in 1 until Int.MAX_VALUE
-    // Do not scroll on initial composition: bringing the initially
-    // selected tab into view pushed merged rail headers/wordmarks
-    // above the viewport. Only follow later selection changes.
+    // On initial composition, only scroll if the selected tab starts clipped or
+    // outside the visible scroll viewport so visible top tabs leave merged rail
+    // headers and wordmarks untouched. Always follow later selection changes.
     val previousSelected = remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(selected, isScrollable) {
+    var itemBoundsInViewport by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(selected, isScrollable, scrollState.viewportSize, itemBoundsInViewport) {
         val wasSelected = previousSelected.value
-        previousSelected.value = selected
-        if (wasSelected == false && selected && isScrollable) {
-            bringIntoViewRequester.bringIntoView()
+        if (!selected) {
+            previousSelected.value = false
+            return@LaunchedEffect
+        }
+        if (wasSelected == false) {
+            previousSelected.value = true
+            if (isScrollable) {
+                bringIntoViewRequester.bringIntoView()
+            }
+            return@LaunchedEffect
+        }
+        if (wasSelected == null && isScrollable) {
+            val viewportSize = scrollState.viewportSize
+            val bounds = itemBoundsInViewport
+            if (viewportSize > 0 && bounds != null && bounds.height > 0f) {
+                previousSelected.value = true
+                if (bounds.top < -1f || bounds.bottom > viewportSize.toFloat() + 1f) {
+                    bringIntoViewRequester.bringIntoView()
+                }
+            }
         }
     }
     return this
@@ -184,6 +207,18 @@ private fun Modifier.sharedRailItemModifier(
             },
         )
         .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
+        .then(
+            if (selected) {
+                Modifier.onGloballyPositioned { coordinates ->
+                    val viewport = scrollViewportCoordinates
+                    if (viewport != null && viewport.isAttached && coordinates.isAttached && coordinates.size.height > 0) {
+                        itemBoundsInViewport = viewport.localBoundingBoxOf(coordinates, clipBounds = false)
+                    }
+                }
+            } else {
+                Modifier
+            },
+        )
         .bringIntoViewRequester(bringIntoViewRequester)
         .onFocusChanged { focusState ->
             if (focusState.hasFocus) {
@@ -199,6 +234,7 @@ private class AdaptiveShellRailScopeImpl(
     override val isOverflowing: Boolean,
     override val remainingHeight: Dp,
     private val scrollState: ScrollState,
+    private val scrollViewportCoordinates: LayoutCoordinates?,
     private val coroutineScope: CoroutineScope,
 ) : AdaptiveShellRailScope,
     ColumnScope by columnScope {
@@ -220,6 +256,7 @@ private class AdaptiveShellRailScopeImpl(
         destination = destination,
         clampCompressedHeight = fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll,
         scrollState = scrollState,
+        scrollViewportCoordinates = scrollViewportCoordinates,
         coroutineScope = coroutineScope,
     )
 }
@@ -555,10 +592,12 @@ internal fun ScrollableShellRail(
                     surfaceTreatment = surfaceTreatment,
                 )
             }
+            var scrollViewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .onGloballyPositioned { scrollViewportCoordinates = it },
             ) {
                 Column(
                     modifier = Modifier
@@ -579,6 +618,7 @@ internal fun ScrollableShellRail(
                         isOverflowing = isOverflowing,
                         remainingHeight = remainingHeight,
                         scrollState = scrollState,
+                        scrollViewportCoordinates = scrollViewportCoordinates,
                         coroutineScope = coroutineScope,
                     )
                     railScope.content()
@@ -733,10 +773,12 @@ internal fun AdaptiveM3NavigationRail(
                         fadeColor = overflowFadeColor,
                     )
                 }
+                var scrollViewportCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .onGloballyPositioned { scrollViewportCoordinates = it },
                 ) {
                     Column(
                         modifier = Modifier
@@ -756,6 +798,7 @@ internal fun AdaptiveM3NavigationRail(
                             isOverflowing = isOverflowing,
                             remainingHeight = remainingHeight,
                             scrollState = scrollState,
+                            scrollViewportCoordinates = scrollViewportCoordinates,
                             coroutineScope = coroutineScope,
                         )
                         railScope.content()
