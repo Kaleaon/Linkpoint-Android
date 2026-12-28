@@ -76,6 +76,7 @@ import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -361,7 +362,7 @@ internal fun resolveSoundRadarContrastColors(
         cyberpunkDiagonalTick = cyberpunkDiagonalTickBase,
         cyberpunkTickHalo = guideHalo,
         aeroFrontTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
-        aeroSideTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        aeroSideTick = stargateSecondaryBase.copy(alpha = if (highContrast) 1f else SOUND_RADAR_SIDE_TICK_ALPHA),
         aeroTickHalo = guideHalo,
         aeroRingRim = stargateSecondaryBase,
         artDecoOuterPerimeter = artDecoOuterPerimeterBase,
@@ -783,6 +784,13 @@ internal fun SoundRadarOverlayContent(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
+    val aeroPolicy = remember(look, glassEnabled, highContrast) {
+        FrutigerAeroAccessibilityPolicy.from(
+            look = look,
+            glassEnabled = glassEnabled,
+            highContrast = highContrast,
+        )
+    }
     val colors = remember(cs, lp, reducedMotion, highContrast) {
         resolveSoundRadarContrastColors(
             colorScheme = cs,
@@ -792,7 +800,13 @@ internal fun SoundRadarOverlayContent(
         )
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-    val aeroRingBase = remember(cs, look, glassEnabled) { cs.hudOverlaySurface(look, glassEnabled = glassEnabled) }
+    val aeroRingBase = remember(cs, look, aeroPolicy) {
+        resolveSoundRadarAeroRingBase(
+            colorScheme = cs,
+            look = look,
+            policy = aeroPolicy,
+        )
+    }
     val pillColors = remember(cs, lp, look, glassEnabled, highContrast) {
         resolveSoundRadarCaptionPillContrastColors(
             colorScheme = cs,
@@ -958,6 +972,7 @@ internal fun SoundRadarOverlayContent(
                             aeroGlossColors = aeroGlossColors,
                             aeroRingBase = aeroRingBase,
                             glassEnabled = glassEnabled,
+                            aeroPolicy = aeroPolicy,
                             selectedBlipId = activeSelectedBlip?.id,
                             focusedBlipId = focusedBlipId,
                         )
@@ -1667,6 +1682,29 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     layoutAndDrawEdge(rightMeasured, obstacleLayout.rightEdgeSafeIntervals, isLeft = false)
 }
 
+/**
+ * Resolves the annular base fill for the Frutiger Aero peripheral sound radar ring, enforcing an
+ * opaque `alpha = 1f` fill whenever [FrutigerAeroAccessibilityPolicy.forceOpaqueContainer] is active.
+ */
+internal fun resolveSoundRadarAeroRingBase(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    policy: FrutigerAeroAccessibilityPolicy,
+): Color {
+    val surface = colorScheme.hudOverlaySurface(look, glassEnabled = policy.allowOrbGloss)
+    return if (policy.forceOpaqueContainer) surface.copy(alpha = 1f) else surface
+}
+
+/**
+ * Returns `true` when [SoundRadarOverlay] should render the translucent Frutiger Aero orb gloss
+ * band instead of the high-contrast / reduced-effects solid perimeter.
+ */
+internal fun shouldDrawSoundRadarAeroOrbGloss(
+    navChrome: NavChrome,
+    policy: FrutigerAeroAccessibilityPolicy,
+): Boolean = LookResolver.radarChromeProfileFor(navChrome).soundRadarReticleStyle == SoundRadarReticleStyle.FRUTIGER_AERO_ORB &&
+    policy.allowOrbGloss
+
 private fun DrawScope.drawSoundRadarRing(
     blips: List<SoundRadarBlip>,
     colors: SoundRadarContrastColors,
@@ -1674,6 +1712,7 @@ private fun DrawScope.drawSoundRadarRing(
     aeroGlossColors: FrutigerAeroGlossColors? = null,
     aeroRingBase: Color = Color.Transparent,
     glassEnabled: Boolean = true,
+    aeroPolicy: FrutigerAeroAccessibilityPolicy? = null,
     selectedBlipId: String? = null,
     focusedBlipId: String? = null,
 ) {
@@ -1808,10 +1847,12 @@ private fun DrawScope.drawSoundRadarRing(
         }
 
         SoundRadarReticleStyle.FRUTIGER_AERO_ORB -> {
-            if (aeroGlossColors != null) {
-                val bandHalfWidth = 3.5.dp.toPx()
-                val outerBandRadius = radius + bandHalfWidth
-                val innerBandRadius = (radius - bandHalfWidth).coerceAtLeast(4f)
+            val allowAeroOrbGloss = aeroPolicy?.allowOrbGloss ?: glassEnabled
+            val aeroMinRimRatio = aeroPolicy?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
+            val bandHalfWidth = 3.5.dp.toPx()
+            val outerBandRadius = radius + bandHalfWidth
+            val innerBandRadius = (radius - bandHalfWidth).coerceAtLeast(4f)
+            if (allowAeroOrbGloss && aeroGlossColors != null) {
                 drawFrutigerAeroOrbGloss(
                     center = center,
                     radius = outerBandRadius,
@@ -1819,12 +1860,46 @@ private fun DrawScope.drawSoundRadarRing(
                     base = aeroRingBase,
                     accent = aeroGlossColors.accent,
                     highlight = aeroGlossColors.highlight,
-                    glassEnabled = glassEnabled,
+                    glassEnabled = true,
                     borderColor = colors.aeroRingRim,
                     borderWidthPx = guideStrokePx,
-                    drawBase = !glassEnabled,
+                    drawBase = false,
                     drawRim = true,
                     drawOuterRim = true,
+                    minRimRatio = aeroMinRimRatio,
+                )
+            } else {
+                val ringWidth = outerBandRadius - innerBandRadius
+                val midRadius = (outerBandRadius + innerBandRadius) * 0.5f
+                drawCircle(
+                    color = aeroRingBase.copy(alpha = 1f),
+                    radius = midRadius,
+                    center = center,
+                    style = Stroke(width = ringWidth),
+                )
+                drawCircle(
+                    color = colors.aeroTickHalo,
+                    radius = outerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx + guideHaloPadPx),
+                )
+                drawCircle(
+                    color = colors.aeroRingRim,
+                    radius = outerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx),
+                )
+                drawCircle(
+                    color = colors.aeroTickHalo,
+                    radius = innerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx + guideHaloPadPx),
+                )
+                drawCircle(
+                    color = colors.aeroRingRim,
+                    radius = innerBandRadius,
+                    center = center,
+                    style = Stroke(width = guideStrokePx),
                 )
             }
             val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
