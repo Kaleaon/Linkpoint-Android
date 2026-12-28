@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,12 +71,14 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
@@ -1219,21 +1222,27 @@ private fun CacheBackgroundMaintenancePanel(
                 )
             }
         }
-        Text(
-            text =
-            if (overview.diskPressureActive) {
-                stringResource(
-                    R.string.settings_cache_disk_pressure_low,
-                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                )
-            } else {
-                stringResource(
-                    R.string.settings_cache_disk_pressure_healthy,
-                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                )
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
+        ThemedInlineStatusBanner(
+            message =
+                if (overview.diskPressureActive) {
+                    stringResource(
+                        R.string.settings_cache_disk_pressure_low,
+                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                    )
+                } else {
+                    stringResource(
+                        R.string.settings_cache_disk_pressure_healthy,
+                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                    )
+                },
+            tone =
+                if (overview.diskPressureActive) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+            textStyle = MaterialTheme.typography.labelSmall,
+            liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
         )
         val bgWritesLabel =
