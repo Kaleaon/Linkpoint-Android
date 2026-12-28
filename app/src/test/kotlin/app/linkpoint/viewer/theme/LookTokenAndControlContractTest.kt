@@ -293,6 +293,54 @@ class LookTokenAndControlContractTest {
             .getValue("shadows").jsonObject
         val win95Blur = win95ShadowsJson.getValue("blur").jsonPrimitive.content.toFloat()
         assertEquals("win95_classic in canonical-tokens.json must use zero-blur shadows", 0f, win95Blur, 0f)
+
+        val expectedWin95Da = LayoutPacks.WIN95.desktopAdaptation
+        val win95DaJson = win95PaletteJson.getValue("desktopAdaptation").jsonObject
+        val win95WcJson = win95DaJson.getValue("windowChrome").jsonObject
+        assertEquals(expectedWin95Da.windowChrome.titleBarHeight.value, win95WcJson.getValue("titleBarHeightDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.windowChrome.headerStyle.name, win95WcJson.getValue("headerStyle").jsonPrimitive.content)
+        assertEquals(expectedWin95Da.windowChrome.cornerStyle.name, win95WcJson.getValue("cornerStyle").jsonPrimitive.content)
+        assertEquals(expectedWin95Da.windowChrome.panelRadius.value, win95WcJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.windowChrome.controlRadius.value, win95WcJson.getValue("controlRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.windowChrome.borderWidth.value, win95WcJson.getValue("borderWidthDp").jsonPrimitive.content.toFloat(), 0f)
+        val win95WcShadowJson = win95WcJson.getValue("shadow").jsonObject
+        assertEquals(expectedWin95Da.windowChrome.shadow.enabled, win95WcShadowJson.getValue("enabled").jsonPrimitive.content.toBooleanStrict())
+        assertEquals(expectedWin95Da.windowChrome.shadow.offsetX.value, win95WcShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.windowChrome.shadow.offsetY.value, win95WcShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.windowChrome.shadow.blurRadius.value, win95WcShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+
+        val win95MenuJson = win95DaJson.getValue("menuBar").jsonObject
+        assertEquals(expectedWin95Da.menuBar.height.value, win95MenuJson.getValue("heightDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.menuBar.fontSize.value, win95MenuJson.getValue("fontSizeSp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.menuBar.letterSpacingEm, win95MenuJson.getValue("letterSpacingEm").jsonPrimitive.content.toFloat(), 0.0001f)
+        assertEquals(expectedWin95Da.menuBar.textTransform.name, win95MenuJson.getValue("textTransform").jsonPrimitive.content)
+        assertEquals(expectedWin95Da.menuBar.dropdownRadius.value, win95MenuJson.getValue("dropdownRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        val win95MenuShadowJson = win95MenuJson.getValue("dropdownShadow").jsonObject
+        assertEquals(expectedWin95Da.menuBar.dropdownShadow.enabled, win95MenuShadowJson.getValue("enabled").jsonPrimitive.content.toBooleanStrict())
+        assertEquals(expectedWin95Da.menuBar.dropdownShadow.offsetX.value, win95MenuShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.menuBar.dropdownShadow.offsetY.value, win95MenuShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.menuBar.dropdownShadow.blurRadius.value, win95MenuShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+
+        val win95TaskbarJson = win95DaJson.getValue("taskbar").jsonObject
+        assertEquals(expectedWin95Da.taskbar.height.value, win95TaskbarJson.getValue("heightDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.taskbar.buttonRadius.value, win95TaskbarJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.taskbar.dockAlignment.name, win95TaskbarJson.getValue("dockAlignment").jsonPrimitive.content)
+        assertEquals(expectedWin95Da.taskbar.quickChatBorderRadius.value, win95TaskbarJson.getValue("quickChatBorderRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+
+        val win95CameraHudJson = win95DaJson.getValue("cameraHud").jsonObject
+        assertEquals(expectedWin95Da.cameraHud.panelRadius.value, win95CameraHudJson.getValue("panelRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.cameraHud.buttonRadius.value, win95CameraHudJson.getValue("buttonRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        val win95CameraShadowJson = win95CameraHudJson.getValue("shadow").jsonObject
+        assertEquals(expectedWin95Da.cameraHud.shadow.enabled, win95CameraShadowJson.getValue("enabled").jsonPrimitive.content.toBooleanStrict())
+        assertEquals(expectedWin95Da.cameraHud.shadow.offsetX.value, win95CameraShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.cameraHud.shadow.offsetY.value, win95CameraShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.cameraHud.shadow.blurRadius.value, win95CameraShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+
+        val win95SweepJson = win95DaJson.getValue("sweep").jsonObject
+        assertEquals(expectedWin95Da.sweep.elbowWidth.value, win95SweepJson.getValue("elbowWidthDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.sweep.titleCapRadius.value, win95SweepJson.getValue("titleCapRadiusDp").jsonPrimitive.content.toFloat(), 0f)
+        assertEquals(expectedWin95Da.sweep.accentBand.name, win95SweepJson.getValue("accentBand").jsonPrimitive.content)
+        assertEquals(expectedWin95Da.sweep.showElbowBar, win95SweepJson.getValue("showElbowBar").jsonPrimitive.content.toBooleanStrict())
     }
 
     @Test
@@ -302,6 +350,11 @@ class LookTokenAndControlContractTest {
         val shadowEffect = palette.effects?.shadows
         assertNotNull("Palettes.byKey(\"win95_classic\") must declare effects.shadows", shadowEffect)
         assertEquals("win95_classic ShadowEffect.blur must be 0f", 0f, shadowEffect!!.blur, 0f)
+        assertEquals(
+            "Palettes.byKey(\"win95_classic\").desktopAdaptation must match LayoutPacks.WIN95.desktopAdaptation",
+            LayoutPacks.WIN95.desktopAdaptation,
+            palette.desktopAdaptation,
+        )
 
         val combo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "win95_desktop" }
         assertNotNull("Expected win95_desktop in LayoutPacks.FEATURED_COMBOS", combo)
