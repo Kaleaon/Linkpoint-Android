@@ -1491,7 +1491,13 @@ fun ThemedHudChip(
         } else {
             stateTokens.hudDisabledContentColor
         }
-    val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
+    val skeuomorphChipElevation = if (
+        pack.navChrome == NavChrome.SKEUOMORPH &&
+        enabled &&
+        !highContrast &&
+        !resolvedLook.highContrast &&
+        resolvedLook.cardElevation > 0.dp
+    ) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
         } else {
