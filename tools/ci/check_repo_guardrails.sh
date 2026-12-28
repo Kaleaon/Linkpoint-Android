@@ -2422,14 +2422,6 @@ else
     end
   end
 
-  heavy_android_jobs = %w[
-    app-lint-release
-    app-build
-    app-instrumentation
-    app-macrobenchmark
-    import-build-compile
-    benchmarks
-  ]
   reusable_jobs.each do |job_id, job|
     next if job_id == "detect-changes" || job_id == "repo-guardrails"
     next unless job.is_a?(Hash)
@@ -2443,12 +2435,11 @@ else
     unless needs_list.include?("detect-changes")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
     end
-    if heavy_android_jobs.include?(job_id)
-      unless needs_list.include?("repo-guardrails")
-        errors << "reusable-verify.yml (job #{job_id}): must gate on repo-guardrails in needs so guardrail failures do not allocate heavy Android runners (got #{raw_needs.inspect})"
-      end
-    elsif job_id != "verify-gate" && needs_list.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so lightweight jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so downstream verification jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    end
+    if job_id != "verify-gate" && job["if"].to_s.include?("needs.repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" so downstream verification jobs still report feedback on guardrail failures (got #{job["if"].inspect})"
     end
   end
 
