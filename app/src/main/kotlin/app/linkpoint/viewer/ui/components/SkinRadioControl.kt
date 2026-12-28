@@ -177,21 +177,20 @@ private fun SkinRadioIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(
-                        raised = false,
-                        thickness = retroBevel.thickness,
-                        doubleBevel = retroBevel.doubleBevel,
-                    )
+                    .clip(CircleShape)
                     .background(cs.background)
+                    .circularSunkenBevel(thickness = retroBevel.thickness)
                     .testTag("skin_radio_winamp"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
+                    val dotColor = ColorContrast.ensureMinContrast(cs.primary, cs.background, resolved.chromeFloor)
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(resolved.controlThumbShape)
-                            .background(cs.primary),
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                            .testTag("skin_radio_winamp_dot"),
                     )
                 }
             }

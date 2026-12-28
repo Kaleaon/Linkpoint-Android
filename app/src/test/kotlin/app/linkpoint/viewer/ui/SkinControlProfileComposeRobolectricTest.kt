@@ -510,6 +510,7 @@ class SkinControlProfileComposeRobolectricTest {
         val palette = Palettes.ALL.first()
         val winampProfile = LookResolver.controlProfileFor(LayoutPacks.WINAMP)
         val win95Profile = LookResolver.controlProfileFor(LayoutPacks.WIN95)
+        assertEquals(CheckboxControlStyle.WINAMP_LED, winampProfile.checkboxStyle)
         assertEquals(RadioControlStyle.WINAMP_LED, winampProfile.radioStyle)
         assertEquals(SliderThumbStyle.WINAMP_FADER, winampProfile.sliderThumbStyle)
         assertEquals(SliderTrackStyle.SHARP, winampProfile.sliderTrackStyle)
@@ -519,11 +520,16 @@ class SkinControlProfileComposeRobolectricTest {
         val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
         val widths = listOf(24.dp, 120.dp, 240.dp)
         val fractions = listOf(0f, 0.5f, 1f)
+        var checkedBox by mutableStateOf(false)
         var selectedRadio by mutableStateOf(false)
 
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 LinkpointTheme(palette = palette, layout = LayoutPacks.WINAMP) {
+                    SkinCheckboxIndicator(
+                        checked = checkedBox,
+                        enabled = true,
+                    )
                     SkinRadioIndicator(
                         selected = selectedRadio,
                         enabled = true,
@@ -549,14 +555,36 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        for (selected in listOf(false, true)) {
-            selectedRadio = selected
+        for (active in listOf(false, true)) {
+            checkedBox = active
+            selectedRadio = active
             composeRule.waitForIdle()
+
+            val checkboxNode = composeRule.onNodeWithTag("skin_checkbox_winamp")
+            val _ = checkboxNode.assertExists()
+            val checkboxBounds = checkboxNode.getBoundsInRoot()
+            assertTrue("WINAMP checkbox width > 0dp", (checkboxBounds.right - checkboxBounds.left) > 0.dp)
+            assertTrue("WINAMP checkbox height > 0dp", (checkboxBounds.bottom - checkboxBounds.top) > 0.dp)
+
+            val checkNode = composeRule.onNodeWithTag("skin_checkbox_winamp_check", useUnmergedTree = true)
+            if (active) {
+                val _ = checkNode.assertExists()
+            } else {
+                checkNode.assertDoesNotExist()
+            }
+
             val radioNode = composeRule.onNodeWithTag("skin_radio_winamp")
             val _ = radioNode.assertExists()
             val radioBounds = radioNode.getBoundsInRoot()
             assertTrue("WINAMP radio width > 0dp", (radioBounds.right - radioBounds.left) > 0.dp)
             assertTrue("WINAMP radio height > 0dp", (radioBounds.bottom - radioBounds.top) > 0.dp)
+
+            val dotNode = composeRule.onNodeWithTag("skin_radio_winamp_dot", useUnmergedTree = true)
+            if (active) {
+                val _ = dotNode.assertExists()
+            } else {
+                dotNode.assertDoesNotExist()
+            }
         }
 
         for (pack in bevelPacks) {
