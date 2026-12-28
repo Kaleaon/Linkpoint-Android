@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
@@ -120,7 +123,18 @@ class ChatNavigationPersistenceComposeRobolectricTest {
 
         composeRule.setContent {
             if (showChatScreen) {
-                ChatScreen(host)
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                        bookMaxWidthDp = 600.dp,
+                    )
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                        ChatScreen(host)
+                    }
+                }
             }
         }
         composeRule.waitForIdle()

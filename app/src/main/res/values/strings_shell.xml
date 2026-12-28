@@ -797,6 +797,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">Build rezzed with linkset warnings. Some prims could not be linked or delinked cleanly. Review in-world or retry.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
@@ -1769,7 +1770,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_show_password_cd">Show password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
-    <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
@@ -2236,11 +2236,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
-    <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>
-    <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_objects">Objects</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
@@ -2248,7 +2246,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
 </resources>
