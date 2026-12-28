@@ -3019,6 +3019,86 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(unlisted), 1)
             self.assertIn("OtherScreen.kt:2:", unlisted[0])
 
+    def test_sub_floor_hud_surface_fill_strict_manifest_no_ceiling_and_no_duplicate(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        manifest = UiTokenExemptionManifest(
+            schema_version=1,
+            inline_exemption_markers={},
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            docked_sheet_and_canonical_shell_files=(),
+            canonical_theme_registry_files=frozenset(),
+            shell_chrome_allowed_core_imports=frozenset(),
+            motion_tokens_allowed_world_imports=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+            pip_boy_audited_shared_files=frozenset(),
+            raw_disabled_modifier_alpha_exempt_files=frozenset(),
+            self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={
+                "ExemptZeroHitsHud.kt": 2,
+                "ExemptOverCountHud.kt": 1,
+            },
+            tracked_live_regression_budgets={},
+        )
+
+        clean_hud = "fun ExemptZeroHits() {\n    val ok = cs.hudOverlaySurface(look)\n}\n"
+        two_hits_hud = (
+            "fun ExemptOverCount() {\n"
+            "    val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "    val h2 = cs.surface.copy(alpha = hudOverlaySurfaceAlpha)\n"
+            "}\n"
+        )
+        unlisted_one_hit = (
+            "fun UnlistedHud() {\n"
+            "    val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "}\n"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {
+                    "ExemptZeroHitsHud.kt": clean_hud,
+                    "ExemptOverCountHud.kt": two_hits_hud,
+                    "UnlistedHud.kt": unlisted_one_hit,
+                },
+                manifest,
+                strict_manifest_checks=True,
+            )
+
+        # Listed files with fewer (or zero) hits must not raise NameError or emit stale-entry violations,
+        # and listed files with more hits remain exempt (no count ceiling).
+        self.assertFalse(
+            any("decorative_or_glass_gated_surface_fill_counts" in v for v in violations),
+            msg=f"Unexpected stale decorative_or_glass_gated_surface_fill_counts violation: {violations}",
+        )
+        self.assertEqual(
+            [v for v in violations if "ExemptZeroHitsHud.kt" in v or "ExemptOverCountHud.kt" in v],
+            [],
+        )
+
+        # Unlisted file with a single sub-floor HUD surface fill violation must produce exactly 1 violation (not 2).
+        unlisted_hits = [v for v in violations if "UnlistedHud.kt" in v]
+        self.assertEqual(
+            len(unlisted_hits),
+            1,
+            msg=f"Expected exactly 1 violation for UnlistedHud.kt, got: {unlisted_hits}",
+        )
+
     def test_repo_manifest_is_valid_and_all_listed_files_exist(self) -> None:
         from ui_semantic_token_invariants import (
             UI_KOTLIN_REL_PATH,
