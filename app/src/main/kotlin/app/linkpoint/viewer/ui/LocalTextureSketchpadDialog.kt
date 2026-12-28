@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +103,7 @@ private const val SKETCHPAD_MIN_SCALE = 0.75f
 private const val SKETCHPAD_MAX_SCALE = 6f
 private const val SKETCHPAD_ZOOM_STEP = 0.5f
 private const val SKETCHPAD_SCALE_EPSILON = 0.001f
+private const val SKETCHPAD_CANVAS_COMPACT_HEIGHT_FRACTION = 0.50f
 
 private data class SketchpadSwatch(
     val argb: Int,
@@ -903,8 +904,12 @@ internal fun LocalTextureSketchpadDialog(
                 border = look.borderStroke(cs.outlineVariant, 1.dp),
                 applySurfaceTreatment = false,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
+                    .align(Alignment.CenterHorizontally)
+                    .viewportBoundedAspectRatio(
+                        ratio = 1f,
+                        compactHeightFraction = SKETCHPAD_CANVAS_COMPACT_HEIGHT_FRACTION,
+                        minHeight = 140.dp,
+                    ),
             ) {
                 Box(
                     modifier = Modifier

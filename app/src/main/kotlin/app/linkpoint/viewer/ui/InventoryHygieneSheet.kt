@@ -25,6 +25,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -167,7 +169,7 @@ internal fun InventoryHygieneSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.inventory_hygiene_title),
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("inventory_hygiene_sheet"),
     ) {
@@ -312,11 +314,12 @@ internal fun InventoryHygieneSheetContent(
     val isBusy = isMutationBusy || isExecutingAction
     val brokenDeletedPlural = currentReport?.brokenLinks?.size ?: 0
     val actionFailedText = stringResource(R.string.inventory_hygiene_action_failed)
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 640.dp)
+            .then(if (unifiedScroll) Modifier else Modifier.heightIn(max = 640.dp))
             .padding(horizontal = density.sectionSpacing)
             .testTag("inventory_hygiene_content"),
     ) {
@@ -459,7 +462,7 @@ internal fun InventoryHygieneSheetContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = true)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true))
                     .padding(vertical = density.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
@@ -480,158 +483,300 @@ internal fun InventoryHygieneSheetContent(
                 }
             }
         } else if (currentReport != null) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = true)
-                    .testTag("inventory_hygiene_list"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                when (activeTab) {
-                    InventoryHygieneTab.DUPLICATES -> {
-                        if (currentReport.duplicateGroups.isEmpty()) {
-                            item(key = "dup_empty") {
+            if (unifiedScroll) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("inventory_hygiene_list"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    when (activeTab) {
+                        InventoryHygieneTab.DUPLICATES -> {
+                            if (currentReport.duplicateGroups.isEmpty()) {
                                 HygieneEmptyState(
                                     message = stringResource(R.string.inventory_hygiene_duplicates_empty),
                                     testTag = "inventory_hygiene_duplicates_empty",
                                 )
-                            }
-                        } else {
-                            items(
-                                items = currentReport.duplicateGroups,
-                                key = { it.assetId.toString() },
-                            ) { group ->
-                                DuplicateAssetGroupCard(
-                                    group = group,
-                                    selectedIds = selectedDuplicateIds,
-                                    onToggleCopy = { itemId ->
-                                        selectedDuplicateIds = if (itemId in selectedDuplicateIds) {
-                                            selectedDuplicateIds - itemId
-                                        } else {
-                                            selectedDuplicateIds + itemId
-                                        }
-                                    },
-                                )
+                            } else {
+                                for (group in currentReport.duplicateGroups) {
+                                    key(group.assetId.toString()) {
+                                        DuplicateAssetGroupCard(
+                                            group = group,
+                                            selectedIds = selectedDuplicateIds,
+                                            onToggleCopy = { itemId ->
+                                                selectedDuplicateIds = if (itemId in selectedDuplicateIds) {
+                                                    selectedDuplicateIds - itemId
+                                                } else {
+                                                    selectedDuplicateIds + itemId
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    InventoryHygieneTab.EMPTY_FOLDERS -> {
-                        if (!currentReport.isCrawlComplete) {
-                            item(key = "empty_blocked") {
+                        InventoryHygieneTab.EMPTY_FOLDERS -> {
+                            if (!currentReport.isCrawlComplete) {
                                 HygieneCrawlBlockedCard(
                                     isConnected = isConnected,
                                     isCrawling = crawlProgress.isCrawling,
                                     onScanRemainingFolders = onScanRemainingFolders,
                                 )
-                            }
-                        } else if (currentReport.emptyFolders.isEmpty()) {
-                            item(key = "empty_none") {
+                            } else if (currentReport.emptyFolders.isEmpty()) {
                                 HygieneEmptyState(
                                     message = stringResource(R.string.inventory_hygiene_empty_folders_none),
                                     testTag = "inventory_hygiene_empty_folders_none",
                                 )
-                            }
-                        } else {
-                            items(
-                                items = currentReport.emptyFolders,
-                                key = { it.folder.id.toString() },
-                            ) { entry ->
-                                EmptyFolderHygieneRow(
-                                    entry = entry,
-                                    selected = entry.folder.id in selectedEmptyFolderIds,
-                                    onToggle = {
-                                        selectedEmptyFolderIds = if (entry.folder.id in selectedEmptyFolderIds) {
-                                            selectedEmptyFolderIds - entry.folder.id
-                                        } else {
-                                            selectedEmptyFolderIds + entry.folder.id
-                                        }
-                                    },
-                                )
+                            } else {
+                                for (entry in currentReport.emptyFolders) {
+                                    key(entry.folder.id.toString()) {
+                                        EmptyFolderHygieneRow(
+                                            entry = entry,
+                                            selected = entry.folder.id in selectedEmptyFolderIds,
+                                            onToggle = {
+                                                selectedEmptyFolderIds = if (entry.folder.id in selectedEmptyFolderIds) {
+                                                    selectedEmptyFolderIds - entry.folder.id
+                                                } else {
+                                                    selectedEmptyFolderIds + entry.folder.id
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    InventoryHygieneTab.FOLDER_BLOAT -> {
-                        if (currentReport.bloatFolders.isEmpty()) {
-                            item(key = "bloat_empty") {
+                        InventoryHygieneTab.FOLDER_BLOAT -> {
+                            if (currentReport.bloatFolders.isEmpty()) {
                                 HygieneEmptyState(
                                     message = stringResource(R.string.inventory_hygiene_bloat_empty),
                                     testTag = "inventory_hygiene_bloat_empty",
                                 )
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = currentReport.bloatFolders,
-                                key = { _, entry -> entry.folder.id.toString() },
-                            ) { index, entry ->
-                                FolderBloatRow(
-                                    rank = index + 1,
-                                    entry = entry,
-                                    onClick = { onJumpToFolder(entry.folder) },
-                                )
+                            } else {
+                                currentReport.bloatFolders.forEachIndexed { index, entry ->
+                                    key(entry.folder.id.toString()) {
+                                        FolderBloatRow(
+                                            rank = index + 1,
+                                            entry = entry,
+                                            onClick = { onJumpToFolder(entry.folder) },
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    InventoryHygieneTab.BROKEN_LINKS -> {
-                        if (currentReport.brokenLinks.isEmpty()) {
-                            item(key = "broken_empty") {
+                        InventoryHygieneTab.BROKEN_LINKS -> {
+                            if (currentReport.brokenLinks.isEmpty()) {
                                 HygieneEmptyState(
                                     message = stringResource(R.string.inventory_hygiene_broken_empty),
                                     testTag = "inventory_hygiene_broken_empty",
                                 )
-                            }
-                        } else {
-                            items(
-                                items = currentReport.brokenLinks,
-                                key = { it.linkItem.id.toString() },
-                            ) { entry ->
-                                BrokenLinkHygieneRow(
-                                    entry = entry,
-                                    selected = entry.linkItem.id in selectedBrokenLinkIds,
-                                    onToggle = {
-                                        if (entry.isDeletableInBulk) {
-                                            val id = entry.linkItem.id
-                                            selectedBrokenLinkIds = if (id in selectedBrokenLinkIds) {
-                                                selectedBrokenLinkIds - id
-                                            } else {
-                                                selectedBrokenLinkIds + id
-                                            }
-                                        }
-                                    },
-                                    onJump = { onJumpToItem(entry.linkItem) },
-                                )
+                            } else {
+                                for (entry in currentReport.brokenLinks) {
+                                    key(entry.linkItem.id.toString()) {
+                                        BrokenLinkHygieneRow(
+                                            entry = entry,
+                                            selected = entry.linkItem.id in selectedBrokenLinkIds,
+                                            onToggle = {
+                                                if (entry.isDeletableInBulk) {
+                                                    val id = entry.linkItem.id
+                                                    selectedBrokenLinkIds = if (id in selectedBrokenLinkIds) {
+                                                        selectedBrokenLinkIds - id
+                                                    } else {
+                                                        selectedBrokenLinkIds + id
+                                                    }
+                                                }
+                                            },
+                                            onJump = { onJumpToItem(entry.linkItem) },
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    InventoryHygieneTab.DEMOS -> {
-                        if (currentReport.demoEntries.isEmpty()) {
-                            item(key = "demos_empty") {
+                        InventoryHygieneTab.DEMOS -> {
+                            if (currentReport.demoEntries.isEmpty()) {
                                 HygieneEmptyState(
                                     message = stringResource(R.string.inventory_hygiene_demos_empty),
                                     testTag = "inventory_hygiene_demos_empty",
                                 )
+                            } else {
+                                for (entry in currentReport.demoEntries) {
+                                    key(entry.id.toString()) {
+                                        DemoHygieneRow(
+                                            entry = entry,
+                                            selected = entry.id in selectedDemoIds,
+                                            onToggle = {
+                                                if (!entry.isLockedFromTrash) {
+                                                    selectedDemoIds = if (entry.id in selectedDemoIds) {
+                                                        selectedDemoIds - entry.id
+                                                    } else {
+                                                        selectedDemoIds + entry.id
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
-                        } else {
-                            items(
-                                items = currentReport.demoEntries,
-                                key = { it.id.toString() },
-                            ) { entry ->
-                                DemoHygieneRow(
-                                    entry = entry,
-                                    selected = entry.id in selectedDemoIds,
-                                    onToggle = {
-                                        if (!entry.isLockedFromTrash) {
-                                            selectedDemoIds = if (entry.id in selectedDemoIds) {
-                                                selectedDemoIds - entry.id
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = true)
+                        .testTag("inventory_hygiene_list"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    when (activeTab) {
+                        InventoryHygieneTab.DUPLICATES -> {
+                            if (currentReport.duplicateGroups.isEmpty()) {
+                                item(key = "dup_empty") {
+                                    HygieneEmptyState(
+                                        message = stringResource(R.string.inventory_hygiene_duplicates_empty),
+                                        testTag = "inventory_hygiene_duplicates_empty",
+                                    )
+                                }
+                            } else {
+                                items(
+                                    items = currentReport.duplicateGroups,
+                                    key = { it.assetId.toString() },
+                                ) { group ->
+                                    DuplicateAssetGroupCard(
+                                        group = group,
+                                        selectedIds = selectedDuplicateIds,
+                                        onToggleCopy = { itemId ->
+                                            selectedDuplicateIds = if (itemId in selectedDuplicateIds) {
+                                                selectedDuplicateIds - itemId
                                             } else {
-                                                selectedDemoIds + entry.id
+                                                selectedDuplicateIds + itemId
                                             }
-                                        }
-                                    },
-                                )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        InventoryHygieneTab.EMPTY_FOLDERS -> {
+                            if (!currentReport.isCrawlComplete) {
+                                item(key = "empty_blocked") {
+                                    HygieneCrawlBlockedCard(
+                                        isConnected = isConnected,
+                                        isCrawling = crawlProgress.isCrawling,
+                                        onScanRemainingFolders = onScanRemainingFolders,
+                                    )
+                                }
+                            } else if (currentReport.emptyFolders.isEmpty()) {
+                                item(key = "empty_none") {
+                                    HygieneEmptyState(
+                                        message = stringResource(R.string.inventory_hygiene_empty_folders_none),
+                                        testTag = "inventory_hygiene_empty_folders_none",
+                                    )
+                                }
+                            } else {
+                                items(
+                                    items = currentReport.emptyFolders,
+                                    key = { it.folder.id.toString() },
+                                ) { entry ->
+                                    EmptyFolderHygieneRow(
+                                        entry = entry,
+                                        selected = entry.folder.id in selectedEmptyFolderIds,
+                                        onToggle = {
+                                            selectedEmptyFolderIds = if (entry.folder.id in selectedEmptyFolderIds) {
+                                                selectedEmptyFolderIds - entry.folder.id
+                                            } else {
+                                                selectedEmptyFolderIds + entry.folder.id
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        InventoryHygieneTab.FOLDER_BLOAT -> {
+                            if (currentReport.bloatFolders.isEmpty()) {
+                                item(key = "bloat_empty") {
+                                    HygieneEmptyState(
+                                        message = stringResource(R.string.inventory_hygiene_bloat_empty),
+                                        testTag = "inventory_hygiene_bloat_empty",
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = currentReport.bloatFolders,
+                                    key = { _, entry -> entry.folder.id.toString() },
+                                ) { index, entry ->
+                                    FolderBloatRow(
+                                        rank = index + 1,
+                                        entry = entry,
+                                        onClick = { onJumpToFolder(entry.folder) },
+                                    )
+                                }
+                            }
+                        }
+
+                        InventoryHygieneTab.BROKEN_LINKS -> {
+                            if (currentReport.brokenLinks.isEmpty()) {
+                                item(key = "broken_empty") {
+                                    HygieneEmptyState(
+                                        message = stringResource(R.string.inventory_hygiene_broken_empty),
+                                        testTag = "inventory_hygiene_broken_empty",
+                                    )
+                                }
+                            } else {
+                                items(
+                                    items = currentReport.brokenLinks,
+                                    key = { it.linkItem.id.toString() },
+                                ) { entry ->
+                                    BrokenLinkHygieneRow(
+                                        entry = entry,
+                                        selected = entry.linkItem.id in selectedBrokenLinkIds,
+                                        onToggle = {
+                                            if (entry.isDeletableInBulk) {
+                                                val id = entry.linkItem.id
+                                                selectedBrokenLinkIds = if (id in selectedBrokenLinkIds) {
+                                                    selectedBrokenLinkIds - id
+                                                } else {
+                                                    selectedBrokenLinkIds + id
+                                                }
+                                            }
+                                        },
+                                        onJump = { onJumpToItem(entry.linkItem) },
+                                    )
+                                }
+                            }
+                        }
+
+                        InventoryHygieneTab.DEMOS -> {
+                            if (currentReport.demoEntries.isEmpty()) {
+                                item(key = "demos_empty") {
+                                    HygieneEmptyState(
+                                        message = stringResource(R.string.inventory_hygiene_demos_empty),
+                                        testTag = "inventory_hygiene_demos_empty",
+                                    )
+                                }
+                            } else {
+                                items(
+                                    items = currentReport.demoEntries,
+                                    key = { it.id.toString() },
+                                ) { entry ->
+                                    DemoHygieneRow(
+                                        entry = entry,
+                                        selected = entry.id in selectedDemoIds,
+                                        onToggle = {
+                                            if (!entry.isLockedFromTrash) {
+                                                selectedDemoIds = if (entry.id in selectedDemoIds) {
+                                                    selectedDemoIds - entry.id
+                                                } else {
+                                                    selectedDemoIds + entry.id
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

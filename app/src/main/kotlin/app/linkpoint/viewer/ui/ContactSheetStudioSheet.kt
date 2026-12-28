@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -234,12 +235,13 @@ fun ContactSheetStudioSheet(
         modifier = modifier.testTag("contact_sheet_studio"),
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         headerFocusRequester = headerFocusRequester,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "contact_sheet_backdrop",
     ) {
         val sheetSpec = LocalAdaptiveSheetSpec.current
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -284,10 +286,14 @@ fun ContactSheetStudioSheet(
 
             // Scrollable studio canvas, grid layout chips, and toggles
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                modifier = if (unifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                },
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (sheetSpec.twoColumn) {

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,6 +103,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -127,6 +127,9 @@ internal const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
 
 /** Debounce interval for interactive PBR slider drags before re-synthesizing preview maps. */
 internal const val PBR_SLIDER_DEBOUNCE_MS: Long = 135L
+
+private const val CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION = 0.50f
+private const val VIEWPORT_LOUPE_COMPACT_HEIGHT_FRACTION = 0.45f
 
 /** Capture mode for [CameraTextureCaptureDialog]. */
 internal enum class CameraCaptureMode {
@@ -820,8 +823,12 @@ internal fun CameraTextureCaptureDialog(
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+                        .align(Alignment.CenterHorizontally)
+                        .viewportBoundedAspectRatio(
+                            ratio = 1f,
+                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
+                            minHeight = 140.dp,
+                        )
                         .clip(MaterialTheme.shapes.medium)
                         .testTag("camera_capture_preview_surface"),
                 ) {
@@ -928,8 +935,12 @@ internal fun CameraTextureCaptureDialog(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+                        .align(Alignment.CenterHorizontally)
+                        .viewportBoundedAspectRatio(
+                            ratio = 1f,
+                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
+                            minHeight = 140.dp,
+                        )
                         .clip(MaterialTheme.shapes.medium)
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
@@ -1421,8 +1432,12 @@ internal fun CameraColorEyedropperDialog(
                     shape = MaterialTheme.shapes.medium,
                     borderColor = cs.outlineVariant,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 3f)
+                        .align(Alignment.CenterHorizontally)
+                        .viewportBoundedAspectRatio(
+                            ratio = 4f / 3f,
+                            compactHeightFraction = CAMERA_CAPTURE_COMPACT_HEIGHT_FRACTION,
+                            minHeight = 140.dp,
+                        )
                         .testTag("camera_eyedropper_viewfinder"),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1811,7 +1826,8 @@ internal fun ViewportColorLoupeDialog(
         maxHeight = 760.dp,
         widthFraction = 0.96f,
         applyReadingMeasure = false,
-        scrollableBody = false,
+        scrollableBody = true,
+        compactBodyHeaderReserve = 120.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -1896,8 +1912,12 @@ internal fun ViewportColorLoupeDialog(
                 shape = MaterialTheme.shapes.medium,
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(bitmapAspect),
+                    .align(Alignment.CenterHorizontally)
+                    .viewportBoundedAspectRatio(
+                        ratio = bitmapAspect,
+                        compactHeightFraction = VIEWPORT_LOUPE_COMPACT_HEIGHT_FRACTION,
+                        minHeight = 120.dp,
+                    ),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(

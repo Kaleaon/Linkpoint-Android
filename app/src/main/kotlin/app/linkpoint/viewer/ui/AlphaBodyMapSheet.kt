@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.model.AssetUploadQuote
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -86,6 +88,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -97,6 +101,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS = 10
+private const val ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION = 0.52f
 
 /**
  * Interactive 2D anatomical body-zone map and Bakes on Mesh (BoM) alpha wearable generator sheet.
@@ -231,6 +236,7 @@ internal fun AlphaBodyMapSheet(
         sheetState = sheetState,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -323,10 +329,14 @@ internal fun AlphaBodyMapSheet(
 
             // Scrollable central region so compact/landscape viewports never clip controls
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                modifier = if (unifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                },
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
@@ -417,10 +427,31 @@ internal fun AlphaBodyMapSheet(
                     SecondLifeAlphaZoneMap.silhouettePolygonsFor(state.activeView)
                 }
 
+                val ambientLayout = LocalWindowLayoutClass.current
+                val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+                    ambientLayout.heightDp.dp
+                } else {
+                    currentLinkpointWindowClass().heightDp.dp
+                }
+                val compactSilhouetteMaxHeight = resolveViewportBoundedCanvasMaxHeight(
+                    windowHeightDp = effectiveWindowHeightDp,
+                    compactHeightFraction = ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION,
+                    minHeight = 140.dp,
+                )
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 240.dp, max = 380.dp),
+                    modifier = if (compactSilhouetteMaxHeight.isSpecified) {
+                        Modifier
+                            .fillMaxWidth()
+                            .viewportBoundedHeightIn(
+                                availableMaxHeight = compactSilhouetteMaxHeight,
+                                minHeight = 140.dp,
+                                maxHeight = compactSilhouetteMaxHeight,
+                            )
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 380.dp)
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(
