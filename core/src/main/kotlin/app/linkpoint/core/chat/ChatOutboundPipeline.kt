@@ -285,9 +285,23 @@ object ChatOutboundPipeline {
     fun splitForTransmission(
         text: String,
         options: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
+        channel: Int = 0,
     ): List<String> {
         if (text.isEmpty()) return emptyList()
         if (!options.autoSplitLongMessages) return listOf(text)
+        val trimmed = text.trim()
+        if (channel == 0 && isWrappedInOocBrackets(trimmed) && utf8Length(text) > options.maxUtf8Bytes) {
+            // Keep each simulator chat/log record independently marked OOC. Reserve the
+            // four ASCII delimiter bytes before splitting the body, not after.
+            val bodyLimit = options.maxUtf8Bytes - 4
+            // A custom packet limit smaller than delimiters plus one arbitrary
+            // codepoint cannot safely represent OOC text; fail closed, never emit bare fragments.
+            if (bodyLimit < MIN_UTF8_CHUNK_BYTES) return emptyList()
+            val open = trimmed.take(2)
+            val close = trimmed.takeLast(2)
+            return splitAtUtf8Limit(trimmed.substring(2, trimmed.length - 2), bodyLimit)
+                .map { "$open$it$close" }
+        }
         return splitAtUtf8Limit(text, options.maxUtf8Bytes)
     }
 
@@ -298,7 +312,7 @@ object ChatOutboundPipeline {
         text: String,
         channel: Int = 0,
         options: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
-    ): List<String> = splitForTransmission(transformText(text, channel, options), options)
+    ): List<String> = splitForTransmission(transformText(text, channel, options), options, channel)
 
     private fun utf8Length(text: String): Int {
         var bytes = 0

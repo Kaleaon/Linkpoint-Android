@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.EnumMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -13,6 +14,49 @@ enum class GriefGuardAnomalyKind {
     SOUND_SPAM,
     AVATAR_CRASHER_ARC,
     AVATAR_ATTACHMENT_BURST,
+    CHAT_FLOOD,
+    IM_FLOOD,
+    SCRIPT_DIALOG_FLOOD,
+    OFFER_FLOOD,
+    TELEPORT_LURE_FLOOD,
+    NEWLINE_FLOOD,
+    ;
+
+    val isCommunicationSpam: Boolean
+        get() = when (this) {
+            CHAT_FLOOD,
+            IM_FLOOD,
+            SCRIPT_DIALOG_FLOOD,
+            OFFER_FLOOD,
+            TELEPORT_LURE_FLOOD,
+            NEWLINE_FLOOD,
+            -> true
+
+            PARTICLE_FLOOD,
+            SOUND_SPAM,
+            AVATAR_CRASHER_ARC,
+            AVATAR_ATTACHMENT_BURST,
+            -> false
+        }
+}
+
+/** Communication channel tracked by [GriefGuardCoordinator]'s anti-spam engine. */
+enum class GriefGuardSpamChannel {
+    CHAT,
+    IM,
+    SCRIPT_DIALOG,
+    OFFER,
+    TELEPORT_LURE,
+    ;
+
+    val floodAnomalyKind: GriefGuardAnomalyKind
+        get() = when (this) {
+            CHAT -> GriefGuardAnomalyKind.CHAT_FLOOD
+            IM -> GriefGuardAnomalyKind.IM_FLOOD
+            SCRIPT_DIALOG -> GriefGuardAnomalyKind.SCRIPT_DIALOG_FLOOD
+            OFFER -> GriefGuardAnomalyKind.OFFER_FLOOD
+            TELEPORT_LURE -> GriefGuardAnomalyKind.TELEPORT_LURE_FLOOD
+        }
 }
 
 /** Typed metric payload explaining why [GriefGuardCoordinator] quarantined a source. */
@@ -35,7 +79,44 @@ sealed interface GriefGuardIncidentDetail {
     data class AvatarAttachmentBurst(
         val burstDelta: Int,
     ) : GriefGuardIncidentDetail
+
+    data class EventFlood(
+        val eventCount: Int,
+        val windowSeconds: Long,
+        val channel: GriefGuardSpamChannel,
+    ) : GriefGuardIncidentDetail
+
+    data class NewlineFlood(
+        val newlineCount: Int,
+        val channel: GriefGuardSpamChannel,
+    ) : GriefGuardIncidentDetail
 }
+
+/** Live-updatable anti-spam thresholds matching Firestorm's rolling-window and newline rules. */
+data class GriefGuardAntiSpamConfig(
+    /** Master toggle for chat, IM, script dialog, offer, and teleport lure anti-spam. */
+    val enabled: Boolean = true,
+    /** Number of events from a single source inside [windowSeconds] that triggers quarantine. */
+    val eventThreshold: Int = DEFAULT_EVENT_THRESHOLD,
+    /** Rolling window length in seconds for communication event bursts. */
+    val windowSeconds: Int = DEFAULT_WINDOW_SECONDS,
+    /** Maximum newline characters allowed in a single chat or IM message before quarantine. */
+    val newlineCap: Int = DEFAULT_NEWLINE_CAP,
+    /** Whether objects owned by `selfAvatarId` are subject to anti-spam checks (Firestorm `FSUseAntiSpamMine`). */
+    val includeOwnObjects: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_EVENT_THRESHOLD = 10
+        const val DEFAULT_WINDOW_SECONDS = 2
+        const val DEFAULT_NEWLINE_CAP = 70
+    }
+}
+
+/** Result of evaluating an incoming communication event against [GriefGuardCoordinator]. */
+data class GriefGuardCommunicationDecision(
+    val blocked: Boolean,
+    val incident: GriefGuardIncident? = null,
+)
 
 /** Tunable thresholds for automated GriefGuard anomaly detection and temporary quarantine. */
 data class GriefGuardConfig(
@@ -119,7 +200,16 @@ class GriefGuardCoordinator(
     private val regionNameProvider: () -> String = { "—" },
     private val regionIdProvider: () -> UUID? = { null },
     private val nameResolver: (UUID) -> String? = { null },
+    initialAntiSpamConfig: GriefGuardAntiSpamConfig = GriefGuardAntiSpamConfig(),
 ) {
+    @Volatile
+    var antiSpamConfig: GriefGuardAntiSpamConfig = initialAntiSpamConfig
+        private set
+
+    /** Updates live communication anti-spam thresholds immediately without relogging. */
+    fun updateAntiSpamConfig(next: GriefGuardAntiSpamConfig) {
+        antiSpamConfig = next
+    }
     private class ParticleStreak(
         @Volatile var firstExceedMs: Long,
         @Volatile var lastSeenMs: Long,
@@ -162,6 +252,12 @@ class GriefGuardCoordinator(
     private val soundObjectRings = ConcurrentHashMap<UUID, SoundRing>()
     private val soundOwnerRings = ConcurrentHashMap<UUID, SoundRing>()
     private val avatarBurstTrackers = ConcurrentHashMap<UUID, AttachmentBurstTracker>()
+    private val spamChannelRings: EnumMap<GriefGuardSpamChannel, ConcurrentHashMap<UUID, SoundRing>> =
+        EnumMap<GriefGuardSpamChannel, ConcurrentHashMap<UUID, SoundRing>>(GriefGuardSpamChannel::class.java).apply {
+            for (channel in GriefGuardSpamChannel.entries) {
+                this[channel] = ConcurrentHashMap()
+            }
+        }
 
     private val incidentList = ArrayList<GriefGuardIncident>()
     private var bannerIncident: GriefGuardIncident? = null
@@ -455,6 +551,185 @@ class GriefGuardCoordinator(
     }
 
     /**
+     * Evaluates an incoming communication event (local/object chat, IM, script dialog/question,
+     * inventory/group/friend offer, or teleport lure/request) against rolling-window flood limits
+     * and newline-bomb caps.
+     *
+     * Hot-path checks are O(1) and lock-free for non-flooding or exempt sources.
+     * Never auto-quarantines `selfAvatarId`, worn local HUDs, Linden accounts, simulator system
+     * messages, or own objects unless [GriefGuardAntiSpamConfig.includeOwnObjects] is enabled.
+     */
+    fun recordCommunicationEvent(
+        channel: GriefGuardSpamChannel,
+        sourceId: UUID?,
+        ownerId: UUID? = null,
+        sourceName: String? = null,
+        ownerName: String? = null,
+        isObject: Boolean = false,
+        isWornHud: Boolean = false,
+        isSystemMessage: Boolean = false,
+        isLinden: Boolean = false,
+        messageText: String? = null,
+        position: Vec3? = null,
+    ): GriefGuardCommunicationDecision {
+        val antiSpam = antiSpamConfig
+        if (!antiSpam.enabled || isSystemMessage || isLinden || isWornHud) {
+            return GriefGuardCommunicationDecision(blocked = false)
+        }
+        val selfId = selfAvatarIdProvider()
+        if (sourceId == null || !AssetBlacklistStore.isValidTarget(sourceId, selfId)) {
+            return GriefGuardCommunicationDecision(blocked = false)
+        }
+        if (isObject && selfId != null && ownerId == selfId && !antiSpam.includeOwnObjects) {
+            return GriefGuardCommunicationDecision(blocked = false)
+        }
+        if (sourceId in exemptIds || (ownerId != null && ownerId in exemptIds)) {
+            return GriefGuardCommunicationDecision(blocked = false)
+        }
+        if (sourceId in quarantinedTargets || (ownerId != null && ownerId in quarantinedTargets)) {
+            return GriefGuardCommunicationDecision(blocked = true, incident = null)
+        }
+
+        val now = clock()
+        val targetType = if (isObject) AssetBlacklistType.OBJECT else AssetBlacklistType.AVATAR
+        val validOwnerId = ownerId?.takeIf { AssetBlacklistStore.isValidTarget(it, selfId) }
+        val resolvedOffenderId = if (isObject) validOwnerId else sourceId
+        val resolvedOffenderName = if (isObject) ownerName else sourceName
+        val resolvedObjectId = if (isObject) sourceId else null
+        val resolvedObjectName = if (isObject) sourceName else null
+
+        if (messageText != null && antiSpam.newlineCap > 0) {
+            val newlineCount = countNewlines(messageText)
+            if (newlineCount > antiSpam.newlineCap) {
+                val incident = quarantineSource(
+                    targetId = sourceId,
+                    targetType = targetType,
+                    offenderId = resolvedOffenderId,
+                    offenderNameOverride = resolvedOffenderName,
+                    objectId = resolvedObjectId,
+                    objectName = resolvedObjectName,
+                    soundId = null,
+                    reason = GriefGuardAnomalyKind.NEWLINE_FLOOD,
+                    detail = GriefGuardIncidentDetail.NewlineFlood(
+                        newlineCount = newlineCount,
+                        channel = channel,
+                    ),
+                    nowMs = now,
+                    position = position,
+                    selfId = selfId,
+                    forceAvatarJellyDoll = false,
+                )
+                return GriefGuardCommunicationDecision(blocked = true, incident = incident)
+            }
+        }
+
+        val threshold = antiSpam.eventThreshold
+        if (threshold <= 0) {
+            return GriefGuardCommunicationDecision(blocked = false)
+        }
+        val windowSeconds = antiSpam.windowSeconds.coerceAtLeast(1)
+        val windowMs = windowSeconds * 1_000L
+        val channelMap = spamChannelRings[channel] ?: return GriefGuardCommunicationDecision(blocked = false)
+        if (channelMap.size >= config.maxTrackedSources && !channelMap.containsKey(sourceId)) {
+            channelMap.clear()
+        }
+        val ring = channelMap.compute(sourceId) { _, existing ->
+            if (existing == null || existing.timestamps.size != threshold) {
+                SoundRing(threshold)
+            } else {
+                existing
+            }
+        } ?: return GriefGuardCommunicationDecision(blocked = false)
+
+        val count = synchronized(ring) { ring.recordAndCountWithinWindow(now, windowMs) }
+        if (count >= threshold) {
+            val _ = channelMap.remove(sourceId)
+            val incident = quarantineSource(
+                targetId = sourceId,
+                targetType = targetType,
+                offenderId = resolvedOffenderId,
+                offenderNameOverride = resolvedOffenderName,
+                objectId = resolvedObjectId,
+                objectName = resolvedObjectName,
+                soundId = null,
+                reason = channel.floodAnomalyKind,
+                detail = GriefGuardIncidentDetail.EventFlood(
+                    eventCount = count,
+                    windowSeconds = windowSeconds.toLong(),
+                    channel = channel,
+                ),
+                nowMs = now,
+                position = position,
+                selfId = selfId,
+                forceAvatarJellyDoll = false,
+            )
+            return GriefGuardCommunicationDecision(blocked = true, incident = incident)
+        }
+
+        return GriefGuardCommunicationDecision(blocked = false)
+    }
+
+    /**
+     * Clears all temporary (non-permanent) session quarantines and rolling anti-spam counters,
+     * returning the number of unblocked targets.
+     */
+    fun unblockAllTemporary(
+        removeFromBlacklist: (UUID) -> Boolean = { blacklistStore.remove(it) },
+    ): Int {
+        val permanentIds = HashSet<UUID>()
+        val temporaryTargets = HashSet<UUID>()
+        synchronized(stateLock) {
+            for (inc in incidentList) {
+                if (inc.promotedPermanent) {
+                    permanentIds.add(inc.targetId)
+                } else if (!inc.restored) {
+                    temporaryTargets.add(inc.targetId)
+                }
+            }
+        }
+        for (id in quarantinedTargets) {
+            if (id !in permanentIds) {
+                temporaryTargets.add(id)
+            }
+        }
+        var unblockedCount = 0
+        for (targetId in temporaryTargets) {
+            val _ = removeFromBlacklist(targetId)
+            val _ = quarantinedTargets.remove(targetId)
+            val _ = quarantinedAvatars.remove(targetId)
+            val _ = particleStreaks.remove(targetId)
+            val _ = soundObjectRings.remove(targetId)
+            val _ = soundOwnerRings.remove(targetId)
+            val _ = avatarBurstTrackers.remove(targetId)
+            unblockedCount++
+        }
+        for (channelMap in spamChannelRings.values) {
+            channelMap.clear()
+        }
+        synchronized(stateLock) {
+            for (i in incidentList.indices) {
+                val inc = incidentList[i]
+                if (!inc.promotedPermanent && !inc.restored) {
+                    incidentList[i] = inc.copy(restored = true)
+                }
+            }
+            if (bannerIncident != null && bannerIncident?.targetId !in permanentIds) {
+                bannerIncident = null
+            }
+            publishStateLocked()
+        }
+        return unblockedCount
+    }
+
+    private fun countNewlines(text: String): Int {
+        var count = 0
+        for (i in 0 until text.length) {
+            if (text[i] == '\n') count++
+        }
+        return count
+    }
+
+    /**
      * Restores a previously quarantined [targetId], removing it from [AssetBlacklistStore]
      * (via [removeFromBlacklist]) and exempting it for the rest of the session so it is not
      * re-quarantined.
@@ -471,6 +746,9 @@ class GriefGuardCoordinator(
         val _ = soundObjectRings.remove(targetId)
         val _ = soundOwnerRings.remove(targetId)
         val _ = avatarBurstTrackers.remove(targetId)
+        for (channelMap in spamChannelRings.values) {
+            val _ = channelMap.remove(targetId)
+        }
 
         var updatedAny = false
         synchronized(stateLock) {
@@ -571,6 +849,9 @@ class GriefGuardCoordinator(
         soundObjectRings.clear()
         soundOwnerRings.clear()
         avatarBurstTrackers.clear()
+        for (channelMap in spamChannelRings.values) {
+            channelMap.clear()
+        }
         synchronized(stateLock) {
             incidentList.clear()
             bannerIncident = null

@@ -6,13 +6,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpSessionBridge
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
@@ -38,7 +38,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
 
     private class FakeMcpBridgeService(
         private var currentTimeMs: Long = 1_000_000L,
-        workerDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        workerDispatcher: CoroutineDispatcher = liveIoTestDispatcher(),
         var nextRequest: StartRequest = StartRequest(
             action = null,
             enabled = true,
@@ -780,11 +780,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         assertTrue("AndroidManifest.xml must declare .McpBridgeService", found)
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun `createAndStartServer and createRelayClient pass resolved DeviceTier`() {

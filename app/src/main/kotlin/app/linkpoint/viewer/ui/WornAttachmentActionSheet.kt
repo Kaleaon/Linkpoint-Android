@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +46,8 @@ internal fun WornAttachmentActionSheet(
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
     onDrop: (() -> Unit)? = null,
+    rlvaAllowsRez: Boolean = true,
+    attachToBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = if (slotLabel != fallbackSlotLabel) {
@@ -58,6 +57,7 @@ internal fun WornAttachmentActionSheet(
     }
     val canMutate = isConnected && !isOutfitMutationBusy
     val canActInScene = canMutate && liveLocalId != null
+    val canDrop = canActInScene && rlvaAllowsRez
     val sceneUnavailableText = stringResource(R.string.outfits_worn_attachment_scene_unavailable)
     val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
     val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
@@ -93,7 +93,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 leadingContent = {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
                     )
@@ -139,10 +139,14 @@ internal fun WornAttachmentActionSheet(
                     .testTag("worn_attachment_action_edit"),
             )
             if (inventoryItem != null) {
+                val canAttachTo = canMutate && attachToBlockReason == null
                 SafeListItem(
                     headlineContent = { Text(attachToLabel) },
                     supportingContent = {
-                        Text(stringResource(R.string.outfits_worn_attachment_attach_to_desc))
+                        Text(
+                            attachToBlockReason
+                                ?: stringResource(R.string.outfits_worn_attachment_attach_to_desc),
+                        )
                     },
                     leadingContent = {
                         Icon(
@@ -153,12 +157,12 @@ internal fun WornAttachmentActionSheet(
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canMutate)
+                        .themedEnabledState(canAttachTo)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
                         }
-                        .audioClickable(enabled = canMutate, role = Role.Button) {
+                        .audioClickable(enabled = canAttachTo, role = Role.Button) {
                             onAttachTo(inventoryItem)
                         }
                         .testTag("worn_attachment_action_attach_to"),
@@ -195,27 +199,27 @@ internal fun WornAttachmentActionSheet(
                     headlineContent = { Text(dropLabel) },
                     supportingContent = {
                         Text(
-                            if (liveLocalId != null) {
-                                stringResource(R.string.world_action_drop_desc)
-                            } else {
-                                sceneUnavailableText
+                            when {
+                                !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
+                                liveLocalId != null -> stringResource(R.string.world_action_drop_desc)
+                                else -> sceneUnavailableText
                             },
                         )
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
+                            imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = null,
-                            tint = if (canActInScene) cs.primary else cs.onSurfaceVariant,
+                            tint = if (canDrop) cs.primary else cs.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canActInScene)
+                        .themedEnabledState(canDrop)
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
                         }
-                        .audioClickable(enabled = canActInScene, role = Role.Button, onClick = onDrop)
+                        .audioClickable(enabled = canDrop, role = Role.Button, onClick = onDrop)
                         .testTag("worn_attachment_action_drop"),
                 )
             }
@@ -231,7 +235,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 leadingContent = {
                     Icon(
-                        imageVector = Icons.Filled.RemoveCircleOutline,
+                        imageVector = LinkpointIcons.Action.RemoveCircle,
                         contentDescription = null,
                         tint = if (canDetach) cs.error else cs.onSurfaceVariant,
                     )

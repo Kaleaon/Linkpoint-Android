@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,10 +23,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -60,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
@@ -1349,6 +1354,27 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         assertTrue("2.0x top clearance (${scale20.top}) must exceed 1.5x (${scale15.top})", scale20.top > scale15.top)
         assertEquals(9.dp, scale15.top)
         assertEquals(13.dp, scale20.top)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 20.dp, badgeCount = 120).end)
+        assertEquals(8.dp, resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 18.dp, badgeCount = 120).end)
+    }
+
+    @Test
+    fun resolveShellTabBadgeClearance_expandsEndClearanceForCompactIconsAndMultiDigitBadges() {
+        val singleDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 3)
+        val twoDigit = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 42)
+        val overflow = resolveShellTabBadgeClearance(fontScale = 1.0f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled15 = resolveShellTabBadgeClearance(fontScale = 1.5f, iconSize = 16.dp, badgeCount = 120)
+        val overflowScaled20 = resolveShellTabBadgeClearance(fontScale = 2.0f, iconSize = 16.dp, badgeCount = 120)
+
+        assertEquals(5.dp, singleDigit.top)
+        assertEquals(16.dp, singleDigit.end)
+        assertEquals(5.dp, twoDigit.top)
+        assertTrue("2-digit compact clearance (${twoDigit.end}) must exceed single-digit (${singleDigit.end})", twoDigit.end > singleDigit.end)
+        assertEquals(5.dp, overflow.top)
+        assertTrue("99+ compact clearance (${overflow.end}) must exceed 2-digit (${twoDigit.end})", overflow.end > twoDigit.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must exceed 1.0x (${overflow.end})", overflowScaled15.end > overflow.end)
+        assertTrue("1.5x 99+ compact clearance (${overflowScaled15.end}) must stay capped <= 32.dp", overflowScaled15.end <= 32.dp)
+        assertEquals(32.dp, overflowScaled20.end)
     }
 
     @Test
@@ -1375,8 +1401,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.MUTE_LIST to 2,
             NavDestination.TRANSACTIONS to 5,
         )
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         val telemetry = ShellTelemetrySummary(
             fps = 58,
@@ -1460,7 +1486,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.FRIENDS to 120,
             NavDestination.INVENTORY to 4,
         )
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1516,8 +1542,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun cyberpunkRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var isCompactHeight by mutableStateOf(true)
         var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
 
@@ -1648,6 +1674,317 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             assertEquals(
                 listOf(app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)),
                 badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+        }
+    }
+
+    @Test
+    fun cyberpunkShellHighContrastOverrideExposesElevatedFloorsAndRendersTelemetryStrip() {
+        var observedHighContrast = false
+        var observedTextFloor = 0.0
+        var observedChromeFloor = 0.0
+        var observedHudBorderWidth = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedHighContrast = look.highContrast
+                observedTextFloor = look.textFloor
+                observedChromeFloor = look.chromeFloor
+                observedHudBorderWidth = look.hudOverlayBorderWidth
+                Box(modifier = Modifier.size(1024.dp, 768.dp)) {
+                    CyberpunkShell(
+                        state = makeState(
+                            isWide = true,
+                            telemetry = ShellTelemetrySummary(
+                                fps = 60,
+                                simStatus = "SIM OK",
+                                regionName = "Ahern",
+                                connectionState = ConnectionState.CONNECTED,
+                            ),
+                        ),
+                    ) {
+                        Text("World")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("LocalLinkpointLook.highContrast must be true", observedHighContrast)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, observedTextFloor, 0.0)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, observedChromeFloor, 0.0)
+        assertEquals(2.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h1400dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactCyberpunkBar_at480dp13xFontScale_enablesOverflowScrollAndRendersFullInventoryWithoutOverflow() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        assertFalse(
+            "Global shouldScrollCompactNavBar must stay false at 480dp 1.3x so overflow measurement drives scroll fallback",
+            shouldScrollCompactNavBar(windowWidthDp = 480.dp, fontScale = 1.3f),
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 480.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = false,
+                            viewportWidthDp = 480.dp,
+                            telemetry = null,
+                        ),
+                    ) {
+                        Text("Cyberpunk Compact 480dp 1.3x")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_bar").assertExists()
+        val _ = composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_cyberpunk_bar")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).assertExists()
+
+        val inventoryTag = "nav_tab_${NavDestination.INVENTORY.testTagKey}"
+        val inventoryNode = composeRule.onNodeWithTag(inventoryTag)
+        assertEquals(
+            listOf(app.getString(R.string.tab_inventory).uppercase()),
+            inventoryNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val textNode = composeRule.onNode(
+                matcher = hasAnyAncestor(hasTestTag("shell_cyberpunk_bar")) and
+                    hasAnyAncestor(hasTestTag(tabTag)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                useUnmergedTree = true,
+            )
+            val _ = textNode.assertExists()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = textNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult on $tabTag",
+                getLayoutAction?.invoke(textLayouts) == true && textLayouts.isNotEmpty(),
+            )
+            val layoutResult = textLayouts.first()
+            val textLabel = layoutResult.layoutInput.text.text
+            assertEquals(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must render on a single line",
+                1,
+                layoutResult.lineCount,
+            )
+            assertFalse(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must not be ellipsized at 480dp 1.3x",
+                layoutResult.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must not overflow height at 480dp 1.3x",
+                layoutResult.didOverflowHeight,
+            )
+            assertEquals(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must render all characters without truncation at 480dp 1.3x",
+                textLabel.length,
+                layoutResult.getLineEnd(0, visibleEnd = true),
+            )
+            assertTrue(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' lineRight (${layoutResult.getLineRight(0)}) " +
+                    "must fit within width ${layoutResult.size.width} (maxWidth=${layoutResult.layoutInput.constraints.maxWidth})",
+                layoutResult.getLineRight(0) <= layoutResult.size.width.toFloat() + 0.5f &&
+                    layoutResult.getLineRight(0) <= layoutResult.layoutInput.constraints.maxWidth.toFloat() + 0.5f,
+            )
+            if (dest == NavDestination.INVENTORY) {
+                assertEquals(
+                    "Scrollable Cyberpunk inventory tab must use TextOverflow.Clip at 480dp 1.3x",
+                    androidx.compose.ui.text.style.TextOverflow.Clip,
+                    layoutResult.layoutInput.overflow,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactCyberpunkBar_at400dp10xFontScale_staysNonScrollableWhenAbbreviatedMonospaceLabelsFit() {
+        RuntimeEnvironment.setQualifiers("w400dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 400.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = false,
+                            viewportWidthDp = 400.dp,
+                            telemetry = null,
+                        ),
+                    ) {
+                        Text("Cyberpunk Compact 400dp 1.0x")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_bar").assertExists()
+        composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_cyberpunk_bar")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+
+        val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            listOf(app.getString(R.string.tab_inventory_rail).uppercase()),
+            inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertEquals(
+            listOf(app.getString(R.string.tab_inventory)),
+            inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val textNode = composeRule.onNode(
+                matcher = hasAnyAncestor(hasTestTag("shell_cyberpunk_bar")) and
+                    hasAnyAncestor(hasTestTag(tabTag)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                useUnmergedTree = true,
+            )
+            val _ = textNode.assertExists()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = textNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult on $tabTag",
+                getLayoutAction?.invoke(textLayouts) == true && textLayouts.isNotEmpty(),
+            )
+            val layoutResult = textLayouts.first()
+            val textLabel = layoutResult.layoutInput.text.text
+            assertEquals(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must render on a single line",
+                1,
+                layoutResult.lineCount,
+            )
+            assertFalse(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must not be ellipsized at 400dp 1.0x",
+                layoutResult.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must not overflow height at 400dp 1.0x",
+                layoutResult.didOverflowHeight,
+            )
+            assertEquals(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' must render all characters without truncation at 400dp 1.0x",
+                textLabel.length,
+                layoutResult.getLineEnd(0, visibleEnd = true),
+            )
+            assertTrue(
+                "Cyberpunk compact tab ${dest.testTagKey} label '$textLabel' lineRight (${layoutResult.getLineRight(0)}) " +
+                    "must fit within width ${layoutResult.size.width} (maxWidth=${layoutResult.layoutInput.constraints.maxWidth})",
+                layoutResult.getLineRight(0) <= layoutResult.size.width.toFloat() + 0.5f &&
+                    layoutResult.getLineRight(0) <= layoutResult.layoutInput.constraints.maxWidth.toFloat() + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRail_rendersContrastVerifiedTopAccentBarAcrossRegressionPalettes() {
+        val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
+        var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
+        var composeView: View? = null
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            telemetry = null,
+                            viewportWidthDp = 840.dp,
+                        ),
+                    ) {
+                        Text("Cyberpunk Wide Top Accent")
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in regressionPaletteKeys) {
+            composeRule.runOnUiThread {
+                activePaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val expectedAccent = resolveCyberpunkShellChromeColors(cs).railDivider
+
+            val accentNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_top_accent")
+            val _ = accentNode.assertExists()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val accentBounds = accentNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$paletteKey: top rail accent bar must stay within rail bounds",
+                accentBounds.left >= railBounds.left && accentBounds.right <= railBounds.right,
+            )
+            assertEquals(
+                "$paletteKey: top rail accent bar height must stay at 3.dp",
+                3f,
+                accentBounds.height.value,
+                0.5f,
+            )
+
+            val hostView = requireNotNull(composeView) { "$paletteKey: compose host view must be attached" }
+            val accentPx = accentNode.fetchSemanticsNode().boundsInRoot
+            val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                hostView.draw(Canvas(bitmap))
+            }
+            val sampleX = ((accentPx.left + accentPx.right) / 2f).toInt().coerceIn(0, bitmap.width - 1)
+            val sampleY = ((accentPx.top + accentPx.bottom) / 2f).toInt().coerceIn(0, bitmap.height - 1)
+            val centerPixel = bitmap.getPixel(sampleX, sampleY)
+            bitmap.recycle()
+
+            assertEquals(
+                "$paletteKey: top rail accent bar must render cyberpunkChrome.railDivider",
+                expectedAccent.toArgb(),
+                centerPixel,
+            )
+            val renderedContrast = ColorContrast.contrastRatio(Color(centerPixel), cs.surfaceContainerLowest.copy(alpha = 1f))
+            assertTrue(
+                "$paletteKey: rendered top rail accent bar contrast ${"%.2f".format(renderedContrast)}:1 must be >= 3.0:1",
+                renderedContrast >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

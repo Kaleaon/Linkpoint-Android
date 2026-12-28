@@ -5,16 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,11 +40,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
-import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.ObjectPhysicsData
-import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -58,6 +52,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -70,7 +65,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -79,57 +73,12 @@ import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.rememberBuildStudioUndoState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
-
-@Composable
-internal fun TransformSectionHeader(
-    title: String,
-    copyContentDescription: String,
-    pasteContentDescription: String,
-    pasteEnabled: Boolean,
-    copyTag: String,
-    pasteTag: String,
-    onCopy: () -> Unit,
-    onPaste: () -> Unit,
-    leadingActions: (@Composable RowScope.() -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        ThemedSectionTitle(
-            title = title,
-            modifier = Modifier.weight(1f),
-        )
-        leadingActions?.invoke(this)
-        ThemedIconButton(
-            onClick = onCopy,
-            modifier = Modifier.testTag(copyTag),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Copy,
-                contentDescription = copyContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        ThemedIconButton(
-            onClick = onPaste,
-            enabled = pasteEnabled,
-            modifier = Modifier.testTag(pasteTag),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ContentPaste,
-                contentDescription = pasteContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
 
 @Composable
 internal fun BuildStudioSizeSection(
@@ -450,6 +399,7 @@ internal fun createBuildStudioExtendedFields(
             )
         }
     val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
+    val initialPbrMaterial = restoredSnapshot?.pbrMaterial ?: BuildPbrMaterialSnapshot.from(baselineObject)
     return BuildStudioExtendedFields(
         initialFlags = initialFlags,
         initialSaleType = initialSaleType,
@@ -458,6 +408,7 @@ internal fun createBuildStudioExtendedFields(
         initialFeatures = initialFeatures,
         initialSnapshot = initialSnapshot,
         initialLegacyMaterial = initialLegacyMaterial,
+        initialPbrMaterial = initialPbrMaterial,
     )
 }
 
@@ -503,7 +454,6 @@ private fun SyncExternalBuildTransformEffect(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
     host: ViewerHost,
@@ -527,81 +477,95 @@ fun BuildStudioSheet(
     externalBatchPositionHistory: BuildBatchPositionHistory? = null,
     externalTransformSyncRevision: Int = 0,
     onCaptureViewportBitmap: (suspend () -> Bitmap?)? = null,
+    onStartFaceDropper: (() -> Unit)? = null,
+    externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
+    selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            formatPathfindingError = { err ->
+                err.formatLocalizedPathfindingError(
+                    context = context,
+                    fallbackResId = R.string.settings_estate_pathfinding_linkset_update_failed,
+                )
+            },
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val groups by session.groups.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
-    val taskInventories by session.taskInventories.collectAsStateWithLifecycle()
-    val taskInventoryStates by session.taskInventoryStates.collectAsStateWithLifecycle()
-    val scriptStatusMap by session.scriptRunningStates.collectAsStateWithLifecycle()
-    val inventoryState by session.inventory.collectAsStateWithLifecycle()
-    val crawlProgress by session.inventoryCrawlProgress.collectAsStateWithLifecycle()
-    val capabilities by session.capabilities.collectAsStateWithLifecycle()
-    val sceneStructuralRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
+    LocalBuildStudioRecompositionObserver.current?.onRootComposition?.invoke()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) { !rlvaEnabled || session.rlva.canRez() }
+    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, selectedObject?.localId, selectedObject?.fullId)
 
-    var assetDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
-    var hasLoadedAssetNames by remember { mutableStateOf(false) }
-    LaunchedEffect(inventoryState) {
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedAssetNames,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        assetDisplayNames = BuildStudioTextureLogic.buildAssetDisplayNameMapOffMainThread(
-            state = inventoryState,
-            dispatcher = Dispatchers.Default,
-        )
-        hasLoadedAssetNames = true
+    val assetDisplayNameBuilder = LocalBuildStudioAssetDisplayNameBuilder.current
+    val assetDisplayNameCache = remember(session, assetDisplayNameBuilder) {
+        BuildStudioAssetDisplayNameCache(assetDisplayNameBuilder)
     }
 
     val selectedObjectId = selectedObject?.localId
-    val liveSelectedObject =
-        remember(selectedObject, sceneStructuralRevision) {
-            selectedObject?.let { session.scene.get(it.localId) ?: it }
+    val initialLiveSelectedObject = remember(session, selectedObject) {
+        selectedObject?.let { session.scene.get(it.localId) ?: it }
+    }
+    val liveSelectedObjectFlow = remember(session, selectedObject) {
+        if (selectedObject == null) {
+            flowOf<SimObject?>(null)
+        } else {
+            session.scene.structuralRevision
+                .map { session.scene.get(selectedObject.localId) ?: selectedObject }
+                .distinctUntilChanged()
         }
-    val liveSelectedObjectId = liveSelectedObject?.localId
+    }
+    val collectedLiveSelectedObject = liveSelectedObjectFlow
+        .collectAsStateWithLifecycle(initialValue = initialLiveSelectedObject)
+        .value
+    val liveSelectedObject = when {
+        selectedObject == null -> null
+        collectedLiveSelectedObject?.localId == selectedObject.localId -> collectedLiveSelectedObject
+        else -> initialLiveSelectedObject
+    }
     val liveSelectedObjectParentId = liveSelectedObject?.parentId
-    val linksetMembers =
-        remember(liveSelectedObjectId, liveSelectedObjectParentId, sceneStructuralRevision) {
-            if (liveSelectedObject == null) {
-                emptyList()
-            } else {
-                session.scene.linksetMembers(liveSelectedObject)
-            }
-        }
     val isChildPrim = (liveSelectedObjectParentId ?: 0L) != 0L
 
     val objId = selectedObject?.fullId
-    val inspectInfo = if (objId != null) propsMap[objId] else null
+    val initialInspectInfo = remember(session, objId) {
+        if (objId != null) session.objectProperties.value[objId] else null
+    }
+    val inspectInfoFlow = remember(session, objId) {
+        if (objId == null) {
+            flowOf<Pair<UUID?, ObjectInspectInfo?>>(null to null)
+        } else {
+            session.objectProperties
+                .map { objId to it[objId] }
+                .distinctUntilChanged()
+        }
+    }
+    val collectedInspectPair = inspectInfoFlow
+        .collectAsStateWithLifecycle(initialValue = objId to initialInspectInfo)
+        .value
+    val inspectInfo = if (collectedInspectPair.first == objId) {
+        collectedInspectPair.second
+    } else {
+        initialInspectInfo
+    }
     val isObjectLocked = ObjectPermissionsLogic.isObjectLocked(inspectInfo?.ownerMask ?: 0L)
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
-    val canModifyObject =
-        remember(inspectInfo, session.selfId, activeGroupId) {
-            ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
-        }
-    val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
+    val canModifyObject = remember(inspectInfo, session.selfId, activeGroupId, rlvaAllowsEdit) {
+        rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+    }
+    val canMutateContents = rlvaAllowsEdit && canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = stringResource(R.string.world_build_studio_features_read_only)
     var showDeleteConfirm by remember(selectedObjectId) { mutableStateOf(false) }
     var showRezStudioPlanWizard by remember { mutableStateOf(false) }
@@ -609,7 +573,16 @@ fun BuildStudioSheet(
     var showBackupObjectDialog by remember(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
-    val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
+    var showBulkContentPermissions by remember(selectedObjectId) { mutableStateOf(false) }
+    val initialHasObjectCostCap = remember(session) {
+        !session.capabilities.value["GetObjectCost"].isNullOrBlank()
+    }
+    val hasObjectCostCapFlow = remember(session) {
+        session.capabilities
+            .map { !it["GetObjectCost"].isNullOrBlank() }
+            .distinctUntilChanged()
+    }
+    val hasObjectCostCap by hasObjectCostCapFlow.collectAsStateWithLifecycle(initialValue = initialHasObjectCostCap)
     val objectCostController = rememberObjectCostUiController(
         session = session,
         selectionKey = selectedObjectId,
@@ -672,8 +645,14 @@ fun BuildStudioSheet(
     ) {
         status = BuildStudioStatus(message = message, isError = isError)
     }
+    LaunchedEffect(externalStatusBanner) {
+        externalStatusBanner?.let { (_, extStatus) ->
+            status = extStatus
+        }
+    }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    val shapeClipboard by host.buildShapeClipboard.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
     var localCopyWearError by remember(selectedObjectId) {
         mutableStateOf<String?>(null)
@@ -729,18 +708,6 @@ fun BuildStudioSheet(
         }
     }
 
-    val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
-    LaunchedEffect(selectedObjectId, activeTab, isConnected, selectedTaskInventoryMissing) {
-        if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
-            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
-            if (selectedTaskInventoryMissing || !alreadyLoading) {
-                val _ = runConnectedSessionAction(session) {
-                    session.requestTaskInventory(selectedObject.localId)
-                }
-            }
-        }
-    }
-
     val effectiveSelectedIds =
         remember(selectedLocalIds, selectedObjectId) {
             when {
@@ -751,10 +718,6 @@ fun BuildStudioSheet(
         }
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObjectId
-    val promotedAlignRoots = remember(effectiveSelectedIds, sceneStructuralRevision) {
-        PrimAlignSolver.promoteLinksetRoots(session.scene, effectiveSelectedIds)
-    }
-    val alignAnchorRootId = resolveAlignAnchorRootId(promotedAlignRoots, rootLocalId)
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
@@ -764,6 +727,12 @@ fun BuildStudioSheet(
         } else {
             localCollapsed = !localCollapsed
         }
+    }
+    if (!collapsed && selectedObject != null && activeTab.needsAssetDisplayNames()) {
+        BuildStudioAssetDisplayNameEffect(
+            session = session,
+            cache = assetDisplayNameCache,
+        )
     }
 
     val undoState = rememberBuildStudioUndoState(LocalContext.current, host, selectedObjectId)
@@ -963,6 +932,36 @@ fun BuildStudioSheet(
             }
             return
         }
+        if (leaving.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.redo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
+                    from = leaving,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(undoAppliedByKind.getValue(leaving.kind))
+                } else {
+                    val _ = history.redo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1031,6 +1030,36 @@ fun BuildStudioSheet(
             }
             return
         }
+        if (target.kind == BuildEditKind.PBR_MATERIAL) {
+            val objectId = obj.fullId
+            if (objectId == null) {
+                val _ = history.undo()
+                performHaptic(HapticEffect.REJECT)
+                setStatus(resources.getString(R.string.world_build_studio_status_object_uuid_unavailable), isError = true)
+                return
+            }
+            scope.launch {
+                val ok = replayBuildPbrMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    objectId = objectId,
+                    from = from,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(redoAppliedByKind.getValue(target.kind))
+                } else {
+                    val _ = history.undo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1072,6 +1101,33 @@ fun BuildStudioSheet(
         }
     }
 
+    var hasBufferedObjectMetadataEdits by remember(selectedObjectId) { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val committedTransformSnapshot = extendedFields.lastAppliedSnapshot
+    val hasBufferedTransformEdits = selectedObject != null && hasBufferedBuildTransformEdits(
+        fields = transformFields,
+        baselinePosition = committedTransformSnapshot?.position ?: baselineObject?.position ?: Vec3.ZERO,
+        baselineScale = committedTransformSnapshot?.scale ?: baselineObject?.scale ?: Vec3(0.5f, 0.5f, 0.5f),
+        baselineRotationEulerDeg = committedTransformSnapshot?.rotationEulerDeg ?: initialEuler,
+        posSizeDecimals = posSizeDecimals,
+        rotDecimals = rotDecimals,
+    )
+    val hasUnsavedEdits = selectedObject != null && (hasBufferedObjectMetadataEdits || hasBufferedTransformEdits)
+    val canDismissNow: () -> Boolean = {
+        if (hasUnsavedEdits) {
+            showDiscardConfirm = true
+            false
+        } else {
+            true
+        }
+    }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onClose()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
+
     ThemedToolPanel(
         title =
         if (selectedObject ==
@@ -1106,9 +1162,12 @@ fun BuildStudioSheet(
             }
         },
         accentColor = cs.primary,
-        onClose = onClose,
+        onClose = requestClose,
         showBody = !collapsed,
         headerActions = {
+            if (hasUnsavedEdits) {
+                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = collapsed,
                 onToggle = toggleCollapsed,
@@ -1277,7 +1336,7 @@ fun BuildStudioSheet(
                             }
                         }
                         ThemedButton(
-                            enabled = isConnected && canLink,
+                            enabled = isConnected && canLink && rlvaAllowsEdit,
                             onClick = {
                                 if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
@@ -1296,7 +1355,7 @@ fun BuildStudioSheet(
                             Text(stringResource(R.string.world_build_studio_link))
                         }
                         ThemedButton(
-                            enabled = isConnected && selectedObject != null,
+                            enabled = isConnected && selectedObject != null && rlvaAllowsEdit,
                             onClick = {
                                 val ids =
                                     if (effectiveSelectedIds.isNotEmpty()) {
@@ -1342,21 +1401,24 @@ fun BuildStudioSheet(
             }
 
             // Compact Edit linked toggle and Previous/Next part stepper for multi-prim linksets
-            if (liveSelectedObject != null && linksetMembers.size >= 2) {
-                BuildStudioEditLinkedBar(
+            if (liveSelectedObject != null) {
+                BuildStudioEditLinkedBarHost(
+                    session = session,
                     liveSelectedObject = liveSelectedObject,
-                    linksetMembers = linksetMembers,
                     editLinkedEnabled = editLinkedEnabled,
                     onToggleEditLinked = onToggleEditLinked,
                     onSelectObject = onSelectObject,
                 )
             }
+            if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
+            val foliageSelection = remember { FoliageRezzerSelectionState() }
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
-                    BuildStudioCreateTab(
+                    BuildStudioCreateTabHost(
                         backend = backend,
                         selectedObject = selectedObject,
                         rlvaAllowsRez = rlvaAllowsRez,
+                        rlvaAllowsEdit = rlvaAllowsEdit,
                         multiSelectEnabled = multiSelectEnabled,
                         canLink = canLink,
                         effectiveSelectedIds = effectiveSelectedIds,
@@ -1371,18 +1433,20 @@ fun BuildStudioSheet(
                         onUpdateGridSettings = host::updateBuildGridSettings,
                         defaultCreationPermissions = defaultCreationPermissions,
                         onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
+                        foliageSelection = foliageSelection,
+                        selectionModes = selectionModes,
                         onStatus = ::setStatus,
                     )
                 }
 
                 BuildStudioTab.OBJECT -> {
                     if (selectedObject != null) {
-                        BuildStudioObjectTab(
+                        BuildStudioObjectTabHost(
+                            session = session,
                             backend = backend,
                             selectedObject = selectedObject,
                             liveSelectedObject = liveSelectedObject,
                             effectiveSelectedIds = effectiveSelectedIds,
-                            propsMap = propsMap,
                             inspectInfo = inspectInfo,
                             gridSettings = gridSettings,
                             posSizeDecimals = posSizeDecimals,
@@ -1395,20 +1459,23 @@ fun BuildStudioSheet(
                             onRecordEditTransition = ::recordEditTransition,
                             onStatus = ::setStatus,
                             host = host,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
+                            onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
                         )
                     }
                 }
 
                 BuildStudioTab.PERMISSIONS -> {
                     if (selectedObject != null) {
-                        BuildStudioPermissionsTab(
+                        BuildStudioPermissionsTabHost(
+                            session = session,
                             backend = backend,
                             selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
-                            groups = groups,
-                            knownNames = knownNames,
+                            isConnected = isConnected && rlvaAllowsEdit,
                             onOpenGroupPicker = { showGroupPickerState.value = true },
                             onOpenDeedConfirm = { showDeedConfirmState.value = true },
+                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = ::setStatus,
                         )
                     }
@@ -1416,16 +1483,18 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.SHAPE -> {
                     if (selectedObject != null) {
-                        BuildStudioShapeTab(
+                        BuildStudioShapeTabHost(
                             backend = backend,
                             selectedObject = liveSelectedObject ?: selectedObject,
                             shapeParams = shapeParams,
                             onShapeParamsChange = { shapeParams = it },
                             sculptInfo = shapeSculpt,
                             onSculptInfoChange = { shapeSculpt = it },
+                            shapeClipboard = shapeClipboard,
+                            onShapeClipboardChange = { host.buildShapeClipboard.value = it },
                             canModifyObject = canModifyObject,
                             readOnlyMsg = readOnlyObjectMsg,
-                            assetDisplayNames = assetDisplayNames,
+                            assetDisplayNameCache = assetDisplayNameCache,
                             historyRevision = historyRevision,
                             onOpenAssetPicker = { assetType, title, onPicked ->
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
@@ -1442,8 +1511,10 @@ fun BuildStudioSheet(
                 }
 
                 BuildStudioTab.TEXTURE -> if (selectedObject != null) {
-                    BuildStudioTextureTab(
+                    BuildStudioTextureTabHost(
+                        session = session,
                         backend = backend,
+                        swatchSession = host.liveBuildStudioSwatches(),
                         selectedObject = selectedObject,
                         effectiveSelectedIds = effectiveSelectedIds,
                         isTextureTabActive = activeTab == BuildStudioTab.TEXTURE,
@@ -1452,8 +1523,7 @@ fun BuildStudioSheet(
                         historyRevision = historyRevision,
                         copiedFace = copiedFace,
                         onCopiedFaceChange = { copiedFace = it },
-                        capabilities = capabilities,
-                        assetDisplayNames = assetDisplayNames,
+                        assetDisplayNameCache = assetDisplayNameCache,
                         canModifyObject = canModifyObject,
                         readOnlyMsg = readOnlyObjectMsg,
                         onOpenAssetPicker = { assetType, title, onPicked ->
@@ -1473,9 +1543,29 @@ fun BuildStudioSheet(
                                 afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
                             )
                         },
+                        onRecordPbrMaterialEdit = { prevTex, nextTex, prevLegacy, nextLegacy, prevPbr, nextPbr ->
+                            recordEditTransition(
+                                kind = BuildEditKind.PBR_MATERIAL,
+                                beforeTransform = {
+                                    it.copy(
+                                        texture = prevTex,
+                                        legacyMaterial = prevLegacy,
+                                        pbrMaterial = prevPbr,
+                                    )
+                                },
+                                afterTransform = {
+                                    it.copy(
+                                        texture = nextTex,
+                                        legacyMaterial = nextLegacy,
+                                        pbrMaterial = nextPbr,
+                                    )
+                                },
+                            )
+                        },
+                        onStartFaceDropper = onStartFaceDropper,
                         onStatus = { msg, isError -> setStatus(msg, isError) },
                         onClose = onClose,
-                        host = host,
+                        materialEnv = rememberLiveBuildMaterialEnvironment(host),
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1497,12 +1587,13 @@ fun BuildStudioSheet(
                                 physicsData = currentFeatures.physicsData,
                             )
                         }
-                        BuildStudioFeaturesTab(
+                        BuildStudioFeaturesTabHost(
+                            session = session,
                             backend = backend,
                             selectedObject = effectiveFeaturesObject,
                             inspectInfo = inspectInfo,
-                            assetDisplayNames = assetDisplayNames,
-                            capabilities = capabilities,
+                            assetDisplayNameCache = assetDisplayNameCache,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
                             onOpenAssetPicker = { assetType, title, onPicked ->
                                 activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
                             },
@@ -1527,14 +1618,13 @@ fun BuildStudioSheet(
 
                 BuildStudioTab.CONTENTS -> {
                     if (selectedObject != null) {
-                        BuildStudioContentsTab(
+                        BuildStudioContentsTabHost(
+                            host = host,
                             backend = backend,
                             selectedObject = selectedObject,
                             inspectInfo = inspectInfo,
-                            items = objId?.let { taskInventories[it] },
-                            loadState = objId?.let { taskInventoryStates[it] },
-                            scriptStatusMap = scriptStatusMap,
-                            host = host,
+                            isConnected = isConnected,
+                            rlvaAllowsEdit = rlvaAllowsEdit,
                             copyingContents = copyingContents,
                             copyWearFeedback = copyWearFeedback,
                             onClearCopyWearError = { localCopyWearError = null },
@@ -1543,16 +1633,18 @@ fun BuildStudioSheet(
                             onEditScript = { editingScript = it },
                             onViewNotecard = { readingNotecard = it },
                             onRequestDeleteItem = { pendingDeleteItem = it },
+                            onOpenBulkContentPermissions = { showBulkContentPermissions = true },
                             onStatus = { msg, isError -> setStatus(msg, isError) },
                         )
                     }
                 }
 
                 BuildStudioTab.ALIGN -> {
-                    BuildStudioAlignTab(
-                        promotedRoots = promotedAlignRoots,
-                        anchorRootId = alignAnchorRootId,
-                        isConnected = isConnected,
+                    BuildStudioAlignTabHost(
+                        session = session,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        rootLocalId = rootLocalId,
+                        isConnected = isConnected && rlvaAllowsEdit,
                         onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                             executeBuildStudioAlign(
                                 backend = backend,
@@ -1613,6 +1705,22 @@ fun BuildStudioSheet(
         )
     }
 
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_studio_discard_edits_title),
+            message = stringResource(R.string.world_build_studio_discard_body),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                onClose()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "build_studio_discard_confirm",
+            dismissTestTag = "build_studio_discard_cancel",
+        )
+    }
+
     if (showRezStudioPlanWizard) {
         RezStudioPlanWizardDialog(
             session = session,
@@ -1622,20 +1730,19 @@ fun BuildStudioSheet(
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
             outboxStore = host.offlineOutboxStore,
-            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+            onQueueOfflineBuild = { project, writeArchive, uploadAssets, approvedFee ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name
-                val queued = host.queueOfflineStudioBuildSync(
+                host.queueOfflineStudioBuildSync(
                     projectId = project.manifest.projectId,
                     projectName = project.manifest.projectName.ifBlank { project.regionName },
-                    pfsFilePath = pfsFilePath,
                     targetRegionName = region?.name,
                     targetRegionHandle = region?.handle,
                     targetParcelName = parcelName,
                     uploadBundledAssets = uploadAssets,
                     approvedUploadFeeLinden = approvedFee,
+                    writeArchive = writeArchive,
                 )
-                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             oxpBackupTrimEvent = host.oxpBackupTrimEvent,
@@ -1665,16 +1772,17 @@ fun BuildStudioSheet(
         )
     }
 
-    BuildStudioGroupDeedDialogs(
-        backend = backend,
-        selectedObject = selectedObject,
-        inspectInfo = inspectInfo,
-        groups = groups,
-        knownNames = knownNames,
-        showGroupPickerState = showGroupPickerState,
-        showDeedConfirmState = showDeedConfirmState,
-        onStatus = ::setStatus,
-    )
+    if (selectedObject != null && (showGroupPickerState.value || showDeedConfirmState.value)) {
+        BuildStudioGroupDeedDialogsHost(
+            session = session,
+            backend = backend,
+            selectedObject = selectedObject,
+            inspectInfo = inspectInfo,
+            showGroupPickerState = showGroupPickerState,
+            showDeedConfirmState = showDeedConfirmState,
+            onStatus = ::setStatus,
+        )
+    }
 
     val pickerReq = activeAssetPicker
     if (pickerReq != null) {
@@ -1776,13 +1884,11 @@ fun BuildStudioSheet(
     }
 
     if (showAddItemDialog && selectedObject != null) {
-        BuildStudioAddItemDialog(
+        BuildStudioAddItemDialogHost(
             host = host,
             backend = backend,
             selectedObject = selectedObject,
             inspectInfo = inspectInfo,
-            inventoryState = inventoryState,
-            isCrawling = crawlProgress.isCrawling,
             canMutateContents = canMutateContents,
             canModifyObject = canModifyObject,
             readOnlyObjectMsg = readOnlyObjectMsg,
@@ -1833,5 +1939,18 @@ fun BuildStudioSheet(
         ) {
             Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
         }
+    }
+    if (showBulkContentPermissions && selectedObject != null) {
+        BuildStudioScopedBulkContentPermissionsHost(
+            session = session,
+            backend = backend,
+            selectedObject = selectedObject,
+            liveSelectedObject = liveSelectedObject,
+            inspectInfo = inspectInfo,
+            canMutate = canMutateContents && backend.isLiveSession,
+            readOnlyMessage = if (!isConnected) stringResource(R.string.shell_reconnecting_action_unavailable) else readOnlyObjectMsg,
+            onDismiss = { showBulkContentPermissions = false },
+            onStatus = ::setStatus,
+        )
     }
 }

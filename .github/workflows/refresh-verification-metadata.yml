@@ -126,10 +126,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true'
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Refresh gradle/verification-metadata.xml across JVM and Android configurations
         if: steps.validate.outputs.should_run == 'true'
@@ -187,6 +184,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -197,6 +195,7 @@ jobs:
             --export-keys \
             --no-configuration-cache \
             --no-build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-daemon \
             --stacktrace
 
@@ -212,6 +211,12 @@ jobs:
             :viewer-data:compileReleaseKotlin \
             :media-audio:compileDebugUnitTestKotlin \
             :media-audio:compileReleaseKotlin \
+            :viewer-host:compileDebugUnitTestKotlin \
+            :viewer-host:compileReleaseKotlin \
+            :viewer-theme:compileDebugUnitTestKotlin \
+            :viewer-theme:compileReleaseKotlin \
+            :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
@@ -223,11 +228,11 @@ jobs:
             :wear:compileDebugUnitTestKotlin \
             :wear:compileReleaseKotlin \
             :macrobenchmark:compileBenchmarkKotlin \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --no-configuration-cache \
             --no-build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-daemon \
             --stacktrace
 
@@ -243,6 +248,7 @@ jobs:
             -PspotlessRatchetFrom=HEAD \
             -Plinkpoint.jvmOnly=true \
             --dependency-verification=strict \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --build-cache \
             --no-daemon \
@@ -250,12 +256,14 @@ jobs:
           ./gradlew \
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
+            :wear-contract:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
             -Plinkpoint.jvmOnly=true \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --no-build-cache \
             --no-daemon \
@@ -271,6 +279,12 @@ jobs:
             :viewer-data:compileReleaseKotlin \
             :media-audio:compileDebugUnitTestKotlin \
             :media-audio:compileReleaseKotlin \
+            :viewer-host:compileDebugUnitTestKotlin \
+            :viewer-host:compileReleaseKotlin \
+            :viewer-theme:compileDebugUnitTestKotlin \
+            :viewer-theme:compileReleaseKotlin \
+            :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
@@ -282,7 +296,7 @@ jobs:
             :wear:compileDebugUnitTestKotlin \
             :wear:compileReleaseKotlin \
             :macrobenchmark:compileBenchmarkKotlin \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -458,7 +472,7 @@ jobs:
         with:
           ref: ${{ steps.validate.outputs.head_sha }}
           fetch-depth: 0
-          token: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
+          persist-credentials: false
 
       - name: Validate strict invariants, apply artifact files, and generate diff summary
         id: summary
@@ -501,6 +515,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true' && steps.summary.outputs.changed == 'true'
         env:
           HEAD_REF: ${{ steps.validate.outputs.head_ref }}
+          GIT_PUSH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -510,6 +525,27 @@ jobs:
             git add -- gradle/verification-keyring.keys
           fi
           git commit -m "chore(deps): refresh gradle/verification-metadata.xml"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing verification metadata push authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/refresh-verification-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GIT_PUSH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
           git push origin "HEAD:refs/heads/${HEAD_REF}"
 
       - name: Post PR diff summary comment
