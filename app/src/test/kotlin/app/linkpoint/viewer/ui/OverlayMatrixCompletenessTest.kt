@@ -556,7 +556,7 @@ class OverlayMatrixCompletenessTest {
                 "Inline SLURL QR share sheet helper scoped to MapScreen.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
-            "OfflineBuildStudioScreen.kt#OfflineColladaExportDialog" to
+            "OfflineColladaExportDialog.kt#OfflineColladaExportDialog" to
                 "Private inline COLLADA export dialog helper scoped to OfflineBuildStudioScreen.",
             "OfflineInventoryTab.kt#OfflineNotecardReaderSheet" to
                 "Private inline offline notecard reader sheet helper scoped to OfflineInventoryTab.",

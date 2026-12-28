@@ -34,7 +34,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,7 +71,6 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -83,12 +80,8 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
-import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.LocalScenePrimMapper
-import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.ParcelBudgetPreset
-import app.linkpoint.core.scene.PrimToColladaExporter
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -124,7 +117,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -2826,236 +2818,6 @@ internal fun OfflineBuildViewportControlBar(
                     .semantics { contentDescription = inspectArCd }
                     .testTag("offline_build_viewport_inspect_ar"),
             )
-        }
-    }
-}
-
-@Composable
-private fun OfflineColladaExportDialog(
-    allPrims: List<SimObject>,
-    selectedLocalIds: List<Long>,
-    isExporting: Boolean,
-    meshBytesProvider: (UUID) -> ByteArray?,
-    sculptBytesProvider: (UUID) -> ByteArray?,
-    decodedMeshProvider: (UUID, String?) -> LlMesh.Decoded?,
-    decodedSculptProvider: (UUID) -> J2kImage?,
-    baseMaterialProvider: (UUID) -> GltfMaterial?,
-    materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
-    localTextureExists: (UUID) -> Boolean,
-    maxMeshInflatedBytes: Int,
-    maxSculptSourcePixels: Long,
-    onDismiss: () -> Unit,
-    onConfirmExport: (
-        targetPrims: List<SimObject>,
-        format: OfflineColladaExportFormat,
-        policy: PrimToColladaExporter.FaceLimitPolicy,
-    ) -> Unit,
-) {
-    val selectedSet = remember(selectedLocalIds) { selectedLocalIds.toHashSet() }
-    val selectedPrimsCount = remember(allPrims, selectedSet) {
-        allPrims.count { it.localId in selectedSet }
-    }
-    var exportScope by rememberSaveable(selectedPrimsCount > 0) {
-        mutableStateOf(
-            if (selectedPrimsCount > 0) {
-                OfflineColladaExportScope.SELECTED
-            } else {
-                OfflineColladaExportScope.ALL_SCENE
-            },
-        )
-    }
-    var exportFormat by rememberSaveable {
-        mutableStateOf(OfflineColladaExportFormat.SINGLE_DAE)
-    }
-    var faceLimitPolicy by rememberSaveable {
-        mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL)
-    }
-
-    val targetPrims = remember(allPrims, selectedLocalIds, exportScope) {
-        OfflineColladaExportHelper.resolveExportPrims(
-            allPrims = allPrims,
-            selectedLocalIds = selectedLocalIds,
-            scope = exportScope,
-        )
-    }
-    var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
-    var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims, exportFormat, maxMeshInflatedBytes, maxSculptSourcePixels) {
-        if (targetPrims.isEmpty()) {
-            faceLimitWarnings = emptyList()
-            isInspectingFaces = false
-            return@LaunchedEffect
-        }
-        isInspectingFaces = true
-        faceLimitWarnings = emptyList()
-        val warnings = try {
-            withContext(Dispatchers.IO) {
-                OfflineColladaExportHelper.inspectFaceLimitWarnings(
-                    prims = targetPrims,
-                    meshBytesProvider = meshBytesProvider,
-                    sculptBytesProvider = sculptBytesProvider,
-                    decodedMeshProvider = decodedMeshProvider,
-                    decodedSculptProvider = decodedSculptProvider,
-                    baseMaterialProvider = baseMaterialProvider,
-                    materialOverridesProvider = materialOverridesProvider,
-                    format = exportFormat,
-                    localTextureExists = localTextureExists,
-                    maxMeshInflatedBytes = maxMeshInflatedBytes,
-                    maxSculptSourcePixels = maxSculptSourcePixels,
-                )
-            }
-        } finally {
-            isInspectingFaces = false
-        }
-        faceLimitWarnings = warnings
-    }
-
-    ThemedDialog(
-        title = stringResource(R.string.offline_build_collada_dialog_title),
-        subtitle = stringResource(R.string.offline_build_collada_dialog_subtitle),
-        onDismissRequest = onDismiss,
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_collada_cancel"),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = { onConfirmExport(targetPrims, exportFormat, faceLimitPolicy) },
-                enabled = targetPrims.isNotEmpty() && !isExporting,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_collada_confirm"),
-            ) {
-                Text(stringResource(R.string.offline_build_collada_confirm_export))
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_build_collada_dialog"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_scope_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = exportScope == OfflineColladaExportScope.SELECTED,
-                    enabled = selectedPrimsCount > 0,
-                    onClick = { exportScope = OfflineColladaExportScope.SELECTED },
-                    label = {
-                        Text(stringResource(R.string.offline_build_collada_scope_selected, selectedPrimsCount))
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_scope_selected"),
-                )
-                ThemedChip(
-                    selected = exportScope == OfflineColladaExportScope.ALL_SCENE,
-                    onClick = { exportScope = OfflineColladaExportScope.ALL_SCENE },
-                    label = {
-                        Text(stringResource(R.string.offline_build_collada_scope_all, allPrims.size))
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_scope_all"),
-                )
-            }
-
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_format_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = exportFormat == OfflineColladaExportFormat.SINGLE_DAE,
-                    onClick = { exportFormat = OfflineColladaExportFormat.SINGLE_DAE },
-                    label = { Text(stringResource(R.string.offline_build_collada_format_single_dae)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_format_dae"),
-                )
-                ThemedChip(
-                    selected = exportFormat == OfflineColladaExportFormat.LOD_ZIP_PACKAGE,
-                    onClick = { exportFormat = OfflineColladaExportFormat.LOD_ZIP_PACKAGE },
-                    label = { Text(stringResource(R.string.offline_build_collada_format_lod_zip)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_format_lod_zip"),
-                )
-            }
-
-            ThemedSectionTitle(stringResource(R.string.offline_build_collada_face_policy_title))
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.FAIL,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.FAIL },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_fail)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_fail"),
-                )
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_split)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_split"),
-                )
-                ThemedChip(
-                    selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES,
-                    onClick = { faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES },
-                    label = { Text(stringResource(R.string.offline_build_collada_policy_remap)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_build_collada_policy_remap"),
-                )
-            }
-
-            if (isInspectingFaces) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_collada_face_inspecting"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_build_collada_inspecting_faces),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ThemedLinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            } else if (faceLimitWarnings.isNotEmpty()) {
-                ThemedInlineStatusBanner(
-                    message = faceLimitWarnings.joinToString("\n"),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_collada_face_warning"),
-                )
-            }
         }
     }
 }
