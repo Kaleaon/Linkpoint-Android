@@ -17,10 +17,10 @@ Verifies across all files in ``.github/workflows/`` that:
    ``--no-configuration-cache``, ``--stop``, and ``import-build``).
 5. Every ``actions/cache/save`` step targeting ``opensim-big-oar-*`` requires
    ``github.ref == 'refs/heads/main'`` in its ``if:`` guard.
-6. Every ``actions/cache/save`` step in a scheduled + ``workflow_dispatch``
-   workflow (without ``push`` triggers) requires
-   ``github.ref == 'refs/heads/main'`` as a top-level ``&&`` clause in either
-   the job ``if:`` or step ``if:`` guard.
+6. Every ``actions/cache/save`` step in a repository workflow (including
+   ``workflow_call``, ``push``, ``schedule``, and ``workflow_dispatch``
+   workflows) requires ``github.ref == 'refs/heads/main'`` as a top-level
+   ``&&`` clause in either the job ``if:`` or step ``if:`` guard.
 """
 
 from __future__ import annotations
@@ -736,7 +736,7 @@ def find_unguarded_scheduled_dispatch_cache_saves(
     workflow_name: str, workflow: dict
 ) -> list[str]:
     triggers = _workflow_triggers(workflow)
-    if not ({"schedule", "workflow_dispatch"}.issubset(triggers) and "push" not in triggers):
+    if not triggers:
         return []
 
     jobs = workflow.get("jobs")
@@ -758,7 +758,7 @@ def find_unguarded_scheduled_dispatch_cache_saves(
             step_name = str(step.get("name") or "<unnamed>")
             errors.append(
                 f"{workflow_name} (job '{job_id}', step '{step_name}'): "
-                f"scheduled/workflow_dispatch cache save must require "
+                f"workflow cache save must require "
                 f"github.ref == 'refs/heads/main' as a top-level && clause "
                 f"in either the job if: or step if: guard"
             )
@@ -886,7 +886,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         writer_with = non_readonly_setup_gradle[0][2]
         self.assertEqual(
             writer_with.get("cache-read-only"),
-            "${{ github.event_name == 'pull_request' }}",
+            "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
         )
         self.assertEqual(writer_with.get("cache-cleanup"), "never")
 
@@ -1197,7 +1197,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "    runs-on: ubuntu-latest\n"
                 "    steps:\n"
                 "      - name: Save ccache\n"
-                "        if: always()\n"
+                "        if: always() && github.ref == 'refs/heads/main'\n"
                 "        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n"
                 "        with:\n"
                 "          path: ~/.cache/ccache\n"
@@ -1856,6 +1856,54 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertEqual(
             audit_workflow("synthetic-refresh-job-guarded.yml", job_guarded_wf), []
         )
+
+    def test_synthetic_workflow_call_and_push_dispatch_cache_saves_require_main_ref_guard(
+        self,
+    ) -> None:
+        for label, on_config in (
+            ("workflow_call", {"workflow_call": {}}),
+            (
+                "push_dispatch",
+                {"push": {"branches": ["main"]}, "workflow_dispatch": {}},
+            ),
+        ):
+            with self.subTest(trigger=label):
+                unguarded_wf = {
+                    "on": on_config,
+                    "jobs": {
+                        "verify": {
+                            "steps": [
+                                {
+                                    "name": "Save config cache",
+                                    "if": (
+                                        "always() && !cancelled() && "
+                                        "github.event_name != 'pull_request' && "
+                                        "steps.restore.outputs.cache-hit != 'true'"
+                                    ),
+                                    "uses": "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                                    "with": {
+                                        "path": ".gradle/configuration-cache",
+                                        "key": f"gradle-config-cache-v4-{label}",
+                                    },
+                                }
+                            ]
+                        }
+                    },
+                }
+                errors = audit_workflow(f"synthetic-{label}-unguarded.yml", unguarded_wf)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("github.ref == 'refs/heads/main'", errors[0])
+
+                guarded_wf = json.loads(json.dumps(unguarded_wf))
+                guarded_wf["jobs"]["verify"]["steps"][0]["if"] = (
+                    "always() && !cancelled() && "
+                    "github.event_name != 'pull_request' && "
+                    "github.ref == 'refs/heads/main' && "
+                    "steps.restore.outputs.cache-hit != 'true'"
+                )
+                self.assertEqual(
+                    audit_workflow(f"synthetic-{label}-guarded.yml", guarded_wf), []
+                )
 
     def test_baseline_refresh_check_ccache_steps_also_gate_to_main(self) -> None:
         ccache_refresh_workflows = (
