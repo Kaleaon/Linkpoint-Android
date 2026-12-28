@@ -280,6 +280,28 @@ class OverlayMatrixCompletenessTest {
                 """.trimIndent(),
                 Charsets.UTF_8,
             )
+            File(tempRoot, "SampleSettingsSection.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleSectionResetControls() {
+                    ConfirmDestructiveDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleWorkspacePanels.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SamplePanelsQuickSheet() {
+                    ThemedBottomSheet(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
             File(tempRoot, "IgnoredHelper.kt").writeText(
                 """
                 package app.linkpoint.viewer.ui
@@ -297,8 +319,15 @@ class OverlayMatrixCompletenessTest {
                 listOf(
                     "SampleFeatureScreen.kt#SampleScreenConfirmSheet",
                     "SampleFeatureTab.kt#SampleTabEditDialog",
+                    "SampleSettingsSection.kt#SampleSectionResetControls",
+                    "SampleWorkspacePanels.kt#SamplePanelsQuickSheet",
                 ),
                 discovered.map { it.key },
+            )
+            val sectionMatch = discovered.first { it.key == "SampleSettingsSection.kt#SampleSectionResetControls" }
+            assertTrue(
+                "Expected ConfirmDestructiveDialog match reason; got: ${sectionMatch.matchReasons}",
+                "ConfirmDestructiveDialog" in sectionMatch.matchReasons,
             )
 
             val missingDiagnostics = evaluateEmbeddedOverlayCoverage(
@@ -540,8 +569,6 @@ class OverlayMatrixCompletenessTest {
                 "Inline event-detail helper dialog scoped to GridSearchScreen.",
             "GridSearchDetailDialogs.kt#GridSearchGroupDetailDialog" to
                 "Inline group-detail helper dialog scoped to GridSearchScreen.",
-            "GridSearchScreen.kt#GridSearchClassifiedDetailDialog" to
-                "Inline classified-detail helper dialog scoped to GridSearchScreen.",
             "GroupsScreen.kt#PostGroupNoticeDialog" to
                 "Inline group-notice composer dialog helper scoped to GroupsScreen.",
             "GroupsScreen.kt#PostGroupNoticeDialogContent" to
@@ -574,8 +601,6 @@ class OverlayMatrixCompletenessTest {
                 "Private inline routine builder sheet helper scoped to RoutinesAndRulesScreen.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
-            "RoutineNfcWriteDialog.kt#RoutineNfcWriteDialog" to
-                "NFC write confirmation dialog in RoutineNfcWriteDialog.kt.",
             "SoundScreen.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
             "SoundScreen.kt#ParcelVideoPlayerDialog" to
@@ -604,6 +629,78 @@ class OverlayMatrixCompletenessTest {
                 "Thin ViewerHost state adapter wrapping ClassifiedInspectorSheet in ViewerUriActionSheets.kt.",
             "ViewerUriActionSheets.kt#UriEventInspectorSheetHost" to
                 "Thin ViewerHost state adapter wrapping EventInspectorSheet in ViewerUriActionSheets.kt.",
+            "AssetBlacklistScreen.kt#AssetBlacklistScreen" to
+                "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "BackupRestoreResetSection.kt#BackupRestoreResetSection" to
+                "Settings section composable with inline backup/reset confirmation and export sheet helpers.",
+            "BomLayerManagerTab.kt#BomLayerManagerTab" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via OutfitsAppearanceScreen.",
+            "BuildStudioContentsTab.kt#BuildStudioContentsTab" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
+            "BuildStudioMediaSection.kt#BuildStudioMediaRemoveConfirmDialog" to
+                "Private inline media-removal confirmation dialog helper scoped to BuildStudioMediaSection.",
+            "BuildStudioTextureTab.kt#BuildStudioTextureTab" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via BuildStudioSheet.",
+            "ChatTranslationSettingsSection.kt#OfflineLanguagePacksSheet" to
+                "Inline offline language packs management sheet helper scoped to ChatTranslationSettingsSection.",
+            "ChatTranslationSettingsSection.kt#TranslationTargetLanguageSheet" to
+                "Inline translation target-language picker sheet helper scoped to ChatTranslationSettingsSection.",
+            "CustomThemeStudioSection.kt#TokenColorPickerDialog" to
+                "Private inline color-token picker dialog helper scoped to CustomThemeStudioSection.",
+            "DebugSettingsScreen.kt#DebugSettingEditorSheet" to
+                "Private inline debug setting editor sheet helper scoped to DebugSettingsScreen.",
+            "EstatePathfindingTab.kt#EstatePathfindingTabContent" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via EstateManagementSheet.",
+            "EstateTerrainTab.kt#EstateTerrainTabContent" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via EstateManagementSheet.",
+            "EstateToolsSection.kt#EstateToolsSection" to
+                "Settings section composable with inline estate confirmation dialogs.",
+            "FavoriteWearablesTab.kt#FavoriteWearablesTab" to
+                "Tab root composable with inline wearable action ThemedDialog; covered via OutfitsAppearanceScreen.",
+            "GraphicsSettingsSection.kt#GraphicsSettingsPanel" to
+                "Settings section panel composable with inline graphics preset ThemedDialog.",
+            "GroupAdminPanels.kt#AssignMemberRolesDialog" to
+                "Inline group member role-assignment dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#BanConfirmDialog" to
+                "Inline group ban confirmation dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#BanResidentDialog" to
+                "Inline group resident ban dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#CreateGroupDialog" to
+                "Inline create-group dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#DeleteRoleConfirmDialog" to
+                "Inline delete-role confirmation dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#EditGroupInfoDialog" to
+                "Inline edit group info dialog helper scoped to GroupAdminPanels.",
+            "GroupAdminPanels.kt#RoleEditorDialog" to
+                "Inline group role editor dialog helper scoped to GroupAdminPanels.",
+            "GroupChatPanels.kt#LiveGroupRosterPanel" to
+                "Group chat roster panel composable with inline moderation ThemedDialog.",
+            "InventoryShoppingToolsUi.kt#InventoryUnpackStatusBanner" to
+                "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
+            "McpControlCenterScreen.kt#McpControlCenterScreen" to
+                "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "OfflineTravelJournalTab.kt#OfflineTravelJournalTab" to
+                "Tab root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "PeopleRadarTab.kt#RadarScreenContent" to
+                "Tab content composable with inline radar action dialogs; covered via PeopleScreen.",
+            "PlanetScreen.kt#PlanetScreen" to
+                "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "QuickRoutinesSection.kt#QuickRoutinePreviewDialog" to
+                "Inline quick-routine preview dialog helper scoped to QuickRoutinesSection.",
+            "ResidentIdentityLinksUi.kt#LinkAltPickerDialog" to
+                "Inline resident alt-link picker dialog helper scoped to ResidentIdentityLinksUi.",
+            "SoundScreen.kt#SoundScreen" to
+                "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
+            "SoundScreen.kt#SoundStreamLibraryDialogs" to
+                "Inline stream library confirmation dialog coordinator scoped to SoundScreen.",
+            "SoundUiSoundsTab.kt#UiSoundInventoryPickerDialog" to
+                "Inline UI sound inventory picker dialog helper scoped to SoundUiSoundsTab.",
+            "WearableColorTintUi.kt#WearableColorTintPickerDialog" to
+                "Inline wearable color tint picker dialog helper scoped to WearableColorTintUi.",
+            "WorldGesturesSoundboardUi.kt#CreateSoundboardPackDialog" to
+                "Inline create soundboard pack dialog helper scoped to WorldGesturesSoundboardUi.",
+            "WorldGesturesSoundboardUi.kt#GestureTileCustomizeDialog" to
+                "Inline gesture tile customization dialog helper scoped to WorldGesturesSoundboardUi.",
         )
     }
 }

@@ -299,6 +299,7 @@ fun AdaptiveSplitCockpitPane(
             },
         ),
         fillHeight = true,
+        compactHeightScrollAdaptive = false,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,
         headerActions = {
