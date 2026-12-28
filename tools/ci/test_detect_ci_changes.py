@@ -3688,6 +3688,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
         self.assertNotIn("ci-noop", ci_group)
         self.assertNotIn("github.event.label.name", ci_group)
+        self.assertIn("format('ci-dispatch-{0}', github.run_id)", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
