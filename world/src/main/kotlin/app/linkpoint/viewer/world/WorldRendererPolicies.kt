@@ -835,10 +835,11 @@ fun computeStaticCandidateFingerprintPlan(
 }
 
 /**
- * Pure-Kotlin order-insensitive tracker for the active set of non-mirror box reflection probe IDs.
+ * Pure-Kotlin order-insensitive tracker for the active set of non-mirror local reflection probe IDs
+ * (both box and spherical/ellipsoidal probes).
  *
  * Uses reusable sorted [LongArray] buffers (bounded by [LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES])
- * so secondary probe reordering during camera rotation and changes to non-box or mirror probes
+ * so secondary probe reordering during camera rotation and changes to mirror probes
  * do not trigger unnecessary scene syncs or static candidate cache clears.
  */
 class ActiveBoxProbeSetTracker(
@@ -848,19 +849,19 @@ class ActiveBoxProbeSetTracker(
     private var currentCount = 0
     private var scratchIds = LongArray(maxProbes.coerceAtLeast(1))
 
-    /** Number of active non-mirror box probes currently tracked. */
+    /** Number of active non-mirror local reflection probes currently tracked. */
     val activeBoxProbeCount: Int get() = currentCount
 
     /**
-     * Updates the tracked unordered set of active non-mirror box probe IDs from [activeProbes].
-     * Returns `true` only when membership changes (addition or removal of a non-mirror box probe).
+     * Updates the tracked unordered set of active non-mirror local probe IDs from [activeProbes].
+     * Returns `true` only when membership changes (addition or removal of a non-mirror box or spherical probe).
      */
     fun updateFromActiveProbes(activeProbes: List<SimObject>): Boolean {
         var nextCount = 0
         for (i in activeProbes.indices) {
             val obj = activeProbes[i]
             val probe = obj.reflectionProbe ?: continue
-            if (probe.isMirror || !probe.isBox) continue
+            if (probe.isMirror) continue
             val id = obj.localId
             var duplicate = false
             for (j in 0 until nextCount) {
