@@ -132,7 +132,10 @@ interface ViewerHostAudioVoiceDomain {
     )
     fun rejectIncomingVoiceCall(callId: String? = null)
     fun toggleVoiceMute()
-    fun selectVoiceAudioRoute(deviceType: Int): Boolean
+    fun selectVoiceAudioRoute(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean
     fun toggleVoiceSpeakerphone(): Boolean
     fun refreshVoiceAudioRoutes()
     fun hangUpVoiceCall()
@@ -182,6 +185,9 @@ interface ViewerHostAudioVoiceDomain {
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
+    fun ensurePerformanceDeckHydrated()
+    fun onPerformanceDeckPanelOpened()
+    fun onPerformanceDeckPanelClosed()
 }
 
 internal class ViewerHostAudioVoiceDomainImpl(
@@ -780,9 +786,12 @@ internal class ViewerHostAudioVoiceDomainImpl(
         toggleVoiceMuteImpl()
     }
 
-    /** Routes WebRTC voice output to [deviceType] and remembers Speaker vs Earpiece handheld preference. */
-    override fun selectVoiceAudioRoute(deviceType: Int): Boolean = with(host) {
-        selectVoiceAudioRouteImpl(deviceType)
+    /** Routes WebRTC voice output to [deviceType] (optionally targeting [endpointId]) and remembers Speaker vs Earpiece handheld preference. */
+    override fun selectVoiceAudioRoute(
+        deviceType: Int,
+        endpointId: String?,
+    ): Boolean = with(host) {
+        selectVoiceAudioRouteImpl(deviceType, endpointId)
     }
 
     /** Toggles WebRTC voice output between built-in Speakerphone and Earpiece. */
@@ -1116,5 +1125,17 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun performanceDeckNotificationState(): LiveSetNotificationState? = with(host) {
         performanceDeckController.currentNotificationState()
+    }
+
+    override fun ensurePerformanceDeckHydrated() = with(host) {
+        performanceDeckController.ensureHydrated()
+    }
+
+    override fun onPerformanceDeckPanelOpened() = with(host) {
+        performanceDeckController.onPanelOpened()
+    }
+
+    override fun onPerformanceDeckPanelClosed() = with(host) {
+        performanceDeckController.onPanelClosed()
     }
 }

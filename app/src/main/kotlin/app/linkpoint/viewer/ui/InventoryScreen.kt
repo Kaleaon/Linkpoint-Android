@@ -544,6 +544,8 @@ fun InventoryScreen(
                     state = inv,
                     itemId = req.itemId,
                     isCrawlComplete = isCrawlComplete,
+                    isFolder = req.isFolder,
+                    followLinks = req.followLinks,
                 ),
             )
         }

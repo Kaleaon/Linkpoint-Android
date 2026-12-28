@@ -108,8 +108,11 @@ class LindenLedgerControllerTest {
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
 
-        // Switch back to Account A and verify hydration restores Account A's persisted record & guardrails
+        // Switch back to Account A: bindAccount stays lazy until ensureHydrated() is requested
         controller.bindAccount(accountA)
+        controllerScope.advanceUntilIdle()
+        assertTrue(controller.ledgerEntries.value.isEmpty())
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
         assertEquals("Vendor A", controller.ledgerEntries.value.first().targetName)
@@ -169,6 +172,7 @@ class LindenLedgerControllerTest {
 
         // Start hydration, then reset before hydration completes so in-flight job is canceled.
         controller.bindAccount(accountA)
+        controller.ensureHydrated()
         assertEquals(guardrailsA, controller.spendGuardrails.value)
         controller.reset()
         controllerScope.advanceUntilIdle()
@@ -199,8 +203,9 @@ class LindenLedgerControllerTest {
         assertTrue(controller.ledgerEntries.value.isEmpty())
         assertEquals(LindenSpendGuardrailConfig(), controller.spendGuardrails.value)
 
-        // Re-binding later still restores durable history and guardrails cleanly.
+        // Re-binding later still restores durable history and guardrails cleanly once hydrated.
         controller.bindAccount(accountA)
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(2, controller.ledgerEntries.value.size)
         assertEquals(guardrailsA, controller.spendGuardrails.value)
@@ -253,6 +258,7 @@ class LindenLedgerControllerTest {
 
         // Active account on deleted custom grid is evicted from memory and disk, canceling in-flight hydration.
         controller.bindAccount(accountCustom)
+        controller.ensureHydrated()
         controller.clearGrid(customGridKey)
         assertTrue(controller.ledgerEntries.value.isEmpty())
         assertTrue(controller.currentSessionNoticeIds.value.isEmpty())
@@ -265,6 +271,7 @@ class LindenLedgerControllerTest {
 
         // Deleting an unrelated custom grid keeps Agni's active in-memory state intact.
         controller.bindAccount(accountAgni)
+        controller.ensureHydrated()
         controllerScope.advanceUntilIdle()
         assertEquals(1, controller.ledgerEntries.value.size)
         assertEquals(agniGuardrails, controller.spendGuardrails.value)

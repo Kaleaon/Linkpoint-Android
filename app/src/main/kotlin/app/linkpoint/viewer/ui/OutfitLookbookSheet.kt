@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -351,6 +352,14 @@ fun OutfitLookbookSheet(
     var showFullInventoryHygiene by rememberSaveable { mutableStateOf(false) }
     var isHygieneCleaning by remember { mutableStateOf(false) }
     var hygieneRefreshRevision by remember { mutableIntStateOf(0) }
+    var hygieneUndoAvailable by remember { mutableStateOf(false) }
+    var hygieneTrashProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val undoExecutor = remember(host.session) {
+        ViewerSessionInventoryUndoExecutor(host.session)
+    }
+    val undoTrashActionLabel = stringResource(R.string.inventory_undo_action_trash)
+    val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
+    val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
     var editTagsTarget by remember { mutableStateOf<InventoryFolder?>(null) }
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
@@ -742,20 +751,99 @@ fun OutfitLookbookSheet(
             )
         }
 
-        status?.let { msg ->
+        hygieneTrashProgress?.let { (done, total) ->
             Text(
-                text = msg.text,
+                text = stringResource(R.string.inventory_bulk_progress, bulkVerbDeleting, done, total),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (msg.isError) cs.error else cs.primary,
+                color = cs.primary,
                 modifier = Modifier
-                    .then(
-                        if (msg.isError) {
-                            Modifier.linkpointAssertiveAlert()
-                        } else {
-                            Modifier.linkpointPoliteStatus()
-                        },
-                    ).testTag("outfit_lookbook_status_banner"),
+                    .linkpointPoliteStatus()
+                    .testTag("outfit_lookbook_hygiene_progress"),
             )
+        }
+
+        status?.let { msg ->
+            val showUndoButton = if (hygieneUndoAvailable && !isHygieneCleaning) {
+                val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
+                undoState.canUndo
+            } else {
+                false
+            }
+            if (showUndoButton) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = msg.text,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (msg.isError) cs.error else cs.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (msg.isError) {
+                                    Modifier.linkpointAssertiveAlert()
+                                } else {
+                                    Modifier.linkpointPoliteStatus()
+                                },
+                            ).testTag("outfit_lookbook_status_banner"),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (!isConnected || isHygieneCleaning || inventoryLocked) return@ThemedButton
+                            isHygieneCleaning = true
+                            hygieneUndoAvailable = false
+                            val _ = scope.launch {
+                                val outcome = try {
+                                    host.inventoryUndoCoordinator.undo(undoExecutor)
+                                } finally {
+                                    isHygieneCleaning = false
+                                }
+                                when (outcome) {
+                                    is InventoryUndoOutcome.Applied -> {
+                                        val appliedMsg = formatUndoAppliedMessage(ctx, outcome, undoTrashActionLabel)
+                                        status = OutfitStatusMessage(appliedMsg, isError = outcome.failedCount > 0)
+                                        hygieneRefreshRevision += 1
+                                    }
+
+                                    is InventoryUndoOutcome.StaleTarget -> {
+                                        status = OutfitStatusMessage(undoTargetMissingMsg, isError = true)
+                                    }
+
+                                    is InventoryUndoOutcome.Failed -> {
+                                        val feedback = resolveUndoFailureFeedback(ctx, outcome)
+                                        status = OutfitStatusMessage(feedback.message, isError = true)
+                                    }
+
+                                    InventoryUndoOutcome.NothingToApply -> Unit
+                                }
+                            }
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        enabled = isConnected && !isHygieneCleaning,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("outfit_lookbook_hygiene_undo"),
+                    ) {
+                        Text(stringResource(R.string.shell_undo_action))
+                    }
+                }
+            } else {
+                Text(
+                    text = msg.text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (msg.isError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .then(
+                            if (msg.isError) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        ).testTag("outfit_lookbook_status_banner"),
+                )
+            }
         }
 
         if (visibleOutfits.isEmpty() && (isSearchOrFilterActive || visibleCategories.isEmpty())) {
@@ -1267,41 +1355,57 @@ fun OutfitLookbookSheet(
         onDismiss = { showColorMatcher = false },
     )
 
-    if (showFullInventoryHygiene) {
-        val fullInv by host.session.inventory.collectAsStateWithLifecycle()
-        val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
-        InventoryHygieneSheet(
-            host = host,
-            inv = fullInv,
-            crawlProgress = crawlProgress,
-            isConnected = isConnected,
-            isMutationBusy = isHygieneCleaning || isOutfitMutationBusy,
-            onJumpToFolder = { showFullInventoryHygiene = false },
-            onJumpToItem = { showFullInventoryHygiene = false },
-            onTrashTargetsWithUndo = { folderIds, itemIds ->
-                if (!isConnected || isHygieneCleaning || (folderIds.isEmpty() && itemIds.isEmpty())) {
-                    return@InventoryHygieneSheet
-                }
-                isHygieneCleaning = true
-                scope.launch {
-                    try {
-                        val _ = host.session.trashInventoryTargetsBulkAsync(
-                            folderIds = folderIds,
-                            itemIds = itemIds,
-                        )
-                        hygieneRefreshRevision += 1
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        status = OutfitStatusMessage(ctx.getString(R.string.outfits_hygiene_cleanup_failed), isError = true)
-                    } finally {
-                        isHygieneCleaning = false
-                    }
-                }
-            },
-            onDismiss = { showFullInventoryHygiene = false },
-        )
-    }
+    InventoryHygieneSheetHost(
+        visible = showFullInventoryHygiene,
+        host = host,
+        isConnected = isConnected,
+        isMutationBusy = isHygieneCleaning || isOutfitMutationBusy,
+        operationScope = scope,
+        onJumpToFolder = { folder ->
+            showFullInventoryHygiene = false
+            onClose()
+            host.requestInventoryReveal(
+                itemId = folder.id,
+                fallbackName = folder.name,
+                isFolder = true,
+                followLinks = false,
+            )
+        },
+        onJumpToItem = { item ->
+            showFullInventoryHygiene = false
+            onClose()
+            host.requestInventoryReveal(
+                itemId = item.id,
+                fallbackName = item.name,
+                isFolder = false,
+                followLinks = false,
+            )
+        },
+        onBulkTrashBusyChange = { busy ->
+            isHygieneCleaning = busy
+            if (!busy) {
+                hygieneTrashProgress = null
+            }
+        },
+        onBulkTrashProgress = { done, total ->
+            hygieneTrashProgress = done to total
+        },
+        onBulkTrashCompleted = { result, summary, undoRecorded ->
+            hygieneTrashProgress = null
+            hygieneUndoAvailable = undoRecorded
+            status = OutfitStatusMessage(
+                text = summary,
+                isError = result.hasFailures && result.succeeded == 0,
+            )
+            hygieneRefreshRevision += 1
+        },
+        onBulkTrashFailed = { errorMessage ->
+            hygieneTrashProgress = null
+            hygieneUndoAvailable = false
+            status = OutfitStatusMessage(text = errorMessage, isError = true)
+        },
+        onDismiss = { showFullInventoryHygiene = false },
+    )
 
     editTagsTarget?.let { target ->
         OutfitTagEditorDialog(
