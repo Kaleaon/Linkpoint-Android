@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -48,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -372,6 +375,23 @@ internal fun GesturesScreenContent(
                                     feedback = AsyncActionFeedback.Error(err),
                                     onDismiss = onDismissActionError,
                                     testTag = "gestures_action_error_banner",
+                                )
+                            }
+
+                            // Mirror c1171 / iOS s2096: create-capability
+                            // warning. Android cause is the target
+                            // gestures folder being unavailable, which
+                            // previously only disabled New silently.
+                            // Warning tone with assertive override
+                            // (warning defaults polite), explicit
+                            // bodySmall (footnote analog), no action.
+                            if (!canCreateGesture) {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.world_gestures_create_unavailable_banner),
+                                    tone = StatusBadgeTone.WARNING,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    liveRegionMode = LiveRegionMode.Assertive,
+                                    modifier = Modifier.testTag("gestures_create_capability_banner"),
                                 )
                             }
 

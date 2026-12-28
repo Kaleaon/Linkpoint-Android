@@ -179,9 +179,197 @@ internal fun InventoryActionLogic.isBrowseModeImpl(
     selectedAssetTypes.isEmpty()
 
 /**
- * Returns direct child folders of [folderId] sorted according to [sortOrder], [systemFoldersToTop],
- * [alwaysSortFoldersByName], and [locale] using [state]'s incremental parent-to-children index
- * (O(K log K) for K direct children instead of O(F)).
+ * Returns a memoized, cycle-safe predicate evaluating whether an [InventoryFolder] should be
+ * shown under [emptyFolderVisibility]. Unloaded folders (`folderId !in state.loaded`) are treated
+ * as non-empty so background crawl does not hide unindexed folders before fetch completes.
+ */
+internal fun InventoryActionLogic.createEmptyFolderVisibilityPredicate(
+    state: InventoryState,
+    emptyFolderVisibility: EmptyFolderVisibility,
+): (InventoryFolder) -> Boolean {
+    if (emptyFolderVisibility == EmptyFolderVisibility.ALWAYS_SHOW) {
+        return { true }
+    }
+    val memo = HashMap<UUID, Boolean>()
+    val visiting = HashSet<UUID>()
+
+    fun hasVisibleContent(folderId: UUID): Boolean {
+        memo[folderId]?.let { return it }
+        if (!visiting.add(folderId)) return false
+        var hitCycle = false
+        val result = when {
+            folderId !in state.loaded -> true
+
+            !state.items[folderId].isNullOrEmpty() -> true
+
+            else -> {
+                var found = false
+                for (child in state.children(folderId)) {
+                    if (emptyFolderVisibility == EmptyFolderVisibility.SHOW_EMPTY_SYSTEM && child.isProtectedDefault) {
+                        found = true
+                        break
+                    }
+                    if (child.id in visiting) {
+                        hitCycle = true
+                        continue
+                    }
+                    if (hasVisibleContent(child.id)) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+        }
+        val _ = visiting.remove(folderId)
+        if (result || !hitCycle) {
+            memo[folderId] = result
+        }
+        return result
+    }
+
+    return { folder ->
+        (emptyFolderVisibility == EmptyFolderVisibility.SHOW_EMPTY_SYSTEM && folder.isProtectedDefault) ||
+            hasVisibleContent(folder.id)
+    }
+}
+
+private fun collectMatchingAncestorFolderIds(
+    state: InventoryState,
+    matchedItems: List<InventoryItem>,
+    stopAtRootId: UUID?,
+): Set<UUID> {
+    if (matchedItems.isEmpty()) return emptySet()
+    val result = HashSet<UUID>()
+    val visited = HashSet<UUID>()
+    for (item in matchedItems) {
+        var cursor: UUID? = item.parentId
+        visited.clear()
+        while (cursor != null && cursor != stopAtRootId && visited.add(cursor)) {
+            if (!result.add(cursor)) {
+                break
+            }
+            cursor = state.folders[cursor]?.parentId
+        }
+    }
+    return result
+}
+
+private fun InventoryActionLogic.retainFilteredFolders(
+    state: InventoryState,
+    matchedItems: List<InventoryItem>,
+    emptyFolderVisibility: EmptyFolderVisibility,
+    isLibrary: Boolean,
+    includeTrash: Boolean,
+    sortOrder: InventorySortOrder,
+    systemFoldersToTop: Boolean,
+    alwaysSortFoldersByName: Boolean,
+    locale: Locale,
+): List<InventoryFolder> {
+    val rootId = if (isLibrary) state.libraryRootId else state.rootId
+    val trashId = if (isLibrary || includeTrash) null else state.trashFolderId()
+    val matchingFolderIds = collectMatchingAncestorFolderIds(
+        state = state,
+        matchedItems = matchedItems,
+        stopAtRootId = rootId,
+    )
+    val retained = ArrayList<InventoryFolder>()
+    for (folder in state.folders.values) {
+        if (folder.id == rootId) continue
+        val folderInLibrary = state.isLibraryFolder(folder.id)
+        if (folderInLibrary != isLibrary) continue
+        if (trashId != null && (folder.id == trashId || state.isInSubtree(folder.id, trashId))) {
+            continue
+        }
+        val visible = when (emptyFolderVisibility) {
+            EmptyFolderVisibility.HIDE_EMPTY -> folder.id in matchingFolderIds
+            EmptyFolderVisibility.SHOW_EMPTY_SYSTEM -> folder.id in matchingFolderIds || folder.isProtectedDefault
+            EmptyFolderVisibility.ALWAYS_SHOW -> true
+        }
+        if (visible) {
+            val _ = retained.add(folder)
+        }
+    }
+    if (retained.size > 1) {
+        retained.sortWith(
+            folderComparator(
+                state = state,
+                sortOrder = sortOrder,
+                systemFoldersToTop = systemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                locale = locale,
+            ),
+        )
+    }
+    return retained
+}
+
+private fun InventoryActionLogic.retainFilteredInboxFolders(
+    state: InventoryState,
+    inboxId: UUID,
+    trimmedQuery: String,
+    emptyFolderVisibility: EmptyFolderVisibility,
+    sortOrder: InventorySortOrder,
+    systemFoldersToTop: Boolean,
+    alwaysSortFoldersByName: Boolean,
+    locale: Locale,
+    itemMatches: (InventoryItem) -> Boolean,
+): List<InventoryFolder> {
+    val direct = directChildren(
+        state = state,
+        folderId = inboxId,
+        locale = locale,
+        sortOrder = sortOrder,
+        systemFoldersToTop = systemFoldersToTop,
+        alwaysSortFoldersByName = alwaysSortFoldersByName,
+        emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+    )
+    if (direct.isEmpty()) return emptyList()
+    if (emptyFolderVisibility == EmptyFolderVisibility.ALWAYS_SHOW) {
+        return if (trimmedQuery.isEmpty()) {
+            direct
+        } else {
+            direct.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
+        }
+    }
+    val memo = HashMap<UUID, Boolean>()
+    val visiting = HashSet<UUID>()
+
+    fun hasMatchingItemInSubtree(folderId: UUID): Boolean {
+        memo[folderId]?.let { return it }
+        if (!visiting.add(folderId)) return false
+        var hitCycle = false
+        val directItems = state.items[folderId]
+        var found = directItems != null && directItems.any(itemMatches)
+        if (!found) {
+            for (child in state.children(folderId)) {
+                if (child.id in visiting) {
+                    hitCycle = true
+                    continue
+                }
+                if (hasMatchingItemInSubtree(child.id)) {
+                    found = true
+                    break
+                }
+            }
+        }
+        val _ = visiting.remove(folderId)
+        if (found || !hitCycle) {
+            memo[folderId] = found
+        }
+        return found
+    }
+
+    return direct.filter { folder ->
+        hasMatchingItemInSubtree(folder.id) ||
+            (emptyFolderVisibility == EmptyFolderVisibility.SHOW_EMPTY_SYSTEM && folder.isProtectedDefault)
+    }
+}
+
+/**
+ * Returns direct child folders of [folderId] filtered by [emptyFolderVisibility] and sorted
+ * according to [sortOrder], [systemFoldersToTop], [alwaysSortFoldersByName], and [locale] using
+ * [state]'s incremental parent-to-children index (O(K log K) for K direct children instead of O(F)).
  */
 internal fun InventoryActionLogic.directChildrenImpl(
     state: InventoryState,
@@ -190,10 +378,18 @@ internal fun InventoryActionLogic.directChildrenImpl(
     sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
     systemFoldersToTop: Boolean = false,
     alwaysSortFoldersByName: Boolean = true,
+    emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
 ): List<InventoryFolder> {
     val indexed = state.children(folderId)
-    if (indexed.size <= 1) return indexed
-    return ArrayList(indexed).apply {
+    if (indexed.isEmpty()) return indexed
+    val filtered = if (emptyFolderVisibility == EmptyFolderVisibility.ALWAYS_SHOW) {
+        indexed
+    } else {
+        val predicate = createEmptyFolderVisibilityPredicate(state, emptyFolderVisibility)
+        indexed.filter(predicate)
+    }
+    if (filtered.size <= 1) return filtered
+    return ArrayList(filtered).apply {
         sortWith(
             folderComparator(
                 state = state,
@@ -734,6 +930,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         sortOrder = activeFolderSortOrder,
                         systemFoldersToTop = systemFoldersToTop,
                         alwaysSortFoldersByName = alwaysSortFoldersByName,
+                        emptyFolderVisibility = filter.emptyFolderVisibility,
                     ),
                     items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
                     isRecentView = false,
@@ -746,31 +943,6 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         filter.permissionFilters.isNotEmpty() ||
                         filter.dateFilter.isActive ||
                         filter.hasActiveLinkFilter
-                val matchedFolders =
-                    if (filter.demosOnly && !hasNonDemoItemFilter) {
-                        collectDemoFolders(
-                            state = state,
-                            trimmedQuery = trimmed,
-                            includeTrash = filter.includeTrash,
-                            locale = locale,
-                            sortOrder = activeFolderSortOrder,
-                            systemFoldersToTop = systemFoldersToTop,
-                            alwaysSortFoldersByName = alwaysSortFoldersByName,
-                        )
-                    } else if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
-                        state.searchFolders(trimmed, includeTrash = filter.includeTrash)
-                            .sortedWith(
-                                folderComparator(
-                                    state = state,
-                                    sortOrder = activeFolderSortOrder,
-                                    systemFoldersToTop = systemFoldersToTop,
-                                    alwaysSortFoldersByName = alwaysSortFoldersByName,
-                                    locale = locale,
-                                ),
-                            )
-                    } else {
-                        emptyList()
-                    }
                 val activeSortOrder = sortOrder ?: InventorySortOrder.NAME_ASC
                 val matchedItems =
                     if (preparedQuery.isNotEmpty) {
@@ -830,6 +1002,49 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 )
                             }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
+                    }
+                val matchedFolders =
+                    if (filter.demosOnly && !hasNonDemoItemFilter) {
+                        val demoFolders = collectDemoFolders(
+                            state = state,
+                            trimmedQuery = trimmed,
+                            includeTrash = filter.includeTrash,
+                            locale = locale,
+                            sortOrder = activeFolderSortOrder,
+                            systemFoldersToTop = systemFoldersToTop,
+                            alwaysSortFoldersByName = alwaysSortFoldersByName,
+                        )
+                        if (filter.emptyFolderVisibility == EmptyFolderVisibility.ALWAYS_SHOW) {
+                            demoFolders
+                        } else {
+                            val predicate = createEmptyFolderVisibilityPredicate(state, filter.emptyFolderVisibility)
+                            demoFolders.filter(predicate)
+                        }
+                    } else if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
+                        val predicate = createEmptyFolderVisibilityPredicate(state, filter.emptyFolderVisibility)
+                        state.searchFolders(trimmed, includeTrash = filter.includeTrash)
+                            .filter(predicate)
+                            .sortedWith(
+                                folderComparator(
+                                    state = state,
+                                    sortOrder = activeFolderSortOrder,
+                                    systemFoldersToTop = systemFoldersToTop,
+                                    alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                    locale = locale,
+                                ),
+                            )
+                    } else {
+                        retainFilteredFolders(
+                            state = state,
+                            matchedItems = matchedItems,
+                            emptyFolderVisibility = filter.emptyFolderVisibility,
+                            isLibrary = false,
+                            includeTrash = filter.includeTrash,
+                            sortOrder = activeFolderSortOrder,
+                            systemFoldersToTop = systemFoldersToTop,
+                            alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            locale = locale,
+                        )
                     }
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -950,12 +1165,34 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             sortOrder = activeFolderSortOrder,
                             systemFoldersToTop = systemFoldersToTop,
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            emptyFolderVisibility = filter.emptyFolderVisibility,
                         ).filter { f ->
                             (trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)) &&
                                 (!filter.demosOnly || isDemoFolder(f))
                         }
                     } else {
-                        emptyList()
+                        retainFilteredInboxFolders(
+                            state = state,
+                            inboxId = inboxId,
+                            trimmedQuery = trimmed,
+                            emptyFolderVisibility = filter.emptyFolderVisibility,
+                            sortOrder = activeFolderSortOrder,
+                            systemFoldersToTop = systemFoldersToTop,
+                            alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            locale = locale,
+                        ) { item ->
+                            matchesFilters(
+                                state = state,
+                                item = item,
+                                preparedQuery = preparedQuery,
+                                filter = filter,
+                                selectedAssetTypes = selectedAssetTypes,
+                                knownNames = knownNames,
+                                nowEpochSec = nowEpochSec,
+                                lastLogoffEpochSec = lastLogoffEpochSec,
+                                loginEpochSec = loginEpochSec,
+                            )
+                        }
                     }
                 val inboxItems =
                     state.items[inboxId]
@@ -1019,27 +1256,13 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             sortOrder = activeFolderSortOrder,
                             systemFoldersToTop = systemFoldersToTop,
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            emptyFolderVisibility = filter.emptyFolderVisibility,
                         ),
                         items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
                         isRecentView = false,
                         unloadedFolderCount = libraryUnloadedCount,
                     )
                 } else {
-                    val matchedFolders =
-                        if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
-                            state.searchLibraryFolders(trimmed)
-                                .sortedWith(
-                                    folderComparator(
-                                        state = state,
-                                        sortOrder = activeFolderSortOrder,
-                                        systemFoldersToTop = systemFoldersToTop,
-                                        alwaysSortFoldersByName = alwaysSortFoldersByName,
-                                        locale = locale,
-                                    ),
-                                )
-                        } else {
-                            emptyList()
-                        }
                     val matchedItems =
                         state
                             .allLoadedLibraryItems()
@@ -1057,6 +1280,33 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 )
                             }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
+                    val matchedFolders =
+                        if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
+                            val predicate = createEmptyFolderVisibilityPredicate(state, filter.emptyFolderVisibility)
+                            state.searchLibraryFolders(trimmed)
+                                .filter(predicate)
+                                .sortedWith(
+                                    folderComparator(
+                                        state = state,
+                                        sortOrder = activeFolderSortOrder,
+                                        systemFoldersToTop = systemFoldersToTop,
+                                        alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                        locale = locale,
+                                    ),
+                                )
+                        } else {
+                            retainFilteredFolders(
+                                state = state,
+                                matchedItems = matchedItems,
+                                emptyFolderVisibility = filter.emptyFolderVisibility,
+                                isLibrary = true,
+                                includeTrash = true,
+                                sortOrder = activeFolderSortOrder,
+                                systemFoldersToTop = systemFoldersToTop,
+                                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                locale = locale,
+                            )
+                        }
                     InventoryVisibleEntries(
                         isGlobalSearch = true,
                         folders = matchedFolders,

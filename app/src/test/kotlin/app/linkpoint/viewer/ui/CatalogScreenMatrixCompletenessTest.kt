@@ -474,8 +474,10 @@ class CatalogScreenMatrixCompletenessTest {
             "MapScreenDialogs.kt",
             "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
+            "WorldScreenHudClusterLayout.kt",
             "WorldScreenHudTestHostAndSnapshot.kt",
             "WorldScreenStateHost.kt",
+            "WorldScreenStateSyncEffects.kt",
         )
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerState
@@ -30,21 +31,11 @@ import java.io.File
 class RenderBackendCapabilitiesTest {
 
     private fun resolveAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/$relativePath"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/$relativePath"),
-        )
-        val file = candidates.first { it.isFile }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-            )
-
-            else -> listOf(file)
+        val normalized = "src/main/kotlin/app/linkpoint/viewer/$relativePath"
+        if (File(normalized).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(normalized)
     }
 
     @Test

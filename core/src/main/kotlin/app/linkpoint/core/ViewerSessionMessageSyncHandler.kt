@@ -89,39 +89,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         clearFlightState(clearPending = true)
                         needsAgentUpdate = true
                     }
-                    var runStateCleared = false
                     if (!rlva.canAlwaysRun() && _alwaysRun.value) {
                         _alwaysRun.value = false
-                        runStateCleared = true
                     }
-                    if (!rlva.canTempRun() && transientRunActive) {
-                        transientRunActive = false
-                        runStateCleared = true
-                    }
-                    val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
-                    if (!effectiveRunAllowed) {
-                        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                        synchronized(autoPilotLock) {
-                            if ((controlFlags and fastMask) != 0L) {
-                                controlFlags = controlFlags and fastMask.inv()
-                                needsAgentUpdate = true
-                            }
-                            if (_locomotion.value.isRunning) {
-                                _locomotion.update { it.copy(isRunning = false) }
-                            }
-                        }
-                    }
+                    reconcileRunControlFlagsAndLocomotion(forceAgentUpdate = needsAgentUpdate)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                     _rlvaAuditLog.value = rlva.auditLog()
                     if (!rlva.canReceiveChat()) {
                         clearLocalTypingPeers()
-                    }
-                    if (runStateCleared || !effectiveRunAllowed) {
-                        syncSimulatorAlwaysRun()
-                    }
-                    if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                        sendAgentUpdate()
                     }
                     enforceRlvaPendingSitRestrictions()
                     dispatchRlvaEffects(effects)

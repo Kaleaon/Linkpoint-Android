@@ -5856,9 +5856,7 @@ class ViewerHost(
     // Declared before mcpApprovalNotifications and init {} because mcpApprovalNotifications.start()
     // runs inside init {} and synchronously reads toneRotationDispatcher via channelRegistrationContextProvider.
     var toneRotationDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
-    private val toneRotationLock = Any()
-    private val toneRotationJobs = HashMap<String, kotlinx.coroutines.Job>()
-    private val toneRequestSeq = HashMap<String, Long>()
+    internal val toneRequestCoordinator = NotificationToneRequestCoordinator(this)
 
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpApprovalNotifications = McpApprovalNotificationController(
@@ -11110,67 +11108,20 @@ class ViewerHost(
         setChatAutoReplaceLists(merged)
     }
 
-    fun nextToneRequestSeq(channelKey: String): Long = synchronized(toneRotationLock) {
-        val next = (toneRequestSeq[channelKey] ?: 0L) + 1L
-        val _ = toneRequestSeq.put(channelKey, next)
-        next
-    }
+    fun nextToneRequestSeq(channelKey: String): Long = toneRequestCoordinator.nextToneRequestSeq(channelKey)
 
-    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = synchronized(toneRotationLock) {
-        toneRequestSeq[channelKey] == seq
-    }
+    fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = toneRequestCoordinator.isLatestToneRequest(channelKey, seq)
 
-    fun advanceAllToneRequestSeqs() {
-        synchronized(toneRotationLock) {
-            for (channel in BackgroundNotificationChannel.entries) {
-                val key = channel.channelId
-                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
-            }
-            for (
-            key in listOf(
-                Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-                Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-            )
-            ) {
-                val _ = toneRequestSeq.put(key, (toneRequestSeq[key] ?: 0L) + 1L)
-            }
-        }
-    }
+    fun advanceAllToneRequestSeqs() = toneRequestCoordinator.advanceAllToneRequestSeqs()
 
-    fun <T> withToneRotationLock(block: () -> T): T = synchronized(toneRotationLock, block)
+    fun <T> withToneRotationLock(block: () -> T): T = toneRequestCoordinator.withToneRotationLock(block)
 
     fun enqueueToneRotation(
         channelKey: String,
         block: suspend () -> Unit,
-    ) {
-        val _ = synchronized(toneRotationLock) {
-            val previous = toneRotationJobs[channelKey]
-            val job = scope.launch(toneRotationDispatcher) {
-                previous?.join()
-                block()
-            }
-            val _ = toneRotationJobs.put(channelKey, job)
-            val _ = job.invokeOnCompletion {
-                synchronized(toneRotationLock) {
-                    if (toneRotationJobs[channelKey] === job) {
-                        val _ = toneRotationJobs.remove(channelKey)
-                    }
-                }
-            }
-            job
-        }
-    }
+    ) = toneRequestCoordinator.enqueueToneRotation(channelKey, block)
 
-    suspend fun awaitPendingToneRotations() {
-        while (true) {
-            val snapshot = synchronized(toneRotationLock) { toneRotationJobs.values.toList() }
-            if (snapshot.isEmpty()) return
-            for (job in snapshot) {
-                job.join()
-            }
-        }
-    }
+    suspend fun awaitPendingToneRotations() = toneRequestCoordinator.awaitPendingToneRotations()
 
     fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(
         context = app,
@@ -11179,7 +11130,7 @@ class ViewerHost(
 
     internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) {
         if (newlyLostChannelIds.isEmpty()) return
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             val merged = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
                 prefs = prefs,
                 newlyLostChannelIds = newlyLostChannelIds,
@@ -11282,9 +11233,9 @@ class ViewerHost(
 
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
-        val initialPersisted = synchronized(toneRotationLock) { prefs.dndOverrideLostChannelIds() }
+        val initialPersisted = withToneRotationLock { prefs.dndOverrideLostChannelIds() }
         if (initialPersisted.isEmpty()) {
-            synchronized(toneRotationLock) {
+            withToneRotationLock {
                 dndOverrideLostChannelIds.value = emptySet()
             }
             return
@@ -11292,7 +11243,7 @@ class ViewerHost(
         val reEnabled = initialPersisted.filterTo(LinkedHashSet()) { channelKey ->
             activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             val currentPersisted = prefs.dndOverrideLostChannelIds()
             val remaining = if (reEnabled.isEmpty()) {
                 currentPersisted
@@ -11308,7 +11259,7 @@ class ViewerHost(
 
     /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
     fun dismissDndOverrideLostNotice() {
-        synchronized(toneRotationLock) {
+        withToneRotationLock {
             prefs.setDndOverrideLostChannelIds(emptySet())
             dndOverrideLostChannelIds.value = emptySet()
         }
@@ -11317,267 +11268,37 @@ class ViewerHost(
     /**
      * Updates UI state immediately for [channel] and asynchronously persists [toneUri], increments
      * its Android notification channel revision counter, creates the new versioned channel
-     * preserving OS customizations, and deletes the prior channel ID on [Dispatchers.IO] in strict
-     * per-channel order. Returns early without rotating when the normalized tone matches the
-     * currently active tone and the OS channel sound has not been overridden.
+     * preserving OS customizations, and deletes the prior channel ID on [toneRotationDispatcher] in
+     * strict per-channel order with latest-wins coalescing. Returns early without rotating when
+     * superseded or when the live OS channel sound already matches [toneUri].
      */
-    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val channelKey = channel.channelId
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        notificationToneUris.update { it + (channel to optimisticUri) }
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.notificationToneUri(channel.channelId),
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = (
-                notificationChannelRevisions.value[channel]
-                    ?: prefs.notificationChannelRevision(channel.channelId)
-                ).coerceAtLeast(1)
-            if (
-                cleanUri == currentUri &&
-                backgroundNotifications.currentChannelSoundMatches(
-                    channel = channel,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    notificationToneUris.update { it + (channel to cleanUri) }
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.setNotificationToneUri(channel.channelId, cleanUri)
-                    notificationToneUris.update { it + (channel to cleanUri) }
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
-                context = app,
-                prefs = prefs,
-                channel = channel,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                rotateChannel = backgroundNotifications::rotateChannelTone,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            notificationChannelRevisions.update { it + (channel to result.newRevision) }
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) = toneRequestCoordinator.setBackgroundTone(channel, toneUri)
 
     /**
      * Updates incoming voice call ringtone UI state immediately and asynchronously persists
      * [toneUri], increments the device-local incoming call channel revision counter, creates the
      * new `voice_incoming_call_v<revision>` channel with `USAGE_NOTIFICATION_RINGTONE`, and
-     * deletes the superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * deletes the superseded channel ID on [toneRotationDispatcher] in strict revision order with
+     * latest-wins coalescing.
      */
-    fun setIncomingVoiceCallRingtone(toneUri: String?) {
-        val channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_RINGTONE_URI?.toString(),
-        )
-        incomingVoiceCallRingtoneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultRingtoneUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultRingtoneUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.incomingVoiceCallRingtoneUri,
-                systemDefaultUri = defaultRingtoneUri,
-            )
-            val previousRevision = incomingVoiceCallChannelRevision.value
-                .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    incomingVoiceCallRingtoneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.incomingVoiceCallRingtoneUri = cleanUri
-                    incomingVoiceCallRingtoneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            incomingVoiceCallChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setIncomingVoiceCallRingtone(toneUri: String?) = toneRequestCoordinator.setIncomingVoiceCallRingtone(toneUri)
 
     /**
      * Updates missed voice call tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local missed call channel revision counter, creates the new
      * `voice_missed_call_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the
-     * superseded channel ID on [Dispatchers.IO] in strict revision order.
+     * superseded channel ID on [toneRotationDispatcher] in strict revision order with latest-wins
+     * coalescing.
      */
-    fun setMissedVoiceCallTone(toneUri: String?) {
-        val channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        missedVoiceCallToneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.missedVoiceCallToneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = missedVoiceCallChannelRevision.value
-                .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                VoiceCallNotifications.currentMissedCallChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    missedVoiceCallToneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.missedVoiceCallToneUri = cleanUri
-                    missedVoiceCallToneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            missedVoiceCallChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setMissedVoiceCallTone(toneUri: String?) = toneRequestCoordinator.setMissedVoiceCallTone(toneUri)
 
     /**
      * Updates app updates tone UI state immediately and asynchronously persists [toneUri],
      * increments the device-local app updates channel revision counter, creates the new
      * `app_updates_v<revision>` channel with `USAGE_NOTIFICATION`, and deletes the superseded
-     * channel ID on [Dispatchers.IO] in strict revision order.
+     * channel ID on [toneRotationDispatcher] in strict revision order with latest-wins coalescing.
      */
-    fun setAppUpdatesTone(toneUri: String?) {
-        val channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID
-        val seq = nextToneRequestSeq(channelKey)
-        val optimisticUri = normalizeNotificationToneUri(
-            toneUri = toneUri,
-            systemDefaultUri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-        )
-        appUpdatesToneUri.value = optimisticUri
-        enqueueToneRotation(channelKey) {
-            val defaultNotificationUri = runCatching {
-                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString()
-            }.getOrNull()
-            val cleanUri = normalizeNotificationToneUri(
-                toneUri = toneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val currentUri = normalizeNotificationToneUri(
-                toneUri = prefs.appUpdatesToneUri,
-                systemDefaultUri = defaultNotificationUri,
-            )
-            val previousRevision = appUpdatesChannelRevision.value
-                .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
-            if (
-                cleanUri == currentUri &&
-                UpdateNotifications.currentChannelSoundMatches(
-                    context = app,
-                    revision = previousRevision,
-                    expectedToneUri = cleanUri,
-                )
-            ) {
-                if (isLatestToneRequest(channelKey, seq)) {
-                    appUpdatesToneUri.value = cleanUri
-                }
-                return@enqueueToneRotation
-            }
-            var persisted = false
-            synchronized(toneRotationLock) {
-                if (toneRequestSeq[channelKey] == seq) {
-                    prefs.appUpdatesToneUri = cleanUri
-                    appUpdatesToneUri.value = cleanUri
-                    persisted = true
-                }
-            }
-            val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
-                context = app,
-                prefs = prefs,
-                previousRevision = previousRevision,
-                toneUri = cleanUri,
-                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
-            )
-            appUpdatesChannelRevision.value = result.newRevision
-            if (persisted && currentUri != cleanUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
-            } else if (!persisted && cleanUri != currentUri) {
-                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
-            }
-        }
-    }
+    fun setAppUpdatesTone(toneUri: String?) = toneRequestCoordinator.setAppUpdatesTone(toneUri)
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled

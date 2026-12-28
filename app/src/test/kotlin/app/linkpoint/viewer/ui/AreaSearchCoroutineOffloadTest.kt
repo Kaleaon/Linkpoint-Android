@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -288,7 +289,7 @@ class AreaSearchCoroutineOffloadTest {
 
         val callerThread = Thread.currentThread().name
         val searchThread = AtomicReference<String?>(null)
-        val results = withContext(Dispatchers.Default) {
+        val results = withContext(liveIoTestDispatcher()) {
             searchThread.set(Thread.currentThread().name)
             AreaSearchEngine.search(
                 scene = scene,
