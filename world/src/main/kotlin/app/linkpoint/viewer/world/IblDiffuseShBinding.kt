@@ -61,6 +61,50 @@ internal object IblDiffuseShBindingLogic {
         setFloat3(PARAM_SH2, s2x, s2y, s2z)
         setFloat3(PARAM_SH3, s3x, s3y, s3z)
     }
+
+    /**
+     * Resolves the initial 2-band diffuse SH array for a newly created lit instance: uses the
+     * enclosing probe bucket's bound diffuse SH when available, otherwise falls back to the
+     * global [globalState] coefficients when ready.
+     */
+    fun resolveInitialDiffuseSh(
+        localProbeId: Long,
+        bucketDiffuseSh: FloatArray?,
+        globalState: IblDiffuseShBindingState,
+    ): FloatArray? {
+        if (localProbeId != 0L && bucketDiffuseSh != null) {
+            return bucketDiffuseSh
+        }
+        return if (globalState.ready) globalState.coeffs else null
+    }
+
+    /**
+     * Updates [globalState] with [sh12] and broadcasts global diffuse SH to all alive unbucketed
+     * lit prim instances, pending-SH bucket instances, and planar mirror instances while skipping
+     * lit prim instances whose active box probe bucket already binds per-probe diffuse SH.
+     */
+    inline fun <MI> broadcastGlobalDiffuseSh(
+        sh12: FloatArray,
+        globalState: IblDiffuseShBindingState,
+        forEachActiveLitPrim: ((MI) -> Unit) -> Unit,
+        forEachMirror: ((MI) -> Unit) -> Unit,
+        crossinline isInstanceAlive: (MI) -> Boolean,
+        crossinline hasPerProbeDiffuseSh: (MI) -> Boolean,
+        crossinline applyGlobalToInstance: (MI) -> Unit,
+    ): Boolean {
+        if (!globalState.updateIfChanged(sh12)) return false
+        forEachActiveLitPrim { mi ->
+            if (isInstanceAlive(mi) && !hasPerProbeDiffuseSh(mi)) {
+                applyGlobalToInstance(mi)
+            }
+        }
+        forEachMirror { mi ->
+            if (isInstanceAlive(mi)) {
+                applyGlobalToInstance(mi)
+            }
+        }
+        return true
+    }
 }
 
 internal class IblDiffuseShBindingState {

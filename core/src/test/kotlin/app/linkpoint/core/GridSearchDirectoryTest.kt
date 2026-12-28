@@ -9,17 +9,17 @@ import app.linkpoint.core.model.DirEventResult
 import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.GridSearchDirectory
 import app.linkpoint.core.model.GridSearchPlaceCategory
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -168,7 +168,7 @@ class GridSearchDirectoryTest {
     fun sessionSearchPaginationZeroResultsAndClearReset() = runBlocking<Unit> {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -287,6 +287,95 @@ class GridSearchDirectoryTest {
             } finally {
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun dirClassifiedReplyDecodesClassifiedFlagsAndPreservesDefault() {
+        val agentId = UUID.randomUUID()
+        val queryId = UUID.randomUUID()
+        val classifiedA = UUID.randomUUID()
+        val classifiedB = UUID.randomUUID()
+        val body = WireWriter()
+            .uuid(agentId)
+            .uuid(queryId)
+            .u8(2)
+            .uuid(classifiedA)
+            .str1("Vintage Mech Workshop")
+            .u8(0x22) // CLASSIFIED_MATURE | CLASSIFIED_AUTO_RENEW
+            .u32(1_760_000_000L)
+            .u32(1_760_604_800L)
+            .s32(250)
+            .uuid(classifiedB)
+            .str1("Free Sandbox Welcome")
+            .u8(0x00)
+            .u32(1_760_100_000L)
+            .u32(1_760_704_800L)
+            .s32(50)
+            .toByteArray()
+
+        val decoded = Messages.parse(Msg.DirClassifiedReply, body) as Incoming.DirClassifiedReply
+        assertEquals(queryId, decoded.queryId)
+        assertEquals(2, decoded.results.size)
+
+        val first = decoded.results[0]
+        assertEquals(classifiedA, first.classifiedId)
+        assertEquals(0x22, first.classifiedFlags)
+        assertTrue(first.isMature)
+        assertTrue(first.isAutoRenew)
+        assertEquals(1_760_000_000L, first.creationDate)
+        assertEquals(1_760_604_800L, first.expirationDate)
+        assertEquals(250, first.priceForListing)
+
+        val second = decoded.results[1]
+        assertEquals(classifiedB, second.classifiedId)
+        assertEquals(0x00, second.classifiedFlags)
+        assertFalse(second.isMature)
+        assertFalse(second.isAutoRenew)
+
+        val backwardCompat = DirClassifiedResult(UUID.randomUUID(), "Legacy", 0L, 0L, 50)
+        assertEquals(0, backwardCompat.classifiedFlags)
+        assertFalse(backwardCompat.isMature)
+        assertFalse(backwardCompat.isAutoRenew)
+    }
+
+    @Test
+    fun dirEventResultAndEventDirectoryInfoShareMaturityDecoding() {
+        val ownerId = UUID.randomUUID()
+        val cases = listOf(
+            0x00L to "General",
+            0x01L to "Moderate",
+            0x02L to "Adult",
+            0x03L to "Adult",
+        )
+        for ((flags, expected) in cases) {
+            val dirEvent = DirEventResult(
+                ownerId = ownerId,
+                name = "Event $expected",
+                eventId = 42L,
+                date = "Today",
+                unixTime = 1_760_000_000L,
+                eventFlags = flags,
+            )
+            val detailEvent = EventDirectoryInfo(
+                eventId = 42L,
+                creator = "Host",
+                name = "Event $expected",
+                category = "Music",
+                description = "Desc",
+                date = "Today",
+                dateUtc = 1_760_000_000L,
+                durationMinutes = 60L,
+                cover = 0L,
+                amount = 0L,
+                simName = "Ahern",
+                globalX = 256.0,
+                globalY = 256.0,
+                globalZ = 25.0,
+                eventFlags = flags,
+            )
+            assertEquals(expected, dirEvent.maturityLabel)
+            assertEquals(detailEvent.maturityLabel, dirEvent.maturityLabel)
         }
     }
 }

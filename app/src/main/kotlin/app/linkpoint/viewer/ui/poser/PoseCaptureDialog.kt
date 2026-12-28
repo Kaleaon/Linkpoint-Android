@@ -8,6 +8,7 @@ import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -15,7 +16,6 @@ import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +63,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTier
@@ -81,8 +77,16 @@ import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
+import app.linkpoint.viewer.ui.CameraXLensFallbackPolicy
+import app.linkpoint.viewer.ui.CameraXProvider
+import app.linkpoint.viewer.ui.CameraXProviderLoader
+import app.linkpoint.viewer.ui.CameraXUnbindPolicy
+import app.linkpoint.viewer.ui.DialogCameraPreview
+import app.linkpoint.viewer.ui.bindCameraXSession
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -94,9 +98,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.defaultCameraXProviderLoader
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -237,6 +241,7 @@ fun PoseCaptureDialog(
     val detectionFailedText = stringResource(R.string.world_poser_capture_detection_failed)
     val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
     val noFaceText = stringResource(R.string.world_poser_capture_no_face)
+    val modelMissingText = stringResource(R.string.world_poser_capture_model_missing)
     val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
     val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
     val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
@@ -442,7 +447,11 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
-                        statusMessage.value = err.message ?: noPoseText
+                        statusMessage.value = if (err.isPoseModelUnavailable()) {
+                            modelMissingText
+                        } else {
+                            err.message?.takeIf { it.isNotBlank() } ?: noPoseText
+                        }
                     },
                 )
             }
@@ -514,7 +523,7 @@ fun PoseCaptureDialog(
                             .testTag(if (isRecording) "poser_capture_record_stop_button" else "poser_capture_record_start_button"),
                     ) {
                         Icon(
-                            imageVector = if (isRecording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+                            imageVector = if (isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -658,12 +667,16 @@ fun PoseCaptureDialog(
                                     liveCameraActive.value = false
                                     mocapRecorder.cancel()
                                     isRecordingState.value = false
-                                    statusMessage.value = err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                    statusMessage.value = if (err.isPoseModelUnavailable()) {
+                                        modelMissingText
+                                    } else {
+                                        err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                    }
                                 },
                                 deviceTier = deviceTier,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(260.dp)
+                                    .defaultMinSize(minHeight = 260.dp)
                                     .testTag("poser_capture_camera_preview"),
                             )
                         }
@@ -674,7 +687,7 @@ fun PoseCaptureDialog(
                             mirrorX = mirrorCamera,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
+                                .defaultMinSize(minHeight = 260.dp)
                                 .testTag("poser_capture_skeleton_overlay"),
                         )
                     }
@@ -750,10 +763,10 @@ fun PoseCaptureDialog(
                 )
             }
 
-            Row(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+                horizontalSpacing = density.listSpacing,
+            ) { itemModifier ->
                 ThemedButton(
                     onClick = {
                         if (!hasCameraHardware) {
@@ -774,12 +787,11 @@ fun PoseCaptureDialog(
                     enabled = !isProcessing,
                     variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
                     selected = isLive,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_live_camera_button"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_poser_capture_camera_live))
                 }
@@ -794,12 +806,11 @@ fun PoseCaptureDialog(
                     },
                     enabled = !isProcessing,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_capture_pick_photo_button"),
                 ) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_poser_capture_pick_photo))
                 }
@@ -1002,34 +1013,35 @@ internal typealias PoseCaptureCameraSessionBinder = (
     onCameraError: (Throwable) -> Unit,
 ) -> () -> Unit
 
-private class ProcessPoseCaptureCameraProvider(
-    private val delegate: ProcessCameraProvider,
-) : PoseCaptureCameraProvider {
-    override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
+private fun PoseCaptureCameraProviderLoader.toCameraXProviderLoader(): CameraXProviderLoader = CameraXProviderLoader { context, executor, onReady ->
+    load(context, executor) { getProvider ->
+        onReady {
+            val delegate = getProvider()
+            object : CameraXProvider {
+                override fun hasCamera(cameraSelector: CameraSelector): Boolean = delegate.hasCamera(cameraSelector)
 
-    override fun bindToLifecycle(
-        lifecycleOwner: LifecycleOwner,
-        cameraSelector: CameraSelector,
-        preview: Preview,
-        analysis: ImageAnalysis,
-    ) {
-        val _ = delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview, analysis)
-    }
+                override fun bindToLifecycle(
+                    lifecycleOwner: LifecycleOwner,
+                    cameraSelector: CameraSelector,
+                    vararg useCases: UseCase,
+                ): Camera? {
+                    val preview = useCases.filterIsInstance<Preview>().single()
+                    val analysis = useCases.filterIsInstance<ImageAnalysis>().single()
+                    delegate.bindToLifecycle(lifecycleOwner, cameraSelector, preview, analysis)
+                    return null
+                }
 
-    override fun unbind(vararg useCases: UseCase) {
-        delegate.unbind(*useCases)
+                override fun unbind(vararg useCases: UseCase) {
+                    delegate.unbind(*useCases)
+                }
+
+                override fun unbindAll() = Unit
+            }
+        }
     }
 }
 
-private val defaultPoseCaptureCameraProviderLoader = PoseCaptureCameraProviderLoader { ctx, executor, onReady ->
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            onReady { ProcessPoseCaptureCameraProvider(providerFuture.get()) }
-        },
-        executor,
-    )
-}
+private fun Throwable.isPoseModelUnavailable(): Boolean = this is PoseModelUnavailableException || cause is PoseModelUnavailableException
 
 private fun defaultPoseCaptureFrameAnalyzer(
     context: Context,
@@ -1038,20 +1050,22 @@ private fun defaultPoseCaptureFrameAnalyzer(
     onFaceDetected: (FaceCaptureFrame?) -> Unit,
     onDetectionError: (Throwable) -> Unit,
 ): Result<PoseCaptureFrameAnalyzer> = when (captureMode) {
-    PoseCaptureMode.BODY -> runCatching {
-        val bodyDetector = PoseCaptureBridge.createStreamDetector()
+    PoseCaptureMode.BODY -> PoseCaptureBridge.createStreamLandmarker(context = context).map { poseLandmarker ->
+        val frameBuffer = FaceCaptureBridge.ReusableFrameBitmapBuffer()
         object : PoseCaptureFrameAnalyzer {
             override fun analyze(imageProxy: ImageProxy) {
                 PoseCaptureBridge.processImageProxy(
-                    detector = bodyDetector,
+                    landmarker = poseLandmarker,
                     imageProxy = imageProxy,
                     onLandmarks = onLandmarksDetected,
                     onError = onDetectionError,
+                    frameBuffer = frameBuffer,
                 )
             }
 
             override fun close() {
-                bodyDetector.close()
+                frameBuffer.close()
+                poseLandmarker.close()
             }
         }
     }
@@ -1088,7 +1102,7 @@ internal fun defaultPoseCaptureCameraSessionBinder(
     onCameraError: (Throwable) -> Unit,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     clockMs: () -> Long = SystemClock::elapsedRealtime,
-    providerLoader: PoseCaptureCameraProviderLoader = defaultPoseCaptureCameraProviderLoader,
+    providerLoader: PoseCaptureCameraProviderLoader? = null,
     frameAnalyzerFactory: (
         context: Context,
         captureMode: PoseCaptureMode,
@@ -1130,20 +1144,22 @@ internal fun defaultPoseCaptureCameraSessionBinder(
         }
     }
 
-    var resolvedProvider: PoseCaptureCameraProvider? = null
-    var boundPreview: Preview? = null
-    var boundAnalysis: ImageAnalysis? = null
-
-    providerLoader.load(ctx, mainExecutorProvider(ctx)) { getProvider ->
-        if (disposed.get()) return@load
-        runCatching {
-            val cameraProvider = getProvider()
-            if (disposed.get()) return@runCatching
+    val resolvedLoader = providerLoader?.toCameraXProviderLoader() ?: defaultCameraXProviderLoader
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.SELECTIVE,
+        fallbackPolicy = CameraXLensFallbackPolicy.UNCHECKED_FALLBACK,
+        disposed = disposed,
+        providerLoader = resolvedLoader,
+        mainExecutor = mainExecutorProvider(ctx),
+        buildUseCases = { isDisposed ->
             val preview = Preview.Builder().build().apply {
                 surfaceProvider = previewView.surfaceProvider
             }
             val wrappedAnalyzer = ImageAnalysis.Analyzer { imageProxy ->
-                if (disposed.get()) {
+                if (isDisposed()) {
                     imageProxy.close()
                     return@Analyzer
                 }
@@ -1165,54 +1181,17 @@ internal fun defaultPoseCaptureCameraSessionBinder(
                     setAnalyzer(analysisExecutor, wrappedAnalyzer)
                 }
             }
-            val preferred = if (useFrontCamera) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
-            val fallback = if (useFrontCamera) {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            } else {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            }
-            val selector = if (cameraProvider.hasCamera(preferred)) preferred else fallback
-            cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-            if (disposed.get()) {
-                val _ = runCatching {
-                    analysis.clearAnalyzer()
-                    cameraProvider.unbind(preview, analysis)
-                }
-                return@runCatching
-            }
-            resolvedProvider = cameraProvider
-            boundPreview = preview
-            boundAnalysis = analysis
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-            if (!disposed.get()) {
-                onCameraError(err)
-            }
-        }
-    }
-
-    return {
-        if (disposed.compareAndSet(false, true)) {
-            val providerToUnbind = resolvedProvider
-            val previewToUnbind = boundPreview
-            val analysisToUnbind = boundAnalysis
-            resolvedProvider = null
-            boundPreview = null
-            boundAnalysis = null
-            if (providerToUnbind != null && previewToUnbind != null && analysisToUnbind != null) {
-                val _ = runCatching {
-                    analysisToUnbind.clearAnalyzer()
-                    providerToUnbind.unbind(previewToUnbind, analysisToUnbind)
-                }
-            }
+            listOf(preview, analysis)
+        },
+        onError = onCameraError,
+        onBeforeUnbind = { useCases ->
+            useCases.filterIsInstance<ImageAnalysis>().forEach(ImageAnalysis::clearAnalyzer)
+        },
+        onDispose = {
             val _ = runCatching { frameAnalyzer.close() }
             analysisExecutor.shutdown()
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -1280,16 +1259,14 @@ internal fun LiveCameraCapturePreview(
     }
 
     Box(modifier = modifier) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).also { pv ->
-                    previewView = pv
+        DialogCameraPreview(
+            onPreviewViewCreated = { pv -> previewView = pv },
+            onPreviewViewReleased = { releasedView ->
+                if (previewView === releasedView) {
+                    previewView = null
                 }
             },
-            onRelease = {
-                previewView = null
-            },
-            modifier = Modifier.fillMaxWidth().height(260.dp),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 260.dp),
         )
     }
 }

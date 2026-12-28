@@ -12,9 +12,6 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -145,7 +142,7 @@ class EepSettingsPipelineTest {
             override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
         }
         val cacheDir = Files.createTempDirectory("linkpoint-settings-cache").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
             val fetcher = SettingsAssetFetcher(
@@ -200,7 +197,7 @@ class EepSettingsPipelineTest {
             override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(fakeHttp, scope)
             setSessionConnectedAndCaps(session, mapOf("ViewerAsset" to "https://sim.example/cap/ViewerAsset"))
@@ -267,7 +264,7 @@ class EepSettingsPipelineTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(fakeHttp, scope)
             setSessionConnectedAndCaps(session, mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment"))
@@ -323,7 +320,7 @@ class EepSettingsPipelineTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(fakeHttp, scope)
             setSessionConnectedAndCaps(

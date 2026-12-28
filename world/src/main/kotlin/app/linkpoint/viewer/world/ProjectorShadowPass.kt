@@ -69,6 +69,22 @@ internal class ProjectorShadowPingPong<D : Any, C : Any, RT : Any> {
         get() = sharedFallbackColor != null
 
     /**
+     * Exact VRAM bytes allocated for the ping-pong `2 * slotSize x slotSize` `DEPTH24` textures
+     * (2 x 4 bytes/px) plus one shared `R8` fallback color attachment (1 byte/px) when
+     * [usesColorFallback] is true, or `0L` when unallocated.
+     */
+    val allocatedTargetBytes: Long
+        get() {
+            if (!isAllocated || allocatedSlotSizeValue <= 0) return 0L
+            val atlasWidth = allocatedSlotSizeValue.toLong() * ProjectorShadowPass.MAX_ATLAS_SLOTS.toLong()
+            val atlasHeight = allocatedSlotSizeValue.toLong()
+            val pixelCount = atlasWidth * atlasHeight
+            val depthBytes = 2L * pixelCount * 4L
+            val fallbackColorBytes = if (usesColorFallback) pixelCount else 0L
+            return depthBytes + fallbackColorBytes
+        }
+
+    /**
      * Lazily allocate the ping-pong `DEPTH24` textures and `RenderTarget`s at [slotSize].
      * Returns true if new targets were allocated during this call, or false if already allocated
      * at the same [slotSize].
@@ -232,6 +248,9 @@ class ProjectorShadowPass(
 
     /** Currently allocated per-slot resolution in pixels (`256`, `512`, or `1024`), or `0` when unallocated. */
     val allocatedSlotSize: Int get() = pingPong.allocatedSlotSize
+
+    /** Exact VRAM bytes allocated for the ping-pong shadow atlas targets, or `0L` when unallocated. */
+    val allocatedTargetBytes: Long get() = pingPong.allocatedTargetBytes
 
     /**
      * True when the shadow atlas is already allocated at a different per-slot size than

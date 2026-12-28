@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -150,6 +149,9 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     sv.onPointerCaptureStateChanged = { hasCapture ->
                                         host.worldInput.setPointerCaptured(hasCapture)
                                     }
+                                    sv.setViewportPointerSuppressed(
+                                        !latestIsActive || latestIsInPip || currentAnyOverlayOpen || (hud2dEditLayoutMode && !zenMode),
+                                    )
                                     renderer.attach(sv)
                                     if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
@@ -183,6 +185,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
+                                sv.isViewportPointerSuppressedProvider = null
+                                sv.setViewportPointerSuppressed(false)
                                 sv.shouldConsumePrimaryMouseClickForRecapture = null
                                 pointerCaptureTracker.onPolicyUpdated(false)
                                 mouselookRecapturePromptVisible = false
@@ -257,7 +261,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.PanoramaPhotosphere,
+                        imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(40.dp),
@@ -272,7 +276,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                         text = stringResource(R.string.world_world_holding_steady_display_while_6),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }

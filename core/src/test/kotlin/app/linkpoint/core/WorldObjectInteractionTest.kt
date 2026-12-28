@@ -25,7 +25,7 @@ class WorldObjectInteractionTest {
     fun pickTouchSitAndStandRoundTripAgainstMockGrid() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -39,7 +39,7 @@ class WorldObjectInteractionTest {
                 val caps = session.capabilities.awaitStateValue(what = "mesh capability") {
                     it.takeIf { c -> "GetMesh2" in c }
                 }
-                val fetcherScope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default)
+                val fetcherScope = liveIoTestScope() + SupervisorJob(scope.coroutineContext[Job])
                 val meshes = MeshFetcher(http, fetcherScope, { caps["GetMesh2"] })
                 val _ = meshes.request(MockGrid.MESH_PYRAMID)
                 fetcherScope.awaitIdle(what = "pyramid mesh")

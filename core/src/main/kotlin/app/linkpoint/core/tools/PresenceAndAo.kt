@@ -4,27 +4,6 @@ import app.linkpoint.core.model.InventoryItem
 import java.util.UUID
 import kotlin.random.Random
 
-/**
- * Resident online presence state mirrored to the simulator (`AgentControl.AWAY` + standard SL
- * Away/Busy built-in animations) and used to trigger rate-limited IM auto-responses.
- */
-enum class PresenceStatus(val label: String, val shortLabel: String) {
-    ONLINE("Online", "Online"),
-    AWAY("Away", "Away"),
-    BUSY("Busy (Do Not Disturb)", "Busy"),
-    ;
-
-    companion object {
-        /** Standard Second Life built-in Away animation UUID (`ANIM_AGENT_AWAY`). */
-        val AWAY_ANIM_ID: UUID = UUID.fromString("fd037134-85d4-f241-72c6-4f42164fedee")
-
-        /** Standard Second Life built-in Busy animation UUID (`ANIM_AGENT_BUSY`). */
-        val BUSY_ANIM_ID: UUID = UUID.fromString("efcf670c-2d18-8128-973a-034ebc806b67")
-
-        fun fromKey(raw: String?): PresenceStatus = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: ONLINE
-    }
-}
-
 /** Editable presence configuration persisted locally. */
 data class PresenceConfig(
     val status: PresenceStatus = PresenceStatus.ONLINE,
@@ -600,6 +579,18 @@ data class AoLocomotionState(
     }
 }
 
+/** Kind of external Animation Overrider currently driving the resident's avatar. */
+enum class ExternalAoConflictKind {
+    /** A worn scripted HUD attachment is actively animating the avatar. */
+    HUD,
+
+    /** A worn non-HUD body attachment (e.g., mesh avatar or collar AO) is animating core posture joints. */
+    BODY_ATTACHMENT,
+
+    /** A simulator-driven `llSetAnimationOverride` (source `NULL_UUID` or self) is playing a non-built-in, non-local animation. */
+    SERVER_OVERRIDE,
+}
+
 /** Live UI telemetry for the World HUD AO badge & AO Manager sheet. */
 data class AoRuntimeState(
     val enabled: Boolean = false,
@@ -614,8 +605,12 @@ data class AoRuntimeState(
     val mouselookSuppressed: Boolean = false,
     val yieldedToFurnitureSit: Boolean = false,
     val furnitureSitSourceName: String? = null,
+    val externalAoConflictKind: ExternalAoConflictKind? = null,
+    val nextReconciliationAtMs: Long? = null,
 ) {
     val smartSitYielded: Boolean get() = yieldedToFurnitureSit
+    val externalAoConflictDetected: Boolean get() = hudAoConflictDetected || externalAoConflictKind != null
+    val yieldedToExternalAo: Boolean get() = yieldedToHudAo
 }
 
 /**
@@ -693,8 +688,11 @@ class ClientAoController(
         selectAssetId: UUID? = null,
         simulatorActiveAnimations: Set<UUID>? = null,
         allowManualStopRestart: Boolean = true,
+        externalAoConflictKind: ExternalAoConflictKind? = if (hudAoConflictDetected) ExternalAoConflictKind.HUD else null,
     ): Pair<List<Pair<UUID, Boolean>>, AoRuntimeState> {
         val activeSet = profile.activeSet()
+        val effectiveConflictKind = externalAoConflictKind ?: if (hudAoConflictDetected) ExternalAoConflictKind.HUD else null
+        val effectiveConflictDetected = hudAoConflictDetected || effectiveConflictKind != null
         val slot = locomotion.detectSlot()
         val slotChanged = slot != lastSlot
         val profileChanged = (lastActiveSetId != null && lastActiveSetId != activeSet.id) ||
@@ -731,17 +729,19 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
-                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictDetected = effectiveConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
-        // Optional HUD AO yield: when a worn scripted HUD AO is actively animating the avatar
-        // and the set is configured to yield, stop client AO overrides cleanly.
-        if (hudAoConflictDetected && activeSet.yieldToHudAo) {
+        // Optional external AO yield: when a worn HUD AO, full-body attachment AO, or server-side
+        // llSetAnimationOverride is actively animating the avatar and the set is configured to
+        // yield, stop client AO overrides cleanly.
+        if (effectiveConflictDetected && activeSet.yieldToHudAo) {
             clearRetryTracking()
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
@@ -756,6 +756,7 @@ class ClientAoController(
                 yieldedToHudAo = true,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
@@ -770,12 +771,13 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
-                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictDetected = effectiveConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
                 mouselookSuppressed = true,
                 yieldedToFurnitureSit = false,
                 furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
             )
         }
 
@@ -795,11 +797,12 @@ class ClientAoController(
                         detectedSlot = slot,
                         playingAssetId = null,
                         playingName = null,
-                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictDetected = effectiveConflictDetected,
                         hudAoConflictSourceName = hudAoConflictSourceName,
                         yieldedToHudAo = false,
                         yieldedToFurnitureSit = false,
                         furnitureSitSourceName = null,
+                        externalAoConflictKind = effectiveConflictKind,
                     )
                 }
 
@@ -813,11 +816,12 @@ class ClientAoController(
                         detectedSlot = slot,
                         playingAssetId = null,
                         playingName = null,
-                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictDetected = effectiveConflictDetected,
                         hudAoConflictSourceName = hudAoConflictSourceName,
                         yieldedToHudAo = false,
                         yieldedToFurnitureSit = true,
                         furnitureSitSourceName = worldAnimationSourceName,
+                        externalAoConflictKind = effectiveConflictKind,
                     )
                 }
 
@@ -854,6 +858,7 @@ class ClientAoController(
             explicitAssetId = explicitTargetId,
         )
         val updates = ArrayList<Pair<UUID, Boolean>>(2)
+        var retryDeadlineMs: Long? = null
         if (desired == null) {
             clearRetryTracking()
             updates += stopCurrent()
@@ -869,11 +874,13 @@ class ClientAoController(
                     currentBackoffMs > 0L &&
                     (nowMs - lastExternalStopMs).coerceAtLeast(0L) < currentBackoffMs
                 if (retryPaused || retryInBackoff) {
+                    if (retryInBackoff) retryDeadlineMs = lastExternalStopMs + currentBackoffMs
                     if (simulatorActiveAnimations != null && desired.assetId in simulatorActiveAnimations) {
                         playingAssetId = desired.assetId
                         playingName = desired.name
                         playbackConfirmed = true
                         startEmittedAtMs = nowMs
+                        retryDeadlineMs = null
                     }
                 } else {
                     if (!matchingRetry) {
@@ -897,11 +904,19 @@ class ClientAoController(
             detectedSlot = slot,
             playingAssetId = playingAssetId,
             playingName = playingName,
-            hudAoConflictDetected = hudAoConflictDetected,
+            hudAoConflictDetected = effectiveConflictDetected,
             hudAoConflictSourceName = hudAoConflictSourceName,
             yieldedToHudAo = false,
             yieldedToFurnitureSit = false,
             furnitureSitSourceName = null,
+            externalAoConflictKind = effectiveConflictKind,
+            nextReconciliationAtMs = if (simulatorActiveAnimations == null) {
+                null
+            } else if (playingAssetId != null && !playbackConfirmed) {
+                startEmittedAtMs + startGraceWindowMs
+            } else {
+                retryDeadlineMs
+            },
         )
     }
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapNavigation
@@ -9,43 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import kotlin.math.PI
 
 class WorldMovementAndMinimapStateTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                file,
-                File(file.parentFile, "WorldScreenActiveContent.kt"),
-                File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldMinimapHud.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun decoupledTurningIntegratesFullTurnSpeedAcross16msTicks() {
-        val worldInput = readAppSource("src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt")
+        val worldInput = loadPackage("viewer-host", "app.linkpoint.viewer.input")
         assertTrue("val turnSpeedRadPerSec: Float = 2.1f" in worldInput)
         val turnSpeed = 2.1f
         val accumulator = DecoupledYawAccumulator(0f)
@@ -171,7 +144,7 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(1, step.effectiveTurn)
 
         // Guardrail: WorldScreen.pulseTurnStep must not call host.session.setMovement with zeroed movement.
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         val fnStart = worldScreen.indexOf("fun pulseTurnStep(")
         val fnEnd = worldScreen.indexOf("fun pulseVerticalStep(", fnStart)
         assertTrue(fnStart > 0 && fnEnd > fnStart)
@@ -194,7 +167,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun viewerHostObservesAutoPilotToClearWaypointAndPreservesNullableZ() {
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             "ViewerHost must collect session.autoPilot to clear activeWaypoint on Idle",
             "session.autoPilot.collect" in viewerHost,
@@ -212,7 +185,7 @@ class WorldMovementAndMinimapStateTest {
             "session.startAutoPilotTo(cx, cy, z, label = label)" in startBody,
         )
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
             "WorldScreen minimap onTapWalk must pass z = null with localized label",
             "host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)" in worldScreen,
@@ -221,7 +194,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun minimapOverlayStabilizesPointerInputWithUnitKeyAndUpdatedState() {
-        val overlay = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+        val overlay = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", ".pointerInput(Unit)" in overlay)
         assertTrue("rememberUpdatedState(selfPos)" in overlay)
         assertTrue("rememberUpdatedState(cameraYawRad)" in overlay)
@@ -259,7 +232,7 @@ class WorldMovementAndMinimapStateTest {
 
     @Test
     fun worldScreenGatesMovementLoopOnLifecycleResumeAndHaltsInputsOnPause() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must track isLifecycleResumed from Lifecycle.State.RESUMED",
@@ -273,14 +246,15 @@ class WorldMovementAndMinimapStateTest {
         assertTrue(
             "syncWorldRenderState must update isLifecycleResumed and stop renderer when hidden",
             "isLifecycleResumed = resumed" in worldScreen &&
-                !"val shouldWarmInBackground =" in worldScreen &&
+                "val shouldWarmInBackground =" !in worldScreen &&
                 "renderer.stop()" in worldScreen,
         )
 
-        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs(")
-        val ownerLine = worldScreen.indexOf("DisposableEffect(owner, isActive, renderer", haltFnStart)
-        assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
-        val haltBody = worldScreen.substring(haltFnStart, ownerLine)
+        val stateHost = loadPackage("app", "app.linkpoint.viewer.ui")
+        val haltFnStart = stateHost.indexOf("fun haltWorldInputs(")
+        val haltFnEnd = stateHost.indexOf("fun setTouchFirePressedWithHaptic(", haltFnStart)
+        assertTrue("Extracted state holder must retain haltWorldInputs helper", haltFnStart >= 0 && haltFnEnd > haltFnStart)
+        val haltBody = stateHost.substring(haltFnStart, haltFnEnd)
         for (expected in listOf(
             "fwdStepJob?.cancel()",
             "strafeStepJob?.cancel()",
@@ -298,10 +272,25 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", expected in haltBody)
         }
 
-        val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
-        assertTrue(disposableEnd > ownerLine)
-        val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
-        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", "haltWorldInputs()" in lifecycleBlock)
+        val syncBlock = stateHost
+            .substringAfter("val syncWorldRenderState = remember(", missingDelimiterValue = "")
+            .substringBefore("this.syncWorldRenderState = syncWorldRenderState", missingDelimiterValue = "")
+        assertTrue(
+            "Hidden viewport state must halt world input before stopping rendering",
+            syncBlock.contains("haltWorldInputs()") && syncBlock.indexOf("renderer.stop()") > syncBlock.indexOf("haltWorldInputs()"),
+        )
+        val lifecycleEffects = loadPackage("app", "app.linkpoint.viewer.ui")
+        val lifecycleBlock = lifecycleEffects
+            .substringAfter("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)", missingDelimiterValue = "")
+            .substringBefore("// Destroy Filament engine", missingDelimiterValue = "")
+        val requiredLifecycleTransitions = listOf(
+            "Lifecycle.Event.ON_PAUSE -> syncWorldRenderState(\n                    false,",
+            "Lifecycle.Event.ON_STOP -> syncWorldRenderState(false, false, latestIsInPip)",
+            "onDispose {\n            owner.lifecycle.removeObserver(obs)\n            host.worldInput.worldActive = false\n            haltWorldInputs()",
+        )
+        for (transition in requiredLifecycleTransitions) {
+            assertTrue("Lifecycle observer must handle $transition", lifecycleBlock.contains(transition))
+        }
 
         assertTrue(
             "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",
@@ -379,5 +368,155 @@ class WorldMovementAndMinimapStateTest {
         assertEquals(0.45f, recreated.pitch, 1e-5f)
         assertEquals(8.5f, recreated.distance, 1e-5f)
         assertEquals(0.3f, recreated.lockedYawOffset, 1e-5f)
+    }
+
+    @Test
+    fun worldInputLoopStepHandlesSteady16ms33msFirstTickAndNegativeDelta() {
+        val seed16 = measureWorldInputLoopStep(
+            previousTickNs = null,
+            currentTickNs = 1_000_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(16L, seed16.elapsedMs)
+        assertEquals(0.016f, seed16.dtSeconds, 1e-6f)
+
+        val seed33 = measureWorldInputLoopStep(
+            previousTickNs = null,
+            currentTickNs = 1_000_000_000L,
+            nominalStepMs = 33L,
+        )
+        assertEquals(33L, seed33.elapsedMs)
+        assertEquals(0.033f, seed33.dtSeconds, 1e-6f)
+
+        val steady16 = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_016_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(16L, steady16.elapsedMs)
+        assertEquals(0.016f, steady16.dtSeconds, 1e-6f)
+
+        val steady33 = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_033_000_000L,
+            nominalStepMs = 33L,
+        )
+        assertEquals(33L, steady33.elapsedMs)
+        assertEquals(0.033f, steady33.dtSeconds, 1e-6f)
+
+        val negativeDelta = measureWorldInputLoopStep(
+            previousTickNs = 2_000_000_000L,
+            currentTickNs = 1_990_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(0L, negativeDelta.elapsedMs)
+        assertEquals(0f, negativeDelta.dtSeconds, 1e-6f)
+    }
+
+    @Test
+    fun worldInputLoop50msStallsPreserveTurnAngleAnd96msRefreshCadence() {
+        val turnSpeed = 2.1f
+        val rig = CameraRig()
+        rig.selectMode(CameraMode.ORBIT)
+        val initialRigYaw = rig.yaw
+
+        val accumulator = DecoupledYawAccumulator(0f)
+        var sessionBodyYaw = 0f
+        var lastDispatchedYaw = 0f
+        var moveRefreshAccumMs = 0L
+        var lastTurn = 0
+        var dispatchCount = 0
+
+        // Simulate 16 ms initial tick followed by four 50 ms frame-drop stalls (total 216 ms):
+        // - Tick 1 (seed 16 ms): dispatches on stateChanged, resetting moveRefreshAccumMs to 0.
+        // - Tick 2 (+50 ms): accum 50 ms (< 96 ms), no dispatch.
+        // - Tick 3 (+50 ms): accum 100 ms (>= 96 ms), dispatches and resets to 0.
+        // - Tick 4 (+50 ms): accum 50 ms (< 96 ms), no dispatch.
+        // - Tick 5 (+50 ms): accum 100 ms (>= 96 ms), dispatches and resets to 0.
+        val timestampsNs = listOf(
+            1_000_000_000L,
+            1_050_000_000L,
+            1_100_000_000L,
+            1_150_000_000L,
+            1_200_000_000L,
+        )
+        var previousTickNs: Long? = null
+        var totalDtSeconds = 0f
+        for (nowNs in timestampsNs) {
+            val tickStep = measureWorldInputLoopStep(
+                previousTickNs = previousTickNs,
+                currentTickNs = nowNs,
+                nominalStepMs = 16L,
+            )
+            previousTickNs = nowNs
+            totalDtSeconds += tickStep.dtSeconds
+
+            rig.applyLocomotionTurn(deltaYaw = turnSpeed * tickStep.dtSeconds)
+            val decoupledYaw = accumulator.step(
+                sessionBodyYaw = sessionBodyYaw,
+                coupled = false,
+                activeTurnRate = 1f,
+                turnSpeedRadPerSec = turnSpeed,
+                dt = tickStep.dtSeconds,
+                decoupledTurnActive = true,
+            )
+            moveRefreshAccumMs += tickStep.elapsedMs
+            val stateChanged = 1 != lastTurn
+            val step = CameraRig.resolveMovementStep(
+                mode = CameraMode.FOCUS,
+                cameraYaw = 0f,
+                lockedYawOffset = 0f,
+                currentAvatarYaw = decoupledYaw,
+                lastDispatchedAvatarYaw = lastDispatchedYaw,
+                hasMovementInput = true,
+                explicitTurn = 1,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshAccumMs >= 96L,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = false,
+            )
+            if (step.shouldDispatch) {
+                dispatchCount++
+                moveRefreshAccumMs = 0L
+                lastTurn = 1
+                lastDispatchedYaw = step.avatarYaw
+                sessionBodyYaw = step.avatarYaw
+                accumulator.onDispatched(step.avatarYaw)
+            }
+        }
+
+        val expectedTotalYaw = 0.216f * turnSpeed
+        assertEquals(0.216f, totalDtSeconds, 1e-5f)
+        assertEquals(3, dispatchCount)
+        assertEquals(expectedTotalYaw, accumulator.yaw, 1e-4f)
+        assertEquals(expectedTotalYaw, sessionBodyYaw, 1e-4f)
+        assertEquals(expectedTotalYaw, rig.yaw - initialRigYaw, 1e-4f)
+    }
+
+    @Test
+    fun worldInputLoopClamps500msPauseTo100msMaxStep() {
+        val stalledStep = measureWorldInputLoopStep(
+            previousTickNs = 1_000_000_000L,
+            currentTickNs = 1_500_000_000L,
+            nominalStepMs = 16L,
+        )
+        assertEquals(MAX_WORLD_INPUT_STEP_MS, stalledStep.elapsedMs)
+        assertEquals(0.1f, stalledStep.dtSeconds, 1e-6f)
+
+        val rig = CameraRig()
+        val initialYaw = rig.yaw
+        rig.orbit(deltaYaw = -2.2f * stalledStep.dtSeconds, deltaPitch = 0f)
+        assertEquals(-0.22f, rig.yaw - initialYaw, 1e-4f)
+    }
+
+    @Test
+    fun worldInputLoopDelayCompensatesWorkTimeWith1msFloor() {
+        val startNs = 5_000_000_000L
+        assertEquals(16L, computeWorldInputLoopDelayMs(16L, startNs, startNs))
+        assertEquals(11L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 5_000_000L))
+        assertEquals(1L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 16_000_000L))
+        assertEquals(1L, computeWorldInputLoopDelayMs(16L, startNs, startNs + 50_000_000L))
+        assertEquals(23L, computeWorldInputLoopDelayMs(33L, startNs, startNs + 10_000_000L))
+        assertEquals(16L, computeWorldInputLoopDelayMs(16L, startNs, startNs - 4_000_000L))
     }
 }

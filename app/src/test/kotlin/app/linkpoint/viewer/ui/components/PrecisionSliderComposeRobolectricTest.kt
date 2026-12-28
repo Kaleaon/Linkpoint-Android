@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
@@ -516,5 +517,95 @@ class PrecisionSliderComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(undoClicks == 1)
         assertEquals(0, redoClicks)
+    }
+
+    @Test
+    fun precisionSliderSteppersAndNumericEntryDialogEmitSingleAudioCuePerAction() {
+        var current by mutableFloatStateOf(50f)
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedLabeledSlider(
+                        label = "Camera FOV",
+                        value = current,
+                        onValueChange = { current = it },
+                        valueRange = 0f..100f,
+                        unit = SliderValueUnit.DEGREES,
+                        precisionStep = 5f,
+                        defaultValue = 60f,
+                        allowDirectInput = true,
+                        testTagPrefix = "audio_fov",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dec = composeRule.onNodeWithTag("audio_fov_step_dec")
+        val inc = composeRule.onNodeWithTag("audio_fov_step_inc")
+        val pill = composeRule.onNodeWithTag("audio_fov_value_pill")
+
+        // 1. Stepper buttons emit only SLIDER_DETENT (no BUTTON_TAP).
+        captured.clear()
+        val _ = inc.performClick()
+        composeRule.waitForIdle()
+        assertEquals(55f, current, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), captured)
+
+        captured.clear()
+        val _ = dec.performClick()
+        composeRule.waitForIdle()
+        assertEquals(50f, current, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), captured)
+
+        // 2. Double-tap reset on value pill still emits a single BUTTON_TAP.
+        captured.clear()
+        val _ = pill.performTouchInput { doubleClick() }
+        composeRule.waitForIdle()
+        assertEquals(60f, current, 0.001f)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // 3. Single-tap on value pill opens numeric entry dialog with only DRAWER_OPEN (no BUTTON_TAP).
+        captured.clear()
+        val _ = pill.performClick()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        val input = composeRule.onNodeWithTag("audio_fov_numeric_input")
+        val confirm = composeRule.onNodeWithTag("audio_fov_numeric_confirm")
+        val _ = input.assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // 4. Tapping Apply with invalid or out-of-range input emits zero confirmation tap.
+        captured.clear()
+        input.performTextClearance()
+        input.performTextInput("999")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(60f, current, 0.001f)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // 5. Tapping Apply with valid input emits a single BUTTON_TAP (not two).
+        captured.clear()
+        input.performTextClearance()
+        input.performTextInput("75")
+        val _ = confirm.performClick()
+        composeRule.waitForIdle()
+        assertEquals(75f, current, 0.001f)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // 6. Re-open dialog and tap Cancel: emits default Cancel BUTTON_TAP without double-firing.
+        captured.clear()
+        val _ = pill.performClick()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audio_fov_numeric_input").assertDoesNotExist()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
 }

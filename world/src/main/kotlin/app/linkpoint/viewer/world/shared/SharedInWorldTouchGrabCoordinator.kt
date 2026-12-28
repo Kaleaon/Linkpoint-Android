@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.WorldHapticCue
 import app.linkpoint.viewer.world.WorldHostBridge
 import app.linkpoint.viewer.world.runConnectedWorldSessionAction
+import java.util.UUID
 
 /**
  * Shared in-world long-press touch grab coordinator used identically by both Filament
@@ -68,6 +69,7 @@ class SharedInWorldTouchGrabCoordinator(
 
     private data class ActiveWorldGrab(
         val localId: Long,
+        val objectId: UUID,
         val faceIndex: Int,
         val lastWorldPoint: Vec3,
         val uv: Vec3,
@@ -104,10 +106,16 @@ class SharedInWorldTouchGrabCoordinator(
         }
         val hit = pickAtScreen(x, y, viewWidth, viewHeight) ?: return false
         if (hit.isAvatar || hit.obj.isAvatar) return false
-        val liveObj = sceneObjectProvider(hit.obj.localId) ?: hit.obj
+        // Local IDs are recycled by the simulator. Geometry and surface coordinates from
+        // a stale pick must never start a grab on a replacement (or removed) prim.
+        val liveObj = sceneObjectProvider(hit.obj.localId) ?: return false
+        val pickedId = hit.fullId ?: hit.obj.fullId ?: return false
+        if (pickedId.mostSignificantBits == 0L && pickedId.leastSignificantBits == 0L) return false
+        if (liveObj.fullId != pickedId) return false
         if (liveObj.isAvatar) return false
+        val objectId = pickedId
         if (resolveEffectiveClickAction(liveObj) != ClickAction.TOUCH) return false
-        if ((liveObj.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) == 0L) return false
+        if (!hasTouchHandler(liveObj)) return false
 
         val started = try {
             beginTouchObject(
@@ -126,6 +134,7 @@ class SharedInWorldTouchGrabCoordinator(
 
         activeGrab = ActiveWorldGrab(
             localId = hit.obj.localId,
+            objectId = objectId,
             faceIndex = hit.faceIndex,
             lastWorldPoint = hit.worldPoint,
             uv = hit.uv,
@@ -149,8 +158,12 @@ class SharedInWorldTouchGrabCoordinator(
         y: Float,
     ) {
         val grab = activeGrab ?: return
-        if (isDestroyed()) {
+        if (isDestroyed() || sceneObjectProvider(grab.localId)?.fullId != grab.objectId) {
             cancelActiveGrab()
+            return
+        }
+        if (!isTouchGrabActive(grab.localId)) {
+            activeGrab = null
             return
         }
         val nowMs = nowMsProvider()
@@ -159,7 +172,7 @@ class SharedInWorldTouchGrabCoordinator(
         }
         val repick = if (viewWidth > 0 && viewHeight > 0) {
             pickAtScreen(x, y, viewWidth, viewHeight)
-                ?.takeIf { !it.isAvatar && !it.obj.isAvatar && it.obj.localId == grab.localId }
+                ?.takeIf { !it.isAvatar && !it.obj.isAvatar && it.obj.localId == grab.localId && it.obj.fullId == grab.objectId }
         } else {
             null
         }
@@ -196,9 +209,10 @@ class SharedInWorldTouchGrabCoordinator(
     ) {
         val grab = activeGrab ?: return
         activeGrab = null
-        val repick = if (viewWidth > 0 && viewHeight > 0) {
+        if (!isTouchGrabActive(grab.localId)) return
+        val repick = if (viewWidth > 0 && viewHeight > 0 && sceneObjectProvider(grab.localId)?.fullId == grab.objectId) {
             pickAtScreen(x, y, viewWidth, viewHeight)
-                ?.takeIf { !it.isAvatar && !it.obj.isAvatar && it.obj.localId == grab.localId }
+                ?.takeIf { !it.isAvatar && !it.obj.isAvatar && it.obj.localId == grab.localId && it.obj.fullId == grab.objectId }
         } else {
             null
         }
@@ -218,6 +232,7 @@ class SharedInWorldTouchGrabCoordinator(
     fun cancelActiveGrab() {
         val grab = activeGrab ?: return
         activeGrab = null
+        if (!isTouchGrabActive(grab.localId)) return
         endTouchObject(
             grab.localId,
             grab.faceIndex,
@@ -240,6 +255,19 @@ class SharedInWorldTouchGrabCoordinator(
             cur = parent
         }
         return obj.clickAction
+    }
+
+    private fun hasTouchHandler(obj: SimObject): Boolean {
+        if ((obj.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) != 0L) return true
+        var cur = obj
+        var hops = 0
+        while (cur.parentId != 0L && hops++ < MAX_LINKSET_PARENT_HOPS) {
+            val parent = sceneObjectProvider(cur.parentId) ?: break
+            if (parent.isAvatar) break
+            if ((parent.updateFlags and BeaconClassifier.FLAG_HANDLE_TOUCH) != 0L) return true
+            cur = parent
+        }
+        return false
     }
 
     companion object {

@@ -26,7 +26,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -155,7 +155,7 @@ internal fun ActiveOutfitHeroCard(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.outfits_save_as),
                     icon = LinkpointIcons.Action.Save,
                     active = true,
@@ -164,7 +164,7 @@ internal fun ActiveOutfitHeroCard(
                     onClick = onSaveAs,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_as_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.outfits_detach_all),
                     icon = LinkpointIcons.Action.Decrease,
                     enabled = isConnected && hasDetachableAttachments && !isOutfitMutationBusy,
@@ -172,7 +172,7 @@ internal fun ActiveOutfitHeroCard(
                     onClick = onDetachAll,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_detach_all_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.settings_outfits_hero_reset_skeleton),
                     icon = LinkpointIcons.Avatar.Stand,
                     enabled = isConnected && !isOutfitMutationBusy,
@@ -180,7 +180,7 @@ internal fun ActiveOutfitHeroCard(
                     onClick = onResetSkeleton,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_reset_skeleton_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.outfits_save_in_place),
                     icon = LinkpointIcons.Action.Save,
                     enabled = canSaveInPlace,
@@ -188,14 +188,14 @@ internal fun ActiveOutfitHeroCard(
                     onClick = onSaveInPlace,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_in_place_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.outfits_open_docked_switcher),
                     icon = LinkpointIcons.Layout.Workspace,
                     accessibilityLabel = stringResource(R.string.outfits_open_docked_switcher_cd),
                     onClick = onOpenDockedSwitcher,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_open_docked_switcher_button"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.bom_layer_cat_bom),
                     icon = LinkpointIcons.Layout.Layers,
                     accessibilityLabel = stringResource(R.string.bom_layer_open_manager_cd),
@@ -208,6 +208,7 @@ internal fun ActiveOutfitHeroCard(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_outfit_lookbook_search_cd),
                 placeholder = { Text(stringResource(R.string.outfits_search_placeholder)) },
                 leadingIcon = {
                     Icon(
