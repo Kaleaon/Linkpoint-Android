@@ -1750,6 +1750,64 @@ class OfflineBuildStudioStateTest {
     }
 
     @Test
+    fun buildFallbackPrimforgeProjectExportsWorkspaceSettingsLinkOrderAndBarePrimNames() = runTest {
+        val state = OfflineBuildStudioState()
+        val rootObj = SimObject(
+            localId = 1001L,
+            fullId = UUID(0L, 1001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(2f, 2f, 0.5f),
+        )
+        val childObj = SimObject(
+            localId = 1002L,
+            fullId = UUID(0L, 1002L),
+            parentId = 1001L,
+            position = Vec3(0f, 0f, 1f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        state.replaceSceneObjects(
+            prims = listOf(rootObj, childObj),
+            linkOrderByLocalId = mapOf(1001L to 1, 1002L to 4),
+            primNameByLocalId = mapOf(1001L to "Fallback Base", 1002L to "Fallback Spire"),
+        )
+        val expectedGrid = BuildGridSettings(
+            frame = BuildCoordinateFrame.LOCAL,
+            snapEnabled = true,
+            gridUnitMeters = 0.25f,
+            rotationStepDegrees = 45f,
+            decimalPrecision = 2,
+        )
+        state.updateGridSettings(expectedGrid)
+        state.updateTargetParcelBudget(320)
+        state.toggleCopySelectionKeepTool(true)
+        state.toggleCopySelectionCenterCopy(false)
+        state.toggleCopySelectionRotateCopy(false)
+
+        val project = buildFallbackPrimforgeProject(
+            projectName = "FallbackV4Test",
+            state = state,
+            textureStore = null,
+            retainedPbrMaterials = emptyMap(),
+            retainedBundledAssets = emptyMap(),
+            baseMaterialLookup = null,
+        )
+
+        assertEquals(expectedGrid, project.workspaceSettings?.gridSettings)
+        assertEquals(320, project.workspaceSettings?.targetParcelBudget)
+        assertEquals(true, project.workspaceSettings?.copySelectionKeepTool)
+        assertEquals(false, project.workspaceSettings?.copySelectionCenterCopy)
+        assertEquals(false, project.workspaceSettings?.copySelectionRotateCopy)
+
+        val primsById = project.prims.associateBy { it.localId }
+        assertEquals("Fallback Base", primsById.getValue(1001L).name)
+        assertEquals(1, primsById.getValue(1001L).linkOrder)
+        assertNull(primsById.getValue(1001L).inspectInfo)
+        assertEquals("Fallback Spire", primsById.getValue(1002L).name)
+        assertEquals(4, primsById.getValue(1002L).linkOrder)
+        assertNull(primsById.getValue(1002L).inspectInfo)
+    }
+
+    @Test
     fun createFoliageAndBackendRezFoliageSupportUndoRedoAndBlockShapeMutations() {
         val state = OfflineBuildStudioState()
         val backend = OfflineSceneBuildBackend(state)
