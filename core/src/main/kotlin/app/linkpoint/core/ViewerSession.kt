@@ -1374,6 +1374,8 @@ class ViewerSession(
 
     fun playGestureItem(item: InventoryItem) = gestureHandler.playGestureItem(item)
 
+    fun cancelAllGesturePlayback() = gestureHandler.cancelAllGesturePlayback()
+
     suspend fun executeGestureSteps(
         gesture: ActiveGesture,
         localOnly: Boolean = false,

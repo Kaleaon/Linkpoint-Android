@@ -121,7 +121,7 @@ internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel
             null
         }
         if (matched != null) {
-            matched.gestures.forEach { gesture -> scope.launch { executeGestureSteps(gesture) } }
+            matched.gestures.forEach { gesture -> gestureHandler.playChatTriggeredGesture(gesture) }
             if (matched.revisedText.isNotBlank()) {
                 LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)?.let { p ->
                     dispatch(p.message, p.chatType, p.channel)

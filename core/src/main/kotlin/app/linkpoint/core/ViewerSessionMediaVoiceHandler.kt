@@ -1221,6 +1221,7 @@ internal fun ViewerSession.setActiveGridImpl(grid: Grid) {
     cancelActiveCapsJob()
     cancelVoiceRegionEntryJob()
     cancelGestureFetchJobs()
+    cancelAllGesturePlayback()
     currentSeedCapability = ""
     seedCapabilityConsumed = false
     if (_state.value == ConnectionState.DISCONNECTED) {

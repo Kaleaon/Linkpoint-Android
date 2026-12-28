@@ -98,6 +98,7 @@ internal suspend fun ViewerSession.enterSimulator(
             if (isRegionCrossing) {
                 retainFollowCamObjects(survivingFollowCamIds)
             } else {
+                cancelAllGesturePlayback()
                 clearScriptControlState()
                 clearFollowCamState()
             }

@@ -1593,6 +1593,9 @@ class ViewerHost(
     fun setGesturesEnabled(enabled: Boolean) {
         prefs.gesturesEnabled = enabled
         gesturesEnabled.value = enabled
+        if (!enabled) {
+            session.cancelAllGesturePlayback()
+        }
     }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {

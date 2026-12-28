@@ -839,7 +839,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     clearPendingNoCopyRezzes()
     cancelMapLandmarkResolutionJobs()
     cancelInFlightLandmarkFetches()
-    cancelGestureFetchJobs()
+    cancelGestureFetchAndPlaybackJobs()
     serverDmFetched.set(false)
     _marketplaceListings.value = MarketplaceListingsState()
     cancelAndClearServerDmHistory()
