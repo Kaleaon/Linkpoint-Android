@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
@@ -374,7 +373,7 @@ class SnapshotJournalStore(
                 val thumbsDir = File(accDir, THUMBS_DIR_NAME)
                 val _ = thumbsDir.mkdirs()
                 val thumbFile = File(thumbsDir, "$entryId.webp")
-                wroteThumb = writeAtomically(thumbFile, thumbnailWebpBytes)
+                wroteThumb = AccountGridStorageHelper.writeAtomically(thumbFile, thumbnailWebpBytes, fallbackToDirectWrite = true)
                 if (wroteThumb) {
                     writtenThumbFile = thumbFile
                 }
@@ -472,8 +471,7 @@ class SnapshotJournalStore(
     fun clearAccount(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         val deleted = synchronized(lock) {
-            val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
         if (deleted) {
             _revision.value += 1L
@@ -488,14 +486,11 @@ class SnapshotJournalStore(
     fun clearThumbnailsForGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
-            val prefix = "${safeGrid}_"
+            if (!rootDir.isDirectory) return@synchronized 0
             var count = 0
             rootDir.listFiles()?.forEach { child ->
                 if (!child.isDirectory) return@forEach
-                if (matchesGridDir(child.name, safeGrid, canonicalGrid, prefix)) {
+                if (AccountGridStorageHelper.matchesGridDirName(child.name, gridScope, ::sanitizeScope)) {
                     count += clearThumbnailsInAccountDirLocked(child)
                 }
             }
@@ -535,19 +530,12 @@ class SnapshotJournalStore(
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
-            if (!rootDir.isDirectory) return@synchronized 0
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            val prefix = "${safeGrid}_"
-            var count = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                val matches = matchesGridDir(child.name, safeGrid, canonicalGrid, prefix)
-                if (matches && child.deleteRecursively()) {
-                    count++
-                }
-            }
-            count
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridScope,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
         if (deleted > 0) {
             _revision.value += 1L
@@ -580,23 +568,14 @@ class SnapshotJournalStore(
 
     /** Per-grid bytes currently occupied by journal files grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val bytes = collectFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
-            if (bytes > 0L) {
-                val gridKey = gridKeyForAccountDir(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+            collectFilesInAccountDirLocked(dir).sumOf { it.sizeBytes }
         }
-        byGrid
     }
 
     /** Per-grid bytes currently occupied by cached `.webp` thumbnails grouped by canonical grid key. */
     fun perGridThumbnailBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
             val thumbsDir = File(dir, THUMBS_DIR_NAME)
             var bytes = 0L
             thumbsDir.listFiles()?.forEach { file ->
@@ -604,43 +583,13 @@ class SnapshotJournalStore(
                     bytes += file.length().coerceAtLeast(0L)
                 }
             }
-            if (bytes > 0L) {
-                val gridKey = gridKeyForAccountDir(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
+            bytes
         }
-        byGrid
     }
 
     /** Per-grid bytes currently occupied by `journal.tsv` index files grouped by canonical grid key. */
     fun perGridIndexBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val idx = File(dir, INDEX_FILE_NAME)
-            val bytes = if (idx.isFile) idx.length().coerceAtLeast(0L) else 0L
-            if (bytes > 0L) {
-                val gridKey = gridKeyForAccountDir(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
-        }
-        byGrid
-    }
-
-    private fun gridKeyForAccountDir(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first ?: GridCacheKey.sanitize(dirName)
-
-    private fun matchesGridDir(
-        dirName: String,
-        safeGrid: String,
-        canonicalGrid: String,
-        prefix: String,
-    ): Boolean {
-        val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(dirName)
-        return if (parsedCanonical != null) {
-            parsedCanonical.first == canonicalGrid
-        } else {
-            dirName == safeGrid || dirName.startsWith(prefix) || GridCacheKey.sanitize(dirName) == canonicalGrid
-        }
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
     private fun clearThumbnailsInAccountDirLocked(accountDir: File): Int {
@@ -696,24 +645,7 @@ class SnapshotJournalStore(
         val _ = accountDir.mkdirs()
         val target = File(accountDir, INDEX_FILE_NAME)
         val encoded = SnapshotJournalCodec.encode(entries).toByteArray(Charsets.UTF_8)
-        val _ = writeAtomically(target, encoded)
-    }
-
-    private fun writeAtomically(target: File, bytes: ByteArray): Boolean {
-        val parent = target.parentFile ?: return false
-        val _ = parent.mkdirs()
-        val tmp = File(parent, "${target.name}.tmp")
-        return runCatching {
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(bytes)
-                val _ = tmp.delete()
-            }
-            true
-        }.getOrElse {
-            val _ = runCatching { tmp.delete() }
-            false
-        }
+        val _ = AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)
     }
 
     private fun collectFilesInAccountDirLocked(accountDir: File): List<DiskFileEntry> {

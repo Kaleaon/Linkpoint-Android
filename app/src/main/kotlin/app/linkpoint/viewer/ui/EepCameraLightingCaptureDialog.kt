@@ -3,12 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
@@ -57,9 +50,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -100,99 +93,56 @@ private fun defaultEepCameraSessionBinder(
 ): () -> Unit {
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setResolutionSelector(
-                        buildCameraCaptureResolutionSelector(EepPhotoLightingMatcher.MAX_ANALYSIS_EDGE_PX),
-                    )
-                    .build()
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                onBound(
-                    object : EepCameraCaptureHandle {
-                        override fun captureLighting(
-                            baseDraft: EepDraftState,
-                            onSuccess: (EepDraftState) -> Unit,
-                            onError: (Throwable) -> Unit,
-                        ) {
-                            if (dialogDisposed.get() || captureExecutor.isShutdown) return
-                            capture.takePicture(
-                                captureExecutor,
-                                object : ImageCapture.OnImageCapturedCallback() {
-                                    override fun onCaptureSuccess(image: ImageProxy) {
-                                        if (dialogDisposed.get()) {
-                                            image.close()
-                                            return
-                                        }
-                                        val result = runCatching {
-                                            val rotation = image.imageInfo.rotationDegrees
-                                            val buffer = image.planes[0].buffer
-                                            val bytes = ByteArray(buffer.remaining())
-                                            val _ = buffer.get(bytes)
-                                            EepPhotoLightingMatcher.matchFromJpegBytes(
-                                                bytes = bytes,
-                                                rotationDegrees = rotation,
-                                                baseDraft = baseDraft,
-                                            ) ?: error(ctx.getString(R.string.world_eep_match_error_unreadable))
-                                        }
-                                        image.close()
-                                        mainExecutor.execute {
-                                            result.onSuccess(onSuccess).onFailure(onError)
-                                        }
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        mainExecutor.execute {
-                                            onError(exception)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
-                }
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { _ ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
             }
+            val capture = ImageCapture.Builder()
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(
+                    buildCameraCaptureResolutionSelector(EepPhotoLightingMatcher.MAX_ANALYSIS_EDGE_PX),
+                )
+                .build()
+            listOf(preview, capture)
         },
-        mainExecutor,
+        onBound = { session ->
+            val capture = session.useCases.filterIsInstance<ImageCapture>().first()
+            onBound(
+                object : EepCameraCaptureHandle {
+                    override fun captureLighting(
+                        baseDraft: EepDraftState,
+                        onSuccess: (EepDraftState) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureJpegBytes(
+                            imageCapture = capture,
+                            captureExecutor = captureExecutor,
+                            mainExecutor = mainExecutor,
+                            isDisposed = dialogDisposed::get,
+                            decode = { bytes, rotation ->
+                                EepPhotoLightingMatcher.matchFromJpegBytes(
+                                    bytes = bytes,
+                                    rotationDegrees = rotation,
+                                    baseDraft = baseDraft,
+                                ) ?: error(ctx.getString(R.string.world_eep_match_error_unreadable))
+                            },
+                            onSuccess = onSuccess,
+                            onError = onError,
+                        )
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
 
 /**
@@ -313,7 +263,7 @@ internal fun EepCameraLightingCaptureDialog(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_eep_match_analyzing))
                 } else {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.world_eep_match_camera_capture))
                 }
@@ -339,12 +289,9 @@ internal fun EepCameraLightingCaptureDialog(
                     .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                     .testTag("eep_camera_match_viewfinder"),
             ) {
-                AndroidView(
-                    factory = { viewCtx ->
-                        PreviewView(viewCtx).also { previewView = it }
-                    },
-                    update = {},
-                    onRelease = { releasedView ->
+                DialogCameraPreview(
+                    onPreviewViewCreated = { previewView = it },
+                    onPreviewViewReleased = { releasedView ->
                         if (previewView === releasedView) {
                             previewView = null
                         }
@@ -450,7 +397,7 @@ internal fun PhototoolsEepActionsSection(
         val matchedSky = matched.buildSky()
         val preservedWater = matched.buildWater()
         host.session.setFixedEnvironment(matchedSky, preservedWater, null)
-        host.setPhototoolsSkyPreset(
+        host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
             azimuthDeg = matched.sunAzimuth,
             elevationDeg = matched.sunElevation,
@@ -497,7 +444,7 @@ internal fun PhototoolsEepActionsSection(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.phototools_action_my_environments),
             icon = LinkpointIcons.World.EnvironmentSun,
             selected = hasActiveInventoryPreset,
@@ -507,7 +454,7 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_my_environments"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (envLockedByRlva) {
                     R.string.phototools_action_locked_rlva
@@ -522,7 +469,7 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_open_eep_studio"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(
                 if (matchingLighting) {
                     R.string.world_eep_match_analyzing
@@ -530,10 +477,10 @@ internal fun PhototoolsEepActionsSection(
                     R.string.world_eep_match_from_photo
                 },
             ),
-            icon = Icons.Filled.PhotoLibrary,
+            icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 val _ = photoMatcherLauncher.safeLaunch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -545,12 +492,12 @@ internal fun PhototoolsEepActionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("phototools_match_photo"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_from_camera),
-            icon = Icons.Filled.CameraAlt,
+            icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = !envLockedByRlva && !matchingLighting,
             onClick = {
-                if (envLockedByRlva || matchingLighting) return@ThemedHudChip
+                if (envLockedByRlva || matchingLighting) return@ThemedChip
                 matchError = null
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)
@@ -592,7 +539,7 @@ internal fun PhototoolsEepActionsSection(
         )
     }
     if (hasMatchedSky && !envLockedByRlva) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_eep_match_finetune_eep_studio),
             icon = LinkpointIcons.System.Sliders,
             active = true,

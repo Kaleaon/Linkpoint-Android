@@ -15,9 +15,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -211,7 +208,7 @@ class ScriptDebugSessionTest {
     fun debugMessagesRouteToScriptDebugStoreAndSkipLocalChatByDefault() = runBlocking {
         var mirror = false
         MiniDebugSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = noopHttp(),
                 scope = scope,

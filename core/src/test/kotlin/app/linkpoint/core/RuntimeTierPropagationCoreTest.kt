@@ -20,9 +20,6 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -71,7 +68,7 @@ class RuntimeTierPropagationCoreTest {
 
     @Test
     fun `ViewerSession applyDeviceTier lowers inventory, chat, and LRU map caps and trims live state`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = noopHttp(),
@@ -189,7 +186,7 @@ class RuntimeTierPropagationCoreTest {
     @Test
     fun `ViewerSession startInventoryCrawl gates on live inventoryAutoCrawlAllFolders after downgrade`() {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val rootId = UUID.randomUUID()
             val outfitsId = UUID.randomUUID()
@@ -302,7 +299,7 @@ class RuntimeTierPropagationCoreTest {
 
     @Test
     fun `asset fetchers and BackgroundAssetCacheEngine updateCacheLimits shrink caps and evict surplus`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val tempDir = Files.createTempDirectory("runtime_tier_core_cache").toFile()
         try {
             // 1. TextureFetcher: populate 3 decoded textures, then shrink decoded cache limit to 1 texture's size.

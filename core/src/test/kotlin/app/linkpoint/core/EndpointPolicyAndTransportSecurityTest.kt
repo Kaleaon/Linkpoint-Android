@@ -19,9 +19,6 @@ import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.TrustedGridDomains
 import app.linkpoint.core.net.UrlConnectionHttp
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -185,7 +182,7 @@ class EndpointPolicyAndTransportSecurityTest {
             start()
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // 1. Default UrlConnectionHttp blocks direct GET, 302 redirect, and WebDAV MOVE/PATCH to 127.0.0.1
             val defaultHttp = UrlConnectionHttp()
@@ -485,6 +482,47 @@ class EndpointPolicyAndTransportSecurityTest {
     }
 
     @Test
+    fun unverifiedTlsDoesNotQualifyForTrustedGridPrivateProxy() {
+        val host = "login.agni.lindenlab.com"
+        val url = "https://$host/cgi-bin/login.cgi"
+        val proxyAddresses = listOf(
+            InetAddress.getByAddress(byteArrayOf(10, 20, 13, 21)),
+            InetAddress.getByAddress(byteArrayOf(100, 64, 1, 10)),
+            InetAddress.getByName("fd00::1"),
+        )
+        for (proxy in proxyAddresses) {
+            val insecurePolicy = EndpointPolicy.withResolver(
+                allowsLocal = false,
+                allowInsecureTls = true,
+            ) { listOf(proxy) }
+            assertThrows(EndpointBlockedException::class.java) {
+                insecurePolicy.validateAddress(proxy, host, allowTrustedGridPrivateProxy = true)
+            }
+            assertThrows(EndpointBlockedException::class.java) {
+                insecurePolicy.resolveAndValidate(host, allowTrustedGridPrivateProxy = true)
+            }
+            assertThrows(EndpointBlockedException::class.java) {
+                insecurePolicy.validateUrl(url)
+            }
+            assertThrows(EndpointBlockedException::class.java) {
+                insecurePolicy.validateRedirectHop("GET", URI(url), "/next")
+            }
+
+            // A user explicitly allowing local grid endpoints does not need the
+            // trusted-grid proxy exception.
+            val localPolicy = EndpointPolicy.withResolver(
+                allowsLocal = true,
+                allowInsecureTls = true,
+            ) { listOf(proxy) }
+            assertEquals(listOf(proxy), localPolicy.resolveAndValidate(host, allowTrustedGridPrivateProxy = true))
+            assertEquals(host, localPolicy.validateUrl(url).host)
+
+            val verifiedPolicy = EndpointPolicy.withResolver(allowsLocal = false) { listOf(proxy) }
+            assertEquals(listOf(proxy), verifiedPolicy.resolveAndValidate(host, allowTrustedGridPrivateProxy = true))
+        }
+    }
+
+    @Test
     fun trustedGridHostResolvingToEmulatorLoopback10022IsRejected() {
         val emulatorLoopback = InetAddress.getByAddress(byteArrayOf(10, 0, 2, 2))
         val policy = EndpointPolicy.withResolver(allowsLocal = false) { listOf(emulatorLoopback) }
@@ -533,7 +571,7 @@ class EndpointPolicyAndTransportSecurityTest {
         }
 
         // Plain-UDP Circuit must reject private proxy IPs even when the remote hostname is a trusted grid host.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             assertThrows(EndpointBlockedException::class.java) {
                 Circuit.to(scope, "sim1234.agni.lindenlab.com", 13000, endpointPolicy = policy)
