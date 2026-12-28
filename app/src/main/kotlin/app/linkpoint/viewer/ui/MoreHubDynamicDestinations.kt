@@ -52,7 +52,7 @@ internal fun resolveHiddenPrimaryDestinationsForSection(
 
 private fun hiddenPrimaryMoreSection(destination: NavDestination): MoreSection? = when (destination) {
     NavDestination.MAP -> MoreSection.WORLD_AND_ASSETS
-    NavDestination.CHAT, NavDestination.FRIENDS -> MoreSection.SOCIAL_AND_GRID
+    NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR -> MoreSection.SOCIAL_AND_GRID
     else -> null
 }
 

@@ -116,6 +116,27 @@ class WaterFogMaterialTest {
         }
     }
 
+    @Test fun transmittanceMatchesTheMaterialLightingContract() {
+        for ((name, src) in foggedMaterials) {
+            val scalarTransmittance = "float D = pow(0.98, l * kd);"
+            if (name == "prim_blend.mat" || name == "prim_blend_2pass.mat") {
+                assertTrue("$name: retains scalar unlit fog transmittance", scalarTransmittance in src)
+                assertFalse("$name: unlit material must not inherit the lit spectral term", "vec3 beerTrans" in src)
+            } else {
+                assertFalse("$name: no scalar-only lit fog transmittance", scalarTransmittance in src)
+                assertTrue(
+                    "$name: Beer-Lambert red/green/blue extinction",
+                    "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));" in src,
+                )
+                assertTrue("$name: scalar compositing transmittance", "float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));" in src)
+                assertTrue("$name: spectral tint normalization", "vec3 spectralTint = beerTrans / max(D, 1e-4);" in src)
+                assertTrue("$name: filtered diffuse", "material.baseColor.rgb *= spectralTint;" in src)
+                assertTrue("$name: filtered emissive", "material.emissive.rgb *= spectralTint;" in src)
+                assertTrue("$name: filtered post-light contribution", "postAdd *= spectralTint;" in src)
+            }
+        }
+    }
+
     @Test fun signedExtinctionMatchesCpuReferenceForUpwardAndNearZeroRays() {
         // Mirror the shader's exact float formula for upward underwater rays (t2 < 0)
         // and the near-zero boundary (abs(t2) < 1e-4) against WaterFog.waterFogViewNoClip.
