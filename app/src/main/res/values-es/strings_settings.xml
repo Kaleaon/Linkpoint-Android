@@ -895,6 +895,7 @@
     <string name="settings_cache_shared_performance_deck_label">Consola de actuación</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de alquiler</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Atajos de diálogos de script</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">Listas de compras</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
     <string name="settings_cache_shared_spatial_pins_label">Pines espaciales</string>

@@ -449,6 +449,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var scriptDialogShortcutsStoreRef: ScriptDialogShortcutsStore? = null
 
+    @Volatile
+    internal var shoppingWishlistStoreRef: ShoppingWishlistStore? = null
+
     internal fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -918,6 +921,7 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
     /** Persisted 3D visual comfort shield preset and individual shield switches. */
     override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
     override val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)

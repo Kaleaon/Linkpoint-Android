@@ -2427,6 +2427,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_PERFORMANCE_DECK: String = "performance_deck"
         const val CONTRIBUTOR_GESTURE_SOUNDBOARD: String = "gesture_soundboard"
         const val CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS: String = "script_dialog_shortcuts"
+        const val CONTRIBUTOR_SHOPPING_WISHLISTS: String = "shopping_wishlists"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

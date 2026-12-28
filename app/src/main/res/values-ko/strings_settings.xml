@@ -849,6 +849,7 @@
     <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">스크립트 대화 상자 단축키</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>

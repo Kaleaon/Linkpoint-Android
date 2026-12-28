@@ -60,6 +60,7 @@ interface ViewerHostWorldNavigationDomain {
     val joystickHorizontalMode: MutableStateFlow<app.linkpoint.viewer.data.JoystickHorizontalMode>
     val thumbstickPlacement: MutableStateFlow<app.linkpoint.viewer.data.ThumbstickPlacement>
     val hopItineraryStore: app.linkpoint.viewer.data.HopItineraryStore
+    val shoppingWishlistStore: app.linkpoint.viewer.data.ShoppingWishlistStore
     val hopItineraryController: HopItineraryController
     val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator
     val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?>
@@ -439,6 +440,8 @@ internal class ViewerHostWorldNavigationDomainImpl(
     override val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
 
     override val hopItineraryStore = HopItineraryStore(app).also { hopItineraryStoreRef = it }
+
+    override val shoppingWishlistStore = ShoppingWishlistStore(app).also { runtime.shoppingWishlistStoreRef = it }
 
     override val hopItineraryController = HopItineraryController(
         store = hopItineraryStore,

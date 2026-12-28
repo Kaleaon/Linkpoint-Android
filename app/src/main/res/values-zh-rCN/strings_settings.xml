@@ -849,6 +849,7 @@
     <string name="settings_cache_shared_performance_deck_label">演出控制台</string>
     <string name="settings_cache_shared_rent_leases_label">租赁合约</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">脚本对话框快捷方式</string>
+    <string name="settings_cache_shared_shopping_wishlists_label">购物心愿单</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行日志索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
     <string name="settings_cache_shared_spatial_pins_label">空间标记</string>

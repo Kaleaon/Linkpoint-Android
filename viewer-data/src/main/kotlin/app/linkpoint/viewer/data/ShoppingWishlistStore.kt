@@ -526,6 +526,23 @@ class ShoppingWishlistStore(
         }
     }
 
+    /** Per-grid wishlist bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/wishlist.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /**
+     * Total bytes occupied by non-canonical fallback `<storageDir>/<accountDirName>/wishlist.json` files.
+     */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted shopping wishlist files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
     internal fun dirForAccount(accountScope: String): File? {
         val normalized = accountScope.trim()
         if (normalized.isEmpty()) return null
@@ -538,6 +555,23 @@ class ShoppingWishlistStore(
     }
 
     internal fun fileForAccount(accountScope: String): File? = dirForAccount(accountScope)?.let { File(it, WISHLIST_FILENAME) }
+
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(storageDir, targetFileName = WISHLIST_FILENAME)
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long {
+        if (!storageDir.isDirectory) return 0L
+        val children = storageDir.listFiles() ?: return 0L
+        var total = 0L
+        for (child in children) {
+            if (child.isDirectory) {
+                val flatFile = File(child, WISHLIST_FILENAME)
+                if (flatFile.isFile) {
+                    total += flatFile.length().coerceAtLeast(0L)
+                }
+            }
+        }
+        return total
+    }
 
     @Serializable
     private data class ItemDto(
