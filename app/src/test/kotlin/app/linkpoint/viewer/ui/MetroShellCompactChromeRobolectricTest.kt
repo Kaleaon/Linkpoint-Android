@@ -116,6 +116,8 @@ class MetroShellCompactChromeRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         balance: String = "L$1,250",
+        isUltraCompactWidth: Boolean = false,
+        renderedNavChromeMode: RenderedNavChromeMode? = null,
         onSelect: (NavDestination) -> Unit = {},
         onOpenBalance: () -> Unit = {},
         onOpenMyProfile: () -> Unit = {},
@@ -126,6 +128,7 @@ class MetroShellCompactChromeRobolectricTest {
         subtitle = "Welcome Island · 128,128",
         balance = balance,
         isWide = isWide,
+        isUltraCompactWidth = isUltraCompactWidth,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = onOpenBalance,
@@ -136,6 +139,7 @@ class MetroShellCompactChromeRobolectricTest {
         onSelectDestination = onSelect,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
+        renderedNavChromeMode = renderedNavChromeMode,
     )
 
     @Test
@@ -560,6 +564,124 @@ class MetroShellCompactChromeRobolectricTest {
                 "${destination.testTagKey}: expected at least 2 rendered header action buttons, got $checkedHeaderActions",
                 checkedHeaderActions >= 2,
             )
+        }
+    }
+
+    @Test
+    fun compactMetroPivotStrip_rendersOverflowGutterAcrossMetroPalettesAndLargeFontScales() {
+        val metroPalettes = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        var activePaletteKey by mutableStateOf(metroPalettes.first())
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey("metro"),
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("World viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in metroPalettes) {
+            for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val pivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+                val gutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").getUnclippedBoundsInRoot()
+                val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron").assertExists()
+
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter width ${gutterBounds.width} should be > 0.dp",
+                    gutterBounds.width > 0.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter right ${gutterBounds.right} must stay inside pivot right ${pivotBounds.right}",
+                    gutterBounds.right <= pivotBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: overflow gutter top ${gutterBounds.top} and bottom ${gutterBounds.bottom} must stay within pivot [${pivotBounds.top}, ${pivotBounds.bottom}]",
+                    gutterBounds.top >= pivotBounds.top - 0.5.dp && gutterBounds.bottom <= pivotBounds.bottom + 0.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun ultraCompactMetroAppBar_rendersOverflowGutterAcrossMetroPalettesAndLargeFontScales() {
+        val metroPalettes = listOf("metro", "metro_zune", "metro_magenta", "metro_cyan")
+        var activePaletteKey by mutableStateOf(metroPalettes.first())
+        var activeFontScale by mutableFloatStateOf(1.5f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey("metro"),
+                ) {
+                    Box(Modifier.size(width = 320.dp, height = 640.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                isUltraCompactWidth = true,
+                                renderedNavChromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                            ),
+                        ) {
+                            Text("Ultra-compact world viewport")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in metroPalettes) {
+            for (scale in listOf(1.5f, 2.0f)) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val appBarBounds = composeRule.onNodeWithTag("shell_metro_appbar").getUnclippedBoundsInRoot()
+                val gutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").getUnclippedBoundsInRoot()
+                val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron").assertExists()
+
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter width ${gutterBounds.width} should be > 0.dp",
+                    gutterBounds.width > 0.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter right ${gutterBounds.right} must stay inside appBar right ${appBarBounds.right}",
+                    gutterBounds.right <= appBarBounds.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$paletteKey @ ${scale}x: compact bar overflow gutter vertical bounds [${gutterBounds.top}, ${gutterBounds.bottom}] must stay within appBar [${appBarBounds.top}, ${appBarBounds.bottom}]",
+                    gutterBounds.top >= appBarBounds.top - 0.5.dp && gutterBounds.bottom <= appBarBounds.bottom + 0.5.dp,
+                )
+            }
         }
     }
 }
