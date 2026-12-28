@@ -949,6 +949,56 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", violations[0])
 
+    def test_raw_material_icons_rejects_excess_allowlist_slack(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt"
+        slack = find_stale_raw_material_icons_allowlist_entries({rel_path: 1}, {rel_path: 3})
+        self.assertEqual(len(slack), 1)
+        self.assertIn("exceeds observed count (1) by 2", slack[0])
+        self.assertIn("ratchet tools/ci/raw_material_icons_allowlist/adaptivesplitcockpit.txt down to 1", slack[0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
+                f"{rel_path} 3\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "AdaptiveSplitCockpit.kt").write_text(
+                "val a = Icons.Filled.SwapHoriz\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("exceeds observed count (1) by 2", violations[0])
+
+    def test_check_repo_rejects_raw_material_icons_in_viewer_ui_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True)
+            state_ui_dir = root / "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"
+            state_ui_dir.mkdir(parents=True)
+            (state_ui_dir / "NavigationModel.kt").write_text(
+                "val icon = LinkpointIcons.Avatar.People\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            (state_ui_dir / "NavigationModel.kt").write_text(
+                "val icon = Icons.Filled.SwapHoriz\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn(
+                "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt:1:",
+                violations[0],
+            )
+            self.assertIn("LinkpointIcons", violations[0])
+
     def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
         registry_names = {
@@ -3642,6 +3692,46 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             )
             dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
             self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
+
+    def test_wear_semantic_token_invariants_reject_raw_colors_bare_theme_and_dp_literals(self) -> None:
+        from ui_semantic_token_invariants import find_wear_semantic_token_violations
+
+        offending = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample() {\n"
+            "    MaterialTheme {\n"
+            "        val c = Color(0xFF4CAF50)\n"
+            "        val pad = 10.dp\n"
+            "        materialScope(context = ctx, deviceConfiguration = params) {\n"
+            "            DimensionBuilders.dp(6f)\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_wear_semantic_token_violations(
+            offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 5, msg=f"Expected 5 Wear violations, got: {violations}")
+
+        clean = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample(palette: WearResolvedPalette) {\n"
+            "    LinkpointWearTheme(paletteKey = palette.paletteKey) {\n"
+            "        val pad = WearSpacingTokens.ListItemSpacing\n"
+            "        materialScope(context = ctx, deviceConfiguration = params, defaultColorScheme = wearProtoLayoutColorScheme(palette)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(clean, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

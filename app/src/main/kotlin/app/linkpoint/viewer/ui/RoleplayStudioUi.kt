@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -310,9 +311,9 @@ internal fun RoleplayChatStrip(
                         placeholder = { Text(stringResource(R.string.roleplay_dice_expression_hint)) },
                         singleLine = true,
                         isError = diceError != null,
-                        errorMessage = diceError,
                         modifier = fieldModifier
                             .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(diceError)
                             .testTag("roleplay_dice_custom_input"),
                     )
                 }
@@ -357,6 +358,14 @@ internal fun RoleplayChatStrip(
                             customDiceInputField(Modifier.weight(1f))
                             customDiceRollButton(Modifier)
                         }
+                    }
+                    diceError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                     }
                     ThemedSwitchRow(
                         title = stringResource(R.string.roleplay_dice_private_title),
@@ -464,6 +473,7 @@ internal fun PersonaStudioSheet(
     val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
     val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
     val switchStatus by host.roleplaySwitchStatus.collectAsStateWithLifecycle()
+    val personaScope = host.roleplayPersonaAccountScope.collectAsStateWithLifecycle().value
     val aoProfile by host.aoProfile.collectAsStateWithLifecycle()
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
 
@@ -474,13 +484,13 @@ internal fun PersonaStudioSheet(
             .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
 
-    var editingPersona by remember { mutableStateOf<RoleplayPersona?>(null) }
-    var isCreatingNew by remember { mutableStateOf(false) }
-    var pendingDeletePersona by remember { mutableStateOf<RoleplayPersona?>(null) }
+    var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
+    var isCreatingNew by remember(personaScope) { mutableStateOf(false) }
+    var pendingDeletePersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
 
     val activatePersona: (RoleplayPersona) -> Unit = { persona ->
         performHaptic(HapticEffect.CONFIRM)
-        host.activateRoleplayPersona(persona)
+        host.activateRoleplayPersona(persona, personaScope)
     }
     val editPersona: (RoleplayPersona) -> Unit = { persona ->
         performHaptic(HapticEffect.CHIP_TAP)
@@ -592,7 +602,7 @@ internal fun PersonaStudioSheet(
                                 editingPersona = null
                             },
                             onSave = { saved ->
-                                host.saveRoleplayPersona(saved)
+                                host.saveRoleplayPersona(saved, personaScope)
                                 isCreatingNew = false
                                 editingPersona = null
                                 performHaptic(HapticEffect.CONFIRM)
@@ -703,7 +713,7 @@ internal fun PersonaStudioSheet(
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 performHaptic(HapticEffect.TOGGLE_OFF)
-                host.deleteRoleplayPersona(target.id)
+                host.deleteRoleplayPersona(target.id, personaScope)
                 pendingDeletePersona = null
             },
             onDismiss = { pendingDeletePersona = null },

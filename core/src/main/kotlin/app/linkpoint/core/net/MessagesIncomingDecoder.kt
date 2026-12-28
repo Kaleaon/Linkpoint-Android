@@ -714,14 +714,16 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
             animSeqs += animId to seqId
         }
         val sources = ArrayList<UUID>()
+        var sourcesComplete = false
         if (r.remaining >= 1) {
             val sourceCount = r.u8()
             for (i in 0 until sourceCount) {
                 if (r.remaining < 16) break
                 sources += r.uuid()
             }
+            sourcesComplete = sources.size == sourceCount
         }
-        Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
+        Incoming.AvatarAnimation(avatar, anims, sources, animSeqs, sourcesComplete)
     }
 
     Msg.ObjectAnimation -> {

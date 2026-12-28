@@ -111,7 +111,7 @@ class LocalMeshPipelineTest {
         </COLLADA>
     """.trimIndent().toByteArray(Charsets.UTF_8)
 
-    private fun minimalRiggedGltf(): ByteArray {
+    private fun minimalRiggedGltf(inverseBindTranslationY: Float = 0f): ByteArray {
         val buf = ByteBuffer.allocate(3 * 12 + 3 * 4 + 3 * 16 + 3 * 2 + 2 * 64).order(ByteOrder.LITTLE_ENDIAN)
         buf.putFloat(0f)
         buf.putFloat(0f)
@@ -154,7 +154,7 @@ class LocalMeshPipelineTest {
                 1f, 0f, 0f, 0f,
                 0f, 1f, 0f, 0f,
                 0f, 0f, 1f, 0f,
-                0f, 0f, 0f, 1f,
+                0f, inverseBindTranslationY, 0f, 1f,
             )
             for (f in id) buf.putFloat(f)
         }
@@ -273,6 +273,43 @@ class LocalMeshPipelineTest {
     }
 
     @Test
+    fun gltfRiggedBasisConversionKeepsInverseBindAlignedWithConvertedVertices() {
+        val bytes = minimalRiggedGltf(inverseBindTranslationY = 2f)
+        val raw = MeshUploadEncoder.parseGltfJson(bytes, "rigged.gltf", convertYUpToZUp = false)
+        val converted = MeshUploadEncoder.parseGltfJson(bytes, "rigged.gltf")
+        val manuallyConverted = MeshUploadEncoder.normalizeModelToZUp(raw, "Y_UP")
+        val rawSkin = requireNotNull(raw.skin)
+        val skin = requireNotNull(converted.skin)
+        val manualSkin = requireNotNull(manuallyConverted.skin)
+        assertEquals(2f, rawSkin.inverseBind.first()[13], 0.0001f)
+        assertEquals(0f, skin.inverseBind.first()[13], 0.0001f)
+        assertEquals(2f, skin.inverseBind.first()[14], 0.0001f)
+        assertEquals(skin.inverseBind.first().toList(), manualSkin.inverseBind.first().toList())
+        assertEquals(converted.submeshes.first().positions.toList(), manuallyConverted.submeshes.first().positions.toList())
+
+        // IBM * converted vertex must agree with the original result expressed in Z-up.
+        val sourceResult = transformPositions(floatArrayOf(1f, 2f, 3f), rawSkin.inverseBind.first())
+        val targetResult = transformPositions(floatArrayOf(1f, -3f, 2f), skin.inverseBind.first())
+        assertEquals(listOf(sourceResult[0], -sourceResult[2], sourceResult[1]), targetResult.toList())
+    }
+
+    @Test
+    fun colladaRiggedUnitAndAxisConversionAppliesToBindShapeAndInverseBind() {
+        val identity = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"
+        val xml = minimalRiggedCollada().toString(Charsets.UTF_8)
+            .replace("<asset><up_axis>Z_UP</up_axis></asset>", """<asset><unit meter="0.5"/><up_axis>Y_UP</up_axis></asset>""")
+            .replace("<bind_shape_matrix>$identity</bind_shape_matrix>", "<bind_shape_matrix>1 0 0 0 0 1 0 4 0 0 1 0 0 0 0 1</bind_shape_matrix>")
+            .replaceFirst("$identity" + 10.toChar(), "1 0 0 0 0 1 0 6 0 0 1 0 0 0 0 1" + 10.toChar())
+        val parsed = MeshUploadEncoder.parseCollada(xml.toByteArray(Charsets.UTF_8), "rigged.dae")
+        val skin = requireNotNull(parsed.skin)
+        assertEquals(0f, skin.bindShape[13], 0.0001f)
+        assertEquals(2f, skin.bindShape[14], 0.0001f)
+        assertEquals(0f, skin.inverseBind.first()[13], 0.0001f)
+        assertEquals(3f, skin.inverseBind.first()[14], 0.0001f)
+        assertTrue(parsed.submeshes.first().positions.asList().chunked(3).any { it[2] == 0.5f })
+    }
+
+    @Test
     fun registrySyntheticUuidNamespaceAndOutboundPacketGuard() {
         val registry = LocalMeshRegistry(maxEntries = 2, maxTotalBytes = 10L * 1024L * 1024L)
         val parsed = MeshUploadEncoder.parseModel(minimalRiggedCollada(), "jacket.dae")
@@ -315,6 +352,133 @@ class LocalMeshPipelineTest {
         val trim = registry.trimMemory(aggressive = true)
         assertTrue(entry.id in trim.evictedMeshIds)
         assertNull(registry.get(entry.id))
+    }
+
+    @Test
+    fun oversizedLocalMeshAdmissionAndReloadPreserveExistingPreviewsAndBindings() {
+        val restored = ArrayList<LocalMeshObjectRestore>()
+        val registry = LocalMeshRegistry(maxEntries = 3, maxTotalBytes = 512L, onEvictedObjects = { restored += it })
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+
+        fun register(name: String, bytes: ByteArray = ByteArray(32)): LocalMeshEntry = registry.register(
+            displayName = name,
+            sourceFileName = "$name.dae",
+            sourceBytes = bytes,
+            decodedLods = decoded,
+            lodTriangleCounts = triangles,
+        ).first
+
+        val first = register("first")
+        val second = register("second")
+        assertTrue(registry.bindObject(11L, first.id, originalSculpt = null))
+        assertTrue(registry.bindObject(12L, second.id, originalSculpt = null))
+        val beforeEntries = registry.activeEntries.value
+        val beforeBindings = registry.activeBindings.value
+        val beforeBytes = registry.totalResidentBytes
+
+        // Old admission protected the oversized new ID and evicted every existing preview.
+        val registration = runCatching { register("oversized", ByteArray(1024)) }
+        assertEquals("Rejected admission must not replace existing previews", beforeEntries, registry.activeEntries.value)
+        assertEquals(beforeBindings, registry.activeBindings.value)
+        assertEquals(beforeBytes, registry.totalResidentBytes)
+        assertTrue(restored.isEmpty())
+        assertTrue(registration.exceptionOrNull() is IllegalArgumentException)
+
+        // Source may individually fit while source plus decoded payload exceeds the budget.
+        assertThrows(IllegalArgumentException::class.java) {
+            val _ = registry.updateInPlace(
+                localMeshId = first.id,
+                sourceBytes = ByteArray(500),
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+                isRigged = false,
+                jointCount = 0,
+                unknownJointCount = 0,
+                boundsSize = floatArrayOf(1f, 1f, 1f),
+            )
+        }
+        assertEquals(beforeEntries, registry.activeEntries.value)
+        assertEquals(beforeBindings, registry.activeBindings.value)
+        assertEquals(beforeBytes, registry.totalResidentBytes)
+        assertTrue(restored.isEmpty())
+        assertEquals(0L, registry.get(first.id)?.contentVersion)
+
+        // A normal reload still keeps the same synthetic identity and binding.
+        val updated = requireNotNull(
+            registry.updateInPlace(
+                localMeshId = first.id,
+                sourceBytes = ByteArray(40),
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+                isRigged = false,
+                jointCount = 0,
+                unknownJointCount = 0,
+                boundsSize = floatArrayOf(1f, 1f, 1f),
+            ),
+        ).first
+        assertEquals(first.id, updated.id)
+        assertEquals(1L, updated.contentVersion)
+        assertEquals(beforeBindings, registry.activeBindings.value)
+        assertNotNull(registry.get(second.id))
+        assertTrue(registry.totalResidentBytes <= registry.maxTotalBytes)
+    }
+
+    @Test
+    fun localMeshBudgetIncludesRetainedCustomLodGeometryAndRigSkinArrays() {
+        val registry = LocalMeshRegistry(maxEntries = 2, maxTotalBytes = 2048L)
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val triangles = mapOf(MeshLodTier.HIGH to 1)
+        val original = registry.register("small", "small.dae", ByteArray(32), decoded, triangles).first
+        val parsed = MeshUploadEncoder.ParsedModel(
+            name = "custom",
+            submeshes = listOf(
+                MeshUploadEncoder.SubmeshInput(
+                    name = "face",
+                    positions = FloatArray(192),
+                    normals = FloatArray(192),
+                    uvs = FloatArray(128),
+                    indices = intArrayOf(0, 1, 2),
+                    skinJoints = IntArray(256),
+                    skinWeights = FloatArray(256),
+                ),
+            ),
+            skin = LlMesh.MeshSkin(listOf("mPelvis"), FloatArray(16), listOf(FloatArray(16)), null, null),
+        )
+        val options = MeshUploadOptions(
+            mediumLod = MeshLodLevelOption(mode = MeshLodSourceMode.LOAD_FROM_FILE, customModel = parsed),
+            skin = parsed.skin,
+        )
+
+        // The custom model alone retains over 4 KiB in arrays, even if its decoded LOD is tiny.
+        val replacement = runCatching {
+            registry.updateInPlace(
+                localMeshId = original.id,
+                decodedLods = decoded,
+                lodTriangleCounts = triangles,
+                uploadOptions = options,
+                isRigged = true,
+                jointCount = 1,
+                unknownJointCount = 0,
+                boundsSize = floatArrayOf(1f, 1f, 1f),
+            )
+        }
+        assertEquals("Rejected custom LOD must not replace the prior entry", original, registry.get(original.id))
+        assertTrue(registry.totalResidentBytes <= registry.maxTotalBytes)
+        assertTrue(replacement.exceptionOrNull() is IllegalArgumentException)
+
+        // A larger budget accounts for the retained model, even when reused by two LOD slots.
+        val roomy = LocalMeshRegistry(maxTotalBytes = 8192L)
+        val withCustom = roomy.register(
+            "custom",
+            "custom.dae",
+            ByteArray(32),
+            decoded,
+            triangles,
+            uploadOptions = options.withLodOption(MeshLodTier.LOW, options.mediumLod),
+        ).first
+        assertTrue(withCustom.residentBytes > 4000L)
+        assertTrue(withCustom.residentBytes <= roomy.maxTotalBytes)
     }
 
     @Test
@@ -448,6 +612,100 @@ class LocalMeshPipelineTest {
             ),
         )
         assertEquals(replacement.contentVersion, session.localMeshes.get(entry.id)?.contentVersion)
+        val refreshedBytes = dae.decodeToString()
+            .replace("0 0 0  1 0 0  0 1 0  0 0 1", "0 0 0  3 0 0  0 1 0  0 0 1")
+            .encodeToByteArray()
+        val refreshed = requireNotNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = refreshedBytes,
+                sourceFileName = "new.dae",
+                sourceUri = null,
+            ),
+        ).first
+        assertEquals("new.dae", refreshed.sourceFileName)
+        assertNull(refreshed.sourceUri)
+        assertEquals("new.dae", refreshed.lodCustomFileNames[MeshLodTier.HIGH])
+        assertEquals("new.dae", refreshed.uploadOptions.highLod.customFileName)
+        assertEquals(3f, refreshed.boundsSize[0], 0.0001f)
+        assertEquals(entry.id, session.scene.get(placeholder)?.sculpt?.assetId)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = byteArrayOf(1, 2),
+                sourceFileName = "broken.glb",
+                sourceUri = "content://mesh/broken",
+            )
+        }
+        assertEquals(refreshed.contentVersion, session.localMeshes.get(entry.id)?.contentVersion)
+        assertEquals("new.dae", session.localMeshes.get(entry.id)?.sourceFileName)
+    }
+
+    @Test
+    fun canonicalMaterialFaceMergeRetainsEveryVertexSkinTuple() {
+        val original = MeshUploadEncoder.parseModel(minimalRiggedGltf(), "rigged.gltf").submeshes.single()
+        val second = original.copy(
+            name = "second",
+            skinJoints = IntArray(requireNotNull(original.skinJoints).size) { 1 },
+            skinWeights = FloatArray(requireNotNull(original.skinWeights).size) { if (it % 4 == 0) 1f else 0f },
+        )
+        val merged = MeshUploadEncoder.groupSubmeshesByMaterial(listOf(original, second)).single()
+        assertEquals(original.positions.size * 2, merged.positions.size)
+        assertTrue((requireNotNull(original.skinJoints) + requireNotNull(second.skinJoints)).contentEquals(merged.skinJoints))
+        assertTrue((requireNotNull(original.skinWeights) + requireNotNull(second.skinWeights)).contentEquals(merged.skinWeights))
+        assertEquals(original.indices.size + second.indices.size, merged.indices.size)
+    }
+
+    @Test
+    fun highSourceReplacementAndReloadKeepIdentityAndRejectStaleWatcher() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(http = fakeHttp(), scope = scope)
+        val oldBytes = minimalRiggedGltf()
+        val oldParsed = MeshUploadEncoder.parseModel(oldBytes, "old.gltf")
+        val encoded = MeshUploadEncoder.encodeMultiLodPackage(oldParsed)
+        val (entry, _) = session.localMeshes.register(
+            displayName = "preview",
+            sourceFileName = "old.gltf",
+            sourceBytes = oldBytes,
+            decodedLods = MeshUploadEncoder.decodeAllLods(encoded.llMeshBytes),
+            lodTriangleCounts = mapOf(MeshLodTier.HIGH to encoded.highTriangles),
+            sourceUri = "content://mesh/old",
+            lastModifiedMs = 123L,
+        )
+        val placeholder = requireNotNull(session.rezLocalMeshPlaceholder(entry.id))
+        val dae = minimalRiggedCollada()
+        val parsed = MeshUploadEncoder.parseModel(dae, "replacement.dae")
+        val replacement = requireNotNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = dae,
+                customLodModels = mapOf(MeshLodTier.HIGH to ("replacement.dae" to parsed)),
+                sourceFileName = "replacement.dae",
+                sourceUri = "content://mesh/replacement",
+            ),
+        ).first
+        assertEquals(entry.id, replacement.id)
+        assertEquals("replacement.dae", replacement.sourceFileName)
+        assertEquals("content://mesh/replacement", replacement.sourceUri)
+        assertNull(replacement.lastModifiedMs)
+        assertTrue(dae.contentEquals(replacement.sourceBytes))
+        assertEquals("replacement.dae", replacement.lodCustomFileNames[MeshLodTier.HIGH])
+        assertEquals(entry.id, session.scene.get(placeholder)?.sculpt?.assetId)
+
+        // A previously scheduled auto-reload from the old URI must not undo the replacement.
+        assertNull(
+            session.reloadLocalMesh(
+                localMeshId = entry.id,
+                sourceBytes = oldBytes,
+                sourceFileName = "old.gltf",
+                sourceUri = "content://mesh/old",
+                expectedContentVersion = entry.contentVersion,
+            ),
+        )
+        assertEquals(replacement.contentVersion, session.localMeshes.get(entry.id)?.contentVersion)
+
+        // Explicit reload from a differently named source must also replace cached HIGH geometry.
         val refreshedBytes = dae.decodeToString()
             .replace("0 0 0  1 0 0  0 1 0  0 0 1", "0 0 0  3 0 0  0 1 0  0 0 1")
             .encodeToByteArray()

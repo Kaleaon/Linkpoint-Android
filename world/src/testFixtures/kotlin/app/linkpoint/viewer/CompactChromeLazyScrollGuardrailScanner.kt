@@ -48,11 +48,11 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     private val EXCLUDED_INFRA_FILES = setOf(
         "CompactChromeScrollContract.kt",
+        "StatePrimitives.kt",
         "ThemedToolChrome.kt",
         "ThemedBottomSheet.kt",
         "ThemedDialog.kt",
         "ThemedDialogsAndMenus.kt",
-        "StatePrimitives.kt",
     )
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()

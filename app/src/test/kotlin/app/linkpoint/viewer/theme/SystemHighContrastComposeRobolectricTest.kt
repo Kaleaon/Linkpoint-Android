@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.MinimapRadarContrastColors
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.CrtScanlineOverlay
@@ -24,6 +26,8 @@ import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.rememberMinimapRadarContrastColors
+import app.linkpoint.viewer.ui.resolveMinimapRadarContrastColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -155,6 +159,40 @@ class SystemHighContrastComposeRobolectricTest {
         assertEquals("LocalLinkpoint.trackOutline must restore standard when high contrast turns off", expectedStandardExtra.trackOutline, restoredExtra.trackOutline)
         assertEquals("LocalLinkpoint.ok must restore standard when high contrast turns off", expectedStandardExtra.ok, restoredExtra.ok)
         assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens.disabledAlpha, 0.0001f)
+    }
+
+    @Test
+    fun minimapRadarUsesReactiveEffectiveContrastEvenWhenPaletteIsUnchanged() {
+        var highContrastOverride by mutableStateOf<Boolean?>(false)
+        val palette = Palettes.byKey("aero")
+        val layout = LayoutPacks.DEFAULT
+        val scheme = buildLinkpointColorScheme(palette, layout).copy(
+            primary = Color(0xFF909090),
+            tertiary = Color(0xFF909090),
+            surfaceContainerLow = Color.White,
+        )
+        val extra = buildLinkpointExtraColors(palette, layout, scheme = scheme)
+        val mapPalette = extra.mapCartographicPalette()
+        val ordinary = resolveMinimapRadarContrastColors(scheme, extra, mapPalette, highContrast = false)
+        val high = resolveMinimapRadarContrastColors(scheme, extra, mapPalette, highContrast = true)
+        assertTrue("Fixture must require stronger foreground contrast", ordinary.fovConeOutlineColor != high.fovConeOutlineColor)
+        var observed: MinimapRadarContrastColors? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = layout, highContrastOverride = highContrastOverride) {
+                // Keep all color arguments constant to verify the contrast setting itself invalidates the cache.
+                observed = rememberMinimapRadarContrastColors(scheme, extra, mapPalette)
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(ordinary, observed)
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertEquals(high, observed)
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertEquals(ordinary, observed)
     }
 
     @Test

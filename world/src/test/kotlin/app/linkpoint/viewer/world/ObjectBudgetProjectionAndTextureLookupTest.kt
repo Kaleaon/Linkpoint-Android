@@ -186,17 +186,18 @@ class ObjectBudgetProjectionAndTextureLookupTest {
             )
         }
         val farId = 999L
+        val farFullId = UUID.randomUUID()
         scene.putForTest(
             SimObject(
                 localId = farId,
-                fullId = UUID.randomUUID(),
+                fullId = farFullId,
                 pcode = PCode.PRIM,
                 position = Vec3(140f, 0f, 1.5f),
             ),
         )
         badges[farId] = ObjectBudgetBadgeData(
             localId = farId,
-            fullId = null,
+            fullId = farFullId,
             objectName = "Far Object",
             metric = ParcelBudgetMetric.LAND_IMPACT,
             metricValueText = "99 LI",

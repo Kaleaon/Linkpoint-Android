@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1149,7 +1145,7 @@ private fun OutfitsSavedSubView(
                             label = stringResource(
                                 if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                             ),
-                            icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                            icon = if (gridViewMode) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                             accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
                             onClick = { gridViewMode = !gridViewMode },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
@@ -1721,7 +1717,7 @@ private fun OutfitsWornSubView(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.HealthAndSafety,
+                            imageVector = LinkpointIcons.Status.HealthSafety,
                             contentDescription = null,
                             tint = cs.primary,
                         )
@@ -1765,7 +1761,7 @@ private fun OutfitsWornSubView(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.HealthAndSafety,
+                                imageVector = LinkpointIcons.Status.HealthSafety,
                                 contentDescription = null,
                                 tint = cs.primary,
                             )
@@ -2148,7 +2144,7 @@ private fun CurrentlyWornHeaderSection(
         ) {
             ThemedChip(
                 label = stringResource(R.string.outfits_arc_sort),
-                icon = Icons.AutoMirrored.Filled.Sort,
+                icon = LinkpointIcons.Action.Sort,
                 selected = sortWornByArc,
                 enabled = canSortByArc,
                 accessibilityLabel = stringResource(R.string.outfits_arc_sort_cd),

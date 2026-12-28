@@ -81,7 +81,6 @@ class ProxySettingsUiRobolectricTest {
                         layoutKey = "default",
                         appLanguageTag = "",
                         onOpenLanguagePicker = {},
-                        onOpenSound = {},
                         onOpenAppearance = {},
                         onOpenSettings = {},
                     )
