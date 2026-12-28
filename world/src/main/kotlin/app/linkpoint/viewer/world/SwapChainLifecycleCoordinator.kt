@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Coordinates Filament `SwapChain` creation, bounded-flush teardown, and deferred reclamation
  * so `SurfaceHolder.Callback.surfaceDestroyed` never blocks the Android main thread past the
@@ -30,6 +32,7 @@ class SwapChainLifecycleCoordinator<T : Any>(
     private val surfaceDestroyFlushTimeoutNanos: Long = DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
     private val probeFlushTimeoutNanos: Long = DEFAULT_PROBE_FLUSH_TIMEOUT_NS,
     private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS,
+    private val onCreateFailure: (Throwable) -> Unit = {},
 ) {
     var windowSwapChain: T? = null
         private set
@@ -99,14 +102,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingWindowCreate = null
-            return createWindowSwapChain()?.also { windowSwapChain = it }
+            return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
         }
         if (pendingWindowCreate != null || hasPendingDestroy) {
             pendingWindowCreate = createWindowSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return windowSwapChain
         }
-        return createWindowSwapChain()?.also { windowSwapChain = it }
+        return invokeCreateSafely(createWindowSwapChain)?.also { windowSwapChain = it }
     }
 
     /**
@@ -149,14 +152,14 @@ class SwapChainLifecycleCoordinator<T : Any>(
                 return null
             }
             pendingExternalCreate = null
-            return createExternalSwapChain()?.also { externalSwapChain = it }
+            return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
         }
         if (pendingExternalCreate != null || hasPendingDestroy) {
             pendingExternalCreate = createExternalSwapChain
             val _ = drainPending(probeFlushTimeoutNanos)
             return externalSwapChain
         }
-        return createExternalSwapChain()?.also { externalSwapChain = it }
+        return invokeCreateSafely(createExternalSwapChain)?.also { externalSwapChain = it }
     }
 
     /**
@@ -286,16 +289,25 @@ class SwapChainLifecycleCoordinator<T : Any>(
         if (windowCreate != null) {
             pendingWindowCreate = null
             if (windowSwapChain == null) {
-                windowSwapChain = windowCreate()
+                windowSwapChain = invokeCreateSafely(windowCreate)
             }
         }
         val externalCreate = pendingExternalCreate
         if (externalCreate != null) {
             pendingExternalCreate = null
             if (externalSwapChain == null) {
-                externalSwapChain = externalCreate()
+                externalSwapChain = invokeCreateSafely(externalCreate)
             }
         }
+    }
+
+    private fun invokeCreateSafely(create: () -> T?): T? = try {
+        create()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        onCreateFailure(t)
+        null
     }
 
     private fun retireSwapChain(sc: T, flushTimeoutNanos: Long): Boolean {
@@ -602,6 +614,8 @@ internal inline fun <T : Any> createSwapChainGuarded(
     if (isDestroyed || !isSurfaceValid) return null
     return try {
         create()
+    } catch (ce: CancellationException) {
+        throw ce
     } catch (t: Throwable) {
         onFailure(t)
         null

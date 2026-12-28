@@ -34,6 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -632,8 +634,8 @@ class PersistentConnectionTest {
     }
 
     @Test
-    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runBlocking {
-        val sc = scope()
+    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val clockMs = AtomicLong(100_000L)
         val controller = AutoReconnectController(
@@ -660,7 +662,11 @@ class PersistentConnectionTest {
                     shouldContinue = { true },
                     attemptReconnect = { attempt ->
                         clockMs.set(200_000L + attempt * 10_000L)
-                        if (attempt < 3) ReconnectAttemptResult.RETRY else ReconnectAttemptResult.CONNECTED
+                        if (attempt < 3) {
+                            ReconnectAttemptResult.RETRY
+                        } else {
+                            ReconnectAttemptResult.CONNECTED
+                        }
                     },
                 ),
             )

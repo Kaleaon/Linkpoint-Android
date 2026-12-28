@@ -38,6 +38,7 @@ class HeadingSemanticsContractTest {
         val files = when (file.name) {
             "MapScreen.kt" -> listOf(
                 file,
+                File(file.parentFile, "MapInspectorUi.kt"),
                 File(file.parentFile, "MapInspectorTeleportHeader.kt"),
             )
 
