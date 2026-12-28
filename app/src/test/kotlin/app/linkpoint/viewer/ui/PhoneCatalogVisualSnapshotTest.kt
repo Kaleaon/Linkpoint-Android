@@ -356,7 +356,7 @@ class PhoneCatalogVisualSnapshotTest {
 
     private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
         val entries = CatalogScreenRegistry.CATALOG_ENTRIES
-        assertTrue("Expected 46 catalog screens in registry, got ${entries.size}", entries.size == 46)
+        CatalogVisualSnapshotSpec.assertRegistryContract()
         captureEntries(entries = entries, config = config)
     }
 

@@ -75,6 +75,9 @@ class PrivacyShieldComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_labels").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val shieldSwitch = composeRule.onNodeWithTag("quick_prefs_privacy_shield")
         val hoverTextSwitch = composeRule.onNodeWithTag("quick_prefs_hover_text")
         val nameplatesSwitch = composeRule.onNodeWithTag("quick_prefs_avatar_nameplates")

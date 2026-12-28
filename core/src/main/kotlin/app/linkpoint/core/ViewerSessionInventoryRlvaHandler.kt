@@ -221,7 +221,7 @@ internal data class UdpInventoryCreationOutcome(
     val elapsedMs: Long,
     val pollAttempts: Int,
     val retriesSent: Int,
-    val lastFolderFetchError: Throwable? = null,
+    val lastFolderFetchErrorType: String? = null,
     val targetFolderItemCount: Int = 0,
     val filteredCandidateCount: Int = 0,
     val observedDeliveryEvents: Int = 0,
@@ -235,11 +235,12 @@ internal data class UdpInventoryCreationOutcome(
         append(", candidates=").append(filteredCandidateCount)
         append(", deliveryEvents=").append(observedDeliveryEvents)
         append(", fetchTransport=").append(fetchTransport)
-        lastFolderFetchError?.let { err ->
-            val detail = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
-            append(", lastFolderFetchError=").append(err::class.java.simpleName).append(": ").append(detail)
+        lastFolderFetchErrorType?.let { errorType ->
+            append(", lastFolderFetchError=").append(errorType)
         }
     }
+
+    fun sanitizedFolderFetchCause(): java.io.IOException? = lastFolderFetchErrorType?.let { java.io.IOException("Inventory folder fetch failed ($it)") }
 }
 
 internal fun ViewerSession.matchCreatedInventoryCandidate(
@@ -250,6 +251,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
+    folderId: UUID,
+    ownerId: UUID,
 ): InventoryItem? = matchCreatedInventoryCandidateInternal(
     items = items,
     beforeIds = beforeIds,
@@ -258,6 +261,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType = wearableType,
     name = name,
     rejectNullItemId = rejectNullItemId,
+    folderId = folderId,
+    ownerId = ownerId,
 )
 
 internal suspend fun ViewerSession.createInventoryItemViaUdp(
@@ -351,7 +356,7 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     )
     val finalItem = outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create notecard \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
     if (bodyText.isNotEmpty() || resolvedEmbeddedBlock != null) {
         val newAsset = saveNotecardText(
@@ -406,7 +411,7 @@ internal suspend fun ViewerSession.createScriptAsyncImpl(
     )
     return outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create script \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
 }
 
