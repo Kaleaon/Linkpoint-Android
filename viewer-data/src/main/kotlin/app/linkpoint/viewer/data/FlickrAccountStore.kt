@@ -3,7 +3,9 @@ package app.linkpoint.viewer.data
 import androidx.core.content.edit
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
+import app.linkpoint.core.net.FlickrRequestToken
 import app.linkpoint.core.net.FlickrSafetyLevel
+import app.linkpoint.core.net.FlickrSnapshotClient
 
 /** Saved Flickr account identity and encrypted OAuth 1.0a token pair. */
 data class SavedFlickrAccount(
@@ -39,6 +41,20 @@ object FlickrAccountStore {
 
     /** Keystore-encrypted Flickr OAuth 1.0a access token secret. Never stored in plaintext or exported. */
     const val KEY_ACCESS_TOKEN_SECRET: String = "flickr_oauth_access_token_secret"
+
+    /** Keystore-encrypted in-flight Flickr OAuth 1.0a request token. Never stored in plaintext or exported. */
+    const val KEY_PENDING_REQUEST_TOKEN: String = "flickr_oauth_pending_request_token"
+
+    /** Keystore-encrypted in-flight Flickr OAuth 1.0a request token secret. Never stored in plaintext or exported. */
+    const val KEY_PENDING_REQUEST_TOKEN_SECRET: String = "flickr_oauth_pending_request_token_secret"
+
+    /** Epoch millis when the pending Flickr OAuth 1.0a request token was saved. Excluded from backups. */
+    const val KEY_PENDING_REQUEST_TOKEN_TS: String = "flickr_oauth_pending_request_token_ts"
+
+    /** Maximum lifetime of a persisted pending Flickr OAuth 1.0a request token (30 minutes). */
+    const val PENDING_REQUEST_TOKEN_TTL_MS: Long = 30L * 60L * 1000L
+
+    private val pendingTokenLock = Any()
 
     /** Keystore-encrypted user-supplied Flickr API consumer key. Never stored in plaintext or exported. */
     const val KEY_CONSUMER_KEY: String = "flickr_oauth_consumer_key"
@@ -89,6 +105,7 @@ object FlickrAccountStore {
                 remove(KEY_USER_NSID)
             }
         }
+        clearPendingRequestToken(prefs)
         return SavedFlickrAccount(
             accessToken = cleanToken,
             accessTokenSecret = cleanSecret,
@@ -104,6 +121,90 @@ object FlickrAccountStore {
             remove(KEY_USERNAME)
             remove(KEY_USER_NSID)
         }
+        clearPendingRequestToken(prefs)
+    }
+
+    fun savePendingRequestToken(
+        prefs: Prefs,
+        requestToken: FlickrRequestToken,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(pendingTokenLock) {
+            val cleanToken = requestToken.token.trim()
+            val cleanSecret = requestToken.tokenSecret.trim()
+            if (cleanToken.isEmpty() || cleanSecret.isEmpty()) {
+                clearPendingRequestTokenLocked(prefs)
+                return
+            }
+            prefs.secrets.put(KEY_PENDING_REQUEST_TOKEN, cleanToken)
+            prefs.secrets.put(KEY_PENDING_REQUEST_TOKEN_SECRET, cleanSecret)
+            prefs.sp.edit { putLong(KEY_PENDING_REQUEST_TOKEN_TS, nowMs) }
+        }
+    }
+
+    fun loadPendingRequestToken(
+        prefs: Prefs,
+        nowMs: Long = System.currentTimeMillis(),
+    ): FlickrRequestToken? = synchronized(pendingTokenLock) {
+        loadPendingRequestTokenLocked(prefs, nowMs)
+    }
+
+    fun clearPendingRequestToken(prefs: Prefs) {
+        synchronized(pendingTokenLock) {
+            clearPendingRequestTokenLocked(prefs)
+        }
+    }
+
+    /**
+     * Atomically loads and clears the persisted pending request token when it is unexpired and
+     * matches [expectedToken]. Prevents duplicate token exchanges when cold-start callback
+     * completion races with UI composition.
+     */
+    fun claimPendingRequestToken(
+        prefs: Prefs,
+        expectedToken: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): FlickrRequestToken? = synchronized(pendingTokenLock) {
+        val cleanExpected = expectedToken.trim()
+        if (cleanExpected.isEmpty()) return null
+        val pending = loadPendingRequestTokenLocked(prefs, nowMs) ?: return null
+        if (pending.token != cleanExpected) return null
+        clearPendingRequestTokenLocked(prefs)
+        pending
+    }
+
+    private fun loadPendingRequestTokenLocked(
+        prefs: Prefs,
+        nowMs: Long,
+    ): FlickrRequestToken? {
+        val token = prefs.secrets.get(KEY_PENDING_REQUEST_TOKEN).trim()
+        val secret = prefs.secrets.get(KEY_PENDING_REQUEST_TOKEN_SECRET).trim()
+        if (token.isEmpty() || secret.isEmpty()) {
+            if (prefs.secrets.contains(KEY_PENDING_REQUEST_TOKEN) ||
+                prefs.secrets.contains(KEY_PENDING_REQUEST_TOKEN_SECRET) ||
+                prefs.sp.contains(KEY_PENDING_REQUEST_TOKEN_TS)
+            ) {
+                clearPendingRequestTokenLocked(prefs)
+            }
+            return null
+        }
+        val savedAt = prefs.sp.getLong(KEY_PENDING_REQUEST_TOKEN_TS, 0L)
+        if (savedAt <= 0L || nowMs - savedAt > PENDING_REQUEST_TOKEN_TTL_MS) {
+            clearPendingRequestTokenLocked(prefs)
+            return null
+        }
+        val authorizeUrl = runCatching { FlickrSnapshotClient.buildAuthorizeUrl(token) }.getOrDefault("")
+        return FlickrRequestToken(
+            token = token,
+            tokenSecret = secret,
+            authorizeUrl = authorizeUrl,
+        )
+    }
+
+    private fun clearPendingRequestTokenLocked(prefs: Prefs) {
+        prefs.secrets.remove(KEY_PENDING_REQUEST_TOKEN)
+        prefs.secrets.remove(KEY_PENDING_REQUEST_TOKEN_SECRET)
+        prefs.sp.edit { remove(KEY_PENDING_REQUEST_TOKEN_TS) }
     }
 
     fun loadCustomConsumerCredentials(prefs: Prefs): FlickrConsumerCredentials? {

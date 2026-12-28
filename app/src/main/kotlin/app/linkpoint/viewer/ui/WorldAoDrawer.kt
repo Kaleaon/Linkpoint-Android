@@ -663,7 +663,7 @@ fun WorldAoDrawer(
                     state = animPickerState,
                     modifier = Modifier.fillMaxWidth(),
                     loadingLabel = loadingAnimsMsg,
-                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    loadingLayout = LinkpointLoadingLayout.Block,
                     emptyMessage = stringResource(R.string.world_world_ao_no_loaded_animations_found_browse),
                     emptyAction = if (animFolder != null) {
                         {
@@ -789,7 +789,7 @@ fun WorldAoDrawer(
                     state = notecardPickerState,
                     modifier = Modifier.fillMaxWidth(),
                     loadingLabel = loadingNotecardsMsg,
-                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    loadingLayout = LinkpointLoadingLayout.Block,
                     emptyMessage = stringResource(R.string.world_world_ao_no_loaded_notecards_found),
                     emptyAction = if (notecardFolder != null) {
                         {

@@ -24,9 +24,13 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -37,7 +41,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -211,11 +214,19 @@ internal fun ParcelObjectsSection(
     }
 
     if (objectOwners.isEmpty()) {
-        Text(
-            text = stringResource(R.string.settings_parcel_admin_no_object_owners),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.linkpointPoliteStatus(),
+        LinkpointStateBlock(
+            kind = StateBlockKind.EMPTY,
+            surface = StateBlockSurface.INLINE,
+            icon = LinkpointIcons.World.Object3d,
+            title = stringResource(R.string.settings_parcel_admin_no_object_owners_title),
+            message = stringResource(R.string.settings_parcel_admin_no_object_owners),
+            actionLabel = stringResource(R.string.settings_parcel_admin_refresh_owners),
+            onAction = onRefreshOwners,
+            scrollable = false,
+            primaryActionTestTag = "parcel_owners_empty_refresh",
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("parcel_owners_empty"),
         )
     } else {
         for (owner in objectOwners) {

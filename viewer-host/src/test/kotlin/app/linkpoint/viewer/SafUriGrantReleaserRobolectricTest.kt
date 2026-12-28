@@ -651,8 +651,16 @@ class SafUriGrantReleaserRobolectricTest {
 
             host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
 
+            val expectedConstrainedBytes = minOf(
+                LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+                host.memoryBudgetProfile.localMeshCacheBytes,
+            )
             assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.maxEntries)
-            assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES, host.session.localMeshes.maxTotalBytes)
+            assertEquals(expectedConstrainedBytes, host.session.localMeshes.maxTotalBytes)
+            assertTrue(
+                "Reclassified constrained local mesh budget must stay <= 16 MiB",
+                host.session.localMeshes.maxTotalBytes <= LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            )
             assertEquals(LocalMeshRegistry.CONSTRAINED_MAX_ENTRIES, host.session.localMeshes.size)
             assertEquals(listOf(entries[0].id, entries[1].id), evictedGpuMeshes)
             assertEquals(originalSculpt, host.session.scene.get(500L)?.sculpt)
@@ -751,5 +759,41 @@ class SafUriGrantReleaserRobolectricTest {
             )
         }
         assertEquals(1024L, reloadEx.maxBytes)
+    }
+
+    @Test
+    fun startupAndApplyRenderMemoryBudgetClampLocalMeshesToMemoryBudgetProfile() {
+        val host = createHost("saf_mesh_budget_sync_test")
+        val initialTierBudget = LocalMeshRegistry.budgetForTier(host.deviceTier)
+        val expectedStartupBytes = minOf(
+            initialTierBudget.maxTotalBytes,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(expectedStartupBytes, host.session.localMeshes.maxTotalBytes)
+
+        // Manually inflate localMeshes beyond the profile and verify applyRenderMemoryBudget clamps it back.
+        val _ = host.session.localMeshes.updateBudget(
+            maxEntries = LocalMeshRegistry.DEFAULT_MAX_ENTRIES,
+            maxTotalBytes = LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES * 2L,
+        )
+        host.applyRenderMemoryBudget(host.vramBudgetMb.value)
+        val expectedAfterBudgetBytes = minOf(
+            LocalMeshRegistry.budgetForTier(host.deviceTier).maxTotalBytes,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(expectedAfterBudgetBytes, host.session.localMeshes.maxTotalBytes)
+
+        // Reclassifying to CONSTRAINED must recompute memoryBudgetProfile before syncing localMeshes.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        val expectedAfterReclassifyBytes = minOf(
+            LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            host.memoryBudgetProfile.localMeshCacheBytes,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfile.deviceTier)
+        assertEquals(expectedAfterReclassifyBytes, host.session.localMeshes.maxTotalBytes)
+        assertTrue(
+            "CONSTRAINED profile localMeshCacheBytes must scale below legacy 16 MiB hardcoded cap",
+            host.memoryBudgetProfile.localMeshCacheBytes < LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+        )
     }
 }

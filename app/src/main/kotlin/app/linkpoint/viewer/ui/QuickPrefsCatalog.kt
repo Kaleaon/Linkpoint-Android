@@ -183,6 +183,31 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "max_non_impostor_avatars",
+            titleRes = R.string.settings_graphics_max_non_impostor_avatars_label,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = MAX_NON_IMPOSTOR_SLIDER_MIN,
+                defaultMax = MAX_NON_IMPOSTOR_SLIDER_MAX,
+                defaultStep = 1f,
+                unit = SliderValueUnit.INTEGER,
+                readValue = { host ->
+                    val v by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+                    maxNonImpostorAvatarsToSliderValue(v)
+                },
+                writeValue = { host, value ->
+                    host.setMaxNonImpostorAvatars(sliderValueToMaxNonImpostorAvatars(value))
+                },
+                valueFormatter = { value, locale ->
+                    when (val mapped = sliderValueToMaxNonImpostorAvatars(value)) {
+                        app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
+                        app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
+                        else -> LocaleFormatters.formatInteger(mapped, locale)
+                    }
+                },
+                rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
+            ),
+        ),
+        catalogEntry(
             prefKey = "show_hover_text",
             titleRes = R.string.world_quick_prefs_hover_text,
             control = QuickPrefsControlSpec.Toggle(

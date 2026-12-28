@@ -228,6 +228,7 @@
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_empty_title">No friends to invite</string>
     <string name="event_ready_kit_friends_label">Friends to Invite</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
     <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
@@ -1627,6 +1628,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
+    <string name="shell_help_no_support_links_title">No support links</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>

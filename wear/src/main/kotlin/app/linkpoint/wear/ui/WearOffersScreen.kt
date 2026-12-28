@@ -270,6 +270,7 @@ internal fun WearOffersScreen(
     }
 
     val offer = confirmOffer
+    // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
     BackHandler(enabled = offer != null) {
         pendingConfirmOfferId = null
     }
