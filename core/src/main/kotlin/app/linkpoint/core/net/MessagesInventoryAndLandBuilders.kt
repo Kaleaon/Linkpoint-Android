@@ -480,6 +480,13 @@ internal fun Messages.parcelObjectOwnersRequestImpl(agentId: UUID, sessionId: UU
     zeroCoded = true,
 )
 
+internal fun Messages.parcelDwellRequestImpl(agentId: UUID, sessionId: UUID, localId: Int, parcelId: UUID) = Outgoing(
+    Msg.ParcelDwellRequest,
+    agentData(agentId, sessionId).s32(localId).uuid(parcelId).toByteArray(),
+    reliable = true,
+    zeroCoded = false,
+)
+
 internal fun Messages.parcelSetOtherCleanTimeImpl(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = Outgoing(
     Msg.ParcelSetOtherCleanTime,
     agentData(agentId, sessionId).s32(localId).s32(otherCleanTime.coerceAtLeast(0)).toByteArray(),
@@ -994,6 +1001,36 @@ internal fun Messages.objectDuplicateImpl(
     return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
 }
 
+internal fun Messages.objectDuplicateOnRayImpl(
+    agentId: UUID,
+    sessionId: UUID,
+    localIds: List<Long>,
+    rayStart: Vec3,
+    rayEnd: Vec3,
+    groupId: UUID,
+    bypassRaycast: Boolean,
+    rayEndIsIntersection: Boolean,
+    copyCenters: Boolean,
+    copyRotates: Boolean,
+    rayTargetId: UUID,
+    dupFlags: Long,
+): Outgoing {
+    require(localIds.size in 1..255) { "ObjectDuplicateOnRay requires between 1 and 255 localIds" }
+    val w = agentData(agentId, sessionId)
+        .uuid(groupId)
+        .vec3(rayStart.x, rayStart.y, rayStart.z)
+        .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
+        .bool(bypassRaycast)
+        .bool(rayEndIsIntersection)
+        .bool(copyCenters)
+        .bool(copyRotates)
+        .uuid(rayTargetId)
+        .u32(dupFlags)
+        .u8(localIds.size)
+    localIds.forEach { w.u32(it) }
+    return Outgoing(Msg.ObjectDuplicateOnRay, w.toByteArray(), reliable = true, zeroCoded = true)
+}
+
 internal fun Messages.objectLinkImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
     require(localIds.size in 2..255) { "ObjectLink requires between 2 and 255 localIds" }
     val w = agentData(agentId, sessionId).u8(localIds.size)
@@ -1179,7 +1216,9 @@ internal fun Messages.updateTaskInventoryImpl(
     localId: Long,
     item: TaskInventoryItem,
     nextOwnerMask: Long,
-    key: Int,
+    groupMask: Long = item.groupMask,
+    everyoneMask: Long = item.everyoneMask,
+    key: Int = 0,
 ): Outgoing {
     val effectiveCreator = item.creatorId?.takeIf { it != NULL_UUID } ?: agentId
     val effectiveGroup = item.groupId?.takeIf { it != NULL_UUID } ?: NULL_UUID
@@ -1199,8 +1238,8 @@ internal fun Messages.updateTaskInventoryImpl(
         groupId = effectiveGroup,
         baseMask = item.baseMask,
         ownerMask = item.ownerMask,
-        everyoneMask = item.everyoneMask,
-        groupMask = item.groupMask,
+        everyoneMask = everyoneMask,
+        groupMask = groupMask,
         nextOwnerMask = nextOwnerMask,
         assetId = effectiveAssetId,
         assetType = item.assetType,
@@ -1222,8 +1261,8 @@ internal fun Messages.updateTaskInventoryImpl(
         .uuid(effectiveGroup)
         .u32(item.baseMask and 0xFFFFFFFFL)
         .u32(item.ownerMask and 0xFFFFFFFFL)
-        .u32(item.groupMask and 0xFFFFFFFFL)
-        .u32(item.everyoneMask and 0xFFFFFFFFL)
+        .u32(groupMask and 0xFFFFFFFFL)
+        .u32(everyoneMask and 0xFFFFFFFFL)
         .u32(nextOwnerMask and 0xFFFFFFFFL)
         .bool(item.groupOwned)
         .uuid(NULL_UUID) // TransactionID (NULL_UUID for existing inventory items)

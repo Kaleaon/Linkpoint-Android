@@ -17,9 +17,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -711,7 +708,7 @@ class WornWearablesStoreTest {
             )
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         WearablesFakeSim().use { sim ->
             val session = createTestViewerSession(
                 scope = scope,
@@ -851,5 +848,90 @@ class WornWearablesStoreTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun applyServerUpdateSuppressesUnchangedSyncsAfterInitialAndRegionSync() {
+        val store = WornWearablesStore()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+        val shirtA = wearable(WearableType.SHIRT, "Shirt A")
+        val shirtB = wearable(WearableType.SHIRT, "Shirt B")
+        val shape = WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId, "Shape")
+
+        // 1. Initial connected AgentWearablesUpdate always triggers legacy sync.
+        val initialTriggered = store.applyServerUpdate(serialNum = 1L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(shape),
+                WearableType.SHIRT to listOf(shirtA, shirtB),
+            )
+        }
+        assertTrue("Initial connected AgentWearablesUpdate must trigger legacy sync", initialTriggered)
+
+        // 2. Identical update with same or newer serial must NOT trigger legacy sync.
+        val sameSerialTriggered = store.applyServerUpdate(serialNum = 1L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(shape),
+                WearableType.SHIRT to listOf(shirtA, shirtB),
+            )
+        }
+        assertFalse("Unchanged AgentWearablesUpdate with same serial must not trigger legacy sync", sameSerialTriggered)
+
+        val higherSerialUnchanged = store.applyServerUpdate(serialNum = 2L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(shape),
+                WearableType.SHIRT to listOf(shirtA, shirtB),
+            )
+        }
+        assertFalse("Unchanged AgentWearablesUpdate with higher serial must not trigger legacy sync", higherSerialUnchanged)
+        assertEquals("Serial must still advance for accepted unchanged update", 3L, store.currentSerial())
+
+        // 3. Cosmetic display-name resolution alone must update the snapshot without triggering a rebake.
+        val renamedShape = shape.copy(name = "Resolved Shape Name")
+        val nameOnlyTriggered = store.applyServerUpdate(serialNum = 3L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(renamedShape),
+                WearableType.SHIRT to listOf(shirtA, shirtB),
+            )
+        }
+        assertFalse("Name-only wearable update must not trigger legacy sync", nameOnlyTriggered)
+        assertEquals("Resolved Shape Name", store.wornWearables.value[WearableType.SHAPE]?.single()?.name)
+
+        // 4. Reordering stackable layers IS an appearance-relevant change and must trigger legacy sync.
+        val reorderTriggered = store.applyServerUpdate(serialNum = 4L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(renamedShape),
+                WearableType.SHIRT to listOf(shirtB, shirtA),
+            )
+        }
+        assertTrue("Stackable layer reorder must trigger legacy sync", reorderTriggered)
+
+        // 5. Asset ID change must trigger legacy sync.
+        val updatedShape = renamedShape.copy(assetId = UUID.randomUUID())
+        val assetChangedTriggered = store.applyServerUpdate(serialNum = 5L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(updatedShape),
+                WearableType.SHIRT to listOf(shirtB, shirtA),
+            )
+        }
+        assertTrue("Wearable assetId change must trigger legacy sync", assetChangedTriggered)
+
+        // 6. Region change re-arms initial sync so even an identical wearable list triggers once.
+        store.resetServerSerialForRegionChange()
+        val regionInitialTriggered = store.applyServerUpdate(serialNum = 1L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(updatedShape),
+                WearableType.SHIRT to listOf(shirtB, shirtA),
+            )
+        }
+        assertTrue("First AgentWearablesUpdate after region change must trigger legacy sync", regionInitialTriggered)
+
+        val postRegionUnchanged = store.applyServerUpdate(serialNum = 2L, isCircuitConnected = true) {
+            mapOf(
+                WearableType.SHAPE to listOf(updatedShape),
+                WearableType.SHIRT to listOf(shirtB, shirtA),
+            )
+        }
+        assertFalse("Subsequent unchanged update in new region must not trigger legacy sync", postRegionUnchanged)
     }
 }

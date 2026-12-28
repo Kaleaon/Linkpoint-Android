@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +42,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -57,15 +53,21 @@ import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.components.AudioBackHandler
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
@@ -138,8 +140,17 @@ fun VisualLensCropOverlay(
         latestCrop = updated
         onCropChange(updated)
     }
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentPlayCancelInteractionSound by rememberUpdatedState(playCancelInteractionSound)
     val currentOnConfirmScan by rememberUpdatedState(onConfirmScan)
     val currentOnCancel by rememberUpdatedState(onCancel)
+    fun cancelWithAudio(performUiAudio: (UiInteractionSound) -> Unit = currentPerformUiAudio) {
+        if (currentPlayCancelInteractionSound) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        currentOnCancel()
+    }
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
     RegisterSoftKeys(
@@ -158,17 +169,19 @@ fun VisualLensCropOverlay(
         ),
     )
 
-    BackHandler(onBack = onCancel)
+    AudioBackHandler(
+        sound = null,
+        onBack = { cancelWithAudio(performUiAudio = currentPerformUiAudio) },
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
             .accessibleOverlayPane(title = cropTitle)
-            // ui-audio-quiet: Escape key delegates crop overlay cancellation to onCancel callback
             .onKeyEvent { event ->
                 if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
-                    onCancel()
+                    cancelWithAudio(performUiAudio = currentPerformUiAudio)
                     true
                 } else {
                     false
@@ -301,35 +314,35 @@ fun VisualLensCropOverlay(
                     contentDescription = cropSurfaceDesc
                     stateDescription = cropStateDesc
                     customActions = listOf(
-                        CustomAccessibilityAction(moveLeftLabel) {
+                        audioCustomAccessibilityAction(moveLeftLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f))
                             true
                         },
-                        CustomAccessibilityAction(moveRightLabel) {
+                        audioCustomAccessibilityAction(moveRightLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f))
                             true
                         },
-                        CustomAccessibilityAction(moveUpLabel) {
+                        audioCustomAccessibilityAction(moveUpLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP))
                             true
                         },
-                        CustomAccessibilityAction(moveDownLabel) {
+                        audioCustomAccessibilityAction(moveDownLabel, performUiAudio) {
                             updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP))
                             true
                         },
-                        CustomAccessibilityAction(expandLabel) {
+                        audioCustomAccessibilityAction(expandLabel, performUiAudio) {
                             updateCrop(expandCropRect(latestCrop))
                             true
                         },
-                        CustomAccessibilityAction(shrinkLabel) {
+                        audioCustomAccessibilityAction(shrinkLabel, performUiAudio) {
                             updateCrop(shrinkCropRect(latestCrop))
                             true
                         },
-                        CustomAccessibilityAction(resetLabel) {
+                        audioCustomAccessibilityAction(resetLabel, performUiAudio) {
                             updateCrop(NormalizedCropRect.DEFAULT)
                             true
                         },
-                        CustomAccessibilityAction(scanLabel) {
+                        audioCustomAccessibilityAction(scanLabel, performUiAudio) {
                             onConfirmScan()
                             true
                         },
@@ -416,150 +429,168 @@ fun VisualLensCropOverlay(
 
         // Top instructional header.
         val density = look.densityTokens
-        ThemedSurface(
-            shape = look.cardShape,
-            containerColor = cs.hudOverlaySurface(look),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .viewportOverlayTopSafeAreaPadding()
-                .padding(density.screenPadding)
-                .fillMaxWidth(),
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            paneContentAlignment = Alignment.TopCenter,
+            paneTestTag = "visual_lens_crop_top_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Column(
-                modifier = Modifier.padding(density.cardContentPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                shape = look.cardShape,
+                containerColor = cs.hudOverlaySurface(look),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .viewportOverlayTopSafeAreaPadding()
+                    .padding(density.screenPadding)
+                    .fillMaxWidth()
+                    .testTag("visual_lens_crop_header"),
             ) {
-                ThemedSectionTitle(cropTitle)
-                Text(
-                    text = fallbackBannerText ?: stringResource(R.string.visual_lens_crop_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = if (fallbackBannerText != null) {
-                        Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("visual_lens_crop_fallback_banner")
-                    } else {
-                        Modifier.testTag("visual_lens_crop_hint")
-                    },
-                )
+                Column(
+                    modifier = Modifier.padding(density.cardContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                ) {
+                    ThemedSectionTitle(cropTitle)
+                    Text(
+                        text = fallbackBannerText ?: stringResource(R.string.visual_lens_crop_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = if (fallbackBannerText != null) {
+                            Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("visual_lens_crop_fallback_banner")
+                        } else {
+                            Modifier.testTag("visual_lens_crop_hint")
+                        },
+                    )
+                }
             }
         }
 
         // Bottom single-pointer adjustment and action bar.
-        ThemedSurface(
-            shape = look.cardShape,
-            containerColor = cs.hudOverlaySurface(look),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .viewportOverlayBottomSafeAreaPadding()
-                .padding(density.screenPadding)
-                .fillMaxWidth(),
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            paneContentAlignment = Alignment.BottomCenter,
+            paneTestTag = "visual_lens_crop_bottom_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Column(
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                shape = look.cardShape,
+                containerColor = cs.hudOverlaySurface(look),
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .viewportOverlayBottomSafeAreaPadding()
+                    .padding(density.screenPadding)
                     .fillMaxWidth()
-                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    .testTag("visual_lens_crop_action_bar"),
             ) {
-                FlowRow(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("visual_lens_crop_adjust_row"),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    ThemedHudChip(
-                        label = moveLeftLabel,
-                        icon = LinkpointIcons.Nav.ChevronLeft,
-                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)) },
+                    FlowRow(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_move_left"),
-                    )
-                    ThemedHudChip(
-                        label = moveRightLabel,
-                        icon = LinkpointIcons.Nav.ChevronRight,
-                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_move_right"),
-                    )
-                    ThemedHudChip(
-                        label = moveUpLabel,
-                        icon = LinkpointIcons.Nav.ChevronUp,
-                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_move_up"),
-                    )
-                    ThemedHudChip(
-                        label = moveDownLabel,
-                        icon = LinkpointIcons.Nav.ChevronDown,
-                        onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_move_down"),
-                    )
-                    ThemedHudChip(
-                        label = shrinkLabel,
-                        icon = LinkpointIcons.Action.Decrease,
-                        onClick = { updateCrop(shrinkCropRect(latestCrop)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_shrink"),
-                    )
-                    ThemedHudChip(
-                        label = expandLabel,
-                        icon = LinkpointIcons.Action.Add,
-                        onClick = { updateCrop(expandCropRect(latestCrop)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_expand"),
-                    )
-                }
+                            .fillMaxWidth()
+                            .testTag("visual_lens_crop_adjust_row"),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedHudChip(
+                            label = moveLeftLabel,
+                            icon = LinkpointIcons.Nav.ChevronLeft,
+                            onClick = { updateCrop(nudgeCropRect(latestCrop, dx = -CROP_NUDGE_STEP, dy = 0f)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_move_left"),
+                        )
+                        ThemedHudChip(
+                            label = moveRightLabel,
+                            icon = LinkpointIcons.Nav.ChevronRight,
+                            onClick = { updateCrop(nudgeCropRect(latestCrop, dx = CROP_NUDGE_STEP, dy = 0f)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_move_right"),
+                        )
+                        ThemedHudChip(
+                            label = moveUpLabel,
+                            icon = LinkpointIcons.Nav.ChevronUp,
+                            onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = -CROP_NUDGE_STEP)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_move_up"),
+                        )
+                        ThemedHudChip(
+                            label = moveDownLabel,
+                            icon = LinkpointIcons.Nav.ChevronDown,
+                            onClick = { updateCrop(nudgeCropRect(latestCrop, dx = 0f, dy = CROP_NUDGE_STEP)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_move_down"),
+                        )
+                        ThemedHudChip(
+                            label = shrinkLabel,
+                            icon = LinkpointIcons.Action.Decrease,
+                            onClick = { updateCrop(shrinkCropRect(latestCrop)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_shrink"),
+                        )
+                        ThemedHudChip(
+                            label = expandLabel,
+                            icon = LinkpointIcons.Action.Add,
+                            onClick = { updateCrop(expandCropRect(latestCrop)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_expand"),
+                        )
+                    }
 
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("visual_lens_crop_actions_row"),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.visual_lens_crop_cancel),
-                        icon = LinkpointIcons.Action.Close,
-                        onClick = onCancel,
-                        playInteractionSound = playCancelInteractionSound,
+                    FlowRow(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_cancel"),
-                    )
-                    ThemedHudChip(
-                        label = resetLabel,
-                        icon = Icons.Filled.RestartAlt,
-                        onClick = { updateCrop(NormalizedCropRect.DEFAULT) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_reset"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.visual_lens_crop_recapture),
-                        icon = Icons.Filled.CameraAlt,
-                        onClick = onRecapture,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_recapture"),
-                    )
-                    ThemedHudChip(
-                        label = scanLabel,
-                        icon = Icons.Filled.DocumentScanner,
-                        active = true,
-                        accent = cs.primary,
-                        onClick = onConfirmScan,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("visual_lens_crop_scan"),
-                    )
+                            .fillMaxWidth()
+                            .testTag("visual_lens_crop_actions_row"),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.visual_lens_crop_cancel),
+                            icon = LinkpointIcons.Action.Close,
+                            onClick = onCancel,
+                            playInteractionSound = playCancelInteractionSound,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_cancel"),
+                        )
+                        ThemedHudChip(
+                            label = resetLabel,
+                            icon = LinkpointIcons.Action.Restart,
+                            onClick = { updateCrop(NormalizedCropRect.DEFAULT) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_reset"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(R.string.visual_lens_crop_recapture),
+                            icon = LinkpointIcons.Media.CameraSnapshot,
+                            onClick = onRecapture,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_recapture"),
+                        )
+                        ThemedHudChip(
+                            label = scanLabel,
+                            icon = Icons.Filled.DocumentScanner,
+                            active = true,
+                            accent = cs.primary,
+                            onClick = onConfirmScan,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("visual_lens_crop_scan"),
+                        )
+                    }
                 }
             }
         }

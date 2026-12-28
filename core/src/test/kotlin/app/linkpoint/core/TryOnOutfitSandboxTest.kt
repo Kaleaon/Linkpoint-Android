@@ -388,6 +388,92 @@ class TryOnOutfitSandboxTest {
     }
 
     @Test
+    fun snapshotDoesNotInventInventoryIdentityFromWorldFullIdOrStaleTemporaryAliases() {
+        val worldOnlyId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val tempWorldId = UUID.randomUUID()
+        val knownInventoryId = UUID.randomUUID()
+        val tempLink = linkItem(tempItemId, "Temporary prop")
+        val persistentItem = realItem(jacketId, "Persistent jacket", assetType = 6)
+        val inv = makeInventory(
+            listOf(
+                realItem(tempItemId, "Temporary prop", assetType = 6),
+                tempLink,
+                persistentItem,
+                linkItem(jacketId, "Persistent jacket"),
+                realItem(knownInventoryId, "Known inventory", assetType = 6),
+                linkItem(knownInventoryId, "Known inventory"),
+            ),
+        )
+        val scene = SceneStore()
+        val selfLocalId = 100L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(localId = 101L, fullId = worldOnlyId, parentId = selfLocalId, attachmentPoint = 6),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = tempWorldId,
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = tempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(localId = 103L, fullId = knownInventoryId, parentId = selfLocalId, attachmentPoint = 6),
+        )
+        val tracker = WornAttachmentTracker().apply {
+            recordFallback(knownInventoryId, attachmentPt = 39)
+            recordFallback(jacketId, attachmentPt = 39)
+            recordFallback(tempItemId, attachmentPt = AttachmentPoint.HUD_CENTER)
+        }
+        val current = TryOnOutfitSandbox.collectCurrentAttachments(
+            inventory = inv,
+            cofId = cofId,
+            attachedItemIds = setOf(worldOnlyId, tempWorldId, tempItemId, tempLink.id, jacketId, knownInventoryId),
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfId = selfId,
+        )
+        assertEquals("Only independently valid inventory attachments are restorable", setOf(jacketId, knownInventoryId), current.keys)
+        assertEquals(39, current[jacketId]?.pointId)
+        assertEquals("Do not treat a coincident world UUID as live point evidence", 39, current[knownInventoryId]?.pointId)
+    }
+
+    @Test
+    fun temporaryCopyDoesNotHideOrOverrideConfirmedPermanentInventoryAttachment() {
+        val inv = makeInventory(listOf(realItem(hairBaseId, "Hair", assetType = 6), linkItem(hairBaseId, "Hair")))
+        val scene = SceneStore()
+        val selfLocalId = 100L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(localId = 101L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 2, attachItemId = hairBaseId),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = hairBaseId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        val current = TryOnOutfitSandbox.collectCurrentAttachments(
+            inventory = inv,
+            cofId = cofId,
+            attachedItemIds = setOf(hairBaseId),
+            wornAttachmentTracker = WornAttachmentTracker(),
+            scene = scene,
+            selfId = selfId,
+        )
+        assertEquals(setOf(hairBaseId), current.keys)
+        assertEquals("Restore must use the confirmed permanent root, not the temporary copy's slot", 2, current[hairBaseId]?.pointId)
+    }
+
+    @Test
     fun computeDiffDetectsSameItemMovedAttachmentPointsAndDisplacements() {
         val movedItem = realItem(hairBaseId, "Versatile Prop", assetType = 6)
         val displacedItem = realItem(jacketId, "Right Hand Ring", assetType = 6)

@@ -77,7 +77,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -89,7 +88,10 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.radialPieMenuEnabled
+import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -104,7 +106,6 @@ import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -160,94 +161,9 @@ enum class RadialPieAction {
     SIT,
 }
 
-/** Minimum safe margin from all viewport edges when anchoring [WorldRadialPieMenu]. */
-internal const val RADIAL_PIE_VIEWPORT_MARGIN_DP = 115f
-
 internal const val RADIAL_PIE_SLICE_COUNT = 8
 internal const val RADIAL_PIE_SLICE_SWEEP_DEG = 45f
 internal const val RADIAL_PIE_START_OFFSET_DEG = -112.5f
-
-private val RADIAL_PIE_OUTER_RADIUS_DP = 108.dp
-private val RADIAL_PIE_INNER_RADIUS_DP = 46.dp
-private val RADIAL_PIE_RING_DIAMETER_DP = 216.dp
-private val RADIAL_PIE_HUB_DIAMETER_DP = 90.dp
-private val RADIAL_PIE_SLICE_TARGET_DP = 52.dp
-private val RADIAL_PIE_MORE_PILL_GAP_DP = 14.dp
-private val RADIAL_PIE_MORE_PILL_HEIGHT_DP = 48.dp
-private val RADIAL_PIE_EDGE_PAD_DP = 8.dp
-private const val RADIAL_PIE_MIN_RING_DIAMETER_DP = 160f
-
-/**
- * Resolved responsive geometry for [WorldRadialPieMenu], scaled proportionally with
- * [currentEffectiveFontScale] and clamped to safe viewport bounds.
- */
-internal data class RadialPieGeometry(
-    val scaleFactor: Float,
-    val outerRadiusDp: Dp,
-    val innerRadiusDp: Dp,
-    val ringDiameterDp: Dp,
-    val hubDiameterDp: Dp,
-    val sliceTargetDp: Dp,
-    val viewportMarginDp: Float,
-)
-
-/**
- * Computes responsive radial pie menu dimensions for [viewportWidthDp] x [viewportHeightDp]
- * at the given [fontScale]. Scales radii, hub diameter, and slice targets proportionally with
- * font scale while clamping the outer ring inside safe viewport bounds with room for the
- * "More Actions" pill.
- */
-internal fun computeRadialPieGeometry(
-    viewportWidthDp: Float,
-    viewportHeightDp: Float,
-    fontScale: Float,
-    largeTypeEnabled: Boolean = false,
-): RadialPieGeometry {
-    val baseDiameter = RADIAL_PIE_RING_DIAMETER_DP.value
-    val requestedScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceIn(1.0f, 2.0f)
-    val maxDiameterByWidth = (viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f)
-        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
-    val verticalPillAllowance = RADIAL_PIE_MORE_PILL_GAP_DP.value +
-        RADIAL_PIE_MORE_PILL_HEIGHT_DP.value * requestedScale
-    val maxDiameterByHeight = (viewportHeightDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f - verticalPillAllowance)
-        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP)
-    val maxRingDiameter = minOf(maxDiameterByWidth, maxDiameterByHeight)
-    val effectiveScale = ((baseDiameter * requestedScale).coerceAtMost(maxRingDiameter) / baseDiameter)
-        .coerceAtLeast(RADIAL_PIE_MIN_RING_DIAMETER_DP / baseDiameter)
-    val outerRadius = RADIAL_PIE_OUTER_RADIUS_DP.value * effectiveScale
-    val innerRadius = RADIAL_PIE_INNER_RADIUS_DP.value * effectiveScale
-    val ringDiameter = outerRadius * 2f
-    val hubDiameter = (RADIAL_PIE_HUB_DIAMETER_DP.value * effectiveScale).coerceAtLeast(48f)
-    val sliceTarget = (RADIAL_PIE_SLICE_TARGET_DP.value * effectiveScale).coerceAtLeast(48f)
-    val marginDp = outerRadius + (RADIAL_PIE_VIEWPORT_MARGIN_DP - RADIAL_PIE_OUTER_RADIUS_DP.value)
-    return RadialPieGeometry(
-        scaleFactor = effectiveScale,
-        outerRadiusDp = outerRadius.dp,
-        innerRadiusDp = innerRadius.dp,
-        ringDiameterDp = ringDiameter.dp,
-        hubDiameterDp = hubDiameter.dp,
-        sliceTargetDp = sliceTarget.dp,
-        viewportMarginDp = marginDp,
-    )
-}
-
-/**
- * Centers a pill of width [pillWidthPx] around [centerXPx] while clamping it inside
- * `[edgePadPx, viewportWidthPx - pillWidthPx - edgePadPx]`.
- */
-internal fun computeClampedPillLeftPx(
-    centerXPx: Float,
-    pillWidthPx: Float,
-    viewportWidthPx: Float,
-    edgePadPx: Float,
-    safeLeftPx: Float = 0f,
-    safeRightPx: Float = 0f,
-): Float {
-    val safePillWidth = pillWidthPx.coerceAtLeast(0f)
-    val minLeft = safeLeftPx.coerceAtLeast(0f) + edgePadPx
-    val maxLeft = (viewportWidthPx - safeRightPx.coerceAtLeast(0f) - safePillWidth - edgePadPx).coerceAtLeast(minLeft)
-    return (centerXPx - safePillWidth * 0.5f).coerceIn(minLeft, maxLeft)
-}
 
 /** Result of hit-testing a point relative to the center of the radial pie ring. */
 internal sealed interface RadialPieHitResult {
@@ -480,6 +396,7 @@ internal fun resolveRadialPieSlices(
     isMuted: Boolean,
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
+    takeBlockedByRlva: Boolean = false,
     isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
@@ -493,6 +410,7 @@ internal fun resolveRadialPieSlices(
     rlvaBlockedState: String = "Blocked by RLVa",
     touchRlvaBlockedState: String = rlvaBlockedState,
     sitRlvaBlockedState: String = rlvaBlockedState,
+    takeRlvaBlockedState: String = rlvaBlockedState,
 ): List<RadialPieSliceState> {
     val touchEnabled = !isAvatar && !touchBlockedByRlva
     val touchState = when {
@@ -506,8 +424,12 @@ internal fun resolveRadialPieSlices(
     val profileState = if (profileEnabled) null else unavailableState
     val muteEnabled = hasTargetId && (!isAvatar || !isSelfAvatar)
     val muteState = if (muteEnabled) null else unavailableState
-    val takeEnabled = !isAvatar && canPerformWorldInventoryActions
-    val takeState = if (takeEnabled) null else unavailableState
+    val takeEnabled = !isAvatar && canPerformWorldInventoryActions && !takeBlockedByRlva
+    val takeState = when {
+        isAvatar || !canPerformWorldInventoryActions -> unavailableState
+        takeBlockedByRlva -> takeRlvaBlockedState
+        else -> null
+    }
     val sitEnabled = !isAvatar && !isAttachment && hasTargetId && !sitBlockedByRlva
     val sitState = when {
         isAvatar || isAttachment || !hasTargetId -> unavailableState
@@ -592,6 +514,7 @@ fun WorldRadialPieMenu(
         )
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
+    val rlvaAllowsEdit = rememberRlvaAllowsEdit(session, rlvaEnabled, rlvaRestrictions, obj.localId, targetId)
     val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
@@ -685,6 +608,7 @@ fun WorldRadialPieMenu(
         isMuted = isMuted,
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
+        takeBlockedByRlva = !rlvaAllowsEdit,
         isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
@@ -698,7 +622,7 @@ fun WorldRadialPieMenu(
         sitLabel = stringResource(R.string.world_radial_pie_slice_sit),
         unavailableState = stringResource(R.string.world_radial_pie_state_unavailable),
         rlvaBlockedState = stringResource(R.string.world_radial_pie_state_rlva_blocked),
-        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach.maxDistanceMeters).let { notice ->
+        touchRlvaBlockedState = rlvaTouchBlockedNotice(touchReach).let { notice ->
             notice.maxDistanceMeters?.let { limit ->
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)
@@ -714,6 +638,7 @@ fun WorldRadialPieMenu(
 
             else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
+        takeRlvaBlockedState = stringResource(R.string.core_notice_rlva_edit_restricted),
     )
 
     val pickedAttachmentHit = if (hit.isAvatar) hit.sourceAttachmentHit else null
@@ -868,9 +793,9 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.TAKE -> {
-                    if (!hit.isAvatar && canPerformWorldInventoryActions) {
+                    if (!hit.isAvatar && canPerformWorldInventoryActions && rlvaAllowsEdit) {
                         val _ = runConnectedSessionAction(session) {
-                            session.takeObject(worldActionRoot.localId)
+                            val _ = session.takeObject(worldActionRoot.localId)
                         }
                     }
                     onDismiss()
@@ -1153,12 +1078,13 @@ internal fun WorldRadialPieMenuContent(
             if (isCyberpunk) resolveCyberpunkRadialColors(cs, lp, look, highContrast) else null
         }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
-        val pipBoyTokens = remember(isPipBoy, cs, lp) {
+        val pipBoyTokens = remember(isPipBoy, cs, lp, highContrast) {
             if (isPipBoy) {
                 resolvePipBoyRuntimeContrastTokens(
                     colorScheme = cs,
                     isLight = lp.isLight,
-                    trackOutline = lp.trackFill,
+                    trackOutline = lp.trackOutline,
+                    highContrast = highContrast,
                 )
             } else {
                 null
@@ -1571,7 +1497,7 @@ internal fun WorldRadialPieMenuContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(LocalLinkpointDensity.current.compactSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1836,11 +1762,15 @@ internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome
 
 /**
  * Resolves the focus ring shape for individual radial pie slice targets: uses
- * [ResolvedLook.buttonShape] for Pip-Boy and Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
- * preserving [CircleShape] for Stargate and all other sibling layout packs.
+ * [ResolvedLook.buttonShape] for Pip-Boy, Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
+ * and Brutalist chrome ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), preserving
+ * [CircleShape] for Stargate and all other sibling layout packs.
  */
 internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
-    isPipBoyRadialPieLook(look) || look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+    isPipBoyRadialPieLook(look) ||
+    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.navChrome == NavChrome.BRUTALIST ||
+    look.chromeProfile == ChromeProfile.BRUTALIST
 ) {
     look.buttonShape
 } else {
@@ -1936,7 +1866,15 @@ internal fun resolveRadialPieSliceColors(
         )
     }
     if (isPipBoyRadialPieLook(look)) {
-        return resolvePipBoyRadialPieSliceColors(colorScheme, extra, look, textFloor, chromeFloor, stateTokens)
+        return resolvePipBoyRadialPieSliceColors(
+            colorScheme = colorScheme,
+            extra = extra,
+            look = look,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+            stateTokens = stateTokens,
+            highContrast = effectiveHighContrast,
+        )
     }
     if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
         return resolveCyberpunkRadialPieSliceColors(colorScheme, extra, look, effectiveHighContrast, stateTokens)
@@ -2070,24 +2008,76 @@ internal fun resolveRadialPieSliceColors(
     } else {
         emptyList()
     }
-    return RadialPieSliceColors(
-        activeFill = colorScheme.primaryContainer,
-        activeStroke = colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
-        activeText = colorScheme.onPrimaryContainer,
-        inactiveFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
-        } else {
-            colorScheme.hudOverlaySurface(look)
-        },
-        inactiveStroke = if (useFrostedGlass) {
+    val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
+    val useOpaqueHudBorders = isBrutalist || (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)
+    val activeFill = colorScheme.primaryContainer
+    val inactiveFill = if (isFrostedSurface && !glassEnabled) {
+        colorScheme.hudOverlaySurface(look).copy(alpha = 1f)
+    } else {
+        colorScheme.hudOverlaySurface(look)
+    }
+    val activeStroke = if (useOpaqueHudBorders) {
+        val border = colorScheme.hudOverlayBorderColor(
+            look = look,
+            baseColor = colorScheme.onPrimaryContainer,
+            minAlpha = 1f,
+            surfaceBackground = activeFill,
+            glassEnabled = glassEnabled,
+        )
+        if (effectiveHighContrast && !look.highContrast) {
             ColorContrast.ensureMinContrastAgainstAll(
-                fg = look.liquidGlassRimBorder,
-                backgrounds = frostedEnvelope,
+                fg = border,
+                backgrounds = listOf(activeFill.copy(alpha = 1f)),
                 minRatio = chromeFloor,
-            )
+            ).copy(alpha = 1f)
         } else {
-            colorScheme.onSurface.copy(alpha = 0.16f)
-        },
+            border
+        }
+    } else {
+        colorScheme.onPrimaryContainer.copy(alpha = 0.28f)
+    }
+    val inactiveStroke = when {
+        useFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.liquidGlassRimBorder,
+            backgrounds = frostedEnvelope,
+            minRatio = chromeFloor,
+        )
+
+        useOpaqueHudBorders -> {
+            val border = colorScheme.hudOverlayBorderColor(
+                look = look,
+                baseColor = colorScheme.outlineVariant,
+                minAlpha = 1f,
+                surfaceBackground = inactiveFill,
+                glassEnabled = glassEnabled,
+            )
+            if (effectiveHighContrast && !look.highContrast) {
+                val inactiveBackdrops = if (inactiveFill.alpha >= 1f) {
+                    listOf(inactiveFill.copy(alpha = 1f))
+                } else {
+                    listOf(
+                        ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+                        ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
+                    )
+                }
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = border,
+                    backgrounds = inactiveBackdrops,
+                    minRatio = chromeFloor,
+                ).copy(alpha = 1f)
+            } else {
+                border
+            }
+        }
+
+        else -> colorScheme.onSurface.copy(alpha = 0.16f)
+    }
+    return RadialPieSliceColors(
+        activeFill = activeFill,
+        activeStroke = activeStroke,
+        activeText = colorScheme.onPrimaryContainer,
+        inactiveFill = inactiveFill,
+        inactiveStroke = inactiveStroke,
         inactiveText = if (useFrostedGlass) {
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassForeground,

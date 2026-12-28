@@ -443,8 +443,9 @@ private fun AnimationExplorerRowItem(
     } else {
         stringResource(R.string.world_animation_explorer_state_stopped)
     }
-    val priorityLabel = if (row.priority != null) {
-        stringResource(R.string.world_animation_explorer_priority_value, row.priority)
+    val rowPriority = row.priority
+    val priorityLabel = if (rowPriority != null) {
+        stringResource(R.string.world_animation_explorer_priority_value, rowPriority)
     } else {
         stringResource(R.string.world_animation_explorer_priority_unknown)
     }

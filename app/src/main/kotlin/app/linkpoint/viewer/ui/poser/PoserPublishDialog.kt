@@ -128,7 +128,7 @@ private sealed interface PublishDialogStep {
     data class Uploading(val quote: AssetUploadQuote) : PublishDialogStep
 }
 
-private const val SAVED_CONFIRM_FEE_FIELD_COUNT = 23
+private const val SAVED_CONFIRM_FEE_FIELD_COUNT = 24
 
 /**
  * Two-step Poser Studio animation publish dialog:
@@ -189,6 +189,7 @@ fun PoserPublishDialog(
                         step.options.easeOutSec,
                         step.options.handPose,
                         step.options.emoteName,
+                        step.quote.uploadScopeId?.toString(),
                     )
 
                     PublishDialogStep.Configure,
@@ -226,6 +227,7 @@ fun PoserPublishDialog(
                             downloadCost = saved[14] as Double?,
                             physicsCost = saved[15] as Double?,
                             serverCost = saved[16] as Double?,
+                            uploadScopeId = (saved[23] as String?)?.let(UUID::fromString),
                         )
                         val compiled = actions.compilePose(options)
                         PublishDialogStep.ConfirmFee(

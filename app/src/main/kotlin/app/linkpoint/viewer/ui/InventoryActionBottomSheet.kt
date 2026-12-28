@@ -6,13 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +34,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -65,6 +59,7 @@ internal fun InventoryActionBottomSheet(
     onShowLandmarkOnMap: (InventoryItem) -> Unit = {},
     onCopyLandmarkSlurl: (InventoryItem) -> Unit = {},
     onToggleLandmarkFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
+    onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit = { _, _ -> },
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
@@ -138,6 +133,7 @@ internal fun InventoryActionBottomSheet(
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
+    val favoriteWearablesSnapshot by host.session.favoriteWearablesSnapshot.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val unpackProgress by host.unpackProgress.collectAsStateWithLifecycle()
@@ -230,7 +226,7 @@ internal fun InventoryActionBottomSheet(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-            InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+            InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -240,7 +236,7 @@ internal fun InventoryActionBottomSheet(
 
             InventoryActionLogic.ASSET_ANIMATION,
             InventoryActionLogic.ASSET_GESTURE,
-            -> Icons.Filled.Animation
+            -> LinkpointIcons.Avatar.Animation
 
             InventoryActionLogic.ASSET_CLOTHING,
             InventoryActionLogic.ASSET_BODY_PART,
@@ -339,7 +335,7 @@ internal fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text(removeFolderLabel) },
                             supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(canMutateOutfit)
@@ -655,7 +651,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.TouchApp,
+                                            LinkpointIcons.Action.TouchInteract,
                                             contentDescription = null,
                                             tint = if (canActOnLiveAttachment) {
                                                 MaterialTheme.colorScheme.primary
@@ -755,7 +751,7 @@ internal fun InventoryActionBottomSheet(
                                     supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                             tint = if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
@@ -765,7 +761,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isAttachedItem) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -825,7 +821,7 @@ internal fun InventoryActionBottomSheet(
                                         },
                                         leadingContent = {
                                             Icon(
-                                                Icons.Filled.ArrowDownward,
+                                                LinkpointIcons.Nav.ArrowDownward,
                                                 contentDescription = null,
                                                 tint = if (canDropAttached) {
                                                     MaterialTheme.colorScheme.primary
@@ -853,6 +849,7 @@ internal fun InventoryActionBottomSheet(
                                     if (pendingDropHudConfirm) {
                                         DropHudConfirmDialog(
                                             hudName = item.name,
+                                            confirmEnabled = canDropAttached,
                                             confirmTestTag = "inventory_sheet_drop_hud_confirm",
                                             cancelTestTag = "inventory_sheet_drop_hud_cancel",
                                             onConfirm = {
@@ -906,6 +903,19 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(enabled = unpackTryOnEnabled, role = Role.Button) { onUnpackAndTryOnBox(resolved) }
                                         .testTag("inventory_sheet_unpack_and_try_on_box"),
                                 )
+                            }
+                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -991,6 +1001,19 @@ internal fun InventoryActionBottomSheet(
                                     },
                                 )
                             }
+                            if (caps.canUseItemActions) {
+                                val isFavorited = resolved.id in favoriteWearablesSnapshot.favoriteTargetIds ||
+                                    targetId in favoriteWearablesSnapshot.favoriteTargetIds
+                                if (isFavorited || inv.canCreateLinkTo(resolved)) {
+                                    InventoryActionFavoriteWearableRow(
+                                        isFavorited = isFavorited,
+                                        enabled = isConnected && !mutationBusy,
+                                        onToggleFavorite = { currentlyFavorited ->
+                                            onToggleWearableFavorite(resolved, currentlyFavorited)
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         InventoryActionLogic.ASSET_LINK_FOLDER -> {
@@ -1038,7 +1061,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) { onAddAnimationToAo(resolved) }
@@ -1068,7 +1091,7 @@ internal fun InventoryActionBottomSheet(
                                 )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Avatar.Animation, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) {
@@ -1104,7 +1127,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                             tint = if (isActiveGesture) {
                                                 MaterialTheme.colorScheme.primary
@@ -1114,7 +1137,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isActiveGesture) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -1342,7 +1365,7 @@ internal fun InventoryActionBottomSheet(
                         leadingContent = {
                             Icon(
                                 imageVector = if (caps.isUserProtectedFolder) {
-                                    Icons.Filled.LockOpen
+                                    LinkpointIcons.System.Unlocked
                                 } else {
                                     LinkpointIcons.System.Locked
                                 },

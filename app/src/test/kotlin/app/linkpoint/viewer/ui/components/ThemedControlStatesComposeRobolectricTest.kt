@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
+import app.linkpoint.viewer.ui.LoginAddCustomGridAction
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -1211,6 +1214,177 @@ class ThemedControlStatesComposeRobolectricTest {
         assertTrue("Non-tab button chip must retain non-transparent container fill", buttonBg != Color.Transparent)
         val _ = composeRule.onNodeWithTag("swiss_hud_button").performClick()
         assertEquals(1, buttonClicks)
+    }
+
+    @Test
+    fun swissGridThemedHudChipRoutesRadioAndSelectableToHairlineAndPreservesCheckedOptOutAndLoginAction() {
+        var selectedRadio by mutableStateOf("adaptive")
+        var selectedFilter by mutableStateOf("all")
+        var toggleChecked by mutableStateOf(false)
+        var hudOptOutSelected by mutableStateOf(false)
+        var addCustomClicks = 0
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sound -> capturedSounds.add(sound) },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { it.light },
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedHudChip(
+                            label = "Adaptive",
+                            selected = selectedRadio == "adaptive",
+                            role = Role.RadioButton,
+                            onClick = { selectedRadio = "adaptive" },
+                            modifier = Modifier.testTag("swiss_hud_radio_adaptive"),
+                        )
+                        ThemedHudChip(
+                            label = "Locked",
+                            selected = selectedRadio == "locked",
+                            role = Role.RadioButton,
+                            onClick = { selectedRadio = "locked" },
+                            modifier = Modifier.testTag("swiss_hud_radio_locked"),
+                        )
+                        ThemedHudChip(
+                            label = "All Items",
+                            selected = selectedFilter == "all",
+                            onClick = { selectedFilter = "all" },
+                            modifier = Modifier.testTag("swiss_hud_selectable_all"),
+                        )
+                        ThemedHudChip(
+                            label = "Recent",
+                            selected = selectedFilter == "recent",
+                            onClick = { selectedFilter = "recent" },
+                            modifier = Modifier.testTag("swiss_hud_selectable_recent"),
+                        )
+                        ThemedHudChip(
+                            label = "Toggle Filter",
+                            checked = toggleChecked,
+                            onClick = { toggleChecked = !toggleChecked },
+                            modifier = Modifier.testTag("swiss_hud_checked_toggle"),
+                        )
+                        ThemedHudChip(
+                            label = "Camera HUD",
+                            selected = hudOptOutSelected,
+                            allowHairlineTab = false,
+                            onClick = { hudOptOutSelected = !hudOptOutSelected },
+                            modifier = Modifier.testTag("swiss_hud_optout_overlay"),
+                        )
+                        LoginAddCustomGridAction(
+                            enabled = true,
+                            onClick = { addCustomClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Role.RadioButton routes to hairline tab with preserved Role.RadioButton and Bold/Medium typography.
+        val radioSelectedNode = composeRule.onNodeWithTag("swiss_hud_radio_adaptive")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.RadioButton, radioSelectedNode.config.getOrNull(SemanticsProperties.Role))
+        val radioSelectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Adaptive", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(radioSelectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Bold, radioSelectedLayouts.first().layoutInput.style.fontWeight)
+
+        val radioUnselectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Locked", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(radioUnselectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, radioUnselectedLayouts.first().layoutInput.style.fontWeight)
+
+        // RadioButton uses SELECTION_TICK and does not suppress sound when already selected.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_radio_adaptive").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_radio_locked").performClick()
+        composeRule.waitForIdle()
+        assertEquals("locked", selectedRadio)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // Selectable chip without Role.Tab/RadioButton routes to hairline tab and preserves Role.Button + SELECTION_TICK.
+        val selectableNode = composeRule.onNodeWithTag("swiss_hud_selectable_all")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, selectableNode.config.getOrNull(SemanticsProperties.Role))
+        val selectableUnselectedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Recent", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(selectableUnselectedLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, selectableUnselectedLayouts.first().layoutInput.style.fontWeight)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_selectable_recent").performClick()
+        composeRule.waitForIdle()
+        assertEquals("recent", selectedFilter)
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        // checked != null toggle chip stays on boxed path (SemiBold inactive text, Checkbox role).
+        val checkedNode = composeRule.onNodeWithTag("swiss_hud_checked_toggle")
+            .assertIsDisplayed()
+            .assertIsOff()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Checkbox, checkedNode.config.getOrNull(SemanticsProperties.Role))
+        val checkedLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Toggle Filter", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(checkedLayouts) == true,
+        )
+        assertEquals(FontWeight.SemiBold, checkedLayouts.first().layoutInput.style.fontWeight)
+
+        // allowHairlineTab = false keeps 3D viewport HUD chips on boxed path (SemiBold inactive text).
+        val optOutLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("Camera HUD", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(optOutLayouts) == true,
+        )
+        assertEquals(FontWeight.SemiBold, optOutLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("swiss_hud_optout_overlay")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(hudOptOutSelected)
+
+        // LoginAddCustomGridAction in Swiss Grid renders borderless with Role.Button and >= 48dp target.
+        val addCustomNode = composeRule.onNodeWithTag("login_add_custom_grid")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, addCustomNode.config.getOrNull(SemanticsProperties.Role))
+        val addCustomLayouts = mutableListOf<TextLayoutResult>()
+        assertTrue(
+            composeRule.onNodeWithText("+ Custom", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+                .action?.invoke(addCustomLayouts) == true,
+        )
+        assertEquals(FontWeight.Medium, addCustomLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("login_add_custom_grid").performClick()
+        assertEquals(1, addCustomClicks)
     }
 
     @Test
@@ -3036,6 +3210,209 @@ class ThemedControlStatesComposeRobolectricTest {
             assertTrue(
                 "${pack.key} ThemedClickableSurface must clear interactive overlay after release/exit",
                 collectInteractiveOverlayDraws("clickable_surface_enabled").isEmpty(),
+            )
+        }
+    }
+
+    private fun collectSubtreeDisabledAlphas(root: LayoutInfo): List<Float> {
+        val alphas = mutableListOf<Float>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            current.getModifierInfo().forEach { info ->
+                val mod = info.modifier
+                val alphaField = mod.javaClass.declaredFields.firstOrNull {
+                    it.name == "alpha" && (it.type == Float::class.javaPrimitiveType || it.type == Float::class.java)
+                }
+                if (alphaField != null) {
+                    alphaField.isAccessible = true
+                    val value = alphaField.get(mod) as? Float
+                    if (value != null && value < 1f) {
+                        alphas.add(value)
+                    }
+                }
+                if (mod is ThemedEnabledStateElement) {
+                    val coord = info.coordinates
+                    val nodeGetter = coord.javaClass.methods.firstOrNull {
+                        it.name == "getLayoutModifierNode" && it.parameterCount == 0
+                    }
+                    val node = nodeGetter?.invoke(coord) as? ThemedEnabledStateNode
+                    if (node != null && node.lastAppliedAlpha < 1f) {
+                        alphas.add(node.lastAppliedAlpha)
+                    }
+                }
+            }
+            val getChildren = current.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren$")) && it.parameterCount == 0
+            }
+            val children = (getChildren?.invoke(current) as? List<*>)?.filterIsInstance<LayoutInfo>().orEmpty()
+            queue.addAll(children)
+        }
+        return alphas
+    }
+
+    @Test
+    fun themedEnabledStateModifierResolvesHighContrastAlphaFromCompositionLocalAndHonorsExplicitOverride() {
+        val baseModifier = Modifier.padding(4.dp)
+        assertSame(
+            "Enabled modifier must remain a no-op returning the original instance",
+            baseModifier,
+            baseModifier.themedEnabledState(enabled = true),
+        )
+        assertNotEquals(
+            "Disabled modifier without explicit alpha must attach ThemedEnabledStateElement",
+            baseModifier,
+            baseModifier.themedEnabledState(enabled = false),
+        )
+
+        var highContrastOverride by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ALL.first(),
+                highContrastOverride = highContrastOverride,
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedEnabledState(enabled = false)
+                            .testTag("auto_disabled_box"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedEnabledState(enabled = false, disabledAlpha = 0.72f)
+                            .testTag("override_disabled_box"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stdAlphas = collectSubtreeDisabledAlphas(
+            composeRule.onNodeWithTag("auto_disabled_box", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Standard mode must resolve DISABLED_ALPHA (0.45f), got $stdAlphas",
+            stdAlphas.any { kotlin.math.abs(it - ThemedControlStateTokens.DISABLED_ALPHA) < 0.001f },
+        )
+        val stdOverrideAlphas = collectSubtreeDisabledAlphas(
+            composeRule.onNodeWithTag("override_disabled_box", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Explicit disabledAlpha override must remain 0.72f, got $stdOverrideAlphas",
+            stdOverrideAlphas.any { kotlin.math.abs(it - 0.72f) < 0.001f },
+        )
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        val hcAlphas = collectSubtreeDisabledAlphas(
+            composeRule.onNodeWithTag("auto_disabled_box", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "High-contrast mode must resolve HIGH_CONTRAST_DISABLED_ALPHA (0.65f), got $hcAlphas",
+            hcAlphas.any { kotlin.math.abs(it - ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA) < 0.001f },
+        )
+        val hcOverrideAlphas = collectSubtreeDisabledAlphas(
+            composeRule.onNodeWithTag("override_disabled_box", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Explicit disabledAlpha override must remain 0.72f in high contrast, got $hcOverrideAlphas",
+            hcOverrideAlphas.any { kotlin.math.abs(it - 0.72f) < 0.001f },
+        )
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        val restoredAlphas = collectSubtreeDisabledAlphas(
+            composeRule.onNodeWithTag("auto_disabled_box", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Returning to standard mode must restore DISABLED_ALPHA (0.45f), got $restoredAlphas",
+            restoredAlphas.any { kotlin.math.abs(it - ThemedControlStateTokens.DISABLED_ALPHA) < 0.001f },
+        )
+    }
+
+    @Test
+    fun disabledSkinIndicatorsAndToolPanelCloseButtonsUseHighContrastDisabledAlpha() {
+        var highContrastOverride by mutableStateOf(true)
+        var observedStateTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedStateTokens = rememberThemedControlStateTokens()
+                Column(modifier = Modifier.padding(8.dp)) {
+                    Box(modifier = Modifier.testTag("hc_disabled_switch")) {
+                        SkinSwitchIndicator(checked = true, enabled = false)
+                    }
+                    Box(modifier = Modifier.testTag("hc_disabled_checkbox")) {
+                        SkinCheckboxIndicator(checked = true, enabled = false)
+                    }
+                    Box(modifier = Modifier.testTag("hc_disabled_radio")) {
+                        SkinRadioIndicator(selected = true, enabled = false)
+                    }
+                    Box(modifier = Modifier.testTag("hc_disabled_bevel_close_wrapper")) {
+                        ToolPanelCloseButton(
+                            onClose = {},
+                            contentDescription = "Close Bevel Disabled",
+                            closeStyle = PanelCloseStyle.BEVELED_SQUARE,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            iconSize = 13.dp,
+                            closeTestTag = "hc_disabled_bevel_close",
+                            playInteractionSound = false,
+                            closeEnabled = false,
+                        )
+                    }
+                    ToolPanelCloseButton(
+                        onClose = {},
+                        contentDescription = "Close Icon Disabled",
+                        closeStyle = PanelCloseStyle.ICON_BUTTON,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        iconSize = 18.dp,
+                        closeTestTag = "hc_disabled_icon_close",
+                        playInteractionSound = false,
+                        closeEnabled = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val hcAlpha = ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+        assertEquals(hcAlpha, requireNotNull(observedStateTokens).disabledAlpha, 0.0001f)
+
+        for (tag in listOf("hc_disabled_switch", "hc_disabled_checkbox", "hc_disabled_radio", "hc_disabled_bevel_close_wrapper")) {
+            val alphas = collectSubtreeDisabledAlphas(
+                composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue(
+                "$tag must render at $hcAlpha alpha in high contrast, got $alphas",
+                alphas.any { kotlin.math.abs(it - hcAlpha) < 0.001f },
+            )
+        }
+        val _ = composeRule.onNodeWithContentDescription("Close Icon Disabled")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        val stdAlpha = ThemedControlStateTokens.DISABLED_ALPHA
+        assertEquals(stdAlpha, requireNotNull(observedStateTokens).disabledAlpha, 0.0001f)
+
+        for (tag in listOf("hc_disabled_switch", "hc_disabled_checkbox", "hc_disabled_radio", "hc_disabled_bevel_close_wrapper")) {
+            val alphas = collectSubtreeDisabledAlphas(
+                composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue(
+                "$tag must render at $stdAlpha alpha in standard mode, got $alphas",
+                alphas.any { kotlin.math.abs(it - stdAlpha) < 0.001f },
             )
         }
     }

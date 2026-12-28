@@ -15,7 +15,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.voice.VoiceModeration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -177,7 +176,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -301,7 +300,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -463,7 +462,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -620,7 +619,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -749,7 +748,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(
@@ -837,7 +836,7 @@ class ParcelFlagsAndCapabilityUpdateTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = http, scope = scope)
             try {
                 session.connect(

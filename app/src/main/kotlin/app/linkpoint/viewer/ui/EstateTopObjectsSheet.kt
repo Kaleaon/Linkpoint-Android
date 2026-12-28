@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,10 +53,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -319,10 +319,10 @@ internal fun EstateTopObjectsContent(
     } else {
         EstateTopObjectsState.TAB_TOP_COLLIDERS
     }
-    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
-    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocaleTags, defaultLocale) {
-        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = defaultLocale)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val visibleEntries = remember(reportState.entries, filterText, sortOrder, activeLocale) {
+        EstateTopObjectsState.filterAndSort(reportState.entries, filterText, sortOrder, locale = activeLocale)
     }
     val msTemplate = stringResource(R.string.settings_estate_top_objects_score_ms)
 
@@ -396,8 +396,8 @@ internal fun EstateTopObjectsContent(
                 text = stringResource(R.string.settings_estate_top_objects_caption, countText, sortDescription),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // The current sort is meaningful status, not expendable overflow.
+                // Let it wrap under Large Type rather than hiding the active sort.
                 modifier = Modifier
                     .weight(1f)
                     .testTag("estate_top_objects_caption"),
@@ -430,14 +430,17 @@ internal fun EstateTopObjectsContent(
 
         when {
             reportState.isLoading && visibleEntries.isEmpty() -> {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.settings_estate_top_objects_loading),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                         .testTag("estate_top_objects_loading"),
-                )
+                ) {
+                    SkeletonCardList(
+                        contentDescription = stringResource(R.string.settings_estate_top_objects_loading),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             visibleEntries.isEmpty() -> {
@@ -471,7 +474,7 @@ internal fun EstateTopObjectsContent(
                             key("${entry.taskId}_${entry.taskLocalId}_${entry.taskName}") {
                                 EstateTopObjectCard(
                                     entry = entry,
-                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate),
+                                    scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
                                     isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
                                     isConnected = isConnected,
                                     onToggleBeacon = { onToggleBeacon(entry) },
@@ -495,7 +498,7 @@ internal fun EstateTopObjectsContent(
                         ) { entry ->
                             EstateTopObjectCard(
                                 entry = entry,
-                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate),
+                                scoreText = EstateTopObjectsState.formatScore(entry.score, msTemplate, locale = activeLocale),
                                 isBeaconActive = EstateTopObjectsState.matchesBeacon(entry, activeBeacon),
                                 isConnected = isConnected,
                                 onToggleBeacon = { onToggleBeacon(entry) },

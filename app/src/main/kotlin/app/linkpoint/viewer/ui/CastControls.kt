@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.ContextWrapper
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.mediarouter.app.MediaRouteChooserDialog
-import androidx.mediarouter.app.MediaRouteControllerDialog
-import androidx.mediarouter.media.MediaRouteSelector
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
@@ -37,8 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import com.google.android.gms.cast.CastMediaControlIntent
-import com.google.android.gms.cast.framework.CastContext
+import app.linkpoint.viewer.media.showCastRouteDialog as showMediaCastRouteDialog
 
 /**
  * Cast route button following Linkpoint's themed icon button conventions (>= 48 dp touch target).
@@ -115,22 +109,21 @@ internal fun ActiveCastRouteStrip(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Icon(
-                    imageVector = if (isVideoCast) {
-                        LinkpointIcons.Media.ParcelStream
-                    } else {
-                        LinkpointIcons.Media.VolumeOn
-                    },
-                    contentDescription = null,
-                    tint = primaryColors.content,
-                    modifier = Modifier.size(24.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = if (isVideoCast) {
+                            LinkpointIcons.Media.ParcelStream
+                        } else {
+                            LinkpointIcons.Media.VolumeOn
+                        },
+                        contentDescription = null,
+                        tint = primaryColors.content,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.world_sound_cast_casting_to, deviceLabel),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -145,17 +138,19 @@ internal fun ActiveCastRouteStrip(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                ThemedButton(
-                    onClick = onDisconnect,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_disconnect"),
-                ) {
-                    Text(stringResource(R.string.world_sound_cast_disconnect))
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onDisconnect,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_disconnect"),
+                    ) {
+                        Text(stringResource(R.string.world_sound_cast_disconnect))
+                    }
+                },
+            )
 
             if (showTransportControls) {
                 Row(
@@ -252,29 +247,5 @@ internal fun showCastRouteDialog(
     context: Context,
     isConnected: Boolean,
 ) {
-    val activity = context.findHostActivity() ?: return
-    val _ = runCatching {
-        if (isConnected) {
-            MediaRouteControllerDialog(activity).show()
-        } else {
-            val selector = runCatching {
-                CastContext.getSharedInstance()?.mergedSelector
-            }.getOrNull() ?: MediaRouteSelector.Builder()
-                .addControlCategory(
-                    CastMediaControlIntent.categoryForCast(
-                        CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID,
-                    ),
-                )
-                .build()
-            MediaRouteChooserDialog(activity).apply {
-                routeSelector = selector
-            }.show()
-        }
-    }
-}
-
-private tailrec fun Context.findHostActivity(): ComponentActivity? = when (this) {
-    is ComponentActivity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
+    showMediaCastRouteDialog(context = context, isConnected = isConnected)
 }

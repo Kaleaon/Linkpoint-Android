@@ -21,6 +21,8 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -413,6 +415,151 @@ class ObjectsDetailInspectorRobolectricTest {
         } finally {
             setSessionFlow(session, "_capabilities", emptyMap<String, String>())
             httpField.set(session, previousHttp)
+            session.scene.clear()
+            detachTestCircuit(session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun resetScriptsRequiresConfirmationWhenScriptsExistAndRunsImmediatelyWhenEmpty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val (circuitScope, circuit) = attachTestCircuit(session)
+        val selectionState = NonWorldSplitSelectionState()
+        val objFullId = UUID.randomUUID()
+        val scriptAId = UUID.randomUUID()
+        val scriptBId = UUID.randomUUID()
+
+        session.scene.putForTest(SimObject(localId = 88L, fullId = objFullId))
+        setSessionFlow(
+            session,
+            "_objectProperties",
+            mapOf(
+                objFullId to ObjectPropertiesInfo(
+                    objectId = objFullId,
+                    name = "Door Controller",
+                ),
+            ),
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.OBJECTS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        selectionState = selectionState,
+                    ) {
+                        Text("Objects Primary")
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                selectionState.selectObject(
+                    AreaSearchItem(
+                        localId = 88L,
+                        fullId = objFullId,
+                        name = "Door Controller",
+                        hoverText = null,
+                        ownerName = null,
+                        isAvatar = false,
+                        isAttachment = false,
+                        isScripted = true,
+                        isLight = false,
+                        worldPos = Vec3(10f, 20f, 30f),
+                        distanceMeters = 3.0f,
+                        primCount = 1,
+                        landImpact = null,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            setSessionFlow(
+                session,
+                "_taskInventoryStates",
+                mapOf(
+                    objFullId to TaskInventoryLoadState.Loaded(
+                        listOf(
+                            TaskInventoryItem(
+                                itemId = scriptAId,
+                                parentId = objFullId,
+                                assetId = UUID.randomUUID(),
+                                name = "door_main.lsl",
+                                description = "",
+                                assetType = 10,
+                                invType = 10,
+                            ),
+                            TaskInventoryItem(
+                                itemId = scriptBId,
+                                parentId = objFullId,
+                                assetId = UUID.randomUUID(),
+                                name = "door_sound.lsl",
+                                description = "",
+                                assetType = 10,
+                                invType = 10,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            composeRule.waitForIdle()
+
+            // First tap opens confirmation dialog with object display name and script count.
+            val _ = composeRule.onNodeWithTag("detail_object_action_reset_scripts").performClick()
+            composeRule.waitForIdle()
+            val expectedMsg = app.resources.getQuantityString(
+                R.plurals.world_confirm_reset_scripts_message,
+                2,
+                "Door Controller",
+                2,
+            )
+            val _ = composeRule.onNodeWithText(expectedMsg).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed()
+
+            // Canceling dismisses the dialog without resetting scripts.
+            val _ = composeRule.onNodeWithTag("confirm_destructive_dismiss").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("confirm_destructive_confirm").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_inspector_status_banner").assertDoesNotExist()
+
+            // Confirming resets scripts and displays the status notice.
+            val _ = composeRule.onNodeWithTag("detail_object_action_reset_scripts").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").performClick()
+            composeRule.waitForIdle()
+            val expectedResetStatus = app.resources.getQuantityString(
+                R.plurals.world_inspector_status_scripts_reset,
+                2,
+                2,
+            )
+            val _ = composeRule.onNodeWithText(expectedResetStatus, useUnmergedTree = true).assertIsDisplayed()
+
+            // When scripts list is empty, tapping Reset Scripts shows immediate notice with no dialog.
+            setSessionFlow(
+                session,
+                "_taskInventoryStates",
+                mapOf(objFullId to TaskInventoryLoadState.Loaded(emptyList())),
+            )
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_object_action_reset_scripts").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("confirm_destructive_confirm").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.world_inspector_status_no_scripts),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        } finally {
+            setSessionFlow(session, "_taskInventoryStates", emptyMap<UUID, TaskInventoryLoadState>())
+            setSessionFlow(session, "_objectProperties", emptyMap<UUID, ObjectPropertiesInfo>())
             session.scene.clear()
             detachTestCircuit(session, circuitScope, circuit)
         }

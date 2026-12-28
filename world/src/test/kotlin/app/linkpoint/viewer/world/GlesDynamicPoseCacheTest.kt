@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -2446,5 +2448,415 @@ class GlesDynamicPoseCacheTest {
         nextCenterOffsetX = 0.08f
         stepOnce(1_032_000_000L)
         assertEquals(1, transparentSortDirtyCalls)
+    }
+
+    @Test
+    fun occludedDynamicObjectsSkipSkinningUploadsAndShadowMotion() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val index = GlesDynamicDrawnIndex()
+
+        val gpuAv = makeAvatarObject(localId = 9101L, pos = Vec3(128f, 128f, 25f))
+        val cpuAv = makeAvatarObject(localId = 9102L, pos = Vec3(130f, 128f, 25f))
+        val riggedAttach = SimObject(
+            localId = 9103L,
+            fullId = UUID(0x9100L, 9103L),
+            parentId = gpuAv.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 10,
+        )
+        val animesh = SimObject(
+            localId = 9104L,
+            fullId = UUID(0x9100L, 9104L),
+            pcode = PCode.PRIM,
+            position = Vec3(132f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID(0x9101L, 9104L), type = 5),
+        )
+        val flexPrim = makeStaticPrim(
+            localId = 9105L,
+            pos = Vec3(128f, 130f, 25f),
+            flexible = FlexibleParams(),
+        )
+        listOf(gpuAv, cpuAv, riggedAttach, animesh, flexPrim).forEach { scene.putForTest(it) }
+
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+
+        val dGpuAv = makeGpuSkinnedAvatarDrawn(gpuAv.localId)
+        val dCpuAv = makeCpuSkinnedAvatarDrawn(cpuAv.localId)
+        val dRigged = GlesDrawnObject(
+            localId = riggedAttach.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = gpuAv.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val dAnimesh = GlesDrawnObject(
+            localId = animesh.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            animeshRootLocalId = animesh.localId,
+            isAnimesh = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val flexFaces = PrimVolume.build(PrimParams()).faces
+        val dFlex = GlesDrawnObject(
+            localId = flexPrim.localId,
+            signature = 2,
+            faces = flexFaces.map { makeBuffer(faceIndex = it.faceIndex) },
+            apps = List(flexFaces.size) { null },
+            baseFlexMesh = flexFaces,
+        ).apply {
+            worldCenterPos = flexPrim.position
+        }
+
+        val drawn = linkedMapOf(
+            gpuAv.localId to dGpuAv,
+            cpuAv.localId to dCpuAv,
+            riggedAttach.localId to dRigged,
+            animesh.localId to dAnimesh,
+            flexPrim.localId to dFlex,
+        )
+        index.register(gpuAv, dGpuAv)
+        index.register(cpuAv, dCpuAv)
+        index.register(riggedAttach, dRigged)
+        index.register(animesh, dAnimesh)
+        index.register(flexPrim, dFlex)
+
+        // Mutate pose, morph, and JellyDoll state while every dynamic object is occluded.
+        tracker.stateFor(gpuAv.localId)!!.apply {
+            poseRevision += 1L
+            vertexMorphRevision += 1L
+        }
+        tracker.stateFor(cpuAv.localId)!!.apply {
+            poseRevision += 1L
+            jellyDolled = true
+        }
+        tracker.animeshStateFor(animesh.localId)!!.poseRevision += 1L
+        drawn.values.forEach { it.hiddenByOcclusion = true }
+
+        var transformUpdates = 0
+        var riggedPoseUpdates = 0
+        var riggedVertexUploads = 0
+        var staticVertexUploads = 0
+        var shadowMotionCalls = 0
+        var transparentSortDirtyCalls = 0
+
+        val invalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = index.animatedDrawnIds,
+            flexDrawnIds = index.flexDrawnIds,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            elapsedSeconds = 0.5f,
+            updateObjectTransform = { _, _, _, _, _, _ -> transformUpdates++ },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> staticVertexUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+            onTransparentSortDirty = { transparentSortDirtyCalls++ },
+            updateRiggedVertices = { _, _, _ -> riggedVertexUploads++ },
+        )
+
+        assertFalse("Occluded JellyDoll change must not invalidate draw cache", invalidated)
+        assertEquals(0, transformUpdates)
+        assertEquals(0, riggedPoseUpdates)
+        assertEquals(0, riggedVertexUploads)
+        assertEquals(0, staticVertexUploads)
+        assertEquals(0, shadowMotionCalls)
+        assertEquals(0, transparentSortDirtyCalls)
+        assertEquals(-1L, dGpuAv.appliedPoseRevision)
+        assertEquals(0L, dGpuAv.appliedVertexMorphRevision)
+        assertFalse(dCpuAv.appliedJellyDoll)
+        assertEquals(-1L, dRigged.appliedPoseRevision)
+        assertEquals(-1L, dAnimesh.appliedPoseRevision)
+    }
+
+    @Test
+    fun unoccludingDynamicObjectsResyncsPoseMorphJellyDollAndStaggeredFlexiOnFirstVisibleFrame() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val index = GlesDynamicDrawnIndex()
+
+        val gpuAv = makeAvatarObject(localId = 9201L, pos = Vec3(128f, 128f, 25f))
+        val riggedAttach = SimObject(
+            localId = 9202L,
+            fullId = UUID(0x9200L, 9202L),
+            parentId = gpuAv.localId,
+            pcode = PCode.PRIM,
+            attachmentPoint = 10,
+        )
+        val animesh = SimObject(
+            localId = 9203L,
+            fullId = UUID(0x9200L, 9203L),
+            pcode = PCode.PRIM,
+            position = Vec3(132f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID(0x9201L, 9203L), type = 5),
+        )
+        // localId 9204 % 4 == 0, so frameIndex = 1 is a non-matching staggered slot for divisor 4.
+        val flexPrim = makeStaticPrim(
+            localId = 9204L,
+            pos = Vec3(128f, 130f, 25f),
+            flexible = FlexibleParams(),
+        )
+        listOf(gpuAv, riggedAttach, animesh, flexPrim).forEach { scene.putForTest(it) }
+
+        tracker.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = null,
+            cameraPos = Vec3(128f, 120f, 25f),
+        )
+
+        val skin = AvatarBodyMesh.SKIN
+        val compacted = AvatarBodyMesh.FACES.map { MeshSkinner.compactFaceJoints(it, skin.jointNames.size, 56)!! }
+        val avBufs = compacted.map { makeBuffer(faceIndex = it.face.faceIndex, isRigged = true) }
+        val activeJoints = compacted.map { it.activeJointIndices }
+        val boneCounts = IntArray(avBufs.size) { idx -> activeJoints[idx].size }
+        val dGpuAv = GlesDrawnObject(
+            localId = gpuAv.localId,
+            signature = 1,
+            faces = avBufs,
+            apps = List(avBufs.size) { null },
+            ownsFaces = true,
+            ownerAvatarLocalId = gpuAv.localId,
+            isGpuSkinned = true,
+            boneCount = boneCounts.maxOrNull() ?: 0,
+            faceActiveJoints = activeJoints,
+            faceBoneCounts = boneCounts,
+            geometryKind = "AvatarBody",
+        )
+        val dRigged = GlesDrawnObject(
+            localId = riggedAttach.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            ownerAvatarLocalId = gpuAv.localId,
+            isBodyAttachment = true,
+            isRiggedAttachment = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val dAnimesh = GlesDrawnObject(
+            localId = animesh.localId,
+            signature = 1,
+            faces = listOf(makeBuffer(isRigged = true)),
+            apps = listOf(null),
+            animeshRootLocalId = animesh.localId,
+            isAnimesh = true,
+            isGpuSkinned = true,
+            riggedSkin = AvatarBodyMesh.SKIN,
+        )
+        val flexFaces = PrimVolume.build(PrimParams()).faces
+        val dFlex = GlesDrawnObject(
+            localId = flexPrim.localId,
+            signature = 2,
+            faces = flexFaces.map { makeBuffer(faceIndex = it.faceIndex) },
+            apps = List(flexFaces.size) { null },
+            baseFlexMesh = flexFaces,
+        ).apply {
+            worldCenterPos = flexPrim.position
+        }
+
+        val drawn = linkedMapOf(
+            gpuAv.localId to dGpuAv,
+            riggedAttach.localId to dRigged,
+            animesh.localId to dAnimesh,
+            flexPrim.localId to dFlex,
+        )
+        index.register(gpuAv, dGpuAv)
+        index.register(riggedAttach, dRigged)
+        index.register(animesh, dAnimesh)
+        index.register(flexPrim, dFlex)
+
+        val staggeredDivisor = SharedFlexiblePrimPolicy.BATTERY_SAVER_STEP_DIVISOR
+        val nonMatchingFrameIndex = 1L
+        assertFalse(
+            SharedFlexiblePrimPolicy.shouldStepOnFrame(flexPrim.localId, nonMatchingFrameIndex, staggeredDivisor),
+        )
+
+        // Baseline visible step initializes applied revisions.
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = index.animatedDrawnIds,
+            flexDrawnIds = index.flexDrawnIds,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            elapsedSeconds = 0.016f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            frameIndex = 0L,
+            flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
+            updateRiggedVertices = { _, _, _ -> },
+        )
+
+        // Occlude all dynamic objects and advance pose + morph while occluded.
+        drawn.values.forEach { it.hiddenByOcclusion = true }
+        val avState = tracker.stateFor(gpuAv.localId)!!
+        val animeshState = tracker.animeshStateFor(animesh.localId)!!
+        avState.poseRevision += 1L
+        avState.vertexMorphRevision += 1L
+        animeshState.poseRevision += 1L
+
+        var riggedPoseUpdates = 0
+        var riggedVertexUploads = 0
+        var staticVertexUploads = 0
+        var shadowMotionCalls = 0
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = index.animatedDrawnIds,
+            flexDrawnIds = index.flexDrawnIds,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            elapsedSeconds = 0.5f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ ->
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> staticVertexUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            frameIndex = nonMatchingFrameIndex,
+            flexiStepDivisor = staggeredDivisor,
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+            updateRiggedVertices = { _, _, _ -> riggedVertexUploads++ },
+        )
+        assertEquals(0, riggedPoseUpdates)
+        assertEquals(0, riggedVertexUploads)
+        assertEquals(0, staticVertexUploads)
+        assertEquals(0, shadowMotionCalls)
+
+        // Unocclude: scene sync clears hiddenByOcclusion and flags needsFlexiResync on flexible prims.
+        drawn.values.forEach { it.hiddenByOcclusion = false }
+        dFlex.needsFlexiResync = true
+
+        val reskinnedIds = HashSet<Long>()
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = index.animatedDrawnIds,
+            flexDrawnIds = index.flexDrawnIds,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            elapsedSeconds = 1.0f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { d, _, _, _ ->
+                reskinnedIds += d.localId
+                riggedPoseUpdates++
+                false
+            },
+            updateStaticVertices = { _, _ -> staticVertexUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            frameIndex = nonMatchingFrameIndex,
+            flexiStepDivisor = staggeredDivisor,
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+            updateRiggedVertices = { _, _, _ -> riggedVertexUploads++ },
+        )
+
+        assertEquals(setOf(gpuAv.localId, riggedAttach.localId, animesh.localId), reskinnedIds)
+        assertEquals(avState.poseRevision, dGpuAv.appliedPoseRevision)
+        assertEquals(avState.vertexMorphRevision, dGpuAv.appliedVertexMorphRevision)
+        assertEquals(avState.poseRevision, dRigged.appliedPoseRevision)
+        assertEquals(animeshState.poseRevision, dAnimesh.appliedPoseRevision)
+        assertEquals("Owned GPU avatar faces must receive morphed bind vertices on unocclusion", avBufs.size, riggedVertexUploads)
+        assertEquals("Staggered flexi prim must resync immediately on first visible frame", flexFaces.size, staticVertexUploads)
+        assertFalse("needsFlexiResync must be cleared after the first visible frame check", dFlex.needsFlexiResync)
+        assertEquals("All 4 resynced dynamic objects must notify shadow motion", 4, shadowMotionCalls)
+
+        // Subsequent non-matching frame resumes normal cadence staggering for the flexible prim.
+        staticVertexUploads = 0
+        shadowMotionCalls = 0
+        val _ = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = index.animatedDrawnIds,
+            flexDrawnIds = index.flexDrawnIds,
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            elapsedSeconds = 1.016f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> staticVertexUploads++ },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            frameIndex = nonMatchingFrameIndex,
+            flexiStepDivisor = staggeredDivisor,
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+            updateRiggedVertices = { _, _, _ -> },
+        )
+        assertEquals(0, staticVertexUploads)
+        assertEquals(0, shadowMotionCalls)
+
+        // Pending JellyDoll transition while occluded applies immediately on first visible frame.
+        dGpuAv.hiddenByOcclusion = true
+        avState.jellyDolled = true
+        val occludedJellyInvalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = setOf(gpuAv.localId),
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_080_000_000L,
+            elapsedSeconds = 1.032f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+        )
+        assertFalse(occludedJellyInvalidated)
+        assertFalse(dGpuAv.appliedJellyDoll)
+        assertEquals(0, shadowMotionCalls)
+
+        dGpuAv.hiddenByOcclusion = false
+        val visibleJellyInvalidated = GlesWorldRenderer.GlesDynamicGeometryStepper.step(
+            drawn = drawn,
+            animatedDrawnIds = setOf(gpuAv.localId),
+            flexDrawnIds = emptySet(),
+            scene = scene,
+            avatarTracker = tracker,
+            dt = 0.016f,
+            nowNanos = 1_096_000_000L,
+            elapsedSeconds = 1.048f,
+            updateObjectTransform = { _, _, _, _, _, _ -> },
+            updateRiggedPose = { _, _, _, _ -> false },
+            updateStaticVertices = { _, _ -> },
+            camPos = floatArrayOf(128f, 120f, 25f),
+            onDynamicShadowMotion = { shadowMotionCalls++ },
+        )
+        assertTrue(visibleJellyInvalidated)
+        assertTrue(dGpuAv.appliedJellyDoll)
+        assertEquals(1, shadowMotionCalls)
     }
 }

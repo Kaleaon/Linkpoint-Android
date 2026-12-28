@@ -29,6 +29,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         target.pluginManager.apply("linkpoint.robolectric-test-limiter")
         target.pluginManager.apply("linkpoint.verification-dependencies")
         target.pluginManager.apply("linkpoint.git-hooks")
+        target.pluginManager.apply("linkpoint.spotless")
         target.pluginManager.apply("com.android.library")
 
         val isImportBuild = isImportBuild(target)
@@ -65,6 +66,11 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             resolveConfiguredUnitTestTimeoutMinutes(
                 providers = target.providers,
                 defaultMinutes = 10L,
+            )
+        val unitTestMethodTimeoutSeconds =
+            resolveConfiguredUnitTestMethodTimeoutSeconds(
+                providers = target.providers,
+                defaultSeconds = DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
             )
         val testMaxHeapSize =
             target.providers
@@ -103,6 +109,10 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
                     test.timeout.set(Duration.ofMinutes(unitTestTimeoutMinutes))
+                    configureUnitTestMethodTimeoutWatchdog(
+                        test = test,
+                        thresholdSeconds = unitTestMethodTimeoutSeconds,
+                    )
                     configureAdaptiveMaxParallelForks(
                         test,
                         configuredMaxParallelForks,

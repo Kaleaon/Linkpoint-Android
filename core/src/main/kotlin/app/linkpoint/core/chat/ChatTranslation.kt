@@ -60,7 +60,13 @@ sealed class TranslationResult {
 
     data class Error(
         val message: String,
-    ) : TranslationResult()
+        val kind: Kind = Kind.GENERAL,
+    ) : TranslationResult() {
+        enum class Kind {
+            GENERAL,
+            LANGUAGE_DETECTION_UNAVAILABLE,
+        }
+    }
 
     companion object {
         const val DEFAULT_MODEL_SIZE_MB = 30
@@ -139,6 +145,15 @@ interface ChatTranslationEngine {
      * keeping downloaded offline language packs intact for lazy recreation.
      */
     fun releaseTranslators() {}
+
+    /**
+     * Updates runtime capacity limits (e.g., after device tier reclassification) and releases
+     * excess cached translators or translation entries without deleting downloaded offline packs.
+     */
+    fun updateLimits(
+        maxCachedTranslators: Int,
+        maxCacheEntries: Int,
+    ) {}
 
     /** Releases any native or client resources held by the engine. */
     fun close()
@@ -326,7 +341,7 @@ object TranslationExclusionPolicy {
  * and repeated phrases never re-invoke ML Kit unnecessarily.
  */
 class BoundedTranslationCache(
-    val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
     init {
         require(maxEntries > 0) { "maxEntries must be positive" }
@@ -339,12 +354,29 @@ class BoundedTranslationCache(
     )
 
     private val lock = Any()
+    private var maxEntriesLimit: Int = maxEntries
+
+    val maxEntries: Int
+        get() = synchronized(lock) { maxEntriesLimit }
+
     private val map = object : LinkedHashMap<Key, TranslationResult.Translated>(
         minOf(maxEntries, 64),
         0.75f,
         true,
     ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, TranslationResult.Translated>?): Boolean = size > maxEntries
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, TranslationResult.Translated>?): Boolean = size > maxEntriesLimit
+    }
+
+    fun updateLimits(maxEntries: Int) {
+        require(maxEntries > 0) { "maxEntries must be positive" }
+        synchronized(lock) {
+            maxEntriesLimit = maxEntries
+            val iterator = map.entries.iterator()
+            while (map.size > maxEntriesLimit && iterator.hasNext()) {
+                val _ = iterator.next()
+                iterator.remove()
+            }
+        }
     }
 
     fun get(

@@ -1,9 +1,12 @@
 package app.linkpoint.viewer
 
+import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginResult
@@ -23,6 +26,8 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.net.Socks5ProxyEndpoint
+import app.linkpoint.core.trimLocalMeshes
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -140,7 +146,8 @@ enum class CompanionDisconnectReason {
 
 /**
  * Resolves the aggregate [AutoReconnectState] across multiple controllers (e.g. primary and
- * companions), prioritizing [AutoReconnectState.Scheduled] with the earliest `delayMs` so
+ * companions), prioritizing [AutoReconnectState.Scheduled] with the earliest monotonic
+ * `scheduledDeadlineElapsedMs` (falling back to `delayMs` when deadlines are absent) so
  * alarm scheduling always fires for the next due backoff attempt.
  */
 fun resolveEffectiveAutoReconnectState(
@@ -152,7 +159,7 @@ fun resolveEffectiveAutoReconnectState(
     for (state in states) {
         when (state) {
             is AutoReconnectState.Scheduled -> {
-                if (earliestScheduled == null || state.delayMs < earliestScheduled.delayMs) {
+                if (earliestScheduled == null || isEarlierScheduled(state, earliestScheduled)) {
                     earliestScheduled = state
                 }
             }
@@ -171,6 +178,19 @@ fun resolveEffectiveAutoReconnectState(
         }
     }
     return earliestScheduled ?: attempting ?: waitingForNetwork ?: AutoReconnectState.Idle
+}
+
+private fun isEarlierScheduled(
+    candidate: AutoReconnectState.Scheduled,
+    current: AutoReconnectState.Scheduled,
+): Boolean {
+    val candidateDeadline = candidate.scheduledDeadlineElapsedMs
+    val currentDeadline = current.scheduledDeadlineElapsedMs
+    if (candidateDeadline != null && currentDeadline != null) {
+        return candidateDeadline < currentDeadline ||
+            (candidateDeadline == currentDeadline && candidate.delayMs < current.delayMs)
+    }
+    return candidate.delayMs < current.delayMs
 }
 
 fun resolveEffectiveAutoReconnectState(
@@ -266,6 +286,9 @@ class CompanionSessionManager(
     private val probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
         session.probeOrReconnectAfterHandover()
     },
+    private val rebindActiveTransportAction: suspend (ViewerSession) -> Boolean = { session ->
+        session.rebindActiveTransport()
+    },
     private val networkMonitor: NetworkMonitor = BasicNetworkMonitor(),
     private val autoReconnectEnabledProvider: () -> Boolean = { true },
     private val credentialsProvider: (SavedAccountProfile) -> CompanionReconnectCredentials? = { null },
@@ -285,6 +308,10 @@ class CompanionSessionManager(
     private val reconnectBaseDelayMs: Long = DEFAULT_RECONNECT_BASE_DELAY_MS,
     private val reconnectMaxDelayMs: Long = DEFAULT_RECONNECT_MAX_DELAY_MS,
     private val reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
+    private val monotonicClock: () -> Long = SystemClock::elapsedRealtime,
+    private val logoutAction: suspend (ViewerSession) -> Unit = { session ->
+        session.logout()
+    },
 ) {
     class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -336,10 +363,21 @@ class CompanionSessionManager(
         val seenOfferIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
         val seenNoticeIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
     ) {
+        var gridKey: String = profile.gridKey.trim().lowercase(Locale.US)
+        var gridCacheKey: String = GridCacheKey.fromIdentity(profile.gridKey)
+
         fun effectiveConnectionState(): ConnectionState = if (connectionState == ConnectionState.DISCONNECTED && autoReconnectController.isActive) {
             ConnectionState.RECONNECTING
         } else {
             connectionState
+        }
+
+        fun isActiveOrReconnecting(): Boolean {
+            val state = effectiveConnectionState()
+            return state == ConnectionState.CONNECTED ||
+                state == ConnectionState.CONNECTING ||
+                state == ConnectionState.RECONNECTING ||
+                autoReconnectController.isActive
         }
 
         fun toSnapshot(): CompanionAltState {
@@ -404,6 +442,35 @@ class CompanionSessionManager(
         companions.values.any { it.autoReconnectController.isActive }
     }
 
+    /** True while any companion session is active or auto-reconnecting on [gridKey] or [gridCacheKey]. */
+    fun hasActiveOrReconnectingSessionForGrid(
+        gridKey: String,
+        gridCacheKey: String,
+    ): Boolean {
+        val normalizedGridKey = gridKey.trim().lowercase(Locale.US)
+        val normalizedCacheKey = gridCacheKey.trim()
+        return synchronized(lock) {
+            companions.values.any { entry ->
+                entry.isActiveOrReconnecting() &&
+                    (
+                        (normalizedGridKey.isNotEmpty() && entry.gridKey == normalizedGridKey) ||
+                            (normalizedCacheKey.isNotEmpty() && entry.gridCacheKey == normalizedCacheKey)
+                        )
+            }
+        }
+    }
+
+    /** True while any companion session is active or auto-reconnecting on [gridCacheKey]. */
+    fun hasActiveOrReconnectingCacheKey(gridCacheKey: String): Boolean {
+        val normalizedCacheKey = gridCacheKey.trim()
+        if (normalizedCacheKey.isEmpty()) return false
+        return synchronized(lock) {
+            companions.values.any { entry ->
+                entry.isActiveOrReconnecting() && entry.gridCacheKey == normalizedCacheKey
+            }
+        }
+    }
+
     /** Wakes any companion [AutoReconnectController] currently waiting in a scheduled backoff delay. */
     fun wakeScheduledAutoReconnects() {
         val controllers = synchronized(lock) {
@@ -415,8 +482,11 @@ class CompanionSessionManager(
     }
 
     /**
-     * Wakes all scheduled companion [AutoReconnectController] backoffs concurrently and awaits
-     * exit from `Scheduled` up to [timeoutMs]. Returns `true` if at least one companion woke.
+     * Wakes due scheduled companion [AutoReconnectController] backoffs (whose
+     * `scheduledDeadlineElapsedMs` has elapsed) concurrently and awaits exit from `Scheduled` up
+     * to [timeoutMs], leaving controllers with remaining backoff time in `Scheduled`. Refreshes
+     * [companionAutoReconnectState] synchronously before returning so callers immediately observe
+     * woken state transitions. Returns `true` if at least one companion woke.
      */
     suspend fun wakeScheduledAutoReconnectsAndAwait(
         timeoutMs: Long = AutoReconnectController.DEFAULT_WAKE_AWAIT_TIMEOUT_MS,
@@ -424,19 +494,26 @@ class CompanionSessionManager(
         val controllers = synchronized(lock) {
             companions.values.map { it.autoReconnectController }
         }
-        if (controllers.isEmpty()) return false
-        return coroutineScope {
-            controllers.map { controller ->
-                async {
-                    try {
-                        controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        false
+        if (controllers.isEmpty()) {
+            updateAggregateAutoReconnectState()
+            return false
+        }
+        return try {
+            coroutineScope {
+                controllers.map { controller ->
+                    async {
+                        try {
+                            controller.wakeScheduledBackoffAndAwait(timeoutMs = timeoutMs)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
                     }
-                }
-            }.awaitAll().any { it }
+                }.awaitAll().any { it }
+            }
+        } finally {
+            updateAggregateAutoReconnectState()
         }
     }
 
@@ -573,6 +650,46 @@ class CompanionSessionManager(
         }
     }
 
+    /** True when any managed companion session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING]. */
+    internal fun hasActiveTransportSessions(): Boolean = synchronized(lock) {
+        companions.values.any {
+            it.connectionState == ConnectionState.CONNECTED ||
+                it.connectionState == ConnectionState.RECONNECTING
+        }
+    }
+
+    /**
+     * Fans out active UDP/HTTP transport rebinding concurrently across all
+     * [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING] companion sessions.
+     * Returns `true` when there are no eligible companions or every eligible companion rebinds
+     * successfully, and `false` if any eligible companion fails to rebind.
+     */
+    suspend fun rebindActiveTransport(): Boolean {
+        val eligibleSessions = synchronized(lock) {
+            companions.values
+                .filter {
+                    it.connectionState == ConnectionState.CONNECTED ||
+                        it.connectionState == ConnectionState.RECONNECTING
+                }
+                .map { it.session }
+        }
+        if (eligibleSessions.isEmpty()) return true
+        return coroutineScope {
+            eligibleSessions.map { session ->
+                async {
+                    try {
+                        rebindActiveTransportAction(session)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Isolate per-companion rebind failures so sibling sessions still attempt rebinding.
+                        false
+                    }
+                }
+            }.awaitAll().all { it }
+        }
+    }
+
     /** True when [accountScope] is currently tracked as a companion alt. */
     fun isMonitoring(accountScope: String): Boolean = synchronized(lock) {
         accountScope in companions
@@ -632,6 +749,7 @@ class CompanionSessionManager(
                 baseDelayMs = reconnectBaseDelayMs,
                 maxDelayMs = reconnectMaxDelayMs,
                 delayCalculator = reconnectDelayCalculator,
+                monotonicClock = monotonicClock,
             )
             entry = ManagedCompanion(
                 accountScope = accountScope,
@@ -640,7 +758,10 @@ class CompanionSessionManager(
                 sessionScope = sessionScope,
                 session = companionSession,
                 autoReconnectController = autoReconnectController,
-            )
+            ).apply {
+                gridKey = grid.key.trim().lowercase(Locale.US)
+                gridCacheKey = GridCacheKey.fromGrid(grid)
+            }
             companions[accountScope] = entry
         }
 
@@ -692,6 +813,8 @@ class CompanionSessionManager(
             existing.armedForAutoReconnect = false
             existing.connectJob?.cancel()
             existing.connectJob = null
+            existing.gridKey = grid.key.trim().lowercase(Locale.US)
+            existing.gridCacheKey = GridCacheKey.fromGrid(grid)
             existing.errorMessage = null
             existing.connectionState = ConnectionState.RECONNECTING
             existing
@@ -918,6 +1041,8 @@ class CompanionSessionManager(
         val session = synchronized(lock) {
             val entry = companions[accountScope] ?: return@synchronized null
             if (entry.connectionState != ConnectionState.CONNECTED) return@synchronized null
+            val resolvedPeerName = peerName?.takeIf { it.isNotBlank() } ?: entry.session.knownName(peerId)
+            if (!RlvaImGate.canSendIm(entry.session.rlva, peerId, resolvedPeerName)) return@synchronized null
             entry.selectedReplyPeerId = peerId
             if (!peerName.isNullOrBlank()) {
                 entry.selectedReplyPeerName = peerName
@@ -972,8 +1097,41 @@ class CompanionSessionManager(
         publishSnapshot()
         listener.onCompanionSessionDetached(accountScope)
         entry.connectJob?.cancel()
+        logoutAndCancelSession(entry)
+    }
+
+    /** Disconnects all active companion sessions concurrently so teardown completes within one logout window. */
+    suspend fun disconnectAll() {
+        val entries = synchronized(lock) {
+            if (companions.isEmpty()) return@synchronized emptyList()
+            val removed = companions.values.toList()
+            companions.clear()
+            for (entry in removed) {
+                entry.userDisconnected = true
+                entry.armedForAutoReconnect = false
+                entry.autoReconnectController.cancel()
+            }
+            removed
+        }
+        if (entries.isEmpty()) return
+        updateAggregateAutoReconnectState()
+        publishSnapshot()
+        for (entry in entries) {
+            listener.onCompanionSessionDetached(entry.accountScope)
+            entry.connectJob?.cancel()
+        }
+        coroutineScope {
+            for (entry in entries) {
+                val _ = launch {
+                    logoutAndCancelSession(entry)
+                }
+            }
+        }
+    }
+
+    private suspend fun logoutAndCancelSession(entry: ManagedCompanion) {
         try {
-            entry.session.logout()
+            logoutAction(entry.session)
         } catch (e: CancellationException) {
             entry.sessionScope.cancel()
             throw e
@@ -981,14 +1139,6 @@ class CompanionSessionManager(
             // Best-effort logout during teardown; ensure scope cancellation still runs.
         } finally {
             entry.sessionScope.cancel()
-        }
-    }
-
-    /** Disconnects all active companion sessions cleanly. */
-    suspend fun disconnectAll() {
-        val scopes = synchronized(lock) { companions.keys.toList() }
-        for (scope in scopes) {
-            disconnectCompanion(scope)
         }
     }
 
@@ -1023,6 +1173,7 @@ class CompanionSessionManager(
             entry.session.trimNavigationCaches(tier)
             val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
             val _ = entry.session.trimLocalTextures(aggressive = aggressive)
+            val _ = entry.session.trimLocalMeshes(aggressive = aggressive)
             if (aggressive) {
                 entry.session.settingsAssets.trimMemory()
                 entry.session.scene.trimRecentAvatarAnimations()
@@ -1030,20 +1181,44 @@ class CompanionSessionManager(
         }
 
         if (scopesToDisconnect.isNotEmpty()) {
-            synchronized(lock) {
-                for (scopeKey in scopesToDisconnect) {
-                    companions[scopeKey]?.let { entry ->
-                        entry.userDisconnected = true
-                        entry.armedForAutoReconnect = false
-                        entry.autoReconnectController.cancel()
-                    }
+            disconnectExcessScopes(scopesToDisconnect)
+        }
+    }
+
+    /**
+     * Enforces the current [maxCompanionSessions] cap (e.g., after a runtime device-tier
+     * downgrade). Actively viewed companion sessions are retained first; excess companions are
+     * marked user-disconnected with auto-reconnect cancelled and cleanly disconnected on
+     * [parentScope].
+     */
+    fun enforceSessionLimit() {
+        val cap = maxCompanionSessions()
+        val snapshot = synchronized(lock) { companions.values.toList() }
+        if (snapshot.size <= cap) return
+        val prioritized = snapshot.sortedByDescending { isAltActivelyViewed(it.accountScope) }
+        val scopesToDisconnect = LinkedHashSet<String>()
+        for (index in cap until prioritized.size) {
+            val _ = scopesToDisconnect.add(prioritized[index].accountScope)
+        }
+        if (scopesToDisconnect.isNotEmpty()) {
+            disconnectExcessScopes(scopesToDisconnect)
+        }
+    }
+
+    private fun disconnectExcessScopes(scopesToDisconnect: Set<String>) {
+        synchronized(lock) {
+            for (scopeKey in scopesToDisconnect) {
+                companions[scopeKey]?.let { entry ->
+                    entry.userDisconnected = true
+                    entry.armedForAutoReconnect = false
+                    entry.autoReconnectController.cancel()
                 }
             }
-            updateAggregateAutoReconnectState()
-            val _ = parentScope.launch {
-                for (scopeKey in scopesToDisconnect) {
-                    disconnectCompanion(scopeKey)
-                }
+        }
+        updateAggregateAutoReconnectState()
+        val _ = parentScope.launch {
+            for (scopeKey in scopesToDisconnect) {
+                disconnectCompanion(scopeKey)
             }
         }
     }
@@ -1080,6 +1255,23 @@ class CompanionSessionManager(
                     firstEmission = false
                 } else {
                     publishSnapshot()
+                }
+            }
+        }
+
+        val _ = entry.sessionScope.launch {
+            var firstEmission = true
+            entry.session.isAgentPaused.collect {
+                if (firstEmission) {
+                    firstEmission = false
+                } else {
+                    val shouldPublish = synchronized(lock) {
+                        companions[entry.accountScope] === entry &&
+                            entry.connectionState == ConnectionState.CONNECTED
+                    }
+                    if (shouldPublish) {
+                        publishSnapshot()
+                    }
                 }
             }
         }
@@ -1426,6 +1618,7 @@ class CompanionSessionManager(
             monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
             clock: () -> Long = System::currentTimeMillis,
             isGroupMuted: (UUID) -> Boolean = { false },
+            socks5ProxyProvider: () -> Socks5ProxyEndpoint? = { null },
         ): ViewerSession {
             val resolvedNetworkMonitor = networkMonitor ?: BasicNetworkMonitor()
             val isolatedErrorRecovery = ErrorRecoveryManager(
@@ -1435,6 +1628,7 @@ class CompanionSessionManager(
             return ViewerSession(
                 http = http,
                 scope = scope,
+                socks5ProxyProvider = socks5ProxyProvider,
                 clock = clock,
                 watchdogIntervalMs = BackgroundPowerProfile.BACKGROUND_WATCHDOG_INTERVAL_MS,
                 parcelMediaAutoPlayEnabled = { false },

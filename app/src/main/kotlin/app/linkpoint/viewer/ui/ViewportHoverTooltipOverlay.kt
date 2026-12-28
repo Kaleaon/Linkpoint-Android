@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -295,12 +296,16 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        borderColor = if (look.look.card == CardStyle.TONAL) {
+        borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             Color.Transparent
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
+        borderWidthDp = when {
+            look.highContrast -> look.controlBorderWidth
+            look.look.card == CardStyle.TONAL -> 0.dp
+            else -> 1.dp
+        },
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
     )
@@ -361,10 +366,11 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     }
 
     look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
         val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
-        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val specularHighlight = extraColors?.specularHighlight ?: look.specularHighlight
         val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
-        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = aquaPolicy.allowGelSpecular)
         val gel = resolveMacAquaGelStyle(
             containerColor = baseFill,
             primary = colorScheme.primary,
@@ -372,26 +378,27 @@ internal fun resolveViewportHoverTooltipFrameStyle(
             specularHighlight = specularHighlight,
             foreground = colorScheme.onSurface,
             alternateForeground = colorScheme.onPrimaryContainer,
-            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio = aquaPolicy.textFloor,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
-        val resolvedFill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        val resolvedFill = if (aquaPolicy.forceOpaqueContainer) gel.base.copy(alpha = 1f) else gel.base
         val envelope = resolveMacAquaPorcelainEnvelope(
             fill = resolvedFill,
             highlight = porcelainHighlight,
             shadow = colorScheme.scrim,
             specularPeak = gel.specularPeakSurface,
             isLight = isLight,
-            glassEnabled = glassEnabled,
+            glassEnabled = aquaPolicy.allowPorcelainHighlights,
         )
         val textColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.onSurface,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = aquaPolicy.textFloor,
         )
         val borderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outline,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = aquaPolicy.chromeFloor,
         )
         ViewportHoverTooltipFrameStyle(
             cornerStyle = HudOverlayCornerStyle.ROUNDED,
@@ -410,12 +417,16 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        borderColor = if (look.look.card == CardStyle.TONAL) {
+        borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             Color.Transparent
         } else {
             colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f, glassEnabled = glassEnabled)
         },
-        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
+        borderWidthDp = when {
+            look.highContrast -> look.controlBorderWidth
+            look.look.card == CardStyle.TONAL -> 0.dp
+            else -> 1.dp
+        },
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
     )
@@ -482,7 +493,7 @@ internal fun resolveMinimapResidentCalloutChrome(
         )
         MinimapResidentCalloutChrome(
             containerColor = tokens.fillTint,
-            border = if (look.look.card == CardStyle.TONAL) {
+            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                 null
             } else {
                 look.borderStroke(color = tokens.rimBorderColor)
@@ -491,10 +502,11 @@ internal fun resolveMinimapResidentCalloutChrome(
     }
 
     look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+        val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
         val isLight = extraColors?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5)
-        val specularHighlight = extraColors?.specularHighlight ?: Color.White
+        val specularHighlight = extraColors?.specularHighlight ?: look.specularHighlight
         val porcelainHighlight = if (isLight) colorScheme.surfaceContainerLowest else specularHighlight
-        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled)
+        val baseFill = colorScheme.hudOverlaySurface(look, glassEnabled = aquaPolicy.allowGelSpecular)
         val gel = resolveMacAquaGelStyle(
             containerColor = baseFill,
             primary = colorScheme.primary,
@@ -502,25 +514,26 @@ internal fun resolveMinimapResidentCalloutChrome(
             specularHighlight = specularHighlight,
             foreground = colorScheme.onSurface,
             alternateForeground = colorScheme.onPrimaryContainer,
-            minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+            minContrastRatio = aquaPolicy.textFloor,
+            allowSpecular = aquaPolicy.allowGelSpecular,
         )
-        val resolvedFill = if (glassEnabled) gel.base else gel.base.copy(alpha = 1f)
+        val resolvedFill = if (aquaPolicy.forceOpaqueContainer) gel.base.copy(alpha = 1f) else gel.base
         val envelope = resolveMacAquaPorcelainEnvelope(
             fill = resolvedFill,
             highlight = porcelainHighlight,
             shadow = colorScheme.scrim,
             specularPeak = gel.specularPeakSurface,
             isLight = isLight,
-            glassEnabled = glassEnabled,
+            glassEnabled = aquaPolicy.allowPorcelainHighlights,
         )
         val borderColor = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outline,
             backgrounds = envelope,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = aquaPolicy.chromeFloor,
         )
         MinimapResidentCalloutChrome(
             containerColor = resolvedFill,
-            border = if (look.look.card == CardStyle.TONAL) {
+            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                 null
             } else {
                 look.borderStroke(color = borderColor)
@@ -530,7 +543,7 @@ internal fun resolveMinimapResidentCalloutChrome(
 
     else -> MinimapResidentCalloutChrome(
         containerColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
-        border = if (look.look.card == CardStyle.TONAL) {
+        border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
             null
         } else {
             look.panelBorder ?: look.borderStroke(

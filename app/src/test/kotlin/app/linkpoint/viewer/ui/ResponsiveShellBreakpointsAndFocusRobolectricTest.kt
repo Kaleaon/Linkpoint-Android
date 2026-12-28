@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -326,7 +327,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
-        // Wide (840dp): bottom Start taskbar stays visible with Start button + 11 primary tabs; no left rail
+        // Wide (840dp): bottom Start taskbar stays visible with Start button + 12 primary tabs; no left rail
         composeRule.runOnUiThread {
             isWide = true
             selected = NavDestination.CHAT
@@ -337,7 +338,24 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertExists()
         composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertDoesNotExist()
         val expectedWideTabs = NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }
-        assertEquals(11, expectedWideTabs.size)
+        assertEquals(12, expectedWideTabs.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.GROUPS,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.INVENTORY,
+                NavDestination.OUTFITS,
+                NavDestination.OBJECTS,
+                NavDestination.PARCEL,
+                NavDestination.TRANSACTIONS,
+                NavDestination.MUTE_LIST,
+            ),
+            expectedWideTabs,
+        )
         for (dest in expectedWideTabs) {
             val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
         }
@@ -1476,7 +1494,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    fun polishedGlassShell_compactDockHas16dpFloatingMarginsAndPillTouchTargets() {
+    fun polishedGlassShell_compactDockHasPanelGapFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp
         var glassEnabled by mutableStateOf(true)
@@ -1511,20 +1529,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
             assertEquals(
-                "Polished dock start margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock start margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 dockBounds.left.value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock end margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock end margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportWidth - dockBounds.right).value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock bottom margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock bottom margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportHeight - dockBounds.bottom).value,
                 1.0f,
             )
@@ -4687,8 +4705,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     fun ruleAndRailShellRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val artDecoLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LEFT_RAIL }
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var isCompactHeight by mutableStateOf(true)
         var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
 

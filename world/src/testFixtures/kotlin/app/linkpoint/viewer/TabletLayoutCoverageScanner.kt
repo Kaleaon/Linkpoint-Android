@@ -236,10 +236,10 @@ object TabletLayoutCoverageScanner {
             repoRoot,
             "app/src/test/kotlin/app/linkpoint/viewer/ui/TabletRailNonOverflowContractRobolectricTest.kt",
         )
-        val rootFile = File(
-            repoRoot,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
-        )
+        val rootFiles = listOf(
+            File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt"),
+            File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt"),
+        ).filter { it.isFile }
         val moreScreensFile = File(
             repoRoot,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
@@ -253,7 +253,7 @@ object TabletLayoutCoverageScanner {
         violations += scanMatrixTestSource(matrixTestFile.readText(Charsets.UTF_8))
         violations += scanCatalogScreenRegistrySource(registryFile.readText(Charsets.UTF_8))
         violations += scanTabletRouteContainers(
-            rootSource = rootFile.readText(Charsets.UTF_8),
+            rootSource = rootFiles.joinToString("\n") { it.readText(Charsets.UTF_8) },
             moreScreensSource = moreScreensFile.readText(Charsets.UTF_8),
             areaSearchWorkspaceHostSource = areaSearchWorkspaceHostFile
                 .takeIf { it.isFile }

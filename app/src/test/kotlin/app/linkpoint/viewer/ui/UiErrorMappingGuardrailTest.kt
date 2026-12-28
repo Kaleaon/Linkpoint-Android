@@ -33,11 +33,17 @@ class UiErrorMappingGuardrailTest {
             "ShapeXmlImportPreviewSheet.kt",
             "WorldAoDrawer.kt",
             "DestinationScreens.kt",
+            "OfflineGridScreen.kt",
             "MeshUploadDialog.kt",
+            "MeshUploadImageIngestion.kt",
             "BuildStudioContentsTab.kt",
             "SnapshotPreviewSheet.kt",
             "GroupAdminPanels.kt",
             "CameraTextureCaptureDialog.kt",
+            "BomLayerManagerTab.kt",
+            "ProfileExtrasDialog.kt",
+            "ProfileExtrasSupport.kt",
+            "ProfileScreen.kt",
         )
         val stillAllowlisted = migratedFiles.intersect(UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST.keys)
         assertTrue(
