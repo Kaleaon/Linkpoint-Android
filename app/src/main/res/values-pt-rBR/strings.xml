@@ -402,6 +402,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Anexar objetos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">Anexar em %1$s está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Anexar a pasta compartilhada %1$s está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">Comprar objetos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Este anexo está bloqueado por restrições de RLVa e não pode ser desanexado.</string>
     <string name="core_notice_rlva_detach_point_restricted">Desanexar de %1$s está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Desanexar objetos está bloqueado por restrições de RLVa.</string>
@@ -412,7 +413,9 @@
     <string name="core_notice_rlva_gesture_restricted">Reproduzir gestos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentar no chão está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restrição RLVa ativa: mensagens instantâneas estão bloqueadas</string>
+    <string name="core_notice_rlva_interact_restricted">A interação com o mundo está bloqueada por restrições de RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">Trocar de traje está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">Pagar objetos ou residentes está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrição RLVa ativa: o chat público está bloqueado</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Remover %1$s está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordenar camadas de %1$s está bloqueado por restrições de RLVa.</string>
