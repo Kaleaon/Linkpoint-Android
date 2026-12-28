@@ -155,10 +155,9 @@ internal fun PolishedGlassShell(
                 modifier = Modifier
                     .onSizeChanged { startRailWidthPx = it.width }
                     .testTag("shell_polished_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                    vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.listSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -439,15 +438,9 @@ internal fun PolishedGlassShell(
                                 AdaptiveCompactNavBar(
                                     items = state.navLayout.compactItems,
                                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                                    // guardrail-allow-literal-content-padding: linkpoint-design 4px floating pill dock bar inset
-                                    contentPadding = PaddingValues(
-                                        horizontal = 4.dp,
-                                        vertical = 4.dp,
-                                    ),
-                                    // guardrail-allow-literal-spacing: linkpoint-design 4px floating pill dock tab gap
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    // guardrail-allow-literal-spacing: linkpoint-design 4px floating pill dock tab gap
-                                    scrollHorizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    contentPadding = LocalLinkpointDensity.current.microContentPadding,
+                                    horizontalArrangement = LocalLinkpointDensity.current.microArrangement,
+                                    scrollHorizontalArrangement = LocalLinkpointDensity.current.microArrangement,
                                     verticalAlignment = Alignment.CenterVertically,
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
@@ -470,8 +463,7 @@ internal fun PolishedGlassShell(
                                                 shape = dockPillShape,
                                                 onClick = { state.onSelectDestination(dest) },
                                             )
-                                            // guardrail-allow-literal-padding: floating pill dock 4dp tab vertical inset
-                                            .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                            .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
@@ -538,8 +530,7 @@ internal fun TerminalWireframeShell(
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                contentPadding = LocalLinkpointDensity.current.compactContentPadding,
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 48.dp,
@@ -787,11 +778,7 @@ internal fun MetroPivotShell(
                     .background(cs.background)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_metro_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
-                    vertical = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
-                ),
+                contentPadding = PaddingValues(LocalLinkpointDensity.current.listSpacing),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 48.dp,
@@ -1101,8 +1088,7 @@ internal fun RuleAndRailShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_rule_rail_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
+                contentPadding = PaddingValues(vertical = LocalLinkpointDensity.current.compactSpacing),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
@@ -1369,10 +1355,17 @@ internal fun RuleAndRailShell(
                     )
                     val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
                     val ruleRailTabHorizontalPadding = 2.dp
+                    // Book posture: the bar spans only the leading split
+                    // pane, so resolve through the book-pane clamp instead
+                    // of the full viewport width; otherwise the overflow
+                    // decision measures 600dp slots while layout squeezes
+                    // tabs below the 48dp minimum and ellipsizes labels.
                     val ruleRailAvailableWidthDp =
-                        state.viewportWidthDp?.takeIf { it > 0.dp }
-                            ?: LocalCompactNavBarAvailableWidth.current
-                            ?: rememberCompactNavBarAvailableWidthDp()
+                        LocalCompactNavBarAvailableWidth.current
+                            ?: rememberCompactNavBarAvailableWidthDp(
+                                viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
+                                    ?: rememberWindowWidthDp(),
+                            )
                     val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
                         items = state.navLayout.compactItems,
                         labelStyle = ruleRailTabLabelStyle,
@@ -1387,7 +1380,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
+                            top = LocalLinkpointDensity.current.microSpacing,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1485,10 +1478,9 @@ internal fun PressEditorialShell(
                     .background(cs.background)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_press_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                    vertical = spacingUnit.coerceIn(8.dp, 14.dp),
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.listSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -1691,6 +1683,12 @@ internal fun CompactDockShell(
         backgrounds = listOf(cs.surfaceContainerLow, cs.background),
         minRatio = state.look.chromeFloor,
     )
+    val activeTabBorderColor = resolveCompactDockActiveTabBorderColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        surfaceContainerLow = cs.surfaceContainerLow,
+        chromeFloor = state.look.chromeFloor,
+    )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
@@ -1707,10 +1705,9 @@ internal fun CompactDockShell(
                 applySurfaceTreatment = false,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier.testTag("shell_compact_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
-                    horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -1740,6 +1737,19 @@ internal fun CompactDockShell(
                         .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(if (active) cs.primaryContainer else Color.Transparent)
+                        .then(
+                            if (active) {
+                                Modifier.themedBorder(
+                                    color = activeTabBorderColor,
+                                    width = chromeRuleWidth,
+                                    shape = navShape,
+                                    enforceContrast = false,
+                                    allowOnRetroBevel = true,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .shellTabSelectable(
                             selected = active,
                             shape = navShape,
@@ -1767,6 +1777,7 @@ internal fun CompactDockShell(
                         Text(
                             text = labelText,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = labelColor,
                             maxLines = if (isCompressed) 1 else 2,
                             softWrap = true,
@@ -1856,6 +1867,19 @@ internal fun CompactDockShell(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
                                 .background(if (active) cs.primaryContainer else Color.Transparent)
+                                .then(
+                                    if (active) {
+                                        Modifier.themedBorder(
+                                            color = activeTabBorderColor,
+                                            width = chromeRuleWidth,
+                                            shape = navShape,
+                                            enforceContrast = false,
+                                            allowOnRetroBevel = true,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -1875,6 +1899,7 @@ internal fun CompactDockShell(
                             Text(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,

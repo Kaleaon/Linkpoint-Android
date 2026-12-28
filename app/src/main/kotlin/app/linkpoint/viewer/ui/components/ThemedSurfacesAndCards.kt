@@ -1092,6 +1092,12 @@ fun ThemedCard(
         Modifier
     }
 
+    val containerContrastColor = resolveThemedContainerContrastColor(
+        containerColor = resolvedContainer,
+        colorScheme = cs,
+    )
+    val containerBackgroundColor = if (containerContrastColor != null) resolvedContainer else null
+
     val body: @Composable () -> Unit = {
         FrostedSurfaceContentTheme(frostedSpec = frostedCardSpec, colorScheme = cs) {
             Column(
@@ -1106,11 +1112,18 @@ fun ThemedCard(
                     CompositionLocalProvider(
                         LocalFrostedBackdropHost provides true,
                         LocalContentColor provides effectiveCardContent,
+                        LocalThemedContainerContrastColor provides containerContrastColor,
+                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
                     ) {
                         content()
                     }
                 } else {
-                    content()
+                    CompositionLocalProvider(
+                        LocalThemedContainerContrastColor provides containerContrastColor,
+                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -1292,6 +1305,11 @@ fun ThemedClickableSurface(
         role = role,
         layout = layout,
     )
+    val containerContrastColor = resolveThemedContainerContrastColor(
+        containerColor = style.containerColor,
+        colorScheme = cs,
+    )
+    val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
     val sizedModifier = modifier.themedClickableSurfaceInteractiveModifier(
         look = look,
         interactionSource = resolvedInteractionSource,
@@ -1357,11 +1375,17 @@ fun ThemedClickableSurface(
                                 LocalFrostedBackdropHost provides true,
                                 LocalContentColor provides resolvedSurfaceColors.contentColor,
                                 LocalFocusRingShape provides look.tileShape,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
                             ) {
                                 content()
                             }
                         } else {
-                            CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
+                            CompositionLocalProvider(
+                                LocalFocusRingShape provides look.tileShape,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                            ) {
                                 content()
                             }
                         }

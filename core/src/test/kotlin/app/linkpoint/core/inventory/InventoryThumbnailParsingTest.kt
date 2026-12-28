@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.applyFetchedInventoryBatchForTest
 import app.linkpoint.core.createTestViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.LlsdDate
@@ -15,9 +16,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.parseLlsdInventoryItem
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -127,7 +125,7 @@ class InventoryThumbnailParsingTest {
 
     @Test
     fun parseLlsdInventoryItemExtractsThumbnailIdAndHandlesEmptyOrNil() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val parentId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
@@ -181,7 +179,7 @@ class InventoryThumbnailParsingTest {
 
     @Test
     fun parseLlsdInventoryItemParsesLlsdDateIsoBinaryEpochAndFallbackCrc32() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val parentId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011")
@@ -267,7 +265,7 @@ class InventoryThumbnailParsingTest {
 
     @Test
     fun folderMergePreservesPriorThumbnailIdWhenOmittedFromSubsequentFetch() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID.fromString("10000000-0000-4000-8000-000000000001")
@@ -311,7 +309,7 @@ class InventoryThumbnailParsingTest {
 
     @Test
     fun itemBatchMergePreservesOmittedMetadataOnlyWhenFlaggedForUdp() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val folderId = UUID.fromString("30000000-0000-4000-8000-000000000001")

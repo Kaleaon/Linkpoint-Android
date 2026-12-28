@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
@@ -432,13 +434,28 @@ internal fun NotecardReaderBottomSheet(
                                 }
 
                                 statusMessage?.let { feedback ->
-                                    Text(
-                                        text = feedback,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (statusIsError) cs.error else cs.onSurfaceVariant,
+                                    // Mirror c1179 / iOS s2113 (40f09687):
+                                    // notecard copy status migrates to
+                                    // ThemedInline banner -- error
+                                    // assertive, neutral polite, no
+                                    // bottom/trailing action, explicit
+                                    // bodySmall (footnote analog),
+                                    // notecard_copy_status_banner kept.
+                                    ThemedInlineStatusBanner(
+                                        message = feedback,
+                                        tone = if (statusIsError) {
+                                            StatusBadgeTone.ERROR
+                                        } else {
+                                            StatusBadgeTone.NEUTRAL
+                                        },
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        liveRegionMode = if (statusIsError) {
+                                            LiveRegionMode.Assertive
+                                        } else {
+                                            LiveRegionMode.Polite
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
                                             .testTag("notecard_copy_status_banner"),
                                     )
                                 }

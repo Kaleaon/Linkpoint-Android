@@ -1,0 +1,91 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Resolved height, width, and edge padding bounds for [WorldHudSideToolbarDockRail] inside a
+ * hinge-safe [WorldHudToolbarDockSlot].
+ */
+data class WorldSideToolbarDockRailBounds(
+    val maxRailHeightDp: Dp,
+    val maxRailWidthDp: Dp,
+    val bottomPaddingDp: Dp,
+    val rightEndPaddingDp: Dp,
+)
+
+/**
+ * Pure, JVM-testable resolver computing side toolbar rail bounds from active pane metrics across
+ * `FLAT`, `BOOK`, and `TABLETOP` postures.
+ *
+ * - In `TABLETOP` posture, rails anchor to the upper pane above the horizontal hinge, so lower-pane
+ *   [bottomClearanceDp] is replaced with [tabletopBottomMarginDp] and subtracted from
+ *   [paneHeightDp] alongside [topClearanceDp].
+ * - In `BOOK` posture, [maxRailWidthDp] scales from `paneWidthDp * 0.34f` (instead of full viewport
+ *   width) and [rightEndPaddingDp] uses [edgePaddingDp] so docked drawer clearance does not push
+ *   the trailing rail across the vertical hinge.
+ * - In `FLAT` (unconstrained) posture, preserves full-viewport sizing and clearances verbatim.
+ */
+fun computeWorldSideToolbarDockRailBounds(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    paneWidthDp: Dp,
+    paneHeightDp: Dp,
+    isConstrained: Boolean,
+    postureKind: DevicePostureKind,
+    topClearanceDp: Dp,
+    bottomClearanceDp: Dp,
+    edgePaddingDp: Dp,
+    trailingDrawerClearanceDp: Dp,
+    tabletopBottomMarginDp: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): WorldSideToolbarDockRailBounds {
+    val isTabletopConstrained = isConstrained && postureKind == DevicePostureKind.TABLETOP
+    val isBookConstrained = isConstrained && postureKind == DevicePostureKind.BOOK
+
+    val effectiveBottomPadding = if (isTabletopConstrained) {
+        tabletopBottomMarginDp.coerceAtLeast(0.dp)
+    } else {
+        bottomClearanceDp
+    }
+    val effectiveHeight = if (isConstrained) {
+        (paneHeightDp - topClearanceDp - effectiveBottomPadding).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        (viewportHeightDp - topClearanceDp - bottomClearanceDp).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    }
+    val effectiveMaxRailWidth = if (isBookConstrained) {
+        (paneWidthDp * 0.34f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        (viewportWidthDp * 0.34f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    }
+    val effectiveRightEndPadding = if (isBookConstrained) {
+        edgePaddingDp
+    } else {
+        maxOf(edgePaddingDp, trailingDrawerClearanceDp)
+    }
+    return WorldSideToolbarDockRailBounds(
+        maxRailHeightDp = effectiveHeight,
+        maxRailWidthDp = effectiveMaxRailWidth,
+        bottomPaddingDp = effectiveBottomPadding,
+        rightEndPaddingDp = effectiveRightEndPadding,
+    )
+}
+
+/**
+ * Pure, JVM-testable resolver for [DesktopCameraHudTaskbarToggle] end padding inside its
+ * [HingeSafeOverlayFrame].
+ *
+ * When constrained in `BOOK` posture, returns `HUD_BOTTOM_CLUSTER_EDGE_PADDING +
+ * extraHorizontalInsetDp` so [trailingDrawerClearance] baked into [placementEndPaddingDp] never
+ * pushes the toggle across the vertical book hinge. On `FLAT` and `TABLETOP` postures, preserves
+ * [placementEndPaddingDp] verbatim.
+ */
+fun computeDesktopCameraTaskbarToggleEndPaddingDp(
+    placementEndPaddingDp: Dp,
+    extraHorizontalInsetDp: Dp,
+    isConstrained: Boolean,
+    postureKind: DevicePostureKind,
+): Dp = if (isConstrained && postureKind == DevicePostureKind.BOOK) {
+    HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
+} else {
+    placementEndPaddingDp
+}

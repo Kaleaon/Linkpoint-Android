@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,7 +71,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun transientFastMovementSyncsSetAlwaysRunOnTransitionsWithoutOverwritingUserPreference() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -124,7 +121,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun persistentAlwaysRunSurvivesTransientFastReleaseAndDisconnectClearsTransientState() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -171,7 +168,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunEnabledBeforeConnectFinishesFlushesOnceConnected() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
@@ -204,7 +201,7 @@ class SessionAlwaysRunSyncTest {
     fun setAlwaysRunToggledDuringReconnectingFlushesOnRecoveryToConnected() = runBlocking {
         FakeSim("ReconnectAlwaysRunSim").use { sim ->
             val fakeMono = AtomicLong(1_000L)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -289,7 +286,7 @@ class SessionAlwaysRunSyncTest {
     fun preRebindPacketsDrainedWhileReconnectingDoNotRecoverOrFlushSetAlwaysRun() = runBlocking {
         FakeSim("StalePreRebindSim").use { sim ->
             val fakeMono = AtomicLong(1_000L)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -365,7 +362,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun rlvaAlwaysRunAndTempRunLocksClearActiveRunBlockInputsAndMakeAutopilotWalk() = runBlocking {
         FakeSim("RlvaRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = session.notices.recordIn(scope)
@@ -455,7 +452,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunMidMovementUpdatesFastFlagsLocomotionAndEmitsImmediateAgentUpdate() = runBlocking {
         FakeSim("MidMovementAlwaysRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -518,7 +515,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunWhileStationaryDoesNotEmitSpuriousAgentUpdate() = runBlocking {
         FakeSim("StationaryAlwaysRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -559,7 +556,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunDuringAutopilotImmediatelyUpdatesControlFlagsAndLocomotion() = runBlocking {
         FakeSim("AutopilotAlwaysRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -615,7 +612,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun disablingAlwaysRunWhileTransientRunDetentActivePreservesRunningUntilDetentReleases() = runBlocking {
         FakeSim("TransientDetentPrecedenceSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,
@@ -661,7 +658,7 @@ class SessionAlwaysRunSyncTest {
     @Test
     fun setAlwaysRunRespectsScriptBlockedMovementAxes() = runBlocking {
         FakeSim("ScriptBlockedAxisRunSim").use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(
                 http = http,

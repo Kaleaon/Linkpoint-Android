@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ObservedObjectMediaState
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.handleObjectProperties
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.Http
@@ -126,7 +127,7 @@ class SceneStoreMediaStreamTest {
     fun observeObjectMediaStateAssumesWornHudOwnerUntilObjectPropertiesArrivesAndTracksImplMutations() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val session = createTestViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
             val selfId = UUID(0xAAAA_0010L, 0xBBBB_0010L)
             val otherOwnerId = UUID(0xCCCC_0010L, 0xDDDD_0010L)
             val targetId = UUID(0x5001L, 0x6001L)

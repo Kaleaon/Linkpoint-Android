@@ -228,7 +228,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             Icon(
                                 imageVector = LinkpointIcons.Avatar.SitTarget,
                                 contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
+                                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                             )
                             Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }

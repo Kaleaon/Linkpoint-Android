@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -297,8 +298,6 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
     val bottomClearance = maxOf(base.hudBottomClearance, base.extraHudPadBottom)
-    val availableHeight = (base.maxHeight - topClearance - bottomClearance).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-    val maxRailWidth = (base.maxWidth * 0.34f).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
 
     if (leftButtons.isNotEmpty()) {
         WorldHudToolbarDockSlot(
@@ -307,11 +306,18 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
             edge = HudToolbarDockEdge.LEFT,
             defaultAlignment = Alignment.CenterStart,
         ) { overlayMetrics ->
-            val effectiveHeight = if (overlayMetrics.isConstrained) {
-                (overlayMetrics.paneHeightDp - topClearance).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-            } else {
-                availableHeight
-            }
+            val railBounds = computeWorldSideToolbarDockRailBounds(
+                viewportWidthDp = base.maxWidth,
+                viewportHeightDp = base.maxHeight,
+                paneWidthDp = overlayMetrics.paneWidthDp,
+                paneHeightDp = overlayMetrics.paneHeightDp,
+                isConstrained = overlayMetrics.isConstrained,
+                postureKind = overlayMetrics.postureKind,
+                topClearanceDp = topClearance,
+                bottomClearanceDp = bottomClearance,
+                edgePaddingDp = edgePadding,
+                trailingDrawerClearanceDp = base.trailingDrawerClearance,
+            )
             WorldHudSideToolbarDockRail(
                 edge = HudToolbarDockEdge.LEFT,
                 buttonIds = leftButtons,
@@ -319,13 +325,17 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 activeIndicators = activeIndicators,
                 enabled = !anyOverlayOpen,
                 recessed = chatMiniFeedExpanded,
-                maxRailHeightDp = effectiveHeight,
-                maxRailWidthDp = maxRailWidth,
+                maxRailHeightDp = railBounds.maxRailHeightDp,
+                maxRailWidthDp = railBounds.maxRailWidthDp,
                 onDispatchAction = onDispatchAction,
                 onRemoveButton = { actionId -> host.removeHudToolbarButton(HudToolbarDockEdge.LEFT, actionId) },
                 onOpenToolbarButtons = { toolbarButtonsPickerEdge = HudToolbarDockEdge.LEFT },
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, mode) },
-                modifier = Modifier.padding(start = edgePadding, top = topClearance, bottom = bottomClearance),
+                modifier = Modifier.padding(
+                    start = edgePadding,
+                    top = topClearance,
+                    bottom = railBounds.bottomPaddingDp,
+                ),
             )
         }
     }
@@ -337,19 +347,18 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
             edge = HudToolbarDockEdge.RIGHT,
             defaultAlignment = Alignment.CenterEnd,
         ) { overlayMetrics ->
-            val effectiveHeight = if (overlayMetrics.isConstrained) {
-                (overlayMetrics.paneHeightDp - topClearance).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-            } else {
-                availableHeight
-            }
-            val rightEndPadding = if (
-                overlayMetrics.isConstrained &&
-                overlayMetrics.postureKind == DevicePostureKind.BOOK
-            ) {
-                edgePadding
-            } else {
-                maxOf(edgePadding, base.trailingDrawerClearance)
-            }
+            val railBounds = computeWorldSideToolbarDockRailBounds(
+                viewportWidthDp = base.maxWidth,
+                viewportHeightDp = base.maxHeight,
+                paneWidthDp = overlayMetrics.paneWidthDp,
+                paneHeightDp = overlayMetrics.paneHeightDp,
+                isConstrained = overlayMetrics.isConstrained,
+                postureKind = overlayMetrics.postureKind,
+                topClearanceDp = topClearance,
+                bottomClearanceDp = bottomClearance,
+                edgePaddingDp = edgePadding,
+                trailingDrawerClearanceDp = base.trailingDrawerClearance,
+            )
             WorldHudSideToolbarDockRail(
                 edge = HudToolbarDockEdge.RIGHT,
                 buttonIds = rightButtons,
@@ -357,13 +366,17 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 activeIndicators = activeIndicators,
                 enabled = !anyOverlayOpen,
                 recessed = chatMiniFeedExpanded,
-                maxRailHeightDp = effectiveHeight,
-                maxRailWidthDp = maxRailWidth,
+                maxRailHeightDp = railBounds.maxRailHeightDp,
+                maxRailWidthDp = railBounds.maxRailWidthDp,
                 onDispatchAction = onDispatchAction,
                 onRemoveButton = { actionId -> host.removeHudToolbarButton(HudToolbarDockEdge.RIGHT, actionId) },
                 onOpenToolbarButtons = { toolbarButtonsPickerEdge = HudToolbarDockEdge.RIGHT },
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, mode) },
-                modifier = Modifier.padding(end = rightEndPadding, top = topClearance, bottom = bottomClearance),
+                modifier = Modifier.padding(
+                    end = railBounds.rightEndPaddingDp,
+                    top = topClearance,
+                    bottom = railBounds.bottomPaddingDp,
+                ),
             )
         }
     }
@@ -1794,21 +1807,33 @@ private fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
     }
     if (placement != null && !hud2dEditLayoutMode && !hasDesktopTaskbar) {
         with(boxScope) {
-            DesktopCameraHudTaskbarToggle(
-                visible = desktopCameraHudVisible,
-                onToggle = { onToggleDesktopCameraHud() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = placement.taskbarEndPaddingDp,
+            HingeSafeOverlayFrame(
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                paneContentAlignment = Alignment.BottomEnd,
+                paneTestTag = "world_desktop_camera_taskbar_toggle_hinge_pane",
+                modifier = Modifier.fillMaxSize(),
+            ) { overlayMetrics ->
+                val taskbarEndPadding = computeDesktopCameraTaskbarToggleEndPaddingDp(
+                    placementEndPaddingDp = placement.taskbarEndPaddingDp,
+                    extraHorizontalInsetDp = base.extraHudPadH,
+                    isConstrained = overlayMetrics.isConstrained,
+                    postureKind = overlayMetrics.postureKind,
+                )
+                DesktopCameraHudTaskbarToggle(
+                    visible = desktopCameraHudVisible,
+                    onToggle = { onToggleDesktopCameraHud() },
+                    modifier = Modifier.padding(
+                        end = taskbarEndPadding,
                         bottom = placement.taskbarBottomPaddingDp,
                     ),
-                hudScale = hudOverlayLayout.desktopCameraHudScale,
-                onSizeMeasured = { widthPx, heightPx ->
-                    desktopCameraHudTaskbarWidthPx = widthPx
-                    desktopCameraHudTaskbarHeightPx = heightPx
-                },
-            )
+                    hudScale = hudOverlayLayout.desktopCameraHudScale,
+                    onSizeMeasured = { widthPx, heightPx ->
+                        desktopCameraHudTaskbarWidthPx = widthPx
+                        desktopCameraHudTaskbarHeightPx = heightPx
+                    },
+                )
+            }
         }
     }
 }

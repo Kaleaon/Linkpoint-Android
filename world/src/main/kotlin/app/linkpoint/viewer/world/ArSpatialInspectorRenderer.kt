@@ -72,6 +72,8 @@ interface ArSpatialInspectorViewportRenderer :
 
     fun setPaused(paused: Boolean)
 
+    fun updateSettings(settings: StudioRenderSettings) {}
+
     fun setArModeEnabled(enabled: Boolean)
 
     fun setSubjectScale(scale: Float)
@@ -173,13 +175,14 @@ internal fun resolveArInspectorFrameRateCap(
     arModeActive: Boolean,
     profile: ArSpatialInspectorRenderProfile,
     powerState: DevicePowerState,
+    userFrameRateCap: FrameRateCap = FrameRateCap.AUTO,
 ): FrameRateCap {
     val forceAr30FpsCap = powerState.effectiveBatterySaver ||
         powerState.thermalTier == ThermalHeadroomTier.THROTTLED ||
         powerState.gameMode == AndroidGameMode.BATTERY
     val capTo30Fps = if (arModeActive) forceAr30FpsCap else profile.capTo30Fps
     return PlanetRendererConfig.resolveEffectiveFrameRateCap(
-        userFrameRateCap = FrameRateCap.AUTO,
+        userFrameRateCap = userFrameRateCap,
         capTo30Fps = capTo30Fps,
     )
 }
@@ -260,6 +263,7 @@ class ArSpatialInspectorRenderer(
     private val gridKey: String = GridCacheKey.DEFAULT,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
+    settings: StudioRenderSettings = StudioRenderSettings(),
     private val onTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null,
     private val onArSessionFailed: ((String) -> Unit)? = null,
 ) : SurfaceHolder.Callback,
@@ -271,6 +275,9 @@ class ArSpatialInspectorRenderer(
 
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
+
+    @Volatile
+    private var currentSettings: StudioRenderSettings = settings
 
     @Volatile
     private var started: Boolean = false
@@ -332,7 +339,9 @@ class ArSpatialInspectorRenderer(
         isDestroyed = { destroyed },
         onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
-    private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val displayPowerMonitor = DevicePowerDisplayMonitor(context).apply {
+        updateAppBatterySaver(settings.batterySaverEnabled)
+    }
     private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
@@ -365,9 +374,13 @@ class ArSpatialInspectorRenderer(
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
     private val litMaterialSupported: Boolean = postProcessingSupported
+    private val initialPowerState: DevicePowerState = displayPowerMonitor.telemetry.value.powerState
     private var renderProfile: ArSpatialInspectorRenderProfile = resolveArSpatialInspectorRenderProfile(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
+        batterySaverEnabled = initialPowerState.effectiveBatterySaver,
+        thermalTier = initialPowerState.thermalTier,
+        gameMode = initialPowerState.gameMode,
     )
     private var appliedRenderProfile: ArSpatialInspectorRenderProfile? = null
     private var viewQualityDirty: Boolean = true
@@ -616,6 +629,27 @@ class ArSpatialInspectorRenderer(
             val _ = mainHandler.post {
                 if (!destroyed) {
                     drainPendingDeviceTier()
+                }
+            }
+        }
+    }
+
+    override fun updateSettings(settings: StudioRenderSettings) {
+        if (destroyed || settings == currentSettings) return
+        val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
+        currentSettings = settings
+        displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
+        viewQualityDirty = true
+        if (vsyncChanged) {
+            val _ = pacingCoordinator.resetLoadState()
+            vsyncDirty = true
+        }
+        if (!frameScheduled) {
+            val _ = mainHandler.post {
+                if (!destroyed && !frameScheduled) {
+                    syncVSyncAndDisplayInfo()
                 }
             }
         }
@@ -1835,17 +1869,19 @@ class ArSpatialInspectorRenderer(
         if (telemetryChanged || viewQualityDirty) {
             val _ = syncViewQuality(telemetry)
         }
+        val settings = currentSettings
         val effectiveFrameRateCap = resolveArInspectorFrameRateCap(
             arModeActive = arModeRequested && arCoreSessionActive,
             profile = renderProfile,
             powerState = telemetry.powerState,
+            userFrameRateCap = settings.frameRateCap,
         )
         val forceSync = vsyncDirty
         val sync = pacingCoordinator.syncDisplayTelemetry(
             telemetry = telemetry,
-            vsyncMode = VSyncMode.ADAPTIVE,
+            vsyncMode = settings.vsyncMode,
             frameRateCap = effectiveFrameRateCap,
-            batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+            batterySaverEnabled = settings.batterySaverEnabled,
             forceSync = forceSync,
         )
         vsyncDirty = false

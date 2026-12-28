@@ -418,6 +418,115 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun framePacerHonorsArbitraryVSyncDecisionFrameRateCapsAndUncappedPacing() {
+        var scheduledCount = 0
+        val pacer = BuildStudioFramePacer(
+            capTo30Fps = false,
+            scheduleFrame = { scheduledCount++ },
+            cancelFrame = {},
+        )
+        val controller = AdaptiveVSyncController()
+        val normalPower = DevicePowerState(isCharging = true, batteryPercent = 90)
+        var renderedFrames = 0
+        val render: () -> Boolean = {
+            renderedFrames++
+            true
+        }
+
+        // Initial frame at t = 1_000ms renders unconditionally.
+        pacer.markDirty(started = true, destroyed = false)
+        assertTrue(pacer.onDoFrame(1_000_000_000L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(1, renderedFrames)
+
+        // 24 FPS (~41.67ms interval): skips +33.3ms, renders +42ms.
+        val cap24 = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = normalPower,
+            userFrameRateCap = FrameRateCap.FPS_24,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        pacer.updateVSyncDecision(cap24)
+        assertEquals(24f, pacer.vsyncDecision.targetFps, 0.5f)
+        pacer.markDirty(started = true, destroyed = false)
+        assertFalse(pacer.onDoFrame(1_033_333_333L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(1, renderedFrames)
+        assertTrue(pacer.onDoFrame(1_042_000_000L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(2, renderedFrames)
+
+        // 30 FPS (~33.33ms interval): skips +16.7ms, renders +33.3ms.
+        val cap30 = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = normalPower,
+            userFrameRateCap = FrameRateCap.FPS_30,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        pacer.updateVSyncDecision(cap30)
+        assertEquals(30f, pacer.vsyncDecision.targetFps, 0.5f)
+        pacer.markDirty(started = true, destroyed = false)
+        assertFalse(pacer.onDoFrame(1_058_666_667L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(2, renderedFrames)
+        assertTrue(pacer.onDoFrame(1_075_333_333L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(3, renderedFrames)
+
+        // 45 FPS (~22.22ms interval): skips +16.7ms, renders +23ms.
+        val cap45 = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = normalPower,
+            userFrameRateCap = FrameRateCap.FPS_45,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        pacer.updateVSyncDecision(cap45)
+        assertEquals(45f, pacer.vsyncDecision.targetFps, 0.5f)
+        pacer.markDirty(started = true, destroyed = false)
+        assertFalse(pacer.onDoFrame(1_092_000_000L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(3, renderedFrames)
+        assertTrue(pacer.onDoFrame(1_098_333_333L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(4, renderedFrames)
+
+        // Uncapped (60 FPS on 60 Hz): renders +16.7ms immediately.
+        val uncapped = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = normalPower,
+            userFrameRateCap = FrameRateCap.AUTO,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        pacer.updateVSyncDecision(uncapped)
+        assertEquals(60f, pacer.vsyncDecision.targetFps, 0.5f)
+        pacer.markDirty(started = true, destroyed = false)
+        assertTrue(pacer.onDoFrame(1_115_000_000L, started = true, destroyed = false, hasSurface = true, renderFrame = render))
+        assertEquals(5, renderedFrames)
+        assertTrue(scheduledCount >= 5)
+    }
+
+    @Test
+    fun resolveBuildStudioRenderProfileHonorsInAppBatterySaverWithoutOsPowerSave() {
+        val inAppBatterySaverPower = DevicePowerState(
+            isCharging = false,
+            batteryPercent = 80,
+            osPowerSaveMode = false,
+            appBatterySaver = true,
+        )
+        assertTrue(inAppBatterySaverPower.effectiveBatterySaver)
+
+        val profile = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+            batterySaverEnabled = inAppBatterySaverPower.effectiveBatterySaver,
+            thermalTier = inAppBatterySaverPower.thermalTier,
+            gameMode = inAppBatterySaverPower.gameMode,
+        )
+        assertTrue(profile.capTo30Fps)
+        assertFalse(profile.shadowsEnabled)
+        assertFalse(profile.ssaoEnabled)
+        assertFalse(profile.antiAliasingEnabled)
+        assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, profile.anisotropyLevel, 1e-4f)
+    }
+
+    @Test
     fun engineFactoryFallbackPreservesOpenGlEsWhenVulkanFails() {
         val constrainedProfile = MemoryBudgetProfile.forDevice(
             maxHeapBytes = 256L * 1024L * 1024L,

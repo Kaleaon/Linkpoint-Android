@@ -46,6 +46,7 @@ import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -214,53 +216,57 @@ internal fun HudToolbarToyboxSheetBody(
         )
 
         // 2. Display mode toggle row ("Button Style": Icons & Labels | Icons Only)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.hud_toolbar_button_style_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedChip(
-                    selected = displayMode == HudToolbarDisplayMode.ICONS_AND_LABELS,
-                    onClick = { onSelectDisplayMode(HudToolbarDisplayMode.ICONS_AND_LABELS) },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.hud_toolbar_style_icons_and_labels),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("hud_toolbar_style_icons_and_labels"),
+        AdaptiveContentActionRow(
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.microSpacing,
+            content = {
+                Text(
+                    text = stringResource(R.string.hud_toolbar_button_style_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                ThemedChip(
-                    selected = displayMode == HudToolbarDisplayMode.ICONS_ONLY,
-                    onClick = { onSelectDisplayMode(HudToolbarDisplayMode.ICONS_ONLY) },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.hud_toolbar_style_icons_only),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("hud_toolbar_style_icons_only"),
-                )
-            }
-        }
+            },
+            actions = {
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = densityTokens.microSpacing,
+                    verticalSpacing = densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
+                ) {
+                    ThemedChip(
+                        selected = displayMode == HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        onClick = { onSelectDisplayMode(HudToolbarDisplayMode.ICONS_AND_LABELS) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.hud_toolbar_style_icons_and_labels),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("hud_toolbar_style_icons_and_labels"),
+                    )
+                    ThemedChip(
+                        selected = displayMode == HudToolbarDisplayMode.ICONS_ONLY,
+                        onClick = { onSelectDisplayMode(HudToolbarDisplayMode.ICONS_ONLY) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.hud_toolbar_style_icons_only),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("hud_toolbar_style_icons_only"),
+                    )
+                }
+            },
+        )
 
         // 3. Active on <Dock> Dock section
         Column(
