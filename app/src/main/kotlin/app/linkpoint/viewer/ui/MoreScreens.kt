@@ -1710,7 +1710,13 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.retroBevelChrome(look = look)
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = rememberRetroBevelPolarity(
+                        look = look,
+                        interactionSource = interactionSource,
+                    ),
+                )
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
