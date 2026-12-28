@@ -1416,6 +1416,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             ("setup-filament-matc", 1),
             ("setup-ccache", 1),
             ("setup-android-gmd", 1),
+            ("setup-opensim-dist", 1),
         )
         errors: list[str] = []
         for action_name, expected_saves in composite_expectations:
@@ -1445,6 +1446,13 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 save_path = str((save_steps[0].get("with") or {}).get("path") or "")
                 self.assertIn("cache_dir", save_path)
                 self.assertNotIn("image_dir", save_path)
+            elif action_name == "setup-opensim-dist":
+                save_steps = [s for s in steps if _is_cache_save_step(s)]
+                self.assertEqual(len(save_steps), 1)
+                save_clauses = _split_top_level_and_clauses(str(save_steps[0].get("if") or ""))
+                self.assertIn("inputs.save_cache == 'true'", save_clauses)
+                self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_clauses)
+                self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_clauses)
 
         reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
         firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
@@ -1459,6 +1467,89 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             errors,
             [],
             msg="Tool cache writer contract violations:\n" + "\n".join(errors),
+        )
+
+    def test_no_monolithic_actions_cache_steps_in_workflows_or_actions(self) -> None:
+        violations: list[str] = []
+
+        workflow_paths = sorted(
+            p for p in WORKFLOWS_DIR.iterdir() if p.is_file() and p.suffix in {".yml", ".yaml"}
+        )
+        workflows = _load_workflows(workflow_paths)
+        for wf_name, wf in sorted(workflows.items()):
+            for job_id, job in (wf.get("jobs") or {}).items():
+                if not isinstance(job, dict):
+                    continue
+                for step in job.get("steps") or []:
+                    if _is_monolithic_cache_step(step):
+                        step_name = str(step.get("name") or "<unnamed>")
+                        violations.append(
+                            f".github/workflows/{wf_name} (job {job_id}, step '{step_name}'): "
+                            f"monolithic actions/cache@ is forbidden; use split actions/cache/restore + guarded actions/cache/save"
+                        )
+
+        action_paths = sorted(
+            p
+            for p in ACTIONS_DIR.glob("*/action.y*ml")
+            if p.is_file() and p.suffix in {".yml", ".yaml"}
+        )
+        for action_path in action_paths:
+            action = _load_workflows([action_path])[action_path.name]
+            for step in (action.get("runs") or {}).get("steps") or []:
+                if _is_monolithic_cache_step(step):
+                    step_name = str(step.get("name") or "<unnamed>")
+                    rel = action_path.relative_to(REPO_ROOT)
+                    violations.append(
+                        f"{rel} (step '{step_name}'): "
+                        f"monolithic actions/cache@ is forbidden; use split actions/cache/restore + guarded actions/cache/save"
+                    )
+
+        self.assertEqual(
+            violations,
+            [],
+            msg="Monolithic actions/cache@ violations:\n" + "\n".join(violations),
+        )
+
+        # Verify all three OpenSim workflows reuse ./.github/actions/setup-opensim-dist.
+        workload_refresh = workflows["opensim-workload-baseline-refresh.yml"]
+        workload_steps = workload_refresh["jobs"]["refresh-opensim-baseline"]["steps"]
+        self.assertTrue(
+            any(
+                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+                for s in workload_steps
+            ),
+            "opensim-workload-baseline-refresh.yml must use ./.github/actions/setup-opensim-dist",
+        )
+
+        latency_refresh = workflows["opensim-live-latency-baseline-refresh.yml"]
+        latency_steps = latency_refresh["jobs"]["refresh-opensim-live-latency-baseline"]["steps"]
+        latency_setup = [
+            s
+            for s in latency_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(len(latency_setup), 1)
+        self.assertEqual(str((latency_setup[0].get("with") or {}).get("save_cache")), "false")
+
+        reusable_opensim = workflows["reusable-opensim-live.yml"]
+        gate_steps = reusable_opensim["jobs"]["opensim-live-gate"]["steps"]
+        self.assertTrue(
+            any(
+                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+                for s in gate_steps
+            ),
+            "reusable-opensim-live.yml:opensim-live-gate must use ./.github/actions/setup-opensim-dist",
+        )
+        bench_steps = reusable_opensim["jobs"]["opensim-workload-benchmarks"]["steps"]
+        bench_setup = [
+            s
+            for s in bench_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(len(bench_setup), 1)
+        self.assertIn(
+            "matrix.profile == 'sparse-baseline'",
+            str((bench_setup[0].get("with") or {}).get("save_cache") or ""),
         )
 
     def test_synthetic_unguarded_tool_cache_writers_fail_and_guarded_pass(self) -> None:
