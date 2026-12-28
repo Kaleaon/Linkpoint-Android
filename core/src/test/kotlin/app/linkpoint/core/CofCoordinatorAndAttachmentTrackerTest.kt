@@ -36,7 +36,6 @@ import app.linkpoint.core.scene.ObjectDecoder
 import app.linkpoint.core.scene.PCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -472,7 +471,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -643,7 +642,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = session.notices.recordIn(scope)
             try {
@@ -817,7 +816,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
@@ -959,7 +958,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId).copy(seedCapability = ""))
@@ -1562,7 +1561,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
@@ -1654,7 +1653,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val notices = session.notices.recordIn(scope)
             try {
@@ -1805,7 +1804,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
             override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             val coordField = ViewerSession::class.java.getDeclaredField("cofCoordinator")
@@ -2683,7 +2682,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
@@ -2810,7 +2809,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL).apply {
                 udpFolderFetchTimeoutMs = 50L
             }
@@ -2920,7 +2919,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val scope = liveIoTestScope()
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL).apply {
                     udpFolderFetchTimeoutMs = 50L
                 }
@@ -3163,7 +3162,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -3296,7 +3295,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -3357,7 +3356,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
             }
 
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
@@ -3517,7 +3516,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val httpAttempts = AtomicInteger(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val monitor = BasicNetworkMonitor(initialOnline = true)
             val recovery = ErrorRecoveryManager(monitor, scope)
             val http = object : Http {

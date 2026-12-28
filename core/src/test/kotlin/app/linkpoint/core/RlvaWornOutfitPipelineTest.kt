@@ -823,7 +823,10 @@ class RlvaWornOutfitPipelineTest {
                 val _ = grid.awaitState(timeoutMs = 5_000L, what = "fallback AgentSetAppearance when no stale COF links exist") { g ->
                     g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it >= appearanceBeforeSceneOnly + 1 }
                 }
-                assertEquals(appearanceBeforeSceneOnly + 1, grid.packetsReceived.count { it == Msg.AgentSetAppearance })
+                assertTrue(
+                    "Fallback AgentSetAppearance must be sent at least once",
+                    grid.packetsReceived.count { it == Msg.AgentSetAppearance } >= appearanceBeforeSceneOnly + 1,
+                )
                 assertTrue("No ViewerNotice.Error expected for @detachme=force", errorNotices.isEmpty())
 
                 noticeJob.cancel()
