@@ -10,11 +10,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -38,8 +44,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.hudToolbarLayoutSettings
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -371,5 +379,55 @@ class HudToolbarCustomizerComposeRobolectricTest {
             }
         }
         composeRule.onNodeWithTag("hud_test_customize_toolbar_buttons").assertIsDisplayed()
+    }
+
+    @Test
+    fun toyboxSheetBodyRendersSegmentedSubViewBarAndSectionHeadingsUnderLcars() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selectedEdge by mutableStateOf(HudToolbarDockEdge.BOTTOM)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides "world_hud") {
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        HudToolbarToyboxSheetBody(
+                            layout = HudToolbarLayoutSettings.DEFAULT,
+                            selectedEdge = selectedEdge,
+                            onSelectEdge = { selectedEdge = it },
+                            searchQuery = "",
+                            onSearchQueryChange = {},
+                            onSelectDisplayMode = {},
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onRemove = {},
+                            onAdd = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Dock selector remains visible under LCARS (hideOnLcars = false) and uses ThemedSegmentedSubViewBar.
+        val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+        val tabRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (edge in HudToolbarDockEdge.entries) {
+            val _ = composeRule.onNodeWithTag("hud_toolbar_dock_tab_${edge.key}")
+                .assertIsDisplayed()
+                .assert(tabRoleMatcher)
+        }
+        val _ = composeRule.onNodeWithTag("hud_toolbar_dock_tab_right").performClick()
+        composeRule.waitForIdle()
+        assertEquals(HudToolbarDockEdge.RIGHT, selectedEdge)
+
+        // Section headings use ThemedSectionTitle with heading semantics.
+        val _ = composeRule.onNodeWithTag("hud_toolbar_active_heading")
+            .assertIsDisplayed()
+            .assert(isHeading())
+        val availableTitle = context.getString(R.string.hud_toolbar_available_section_header).uppercase()
+        assertTrue(
+            "Expected available actions heading with heading semantics under LCARS",
+            composeRule.onAllNodes(isHeading() and hasText(availableTitle)).fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 }

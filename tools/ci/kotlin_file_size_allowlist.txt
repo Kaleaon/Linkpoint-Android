@@ -45,7 +45,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 2899
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
-core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3824
+core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 3580
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2320
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735
@@ -54,7 +54,6 @@ core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 295
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionMapLandmarkHandler.kt 2545
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2261
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2578
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionTeleportHandler.kt 3177
 core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
 core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
 core/src/main/kotlin/app/linkpoint/core/image/TextureData.kt 3013
