@@ -13,7 +13,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2404
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2995
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2981
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt 2473
-app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 2494
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 2262
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2492
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt 2132
@@ -23,13 +22,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 3185
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 2212
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2611
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt 2204
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt 2502
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundRadarOverlay.kt 2468
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt 2767
 app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt 2243
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 2207
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 2143
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 2139
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2376
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2735

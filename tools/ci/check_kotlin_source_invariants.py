@@ -1649,105 +1649,107 @@ def _body_declares_explicit_vertical_scroll(
 def find_world_modal_tool_sheet_scroll_contract_violations(
     ui_sources: Mapping[str, str],
 ) -> list[str]:
-    """Verify every embedded ActiveWorldTool modal sheet in WorldOverlaySheetHost declares an explicit scroll strategy."""
-    host_rel = "WorldOverlaySheetHost.kt"
-    host_source = ui_sources.get(host_rel)
-    if host_source is None:
-        return []
-
-    masked_host = mask_kotlin_strings_and_comments(host_source)
-    host_match = _WORLD_MODAL_TOOL_SHEET_CALL_RE.search(masked_host)
-    if host_match is None:
-        return []
-    open_paren = masked_host.find("(", host_match.start())
-    after_args = _skip_balanced_parens(masked_host, open_paren)
-    lambda_open = masked_host.find("{", after_args)
-    if lambda_open < 0:
-        return []
-    lambda_end = _skip_balanced_braces(masked_host, lambda_open)
-    modal_block = masked_host[lambda_open:lambda_end]
-
-    # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
-    else_idx = modal_block.find("else ->")
-    if else_idx < 0:
-        return []
-    inner_when_idx = modal_block.find("when (activeTool)", else_idx)
-    if inner_when_idx < 0:
-        return []
-    inner_open = modal_block.find("{", inner_when_idx)
-    if inner_open < 0:
-        return []
-    inner_end = _skip_balanced_braces(modal_block, inner_open)
-    inner_when_block = modal_block[inner_open:inner_end]
-    inner_when_abs_offset = lambda_open + inner_open
-
+    """Verify every embedded ActiveWorldTool modal sheet in any WorldModalToolSheet host declares an explicit scroll strategy."""
     masked_ui: dict[str, str] = {
         rel: mask_kotlin_strings_and_comments(src) for rel, src in ui_sources.items()
     }
 
     violations: list[str] = []
-    branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
-    for idx, branch in enumerate(branches):
-        tool_name = branch.group(1)
-        branch_start = branch.end()
-        branch_end = (
-            branches[idx + 1].start()
-            if idx + 1 < len(branches)
-            else len(inner_when_block)
-        )
-        branch_slice = inner_when_block[branch_start:branch_end]
-        # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
-        sheet_name: str | None = None
-        for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
-            candidate = call_match.group(1)
-            if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
-                sheet_name = candidate
-                break
-        if sheet_name is None:
-            continue
+    for host_rel in sorted(ui_sources):
+        host_source = ui_sources[host_rel]
+        masked_host = masked_ui[host_rel]
+        for host_match in _WORLD_MODAL_TOOL_SHEET_CALL_RE.finditer(masked_host):
+            # Skip function declarations like `fun WorldModalToolSheet(`.
+            prefix = masked_host[max(0, host_match.start() - 16) : host_match.start()]
+            if re.search(r"\bfun\s+$", prefix):
+                continue
 
-        line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
-        found_rel: str | None = None
-        found_body: str | None = None
-        for rel, masked_src in masked_ui.items():
-            body = _extract_function_body(masked_src, sheet_name)
-            if body is not None:
-                found_rel = rel
-                found_body = body
-                break
+            open_paren = masked_host.find("(", host_match.start())
+            if open_paren < 0:
+                continue
+            after_args = _skip_balanced_parens(masked_host, open_paren)
+            lambda_open = masked_host.find("{", after_args)
+            if lambda_open < 0:
+                continue
+            lambda_end = _skip_balanced_braces(masked_host, lambda_open)
+            modal_block = masked_host[lambda_open:lambda_end]
 
-        if found_rel is None or found_body is None:
-            violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
-                f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
-                "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
-            )
-            continue
+            # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
+            else_idx = modal_block.find("else ->")
+            if else_idx < 0:
+                continue
+            inner_when_idx = modal_block.find("when (activeTool)", else_idx)
+            if inner_when_idx < 0:
+                continue
+            inner_open = modal_block.find("{", inner_when_idx)
+            if inner_open < 0:
+                continue
+            inner_end = _skip_balanced_braces(modal_block, inner_open)
+            inner_when_block = modal_block[inner_open:inner_end]
+            inner_when_abs_offset = lambda_open + inner_open
 
-        embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
-        has_scroll = _body_declares_explicit_vertical_scroll(
-            found_body,
-            embedded_in_sheet_true=embedded_in_sheet_true,
-        )
-        if not has_scroll:
-            # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
-            content_name = f"{sheet_name}Content"
-            if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
-                content_body = _extract_function_body(masked_ui[found_rel], content_name)
-                if content_body is not None:
-                    has_scroll = _body_declares_explicit_vertical_scroll(
-                        content_body,
-                        embedded_in_sheet_true=embedded_in_sheet_true,
+            branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
+            for idx, branch in enumerate(branches):
+                tool_name = branch.group(1)
+                branch_start = branch.end()
+                branch_end = (
+                    branches[idx + 1].start()
+                    if idx + 1 < len(branches)
+                    else len(inner_when_block)
+                )
+                branch_slice = inner_when_block[branch_start:branch_end]
+                # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
+                sheet_name: str | None = None
+                for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
+                    candidate = call_match.group(1)
+                    if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
+                        sheet_name = candidate
+                        break
+                if sheet_name is None:
+                    continue
+
+                line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
+                found_rel: str | None = None
+                found_body: str | None = None
+                for rel, masked_src in masked_ui.items():
+                    body = _extract_function_body(masked_src, sheet_name)
+                    if body is not None:
+                        found_rel = rel
+                        found_body = body
+                        break
+
+                if found_rel is None or found_body is None:
+                    violations.append(
+                        f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                        f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
+                        "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
                     )
+                    continue
 
-        if not has_scroll:
-            violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
-                f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
-                "WorldModalToolSheet without an explicit vertical scroll strategy "
-                "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
-                "or host a weighted LazyColumn)"
-            )
+                embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
+                has_scroll = _body_declares_explicit_vertical_scroll(
+                    found_body,
+                    embedded_in_sheet_true=embedded_in_sheet_true,
+                )
+                if not has_scroll:
+                    # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
+                    content_name = f"{sheet_name}Content"
+                    if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                        content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                        if content_body is not None:
+                            has_scroll = _body_declares_explicit_vertical_scroll(
+                                content_body,
+                                embedded_in_sheet_true=embedded_in_sheet_true,
+                            )
+
+                if not has_scroll:
+                    violations.append(
+                        f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                        f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
+                        "WorldModalToolSheet without an explicit vertical scroll strategy "
+                        "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
+                        "or host a weighted LazyColumn)"
+                    )
 
     return violations
 
