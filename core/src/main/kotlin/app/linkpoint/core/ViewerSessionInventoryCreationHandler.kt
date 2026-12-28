@@ -239,8 +239,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
-    folderId: UUID,
-    ownerId: UUID,
+    folderId: UUID? = null,
+    ownerId: UUID? = null,
 ): InventoryItem? = matchCreatedInventoryCandidateInternal(
     items = items,
     beforeIds = beforeIds,
