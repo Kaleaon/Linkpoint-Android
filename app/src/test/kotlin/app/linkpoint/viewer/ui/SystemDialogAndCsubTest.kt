@@ -1740,6 +1740,7 @@ class SystemDialogAndCsubTest {
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
+            "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",
