@@ -1837,7 +1837,6 @@
     <string name="shell_notification_center_send_teleport">텔레포트 보내기</string>
     <string name="shell_notification_center_show_all">모두 표시</string>
     <string name="shell_notification_center_submit">제출하기</string>
-    <string name="shell_notification_center_teleport_now">지금 텔레포트</string>
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">전체 알림 화면 열기</string>
     <string name="shell_notification_hub_empty_im">소셜 또는 작업 가능한 알림이 없습니다</string>

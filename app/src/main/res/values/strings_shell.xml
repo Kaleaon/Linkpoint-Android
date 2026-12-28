@@ -1908,7 +1908,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_send_teleport">Send Teleport</string>
     <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
-    <string name="shell_notification_center_teleport_now">Teleport Now</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Open full Notices screen</string>
     <string name="shell_notification_hub_empty_im">No social or actionable notices</string>

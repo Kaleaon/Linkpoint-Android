@@ -2167,7 +2167,6 @@
     <string name="shell_notification_center_send_teleport">إرسال نقل فوري</string>
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
-    <string name="shell_notification_center_teleport_now">الانتقال الآن</string>
     <string name="shell_notification_center_this_link_will_open_in">سيُفتح هذا الرابط في متصفح جهازك خارج Linkpoint. تحقّق من المضيف قبل المتابعة.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
     <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>

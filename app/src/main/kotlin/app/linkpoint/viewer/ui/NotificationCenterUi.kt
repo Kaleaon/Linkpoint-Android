@@ -64,7 +64,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupNotice
-import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
 import app.linkpoint.core.model.NoticeAttachmentState
@@ -127,7 +126,6 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -909,23 +907,6 @@ internal enum class NotificationAlertSeverity {
     INFO,
 }
 
-private val POSITIVE_SYSTEM_CONFIRMATION_REGEX = Regex(
-    "\\b(complete|completed|saved|succeeded|success|confirmed|verified|restored|ready)\\b",
-    RegexOption.IGNORE_CASE,
-)
-
-private val NEGATIVE_SYSTEM_ALERT_REGEX = Regex(
-    "\\b(fail|failed|failure|error|warn|warning|unable|cannot|denied|rejected|lost|disconnected|restart|restarting|offline|timeout|timed out)\\b",
-    RegexOption.IGNORE_CASE,
-)
-
-private fun isPositiveSystemConfirmation(item: NotificationRecord): Boolean {
-    if (item.kind != NotificationKind.SIMULATOR_ALERT) return false
-    val combined = "${item.title} ${item.body}"
-    return POSITIVE_SYSTEM_CONFIRMATION_REGEX.containsMatchIn(combined) &&
-        !NEGATIVE_SYSTEM_ALERT_REGEX.containsMatchIn(combined)
-}
-
 /** Classifies [NotificationCategory.ALERTS] records into severity accents for `SYSTEM` cards. */
 internal fun resolveNotificationAlertSeverity(item: NotificationRecord): NotificationAlertSeverity? {
     if (item.category != NotificationCategory.ALERTS) return null
@@ -937,12 +918,12 @@ internal fun resolveNotificationAlertSeverity(item: NotificationRecord): Notific
             NotificationAlertSeverity.CRITICAL
         }
 
-        item.kind == NotificationKind.FRIEND_PRESENCE && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE -> {
+        item.kind == NotificationKind.FRIEND_PRESENCE && item.referenceId == NotificationRecord.FRIEND_PRESENCE_ONLINE -> {
             NotificationAlertSeverity.SUCCESS
         }
 
-        isPositiveSystemConfirmation(item) -> NotificationAlertSeverity.SUCCESS
-
+        // Simulator alert text is not a structured success signal; negated or hostile
+        // messages must never receive a reassuring success accent merely for a keyword.
         item.kind == NotificationKind.SIMULATOR_ALERT -> NotificationAlertSeverity.WARNING
 
         else -> NotificationAlertSeverity.INFO
@@ -1653,10 +1634,18 @@ private fun NotificationCard(
     }
 
     val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
+    }
+    val canShowNewNoticeIdentity = remember(host.session, privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
+        !privacyShield.isActive && (!rlvaEnabled || host.session.rlva.canShowNames())
+    }
+    val canShowInventoryOfferPreview = remember(host.session, canShowNewNoticeIdentity, rlvaEnabled, rlvaRestrictions) {
+        canShowNewNoticeIdentity &&
+            (!rlvaEnabled || (host.session.rlva.canShowLocation() && host.session.rlva.canOpenInventory()))
     }
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -1689,6 +1678,8 @@ private fun NotificationCard(
         historyDialogEntry = historyDialogEntry,
         liveGroupNotice = liveGroupNotice,
         isConnected = isConnected,
+        canShowNewNoticeIdentity = canShowNewNoticeIdentity,
+        canShowInventoryOfferPreview = canShowInventoryOfferPreview,
         disconnectedMsg = disconnectedMsg,
         cardScope = cardScope,
         onDisconnected = onDisconnected,
@@ -1973,7 +1964,6 @@ internal fun DismissActionRow(
 }
 
 internal const val LANDMARK_ASSET_TYPE = 3
-internal const val LANDMARK_DELIVERY_TELEPORT_TIMEOUT_MS = 15_000L
 internal val ZERO_UUID = UUID(0L, 0L)
 
 /**
@@ -1994,37 +1984,6 @@ internal fun notificationIdentityUuid(raw: String?): UUID? {
     if (trimmed.isEmpty()) return null
     val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
     return parsed.takeIf { it != ZERO_UUID }
-}
-
-internal fun findMatchingLandmark(
-    landmarks: List<InventoryItem>,
-    attachmentName: String?,
-): InventoryItem? {
-    val targetName = attachmentName?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    return landmarks.firstOrNull { lm ->
-        lm.assetType == LANDMARK_ASSET_TYPE &&
-            lm.assetId != null &&
-            lm.assetId != ZERO_UUID &&
-            lm.name.equals(targetName, ignoreCase = true)
-    }
-}
-
-internal fun findDeliveredLandmark(
-    deliveredItems: List<InventoryItem>,
-    attachmentName: String?,
-): InventoryItem? {
-    val validLandmarks = deliveredItems.filter { lm ->
-        lm.assetType == LANDMARK_ASSET_TYPE &&
-            lm.assetId != null &&
-            lm.assetId != ZERO_UUID
-    }
-    if (validLandmarks.isEmpty()) return null
-    val targetName = attachmentName?.trim()?.takeIf { it.isNotBlank() }
-    return if (targetName != null) {
-        validLandmarks.firstOrNull { it.name.equals(targetName, ignoreCase = true) } ?: validLandmarks.first()
-    } else {
-        validLandmarks.first()
-    }
 }
 
 /** Label and leading icon spec for the primary accept CTA of a [PendingOffer] card. */
