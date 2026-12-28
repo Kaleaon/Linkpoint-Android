@@ -32,6 +32,7 @@ internal fun acceptAutoTeleportLureOffer(session: ViewerSession, offer: PendingO
         val lure = offer.id
         recordDepartureForHistory()
         val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
+        preservedFailedTeleportLureSenderId = offer.fromAgentId
         scope.launch {
             settleChildren()
             if (_state.value != ConnectionState.CONNECTED ||
@@ -63,6 +64,7 @@ internal fun acceptPendingLureOffer(session: ViewerSession, offer: PendingOffer.
         val lure = offer.id
         recordDepartureForHistory()
         val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
+        preservedFailedTeleportLureSenderId = offer.fromAgentId
         scope.launch {
             settleChildren()
             if (_state.value != ConnectionState.CONNECTED ||
