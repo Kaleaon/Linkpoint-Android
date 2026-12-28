@@ -514,6 +514,13 @@ internal fun OfflineBuildStudioScreen(
     val unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
         host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
     }
+    val prepareHostEnginesForLaunch: ((DeviceTier, MemoryBudgetProfile) -> Unit)? = remember(host) {
+        host?.let { h ->
+            { tier, profile ->
+                val _ = h.prepareForOverlayRenderEngine(deviceTier = tier, profile = profile)
+            }
+        }
+    }
 
     val studioSession = remember(state, studioAssetResolver) {
         OfflineBuildStudioSession(
@@ -1524,6 +1531,7 @@ internal fun OfflineBuildStudioScreen(
                     trimEventFlow = host?.buildStudioTrimEvent,
                     registerAsActiveEngine = registerAsActiveEngine,
                     unregisterAsActiveEngine = unregisterAsActiveEngine,
+                    prepareHostEnginesForLaunch = prepareHostEnginesForLaunch,
                     preFlightEvaluator = preFlightEvaluator,
                     rendererFactory = rendererFactory,
                     fallbackContent = {

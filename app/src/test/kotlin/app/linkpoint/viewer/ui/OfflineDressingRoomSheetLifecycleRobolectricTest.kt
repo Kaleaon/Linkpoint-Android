@@ -35,7 +35,9 @@ import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -858,6 +860,244 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
                 renderer.cameraUpdates.last(),
             )
         } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomTrimsParkedHostRenderersBeforeEngineConstructionOnStandardDevice() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Pre-Trim Standard Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousTier = host._deviceTier.value
+        val previousBackend = host.renderEngineBackend.value
+
+        host._deviceTier.value = DeviceTier.STANDARD
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = supportedPreFlight,
+                        rendererFactory = { _, _, _, _ ->
+                            val _ = events.add("dressing_room_engine_construct")
+                            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+
+            val constructIndex = events.indexOf("dressing_room_engine_construct")
+            assertTrue("Dressing room renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Parked host renderer must receive NORMAL pre-launch trim before Dressing Room construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.NORMAL}"),
+            )
+            val renderer = createdRenderers.single()
+            assertTrue(
+                "Newly constructed Dressing Room renderer must not be trimmed during launch",
+                renderer.trimmedTiers.isEmpty(),
+            )
+            assertEquals(0, renderer.destroyCount)
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomOnConstrainedDeviceDispatchesAggressivePreLaunchTrim() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Pre-Trim Constrained Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val events = ArrayList<String>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = events.add("host_trim:$tier")
+            }
+        }
+        val createdRenderers = ArrayList<FakeDressingRoomRenderer>()
+        val previousTier = host._deviceTier.value
+        val previousBackend = host.renderEngineBackend.value
+
+        host._deviceTier.value = DeviceTier.CONSTRAINED
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        events.clear()
+
+        val supportedPreFlight: (Context, RenderEngineBackend, FilamentGraphicsApi) -> DressingRoomPreFlightDecision =
+            { _, backend, _ ->
+                DressingRoomPreFlightDecision(
+                    activeBackend = backend,
+                    activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                    fallbackReason = null,
+                )
+            }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = supportedPreFlight,
+                        rendererFactory = { _, _, _, _ ->
+                            val _ = events.add("dressing_room_engine_construct")
+                            FakeDressingRoomRenderer().also { val _ = createdRenderers.add(it) }
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                createdRenderers.size == 1 && createdRenderers[0].attachedSurfaces.isNotEmpty()
+            }
+
+            val constructIndex = events.indexOf("dressing_room_engine_construct")
+            assertTrue("Dressing room renderer factory must run: $events", constructIndex > 0)
+            val preConstructEvents = events.subList(0, constructIndex)
+            assertTrue(
+                "Constrained device must dispatch AGGRESSIVE pre-launch trim before Dressing Room construction: $events",
+                preConstructEvents.contains("host_trim:${MemoryTrimTier.AGGRESSIVE}"),
+            )
+            assertTrue(
+                "Newly constructed Dressing Room renderer must not be trimmed during constrained launch",
+                createdRenderers.single().trimmedTiers.isEmpty(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
+            host._deviceTier.value = previousTier
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun openingDressingRoomSkipsPreLaunchTrimWhenSnapshotMissingOrFilamentUnsupported() {
+        val missingSnapshotEntry = OfflineOutfitEntry(
+            folderId = UUID.randomUUID(),
+            name = "Missing Snapshot Outfit",
+            itemCount = 1,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = false,
+        )
+        val validFolderId = UUID.randomUUID()
+        saveTestSnapshot(validFolderId)
+        val validEntry = OfflineOutfitEntry(
+            folderId = validFolderId,
+            name = "Unsupported Backend Outfit",
+            itemCount = 1,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val receivedTrims = ArrayList<MemoryTrimTier>()
+        val parkedRenderer = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: MemoryTrimTier) {
+                val _ = receivedTrims.add(tier)
+            }
+        }
+        var factoryCalls = 0
+        var activeEntry by mutableStateOf(missingSnapshotEntry)
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        host.registerActiveRenderEngine(parkedRenderer)
+        receivedTrims.clear()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = activeEntry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = { _, backend, _ ->
+                            DressingRoomPreFlightDecision(
+                                activeBackend = backend,
+                                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                fallbackReason = null,
+                            )
+                        },
+                        rendererFactory = { _, _, _, _ ->
+                            factoryCalls++
+                            FakeDressingRoomRenderer()
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertEquals("Renderer must not be created when snapshot is null", 0, factoryCalls)
+            assertTrue("Pre-launch trim must be skipped when snapshot is null", receivedTrims.isEmpty())
+
+            composeRule.runOnUiThread {
+                host.renderEngineBackend.value = RenderEngineBackend.OPENGL_ES
+                activeEntry = validEntry
+            }
+            composeRule.waitForIdle()
+
+            assertEquals("Renderer must not be created when Filament is unsupported", 0, factoryCalls)
+            assertFalse("Pre-launch trim must be skipped when Filament is unsupported", receivedTrims.isNotEmpty())
+        } finally {
+            host.unregisterActiveRenderEngine(parkedRenderer)
             host.renderEngineBackend.value = previousBackend
         }
     }
