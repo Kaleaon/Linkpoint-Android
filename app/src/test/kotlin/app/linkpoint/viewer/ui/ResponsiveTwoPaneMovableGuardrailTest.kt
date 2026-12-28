@@ -325,4 +325,163 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             listDetailViolations.any { it.contains("MovableListDetailContainer") && it.contains("layoutKey") },
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedLocalTwoColumnPropertySplit() {
+        val unguardedSheetSpecSplit =
+            """
+            @Composable
+            fun SampleStudioSheet(sheetSpec: AdaptiveSheetSpec) {
+                Column {
+                    if (sheetSpec.twoColumn) {
+                        Row(Modifier.fillMaxWidth()) {
+                            PreviewPane(Modifier.weight(1.1f))
+                            ControlsPane(Modifier.weight(0.9f))
+                        }
+                    } else {
+                        PreviewPane(Modifier.fillMaxWidth())
+                        ControlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "SampleStudioSheet.kt",
+            unguardedSheetSpecSplit,
+        )
+        assertFalse(
+            "Expected unguarded sheetSpec.twoColumn split to fail guardrail",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnguardedWidthBranchedThemedTextField() {
+        val directWidthBranchedField =
+            """
+            @Composable
+            fun WidthBranchedFieldScreen() {
+                BoxWithConstraints {
+                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            ThemedTextField(value = "", onValueChange = {})
+                            ThemedButton(onClick = {}) { Text("Apply") }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth()) {
+                            ThemedTextField(value = "", onValueChange = {})
+                            ThemedButton(onClick = {}) { Text("Apply") }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val lambdaWidthBranchedField =
+            """
+            @Composable
+            fun LambdaWidthBranchedFieldScreen(fontScale: Float) {
+                BoxWithConstraints {
+                    val isCompactControls = isCompactActionBarSpace(maxWidth, fontScale)
+                    val searchField: @Composable (Modifier) -> Unit = { mod ->
+                        ThemedTextField(value = "", onValueChange = {}, modifier = mod)
+                    }
+                    if (isCompactControls) {
+                        Column(Modifier.fillMaxWidth()) {
+                            searchField(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth()) {
+                            searchField(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val directViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "WidthBranchedFieldScreen.kt",
+            directWidthBranchedField,
+        )
+        assertTrue(
+            "Expected direct width-branched ThemedTextField to fail guardrail, got: $directViolations",
+            directViolations.any { it.contains("ThemedTextField") },
+        )
+
+        val lambdaViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "LambdaWidthBranchedFieldScreen.kt",
+            lambdaWidthBranchedField,
+        )
+        assertTrue(
+            "Expected local-lambda width-branched ThemedTextField to fail guardrail, got: $lambdaViolations",
+            lambdaViolations.any { it.contains("ThemedTextField") },
+        )
+    }
+
+    @Test
+    fun scannerFlagsDuplicatedRememberScrollStateAcrossResponsiveBranch() {
+        val duplicatedScrollSource =
+            """
+            @Composable
+            fun DuplicatedScrollScreen(isCompactPortrait: Boolean) {
+                val scrollModifier = if (isCompactPortrait) {
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                }
+                Column(modifier = scrollModifier) {
+                    Text("Body")
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "DuplicatedScrollScreen.kt",
+            duplicatedScrollSource,
+        )
+        assertTrue(
+            "Expected duplicated rememberScrollState() in responsive branch to fail guardrail, got: $violations",
+            violations.any { it.contains("rememberScrollState()") },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsMovableAdaptiveReflowPrimitivesAndHoistedScrollState() {
+        val cleanSource =
+            """
+            @Composable
+            fun CleanResponsiveScreen(isCompactPortrait: Boolean, items: List<String>) {
+                val scrollState = rememberScrollState()
+                val scrollModifier = if (isCompactPortrait) {
+                    Modifier.fillMaxWidth().verticalScroll(scrollState)
+                } else {
+                    Modifier.fillMaxWidth().verticalScroll(scrollState)
+                }
+                Column(modifier = scrollModifier) {
+                    BoxWithConstraints {
+                        val useRow = rememberShouldUseExpandedInlineRow(maxWidth, 320.dp)
+                        MovableAdaptiveReflowRow(
+                            useRowLayout = useRow,
+                            primaryContent = { mod -> ThemedTextField(value = "", onValueChange = {}, modifier = mod) },
+                            secondaryContent = { mod -> ThemedButton(onClick = {}, modifier = mod) { Text("Go") } },
+                        )
+                        MovableAdaptiveReflowGroup(
+                            items = items,
+                            useRowLayout = useRow,
+                            key = { it },
+                        ) { item, mod ->
+                            ThemedTextField(value = item, onValueChange = {}, modifier = mod)
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "CleanResponsiveScreen.kt",
+            cleanSource,
+        )
+        assertTrue("Expected clean movable reflow screen to pass guardrail, got: $violations", violations.isEmpty())
+    }
 }

@@ -25,8 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -759,9 +762,135 @@ fun AdaptiveContentActionRow(
 }
 
 /**
+ * Wraps a modifier-accepting child slot in [movableContentOf] backed by [rememberUpdatedState]
+ * and [rememberMovableFocusController] so interactive controls (such as [ThemedTextField] or
+ * scrollable strips) preserve composition identity, IME focus, and cursor position when moving
+ * between responsive `Row` and `Column` containers. Callers must invoke the returned composable
+ * at most once per composition frame.
+ */
+@Composable
+fun rememberMovableModifierSlot(
+    transitionKey: Any? = null,
+    content: @Composable (Modifier) -> Unit,
+): @Composable (Modifier) -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    val focusController = rememberMovableFocusController(transitionKey)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf<Modifier> { slotModifier ->
+            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
+        }
+    }
+}
+
+/**
+ * Reusable movable row-to-column reflow primitive for two interactive slots (such as a text input
+ * paired with an action button or a scrollable chip strip paired with an add button).
+ *
+ * Wraps [primaryContent] and [secondaryContent] in [movableContentOf] via
+ * [rememberMovableModifierSlot] so child state, IME focus, and cursor position survive transitions
+ * across width and font-scale thresholds without disposing either slot.
+ */
+@Composable
+fun MovableAdaptiveReflowRow(
+    useRowLayout: Boolean,
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    primaryRowModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
+    secondaryRowModifier: RowScope.() -> Modifier = { Modifier },
+    primaryColumnModifier: ColumnScope.() -> Modifier = { Modifier.fillMaxWidth() },
+    secondaryColumnModifier: ColumnScope.() -> Modifier = { Modifier.fillMaxWidth() },
+    primaryContent: @Composable (Modifier) -> Unit,
+    secondaryContent: @Composable (Modifier) -> Unit,
+) {
+    val movablePrimary = rememberMovableModifierSlot(
+        transitionKey = useRowLayout,
+        content = primaryContent,
+    )
+    val movableSecondary = rememberMovableModifierSlot(
+        transitionKey = useRowLayout,
+        content = secondaryContent,
+    )
+    if (useRowLayout) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            movablePrimary(primaryRowModifier())
+            movableSecondary(secondaryRowModifier())
+        }
+    } else {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            movablePrimary(primaryColumnModifier())
+            movableSecondary(secondaryColumnModifier())
+        }
+    }
+}
+
+/**
+ * Reusable movable row-to-column reflow primitive for a keyed list of interactive slots (such as
+ * numeric field groups). Each item is wrapped in a keyed [rememberMovableModifierSlot] so active
+ * text focus and local state survive width-breakpoint transitions between `Row` and `Column`.
+ */
+@Composable
+fun <T> MovableAdaptiveReflowGroup(
+    items: List<T>,
+    useRowLayout: Boolean,
+    key: (T) -> Any,
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    itemRowModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
+    itemColumnModifier: ColumnScope.() -> Modifier = { Modifier.fillMaxWidth() },
+    itemContent: @Composable (item: T, modifier: Modifier) -> Unit,
+) {
+    val movableItems = items.map { item ->
+        key(key(item)) {
+            rememberMovableModifierSlot(transitionKey = useRowLayout) { slotModifier ->
+                itemContent(item, slotModifier)
+            }
+        }
+    }
+    if (useRowLayout) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+        ) {
+            for (movableItem in movableItems) {
+                movableItem(itemRowModifier())
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            for (movableItem in movableItems) {
+                movableItem(itemColumnModifier())
+            }
+        }
+    }
+}
+
+/**
  * Shared responsive X/Y/Z coordinate input layout that renders all three fields in one [Row] on
  * wide viewports and switches to a 2+1 layout (`Row(X, Y)` above full-width `Z`) when compact so
  * 3-digit and 4-digit coordinates remain legible at `360.dp` width and `2.0x` font scale.
+ *
+ * Wraps [xField], [yField], and [zField] in movable slots so active IME focus and cursor position
+ * survive width transitions across [compactWidthThreshold].
  */
 @Composable
 fun AdaptiveCoordinateInputGroup(
@@ -778,14 +907,17 @@ fun AdaptiveCoordinateInputGroup(
             fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
+        val movableX = rememberMovableModifierSlot(transitionKey = isCompact, content = xField)
+        val movableY = rememberMovableModifierSlot(transitionKey = isCompact, content = yField)
+        val movableZ = rememberMovableModifierSlot(transitionKey = isCompact, content = zField)
         if (!isCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                xField(Modifier.weight(1f))
-                yField(Modifier.weight(1f))
-                zField(Modifier.weight(1f))
+                movableX(Modifier.weight(1f))
+                movableY(Modifier.weight(1f))
+                movableZ(Modifier.weight(1f))
             }
         } else {
             Column(
@@ -796,10 +928,10 @@ fun AdaptiveCoordinateInputGroup(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    xField(Modifier.weight(1f))
-                    yField(Modifier.weight(1f))
+                    movableX(Modifier.weight(1f))
+                    movableY(Modifier.weight(1f))
                 }
-                zField(Modifier.fillMaxWidth())
+                movableZ(Modifier.fillMaxWidth())
             }
         }
     }
