@@ -60,6 +60,7 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -337,9 +338,10 @@ internal fun DesktopFloatersHost(
     }
     val layoutDirection = LocalLayoutDirection.current
     val look = LocalLinkpointLook.current
-    val shadedHeaderHeightDp = maxOf(
-        look.desktopAdaptation.windowChrome.titleBarHeight,
-        look.densityTokens.minTouchTarget,
+    val layout = LocalLinkpointLayout.current
+    val shadedHeaderHeightDp = resolveShadedFloaterOuterHeightDp(
+        look = look,
+        layout = layout,
     ).value
         .roundToInt()
         .coerceAtLeast(1)
