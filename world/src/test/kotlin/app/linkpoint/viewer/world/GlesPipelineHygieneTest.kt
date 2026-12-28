@@ -37,6 +37,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
 import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
+import app.linkpoint.viewer.world.gles.GlesSwapIntervalState
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
@@ -449,6 +450,106 @@ class GlesPipelineHygieneTest {
             ),
         )
         assertEquals(listOf("resetPacing", "detach"), invalidEvents)
+    }
+
+    @Test
+    fun swapIntervalStateRequiresCurrentWindowSurfaceDeduplicatesRetriesAndResets() {
+        val state = GlesSwapIntervalState()
+        val appliedIntervals = mutableListOf<Int>()
+        var nextEglResult = true
+
+        fun applySwap(
+            interval: Int,
+            isInitialized: Boolean = true,
+            hasWindowSurface: Boolean = true,
+        ): Boolean = state.setSwapInterval(
+            interval = interval,
+            isInitialized = isInitialized,
+            hasWindowSurface = hasWindowSurface,
+        ) { clamped ->
+            appliedIntervals += clamped
+            nextEglResult
+        }
+
+        // Before windowSurface is bound as current, setSwapInterval is rejected without calling EGL.
+        assertFalse(state.windowSurfaceCurrent)
+        assertEquals(0, state.appliedSwapInterval)
+        assertFalse(applySwap(1))
+        assertTrue(appliedIntervals.isEmpty())
+        assertEquals(0, state.appliedSwapInterval)
+
+        // Binding windowSurface allows applying and clamps values < 1 to 1.
+        state.onMakeCurrentWindow(GlesEglStatus.OK)
+        assertTrue(state.windowSurfaceCurrent)
+        assertTrue(applySwap(0))
+        assertEquals(listOf(1), appliedIntervals)
+        assertEquals(1, state.appliedSwapInterval)
+
+        // Steady frames deduplicate identical swap intervals without calling EGL again.
+        assertTrue(applySwap(1))
+        assertEquals(listOf(1), appliedIntervals)
+
+        // Binding pbufferSurface clears windowSurfaceCurrent while preserving appliedSwapInterval.
+        state.onMakeCurrentOffscreen()
+        assertFalse(state.windowSurfaceCurrent)
+        assertEquals(1, state.appliedSwapInterval)
+        assertFalse(applySwap(2))
+        assertFalse(applySwap(1))
+        assertEquals(listOf(1), appliedIntervals)
+        assertEquals(1, state.appliedSwapInterval)
+
+        // Rebinding windowSurface preserves cached interval 1 and retries interval 2 cleanly.
+        state.onMakeCurrentWindow(GlesEglStatus.OK)
+        assertTrue(applySwap(1))
+        assertEquals(listOf(1), appliedIntervals)
+        assertTrue(applySwap(2))
+        assertEquals(listOf(1, 2), appliedIntervals)
+        assertEquals(2, state.appliedSwapInterval)
+
+        // EGL failure does not mutate cached appliedSwapInterval and allows a subsequent retry.
+        nextEglResult = false
+        assertFalse(applySwap(3))
+        assertEquals(listOf(1, 2, 3), appliedIntervals)
+        assertEquals(2, state.appliedSwapInterval)
+        nextEglResult = true
+        assertTrue(applySwap(3))
+        assertEquals(listOf(1, 2, 3, 3), appliedIntervals)
+        assertEquals(3, state.appliedSwapInterval)
+
+        // Failed makeCurrentWindow statuses clear windowSurfaceCurrent and block setSwapInterval.
+        for (failureStatus in listOf(
+            GlesEglStatus.SURFACE_ERROR,
+            GlesEglStatus.CONTEXT_LOST,
+            GlesEglStatus.NOT_READY,
+        )) {
+            state.onMakeCurrentWindow(GlesEglStatus.OK)
+            assertTrue(state.windowSurfaceCurrent)
+            state.onMakeCurrentWindow(failureStatus)
+            assertFalse(state.windowSurfaceCurrent)
+            assertFalse(applySwap(4))
+        }
+        assertEquals(listOf(1, 2, 3, 3), appliedIntervals)
+        assertEquals(3, state.appliedSwapInterval)
+
+        // Detach resets both windowSurfaceCurrent and appliedSwapInterval so re-attach reapplies interval 1.
+        state.onMakeCurrentWindow(GlesEglStatus.OK)
+        state.onWindowSurfaceDetached()
+        assertFalse(state.windowSurfaceCurrent)
+        assertEquals(0, state.appliedSwapInterval)
+        assertFalse(applySwap(1, hasWindowSurface = false))
+
+        state.onMakeCurrentWindow(GlesEglStatus.OK)
+        state.onWindowSurfaceAttached()
+        assertEquals(0, state.appliedSwapInterval)
+        assertTrue(applySwap(1))
+        assertEquals(listOf(1, 2, 3, 3, 1), appliedIntervals)
+        assertEquals(1, state.appliedSwapInterval)
+
+        // Destroy resets both windowSurfaceCurrent and appliedSwapInterval.
+        state.onDestroyed()
+        assertFalse(state.windowSurfaceCurrent)
+        assertEquals(0, state.appliedSwapInterval)
+        assertFalse(applySwap(1, isInitialized = false, hasWindowSurface = false))
     }
 
     @Test

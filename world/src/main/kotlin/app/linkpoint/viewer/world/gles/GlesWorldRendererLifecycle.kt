@@ -568,7 +568,14 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     val makeCurrentStartNs = System.nanoTime()
     when (val makeCurrentStatus = glContext.makeCurrentWindowStatus()) {
-        GlesEglStatus.OK -> Unit
+        GlesEglStatus.OK -> {
+            val _ = glContext.setSwapInterval(
+                GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
+                    decision = decision,
+                    supportsPresentationTime = glContext.supportsPresentationTime,
+                ),
+            )
+        }
 
         GlesEglStatus.CONTEXT_LOST -> {
             handleContextLost()
@@ -922,12 +929,6 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
     }
     if (syncResult.vsyncDirty) {
         presentationPacing.onVSyncDecisionChanged(syncResult.decision)
-        val _ = glContext.setSwapInterval(
-            GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
-                decision = syncResult.decision,
-                supportsPresentationTime = glContext.supportsPresentationTime,
-            ),
-        )
         applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
         performanceHintController.updateTargetFps(syncResult.decision.targetFps)
         stats = stats.copy(

@@ -63,11 +63,15 @@ class GlesPlanetContextRecoveryTest {
         var swapStatusCalls: Int = 0
         var destroyCalls: Int = 0
         var lastAttachedSurface: Surface? = null
+        var isWindowSurfaceCurrent: Boolean = false
+        var rejectedSwapIntervalCalls: Int = 0
         val appliedSwapIntervals: MutableList<Int> = mutableListOf()
         val recordedPresentationTimestamps: MutableList<Long?> = mutableListOf()
+        val eglEvents: MutableList<String> = mutableListOf()
 
         override fun initialize(): Boolean {
             initializeCalls++
+            isWindowSurfaceCurrent = false
             if (initializeSuccess) {
                 isInitialized = true
                 return true
@@ -83,8 +87,10 @@ class GlesPlanetContextRecoveryTest {
             if (status == GlesEglStatus.OK) {
                 isInitialized = true
                 hasWindowSurface = true
+                isWindowSurfaceCurrent = true
                 lastAttachedSurface = surface
             } else {
+                isWindowSurfaceCurrent = false
                 lastError = "attach status $status"
             }
             return status
@@ -95,9 +101,11 @@ class GlesPlanetContextRecoveryTest {
             if (attachWindowSuccess) {
                 isInitialized = true
                 hasWindowSurface = true
+                isWindowSurfaceCurrent = true
                 lastAttachedSurface = surface
                 return true
             }
+            isWindowSurfaceCurrent = false
             lastError = "attach failed"
             return false
         }
@@ -105,12 +113,15 @@ class GlesPlanetContextRecoveryTest {
         override fun detachWindowSurface() {
             detachCalls++
             hasWindowSurface = false
+            isWindowSurfaceCurrent = false
         }
 
         override fun makeCurrentWindowStatus(): GlesEglStatus {
             makeCurrentStatusCalls++
             val status = nextMakeCurrentStatus
             nextMakeCurrentStatus = GlesEglStatus.OK
+            isWindowSurfaceCurrent = status == GlesEglStatus.OK
+            eglEvents += "makeCurrentWindow:$status"
             if (status != GlesEglStatus.OK) {
                 lastError = "makeCurrent $status"
             }
@@ -119,13 +130,27 @@ class GlesPlanetContextRecoveryTest {
 
         override fun makeCurrentWindow(): Boolean = makeCurrentWindowStatus() == GlesEglStatus.OK
 
-        override fun makeCurrentOffscreenStatus(): GlesEglStatus = if (isInitialized) GlesEglStatus.OK else GlesEglStatus.NOT_READY
+        override fun makeCurrentOffscreenStatus(): GlesEglStatus {
+            isWindowSurfaceCurrent = false
+            eglEvents += "makeCurrentOffscreen"
+            return if (isInitialized) GlesEglStatus.OK else GlesEglStatus.NOT_READY
+        }
 
-        override fun makeCurrentOffscreen(): Boolean = isInitialized
+        override fun makeCurrentOffscreen(): Boolean {
+            isWindowSurfaceCurrent = false
+            eglEvents += "makeCurrentOffscreen"
+            return isInitialized
+        }
 
         override fun setSwapInterval(interval: Int): Boolean {
-            if (!isInitialized || !hasWindowSurface) return false
-            appliedSwapIntervals += interval.coerceAtLeast(1)
+            val clamped = interval.coerceAtLeast(1)
+            if (!isInitialized || !hasWindowSurface || !isWindowSurfaceCurrent) {
+                rejectedSwapIntervalCalls++
+                eglEvents += "setSwapIntervalRejected:$clamped"
+                return false
+            }
+            appliedSwapIntervals += clamped
+            eglEvents += "setSwapInterval:$clamped"
             return true
         }
 
@@ -134,6 +159,7 @@ class GlesPlanetContextRecoveryTest {
             recordedPresentationTimestamps += presentationTimeNanos
             val status = nextSwapStatus
             nextSwapStatus = GlesEglStatus.OK
+            eglEvents += "swapBuffers:$status"
             if (status != GlesEglStatus.OK) {
                 lastError = "swap $status"
             }
@@ -144,6 +170,7 @@ class GlesPlanetContextRecoveryTest {
             destroyCalls++
             isInitialized = false
             hasWindowSurface = false
+            isWindowSurfaceCurrent = false
             lastAttachedSurface = null
         }
     }
@@ -1114,6 +1141,97 @@ class GlesPlanetContextRecoveryTest {
             surface2.release()
             tex1.release()
             tex2.release()
+        }
+    }
+
+    @Test
+    fun `doFrame binds window surface before setSwapInterval after offscreen bind and preserves ADPF accounting`() {
+        val reportedWorkDurations = mutableListOf<Triple<Long, Long, Long>>()
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                reportedWorkDurations += Triple(totalDurationNanos, cpuDurationNanos, gpuDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) = Unit
+
+            override fun close() = Unit
+        }
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+            sessionFactory = { _, _ -> fakeSession },
+            tidProvider = { 7002 },
+        )
+        val glContext = FakeGlesPlanetContext().apply { supportsPresentationTime = false }
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = glOps,
+            settings = PlanetRenderSettings(frameRateCap = FrameRateCap.AUTO),
+            performanceHintController = adpfController,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            attachAndCreateSurface(renderer, holder)
+            assertEquals(listOf(1), glContext.appliedSwapIntervals)
+            assertEquals(0, glContext.rejectedSwapIntervalCalls)
+
+            // Simulate an offscreen pbuffer bind (e.g. stopped memory trim) while windowSurface stays attached.
+            assertEquals(GlesEglStatus.OK, glContext.makeCurrentOffscreenStatus())
+            assertFalse(glContext.isWindowSurfaceCurrent)
+
+            // Switch to 30 FPS (swap interval 2 on 60 Hz) while pbuffer is bound.
+            renderer.updateSettings(PlanetRenderSettings(frameRateCap = FrameRateCap.FPS_30))
+            glContext.eglEvents.clear()
+
+            // If makeCurrentWindowStatus fails with NOT_READY, setSwapInterval must be skipped and retried later.
+            glContext.nextMakeCurrentStatus = GlesEglStatus.NOT_READY
+            renderer.doFrame(1_000_000_000L)
+            assertEquals(0, glContext.rejectedSwapIntervalCalls)
+            assertEquals(listOf("makeCurrentWindow:NOT_READY"), glContext.eglEvents)
+            assertEquals(listOf(1), glContext.appliedSwapIntervals)
+
+            // Next frame binds windowSurface first, then applies swap interval 2 before swapping.
+            glContext.eglEvents.clear()
+            renderer.doFrame(1_050_000_000L)
+            assertEquals(0, glContext.rejectedSwapIntervalCalls)
+            assertEquals(
+                listOf("makeCurrentWindow:OK", "setSwapInterval:2", "swapBuffers:OK"),
+                glContext.eglEvents,
+            )
+            assertEquals(listOf(1, 2), glContext.appliedSwapIntervals)
+            assertEquals(1, reportedWorkDurations.size)
+            assertEquals(
+                "ADPF must exclude swap wait from GPU duration when appliedSwapInterval == 2",
+                0L,
+                reportedWorkDurations.single().third,
+            )
+
+            // Returning to uncapped after another offscreen bind also binds windowSurface before restoring interval 1.
+            assertEquals(GlesEglStatus.OK, glContext.makeCurrentOffscreenStatus())
+            renderer.updateSettings(PlanetRenderSettings(frameRateCap = FrameRateCap.AUTO, vsyncMode = VSyncMode.LOW_LATENCY))
+            glContext.eglEvents.clear()
+            renderer.doFrame(1_100_000_000L)
+            assertEquals(0, glContext.rejectedSwapIntervalCalls)
+            assertEquals(
+                listOf("makeCurrentWindow:OK", "setSwapInterval:1", "swapBuffers:OK"),
+                glContext.eglEvents,
+            )
+            assertEquals(listOf(1, 2, 1), glContext.appliedSwapIntervals)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
         }
     }
 }
