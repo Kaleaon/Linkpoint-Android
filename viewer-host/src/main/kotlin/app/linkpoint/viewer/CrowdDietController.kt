@@ -661,6 +661,14 @@ class CrowdDietController(
         _state.value = CrowdDietSessionState()
     }
 
+    /** Dismiss any transient status notice. */
+    fun clearNotice() {
+        val current = _state.value
+        if (current.lastNotice != null) {
+            _state.value = current.copy(lastNotice = null, lastNoticeIsError = false)
+        }
+    }
+
     private fun noReversibleAttachmentsNotice(): UiText = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_NO_REVERSIBLE_ITEMS))
 
     private fun formatFailureNotice(
