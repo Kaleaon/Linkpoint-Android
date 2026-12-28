@@ -632,6 +632,8 @@ internal fun ViewerSession.takeOffWearableResultImpl(wearableType: WearableType)
         return OutfitActionResult.BlockedByRlva(msg)
     }
     var blockedDecision: AttachmentRlvaGate.Decision.Blocked? = null
+    var survivingStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
+    var mutationToken: Any? = null
     val existingList = commitWearableMutation(
         invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
     ) { current, _ ->
@@ -646,6 +648,13 @@ internal fun ViewerSession.takeOffWearableResultImpl(wearableType: WearableType)
             } else {
                 val updated = LinkedHashMap(current)
                 if (part.locked.isEmpty()) updated.remove(wearableType) else updated[wearableType] = part.locked
+                val stackableOrderBySlot = buildStackableOrderBySlot(updated, setOf(wearableType))
+                if (stackableOrderBySlot.isNotEmpty()) {
+                    val token = Any()
+                    val _ = pendingLayerOrderMutations.add(token)
+                    mutationToken = token
+                }
+                survivingStackableOrder = stackableOrderBySlot
                 WornWearablesStore.MutationDecision(updated, part.removable, commit = true, transmit = true)
             }
         }
@@ -655,9 +664,27 @@ internal fun ViewerSession.takeOffWearableResultImpl(wearableType: WearableType)
         val _ = _notices.tryEmit(ViewerNotice.Error(blocked.reason, typedReason = blocked.typedReason))
         return OutfitActionResult.BlockedByRlva(blocked.reason)
     }
-    val removedIds = existingList.map { it.itemId }.toSet()
-    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-        val _ = cofCoordinator.removeLinksMatching(removedIds)
+    val token = mutationToken
+    var handedOffToCofSync = false
+    try {
+        val removedIds = existingList.map { it.itemId }.toSet()
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            try {
+                val shouldSyncOrder = cofCoordinator.removeLinksMatching(removedIds)
+                if (shouldSyncOrder && survivingStackableOrder.isNotEmpty()) {
+                    val _ = syncStackableLayerOrders(survivingStackableOrder)
+                }
+            } finally {
+                if (token != null) {
+                    releaseWearableLayerOrderMutation(token)
+                }
+            }
+        }
+        handedOffToCofSync = true
+    } finally {
+        if (token != null && !handedOffToCofSync) {
+            releaseWearableLayerOrderMutation(token)
+        }
     }
     val removedLabel = if (existingList.size == 1) {
         existingList.first().name.ifBlank { wearableType.label }
@@ -1217,6 +1244,8 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
     val cofOnlyRemovedSlots = LinkedHashSet<WearableType>()
     var removedCount = 0
     var skippedRlvaCount = 0
+    var survivingStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
+    var mutationToken: Any? = null
 
     commitWearableMutation(
         invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.DiffBased(),
@@ -1270,6 +1299,22 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
             }
         }
 
+        if (removedCount > 0) {
+            val affectedSlots =
+                if (cofOnlyRemovedSlots.isEmpty()) {
+                    removedFromWornSlots
+                } else {
+                    removedFromWornSlots + cofOnlyRemovedSlots
+                }
+            val stackableOrderBySlot = buildStackableOrderBySlot(updated, affectedSlots)
+            if (stackableOrderBySlot.isNotEmpty()) {
+                val token = Any()
+                val _ = pendingLayerOrderMutations.add(token)
+                mutationToken = token
+            }
+            survivingStackableOrder = stackableOrderBySlot
+        }
+
         val wearablesChanged = removedCount > 0 && updated != current
         WornWearablesStore.MutationDecision(
             nextWearables = updated,
@@ -1287,15 +1332,33 @@ internal fun ViewerSession.removeAllClothesResultImpl(): OutfitActionResult {
         }
         return OutfitActionResult.NotWorn("No removable clothing is currently worn.")
     }
-    if (cofOnlyRemovedSlots.isNotEmpty()) {
-        clearDirtyAppearanceSlots(cofOnlyRemovedSlots)
-    }
-    val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
-        addAll(removedTargetIds)
-        addAll(cofLinkIdsToRemove)
-    }
-    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-        val _ = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
+    val token = mutationToken
+    var handedOffToCofSync = false
+    try {
+        if (cofOnlyRemovedSlots.isNotEmpty()) {
+            clearDirtyAppearanceSlots(cofOnlyRemovedSlots)
+        }
+        val allCofRemovalTargets = LinkedHashSet<UUID>(removedTargetIds.size + cofLinkIdsToRemove.size).apply {
+            addAll(removedTargetIds)
+            addAll(cofLinkIdsToRemove)
+        }
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            try {
+                val shouldSyncOrder = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
+                if (shouldSyncOrder && survivingStackableOrder.isNotEmpty()) {
+                    val _ = syncStackableLayerOrders(survivingStackableOrder)
+                }
+            } finally {
+                if (token != null) {
+                    releaseWearableLayerOrderMutation(token)
+                }
+            }
+        }
+        handedOffToCofSync = true
+    } finally {
+        if (token != null && !handedOffToCofSync) {
+            releaseWearableLayerOrderMutation(token)
+        }
     }
 
     val itemWord = if (removedCount == 1) "clothing item" else "clothing items"

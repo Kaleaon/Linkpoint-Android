@@ -13,6 +13,7 @@ import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -4160,6 +4161,261 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("removeAllClothesResult must delete pants link after loading COF: ${sim.events}", s3CofIdx in 0 until s3DelPantsIdx)
                 assertTrue("removeAllClothesResult must delete socks link after loading COF: ${sim.events}", s3CofIdx in 0 until s3DelSocksIdx)
                 assertTrue("removeAllClothesResult must delete COF links before appearance sync: ${sim.events}", maxOf(s3DelPantsIdx, s3DelSocksIdx) < s3AppearIdx)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun partialRlvaLockedWearableRemovalReindexesSurvivingCofLayersBeforeAppearanceSync(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val lockedFolderId = UUID.randomUUID()
+        val shapeItemId = UUID.randomUUID()
+        val shapeAssetId = UUID.randomUUID()
+
+        val shirtUnlocked = InventoryItem(UUID.randomUUID(), rootId, "Unlocked Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val shirtLocked = InventoryItem(UUID.randomUUID(), lockedFolderId, "Locked Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val jacketUnlocked = InventoryItem(UUID.randomUUID(), rootId, "Unlocked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+        val jacketLocked = InventoryItem(UUID.randomUUID(), lockedFolderId, "Locked Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+        val pantsLocked = InventoryItem(UUID.randomUUID(), lockedFolderId, "Locked Pants", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+
+        val shirtUnlockedLinkId = UUID.randomUUID()
+        val shirtLockedLinkId = UUID.randomUUID()
+        val jacketUnlockedLinkId = UUID.randomUUID()
+        val jacketLockedLinkId = UUID.randomUUID()
+        val pantsLockedLinkId = UUID.randomUUID()
+
+        val serverCofItems = CopyOnWriteArrayList<InventoryItem>()
+        val patchedDescriptions = CopyOnWriteArrayList<Pair<String, String>>()
+
+        fun seedInventory(session: ViewerSession) {
+            val field = ViewerSession::class.java.getDeclaredField("_inventory")
+            field.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val flow = field.get(session) as MutableStateFlow<InventoryState>
+            flow.value = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                    rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                    lockedFolderId to InventoryFolder(lockedFolderId, rlvRootId, "Restraints", -1, 1),
+                ),
+                items = mapOf(
+                    rootId to listOf(shirtUnlocked, jacketUnlocked),
+                    lockedFolderId to listOf(shirtLocked, jacketLocked, pantsLocked),
+                    cofId to serverCofItems.toList(),
+                ),
+                loaded = setOf(rootId, cofId, rlvRootId, lockedFolderId),
+            )
+        }
+
+        FakeGridSim().use { sim ->
+            sim.transferAssets[shapeAssetId] = app.linkpoint.core.scene.LLWearable
+                .createDefault(WearableType.SHAPE, "Base Shape")
+                .serializeBytes()
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "https://sim.test/seed" -> {
+                        val caps = mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                    }
+
+                    url == "https://sim.test/fetch" -> {
+                        val reqText = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (reqText.contains(cofId.toString())) {
+                            HttpResponse(200, llsdFolderResponse(cofId, serverCofItems.toList()))
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
+                    method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                        val deletedId = url.substringAfterLast('/')
+                        val _ = serverCofItems.removeIf { it.id.toString() == deletedId }
+                        val _ = sim.events.add("HTTP:AIS_DELETE:$deletedId")
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
+                        val patchedId = url.substringAfterLast('/')
+                        val bodyMap = Llsd.parseXml(body?.toString(Charsets.UTF_8).orEmpty()) as? Map<*, *>
+                        val newDesc = bodyMap?.get("desc")?.toString().orEmpty()
+                        val _ = patchedDescriptions.add(patchedId to newDesc)
+                        val _ = sim.events.add("HTTP:AIS_PATCH:$patchedId:$newDesc")
+                        HttpResponse(200, """{"item_id":"$patchedId"}""".toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 43,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://sim.test/seed",
+                    firstName = "Ava",
+                    lastName = "Tester",
+                    regionX = 256000,
+                    regionY = 256000,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = rootId.toString(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                    inventorySkeleton = listOf(
+                        InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                        InventoryFolder(lockedFolderId, rlvRootId, "Restraints", -1, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.activitySignal.awaitCondition(what = "initial connect UDP:APPEARANCE") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:Restraints=n")
+
+                // 1) takeOffWearableResult removes unlocked SHIRT at index 0 and re-indexes surviving locked SHIRT from 1 -> 0 before appearance sync.
+                val shirtLayer0Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 0))
+                val shirtLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 1))
+                serverCofItems.clear()
+                val _ = serverCofItems.addAll(
+                    listOf(
+                        InventoryItem(shirtUnlockedLinkId, cofId, shirtUnlocked.name, ViewerSession.AT_LINK, 18, shirtLayer0Desc, shirtUnlocked.id, flags = shirtUnlocked.flags),
+                        InventoryItem(shirtLockedLinkId, cofId, shirtLocked.name, ViewerSession.AT_LINK, 18, shirtLayer1Desc, shirtLocked.id, flags = shirtLocked.flags),
+                    ),
+                )
+                seedInventory(session)
+
+                val appearanceCountBeforeScenario1 = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.SHIRT, shirtUnlocked.id, shirtUnlocked.assetId!!),
+                            WornWearable(WearableType.SHIRT, shirtLocked.id, shirtLocked.assetId!!),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "two SHIRT layers worn") {
+                    it[WearableType.SHIRT]?.map { w -> w.itemId } == listOf(shirtUnlocked.id, shirtLocked.id)
+                }
+                sim.activitySignal.awaitCondition(what = "initial UDP:APPEARANCE for scenario 1") {
+                    sim.events.count { it.startsWith("UDP:APPEARANCE:") } > appearanceCountBeforeScenario1
+                }
+                patchedDescriptions.clear()
+                sim.events.clear()
+
+                val takeOffRes = session.takeOffWearableResult(WearableType.SHIRT)
+                assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
+                assertEquals(listOf(shirtLocked.id), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after partial RLVa takeOffWearableResult") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+                val s1DelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$shirtUnlockedLinkId")
+                val s1PatchIdx = sim.events.indexOf("HTTP:AIS_PATCH:$shirtLockedLinkId:$shirtLayer0Desc")
+                val s1AppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("takeOffWearableResult must delete unlocked link before re-indexing surviving locked link: ${sim.events}", s1DelIdx in 0 until s1PatchIdx)
+                assertTrue("takeOffWearableResult must patch surviving locked link to index 0 before appearance sync: ${sim.events}", s1PatchIdx in 0 until s1AppearIdx)
+                assertEquals(listOf(shirtLockedLinkId.toString() to shirtLayer0Desc), patchedDescriptions.toList())
+                sim.activitySignal.awaitCondition(what = "pendingLayerOrderMutations released after takeOffWearableResult") {
+                    session.pendingLayerOrderMutations.isEmpty()
+                }
+                assertTrue(session.pendingLayerOrderMutations.isEmpty())
+
+                // 2) removeAllClothesResult removes unlocked JACKET at index 0, re-indexes locked JACKET from 1 -> 0,
+                //    and skips untouched locked PANTS slot.
+                val jacketLayer0Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.JACKET, 0))
+                val jacketLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.JACKET, 1))
+                val pantsStaleLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.PANTS, 1))
+                serverCofItems.clear()
+                val _ = serverCofItems.addAll(
+                    listOf(
+                        InventoryItem(jacketUnlockedLinkId, cofId, jacketUnlocked.name, ViewerSession.AT_LINK, 18, jacketLayer0Desc, jacketUnlocked.id, flags = jacketUnlocked.flags),
+                        InventoryItem(jacketLockedLinkId, cofId, jacketLocked.name, ViewerSession.AT_LINK, 18, jacketLayer1Desc, jacketLocked.id, flags = jacketLocked.flags),
+                        InventoryItem(pantsLockedLinkId, cofId, pantsLocked.name, ViewerSession.AT_LINK, 18, pantsStaleLayer1Desc, pantsLocked.id, flags = pantsLocked.flags),
+                    ),
+                )
+                seedInventory(session)
+
+                val appearanceCountBeforeScenario2 = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId),
+                            WornWearable(WearableType.JACKET, jacketUnlocked.id, jacketUnlocked.assetId!!),
+                            WornWearable(WearableType.JACKET, jacketLocked.id, jacketLocked.assetId!!),
+                            WornWearable(WearableType.PANTS, pantsLocked.id, pantsLocked.assetId!!),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "JACKET stack and locked PANTS worn") {
+                    it[WearableType.JACKET]?.map { w -> w.itemId } == listOf(jacketUnlocked.id, jacketLocked.id) &&
+                        it[WearableType.PANTS]?.map { w -> w.itemId } == listOf(pantsLocked.id)
+                }
+                sim.activitySignal.awaitCondition(what = "initial UDP:APPEARANCE for scenario 2") {
+                    sim.events.count { it.startsWith("UDP:APPEARANCE:") } > appearanceCountBeforeScenario2
+                }
+                patchedDescriptions.clear()
+                sim.events.clear()
+
+                val stripRes = session.removeAllClothesResult()
+                assertTrue("Expected Success, got $stripRes", stripRes is OutfitActionResult.Success)
+                assertEquals(listOf(jacketLocked.id), session.wornWearables.value[WearableType.JACKET]?.map { it.itemId })
+                assertEquals(listOf(pantsLocked.id), session.wornWearables.value[WearableType.PANTS]?.map { it.itemId })
+
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after partial RLVa removeAllClothesResult") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
+                val s2DelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$jacketUnlockedLinkId")
+                val s2PatchIdx = sim.events.indexOf("HTTP:AIS_PATCH:$jacketLockedLinkId:$jacketLayer0Desc")
+                val s2AppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
+                assertTrue("removeAllClothesResult must delete unlocked link before re-indexing surviving locked link: ${sim.events}", s2DelIdx in 0 until s2PatchIdx)
+                assertTrue("removeAllClothesResult must patch surviving locked link to index 0 before appearance sync: ${sim.events}", s2PatchIdx in 0 until s2AppearIdx)
+                assertEquals(listOf(jacketLockedLinkId.toString() to jacketLayer0Desc), patchedDescriptions.toList())
+                sim.activitySignal.awaitCondition(what = "pendingLayerOrderMutations released after removeAllClothesResult") {
+                    session.pendingLayerOrderMutations.isEmpty()
+                }
+                assertTrue(session.pendingLayerOrderMutations.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
