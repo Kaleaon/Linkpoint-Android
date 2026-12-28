@@ -1,9 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.PendingOffer
+import java.util.UUID
+
+internal fun isTeleportRequestBlockedByRlva(
+    rlvaEnabled: Boolean,
+    offer: PendingOffer,
+    canAcceptTeleportRequest: (UUID) -> Boolean,
+): Boolean = rlvaEnabled &&
+    offer is PendingOffer.TeleportRequest &&
+    !MuteListCodec.isLinden(offer.fromName) &&
+    !canAcceptTeleportRequest(offer.fromId)
 
 internal fun shouldAnonymizeOfferSender(
     offer: PendingOffer,

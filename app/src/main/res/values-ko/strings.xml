@@ -463,6 +463,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">랜드마크로 텔레포트하는 것이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 제한 활성화됨: 특정 위치로 텔레포트가 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 제한 활성화됨: 텔레포트 초대가 차단되었습니다</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 제한 활성화됨: 텔레포트 요청이 차단되었습니다</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
     <string name="core_notice_rlva_touch_restricted">이 오브젝트 터치가 RLVa 제한으로 차단되었습니다.</string>

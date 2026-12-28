@@ -962,6 +962,15 @@ internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
         is PendingOffer.Lure -> if (!acceptPendingLureOffer(this, offer)) return
 
         is PendingOffer.TeleportRequest -> {
+            if (!MuteListCodec.isLinden(offer.fromName) && !rlva.canAcceptTeleportRequest(offer.fromId)) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        "Teleport requests are restricted by RLVa",
+                        typedReason = SessionNoticeReason.RlvaTeleportRequestRestricted,
+                    ),
+                )
+                return
+            }
             offerTeleport(offer.fromId, "Here is a teleport to my location")
         }
 

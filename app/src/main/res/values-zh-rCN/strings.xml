@@ -463,6 +463,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">传送到地标已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_teleport_location_restricted">RLVa 限制生效中：传送至指定位置已被阻止</string>
     <string name="core_notice_rlva_teleport_lure_restricted">RLVa 限制生效中：传送邀请已被阻止</string>
+    <string name="core_notice_rlva_teleport_request_restricted">RLVa 限制生效中：传送请求已被阻止</string>
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>

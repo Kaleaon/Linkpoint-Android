@@ -1108,6 +1108,11 @@ private fun OfferSheetContent(
         rlvaEnabled && offer is PendingOffer.Lure &&
             !host.session.rlva.canAcceptTeleportLure(offer.fromAgentId)
     }
+    val teleportRequestBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions, offer) {
+        isTeleportRequestBlockedByRlva(rlvaEnabled, offer) {
+            host.session.rlva.canAcceptTeleportRequest(it)
+        }
+    }
     val blockableSenderId = if (offer is PendingOffer.GroupInvitation) {
         null
     } else {
@@ -1300,6 +1305,13 @@ private fun OfferSheetContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (teleportRequestBlockedByRlva) {
+                    Text(
+                        text = stringResource(R.string.system_dialog_tp_request_rlva_blocked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
 
@@ -1336,7 +1348,7 @@ private fun OfferSheetContent(
                         host.conferenceTarget.value = offer.sessionId to offer.sessionName
                     }
                 },
-                enabled = isConnected && !lureBlockedByRlva,
+                enabled = isConnected && !lureBlockedByRlva && !teleportRequestBlockedByRlva,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offer_accept_button"),

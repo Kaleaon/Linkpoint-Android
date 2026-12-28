@@ -72,6 +72,7 @@ class RlvaUiGatesTest {
 
         val systemDialogHost = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("OfferSheetContent must check canAcceptTeleportLure", systemDialogHost.contains("canAcceptTeleportLure("))
+        assertTrue("OfferSheetContent must check canAcceptTeleportRequest", systemDialogHost.contains("canAcceptTeleportRequest("))
         assertTrue("OfferSheetContent must respect canShowNames()", systemDialogHost.contains("canShowNames()"))
 
         val mapScreen = loadPackage("app", "app.linkpoint.viewer.ui")
@@ -741,5 +742,57 @@ class RlvaUiGatesTest {
 
         val blankSubtitleRecord = baseRecord.copy(subtitle = "")
         assertEquals("", resolveNotificationCardSubtitle(blankSubtitleRecord, hideNames = true, anonymousResidentLabel = "A resident"))
+    }
+
+    @Test
+    fun `teleport request offer ui gate respects tprequest restrictions exceptions and linden exemption`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val otherObjId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+        val lindenId = UUID.randomUUID()
+
+        val residentRequest = PendingOffer.TeleportRequest(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "TP me please",
+            fromId = residentId,
+        )
+        val lindenRequest = PendingOffer.TeleportRequest(
+            id = UUID.randomUUID(),
+            fromName = "Support Linden",
+            text = "Staff TP request",
+            fromId = lindenId,
+        )
+        val lureOffer = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice Resident",
+            text = "Join me",
+            fromAgentId = residentId,
+        )
+
+        // Unrestricted initially.
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+
+        // Active @tprequest=n blocks regular resident requests, respects rlvaEnabled=false, exempts Linden staff, and ignores non-TeleportRequest offers.
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest=n")
+        assertTrue(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = false, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = lindenRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = lureOffer, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+
+        // Per-sender exception unblocks the resident request.
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest:$residentId=add")
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+
+        // Under @tprequest_sec=n, cross-object exception does not unblock; same-object exception unblocks.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collarId, "Collar", "@tprequest_sec=n")
+        val _ = rlva.processCommand(otherObjId, "Other", "@tprequest:$residentId=add")
+        assertTrue(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = lindenRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
+
+        val _ = rlva.processCommand(collarId, "Collar", "@accepttprequest:$residentId=add")
+        assertFalse(isTeleportRequestBlockedByRlva(rlvaEnabled = true, offer = residentRequest, canAcceptTeleportRequest = rlva::canAcceptTeleportRequest))
     }
 }

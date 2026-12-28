@@ -493,6 +493,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">Il teletrasporto ai segnaposti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restrizione RLVa attiva: il teletrasporto verso luoghi è bloccato</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restrizione RLVa attiva: gli inviti di teletrasporto sono bloccati</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restrizione RLVa attiva: le richieste di teletrasporto sono bloccate</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>
