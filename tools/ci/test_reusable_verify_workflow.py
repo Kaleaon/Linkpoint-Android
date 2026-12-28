@@ -1041,6 +1041,29 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_live_workflow_uses_readonly_setup_gradle_and_main_seeded_opensim_dist(self) -> None:
         wf = _load_workflow(REUSABLE_OPENSIM_LIVE_YML)
+        action = _load_workflow(REPO_ROOT / ".github" / "actions" / "setup-opensim-dist" / "action.yml")
+        action_steps = action.get("runs", {}).get("steps") or []
+        action_restores = [
+            s for s in action_steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+        ]
+        action_saves = [
+            s for s in action_steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+        ]
+        self.assertEqual(len(action_restores), 1)
+        self.assertEqual(action_restores[0].get("id"), "restore-opensim-dist")
+        self.assertEqual(len(action_saves), 1)
+        self.assertIs(action_saves[0].get("continue-on-error"), True)
+        save_if = str(action_saves[0].get("if") or "")
+        self.assertIn("inputs.save_cache == 'true'", save_if)
+        self.assertIn("github.event_name != 'pull_request'", save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_if)
+        self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_if)
+
         for job_id, expects_save in (
             ("opensim-live-gate", True),
             ("opensim-workload-benchmarks", True),
@@ -1066,30 +1089,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     True,
                     f"{job_id}: opensim-live.yml must keep setup-gradle read-only",
                 )
-                dist_restores = [
+                dist_setup_steps = [
                     s for s in steps
                     if isinstance(s, dict)
-                    and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-                    and s.get("with", {}).get("key") == "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb"
+                    and s.get("uses") == "./.github/actions/setup-opensim-dist"
                 ]
-                dist_saves = [
-                    s for s in steps
-                    if isinstance(s, dict)
-                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-                    and s.get("with", {}).get("key") == "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb"
-                ]
-                self.assertEqual(len(dist_restores), 1)
-                self.assertEqual(dist_restores[0].get("id"), "restore-opensim-dist")
-                if expects_save:
-                    self.assertEqual(len(dist_saves), 1)
-                    save_if = str(dist_saves[0].get("if") or "")
-                    self.assertIn("github.event_name != 'pull_request'", save_if)
-                    self.assertIn("github.ref == 'refs/heads/main'", save_if)
-                    self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_if)
-                    if job_id == "opensim-workload-benchmarks":
-                        self.assertIn("matrix.profile == 'sparse-baseline'", save_if)
-                else:
-                    self.assertEqual(len(dist_saves), 0)
+                self.assertEqual(len(dist_setup_steps), 1)
+                if job_id == "opensim-workload-benchmarks":
+                    save_cache_expr = str((dist_setup_steps[0].get("with") or {}).get("save_cache") or "")
+                    self.assertIn("matrix.profile == 'sparse-baseline'", save_cache_expr)
+                elif not expects_save:
+                    self.assertEqual(str((dist_setup_steps[0].get("with") or {}).get("save_cache")), "false")
 
     def _assert_read_only_refresh_gradle_caches(
         self,
