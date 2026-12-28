@@ -73,6 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -85,7 +87,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
-private fun VoiceChannelSwitcherSection(
+internal fun VoiceChannelSwitcherSection(
     state: VoiceSessionState,
     isConnected: Boolean,
     isSpatialChannel: Boolean,
@@ -98,33 +100,50 @@ private fun VoiceChannelSwitcherSection(
 ) {
     val cs = MaterialTheme.colorScheme
     if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING || activeMultiagentCall != null) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-        ) {
-            ThemedChip(
-                label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                icon = LinkpointIcons.Comms.VoiceSpeaking,
-                selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
-                enabled = isConnected && !busy,
-                role = Role.Tab,
-                onClick = onSwitchToSpatial,
-                modifier = Modifier.testTag("voice_channel_spatial_chip"),
+        val channelOptions = buildList {
+            add(
+                ThemedSegmentedOption(
+                    value = "spatial",
+                    label = stringResource(R.string.social_voice_channel_nearby_spatial),
+                    icon = LinkpointIcons.Comms.VoiceSpeaking,
+                    enabled = isConnected && !busy,
+                    testTag = "voice_channel_spatial_chip",
+                ),
             )
             if (activeMultiagentCall != null) {
-                ThemedChip(
-                    label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
-                    icon = LinkpointIcons.Comms.VoiceCall,
-                    selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
-                    enabled = isConnected && !busy,
-                    role = Role.Tab,
-                    onClick = onSwitchToActiveCall,
-                    modifier = Modifier.testTag("voice_channel_call_chip"),
+                add(
+                    ThemedSegmentedOption(
+                        value = "call",
+                        label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
+                        icon = LinkpointIcons.Comms.VoiceCall,
+                        enabled = isConnected && !busy,
+                        testTag = "voice_channel_call_chip",
+                    ),
                 )
             }
+        }
+        val selectedChannelKey: String? = when {
+            state != VoiceSessionState.CONNECTED -> null
+            isSpatialChannel -> "spatial"
+            activeMultiagentCall != null -> "call"
+            else -> null
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedSegmentedSelector(
+                options = channelOptions,
+                selectedValue = selectedChannelKey,
+                onSelect = { selectedKey ->
+                    if (selectedKey == "spatial") onSwitchToSpatial() else onSwitchToActiveCall()
+                },
+                modifier = Modifier.weight(1f),
+                role = Role.Tab,
+                scrollable = false,
+                compact = true,
+            )
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
                 ThemedChip(
                     label = stringResource(R.string.social_voice_action_leave),

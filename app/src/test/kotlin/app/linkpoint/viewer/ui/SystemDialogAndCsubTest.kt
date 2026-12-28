@@ -1418,6 +1418,32 @@ class SystemDialogAndCsubTest {
         }
     }
 
+    private fun hasSelectableGroupChipStripCall(source: String): Boolean {
+        val code = stripApprovedSegmentedCalls(stripKotlinComments(source))
+        if (SELECTABLE_GROUP_REGEX.find(code) == null || THEMED_CHIP_CALL_REGEX.find(code) == null) {
+            return false
+        }
+        return generateSequence(SELECTABLE_GROUP_CONTAINER_REGEX.find(code)) { it.next() }.any { match ->
+            val paramsEnd = findBalancedDelimiterEnd(code, match.range.last, '(', ')')
+            val params = code.slice(match.range.first until paramsEnd)
+            if (SELECTABLE_GROUP_REGEX.find(params) == null) {
+                return@any false
+            }
+            var bodyStart = paramsEnd
+            while (bodyStart < code.length && code[bodyStart].isWhitespace()) {
+                bodyStart++
+            }
+            if (bodyStart < code.length && code[bodyStart] == '{') {
+                val bodyEnd = findBalancedDelimiterEnd(code, bodyStart, '{', '}')
+                val body = code.slice(bodyStart until bodyEnd)
+                if (THEMED_CHIP_CALL_REGEX.find(body) != null) {
+                    return@any true
+                }
+            }
+            false
+        }
+    }
+
     private fun findUnapprovedCustomTabStripFiles(
         uiSources: Map<String, String>,
         allowlist: Set<String> = CUSTOM_ROLE_TAB_ALLOWLIST,
@@ -1427,6 +1453,18 @@ class SystemDialogAndCsubTest {
             relPath !in CUSTOM_ROLE_TAB_COMPONENT_FILES &&
                 relPath !in allowlist &&
                 hasCustomRoleTabCall(source)
+        }
+        .map { it.key }
+
+    private fun findUnapprovedSelectableGroupChipStripFiles(
+        uiSources: Map<String, String>,
+        allowlist: Set<String> = SELECTABLE_GROUP_CHIP_ALLOWLIST,
+    ): List<String> = uiSources.entries
+        .sortedBy { it.key }
+        .filter { (relPath, source) ->
+            relPath !in CUSTOM_ROLE_TAB_COMPONENT_FILES &&
+                relPath !in allowlist &&
+                hasSelectableGroupChipStripCall(source)
         }
         .map { it.key }
 
@@ -1456,19 +1494,37 @@ class SystemDialogAndCsubTest {
     @Test
     fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
         val migratedTabFiles = listOf(
-            "DefaultCreationPermissionsDialog.kt",
-            "InventoryLinkManagerSheet.kt",
+            "AlphaBodyMapSheet.kt",
+            "AppearancePicker.kt",
             "BuildStudioAlignUi.kt",
-            "WorldTouchCockpit.kt",
-            "GridSplashPanel.kt",
-            "ProfileExtrasDialog.kt",
-            "TerrainSculptStudio.kt",
             "BuildStudioControlRows.kt",
             "ChatEmojiPickerSheet.kt",
-            "AppearancePicker.kt",
-            "ScriptDebugConsoleSheet.kt",
-            "WorldCameraPassthroughOverlay.kt",
+            "ChatMessagesSection.kt",
             "CommandPaletteSheet.kt",
+            "DefaultCreationPermissionsDialog.kt",
+            "EepEditorDialog.kt",
+            "GridSplashPanel.kt",
+            "GroupChatPanels.kt",
+            "InventoryHygieneSheet.kt",
+            "InventoryLinkManagerSheet.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginFormSections.kt",
+            "LoginModeAndProfileSections.kt",
+            "MeshUploadDialog.kt",
+            "OfflineBuildStudioScreen.kt",
+            "OfflineColladaExportDialog.kt",
+            "OfflineCompanionHubScreen.kt",
+            "PipBoyInventoryTerminal.kt",
+            "PostDisconnectChatSheet.kt",
+            "PresenceAndLogsUi.kt",
+            "ProfileExtrasTabBar.kt",
+            "ScriptDebugConsoleSheet.kt",
+            "TerrainSculptStudio.kt",
+            "VoiceControlsSheet.kt",
+            "WorldCameraPassthroughOverlay.kt",
+            "WorldInlineSubViewOverlay.kt",
+            "WorldMapPhotoMemorySheet.kt",
+            "WorldTouchCockpit.kt",
         )
         for (file in migratedTabFiles) {
             assertFalse(
@@ -1564,6 +1620,22 @@ class SystemDialogAndCsubTest {
             "Stale BORDERED_ROLE_RADIO_ALLOWLIST entries no longer trigger the scanner (remove them): $staleRadioAllowlist",
             staleRadioAllowlist.isEmpty(),
         )
+
+        val selectableGroupChipViolations = findUnapprovedSelectableGroupChipStripFiles(uiSources)
+        assertTrue(
+            "Unapproved selectableGroup() chip strips found (use ThemedSegmentedSelector instead of ThemedChip/ThemedHudChip inside selectableGroup()): $selectableGroupChipViolations",
+            selectableGroupChipViolations.isEmpty(),
+        )
+
+        val staleSelectableGroupChipAllowlist = findStaleAllowlistEntries(
+            uiSources = uiSources,
+            allowlist = SELECTABLE_GROUP_CHIP_ALLOWLIST,
+            detector = ::hasSelectableGroupChipStripCall,
+        )
+        assertTrue(
+            "Stale SELECTABLE_GROUP_CHIP_ALLOWLIST entries no longer trigger the scanner (remove them): $staleSelectableGroupChipAllowlist",
+            staleSelectableGroupChipAllowlist.isEmpty(),
+        )
     }
 
     private fun loadUiSources(): Map<String, String> {
@@ -1648,6 +1720,38 @@ class SystemDialogAndCsubTest {
         )
     }
 
+    @Test
+    fun `selectableGroup chip strip scanner flags unallowlisted fixtures and detects stale allowlist entries`() {
+        val fixtureSources = mapOf(
+            "CleanSegmentedSheet.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedId = 0, onSelect = {}, role = Role.Tab)",
+            "UnrelatedChipAndRadioSheet.kt" to "Row(Modifier.selectableGroup()) { RadioButton(selected = true, onClick = {}) }\nThemedChip(label = \"Tag\", onClick = {})",
+            "TextureConsoleSheet.kt" to "ThemedFlowActionRow(modifier = Modifier.selectableGroup()) { ThemedChip(label = \"All\", selected = true, onClick = {}) }",
+            "NewChipTabStrip.kt" to "Row(modifier = Modifier.fillMaxWidth().selectableGroup()) { ThemedChip(label = \"Tab\", selected = true, onClick = {}) }",
+            "NewHudChipStrip.kt" to "ThemedFlowActionRow(modifier = Modifier.selectableGroup()) { ThemedHudChip(label = \"Cam\", selected = false, onClick = {}) }",
+        )
+        val violations = findUnapprovedSelectableGroupChipStripFiles(fixtureSources)
+        assertEquals(
+            listOf(
+                "NewChipTabStrip.kt",
+                "NewHudChipStrip.kt",
+            ),
+            violations,
+        )
+
+        val staleEntries = findStaleAllowlistEntries(
+            uiSources = mapOf(
+                "MigratedChipStrip.kt" to "ThemedSegmentedSelector(options = emptyList(), selectedId = 0, onSelect = {}, role = Role.RadioButton)",
+                "StillLegacyChipStrip.kt" to "Row(Modifier.selectableGroup()) { ThemedChip(label = \"A\", selected = true, onClick = {}) }",
+            ),
+            allowlist = setOf("MigratedChipStrip.kt", "StillLegacyChipStrip.kt", "DeletedChipStrip.kt"),
+            detector = ::hasSelectableGroupChipStripCall,
+        )
+        assertEquals(
+            listOf("DeletedChipStrip.kt", "MigratedChipStrip.kt"),
+            staleEntries,
+        )
+    }
+
     private fun findNonHudThemedHudChipFiles(
         uiSources: Map<String, String>,
         approvedHudFiles: Set<String> = APPROVED_FLOATING_HUD_CHIP_FILES,
@@ -1690,6 +1794,10 @@ class SystemDialogAndCsubTest {
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
         private val ROLE_RADIO_REGEX = Regex("""\bRole\.RadioButton\b""")
         private val CONTAINER_CALL_REGEX = Regex("""\b(?:ThemedSurface|Box|Row|Column)\s*\(""")
+        private val SELECTABLE_GROUP_REGEX = Regex("""\bselectableGroup\s*\(""")
+        private val THEMED_CHIP_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])(?:ThemedChip|ThemedHudChip)\s*\(""")
+        private val SELECTABLE_GROUP_CONTAINER_REGEX =
+            Regex("""\b(?:Row|LazyRow|FlowRow|ThemedFlowActionRow|Column|Box|ThemedSurface)\s*\(""")
         private val BORDER_TOKEN_REGEX = Regex("""(?:\b(?:border|borderColor)\s*=|\.\s*(?:themedBorder|border)\s*\(|\bborderStroke\s*\()""")
         private const val BORDERED_RADIO_WRAPPER_MAX_CHARS = 1800
 
@@ -1716,6 +1824,7 @@ class SystemDialogAndCsubTest {
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
             "ShellChromePrimitives.kt",
             "components/ThemedControls.kt",
+            "components/ThemedSelectionControls.kt",
             "components/ThemedSegmentedSubViewBar.kt",
             "components/ThemedHudChrome.kt",
         )
@@ -1726,8 +1835,9 @@ class SystemDialogAndCsubTest {
          * - Vertical split-pane tabs & axis keypad buttons: `AdaptiveSplitCockpit.kt`, `components/BlockKeypad.kt`
          * - Rich multi-line cards: `AltMonitorSheet.kt`
          * - Single-list filters: `OfflineInventoryTab.kt`
-         * - Pre-existing legacy call sites frozen for future migration (do not add new files here;
-         *   new multi-tab strips must use `ThemedSegmentedSelector` or `ThemedSegmentedSubViewBar`).
+         *
+         * Do not add new files here; new multi-tab strips must use `ThemedSegmentedSelector`
+         * or `ThemedSegmentedSubViewBar`.
          */
         private val CUSTOM_ROLE_TAB_ALLOWLIST = setOf(
             // Non-horizontal structural tab/keypad layouts
@@ -1737,23 +1847,84 @@ class SystemDialogAndCsubTest {
             "AltMonitorSheet.kt",
             // Single-list filters
             "OfflineInventoryTab.kt",
-            // Frozen legacy call sites tracked for future migration
-            "ChatMessagesSection.kt",
+        )
+
+        /**
+         * Explicit shrinking baseline allowlist for UI files declaring `selectableGroup()` containers
+         * hosting `ThemedChip` or `ThemedHudChip` outside approved segmented components.
+         * Do not add new files here; new exclusive chip/tab strips must use `ThemedSegmentedSelector`.
+         */
+        private val SELECTABLE_GROUP_CHIP_ALLOWLIST = setOf(
+            "AppearancePackSections.kt",
+            "AssetBlacklistScreen.kt",
+            "AssetUploadBulkQueue.kt",
+            "AssetUploadPreviewCards.kt",
+            "AvatarComplexityComponents.kt",
+            "AvatarRenderSettingsScreen.kt",
+            "BlockedListScreen.kt",
+            "BugReportDiagnosticsSections.kt",
+            "BuildStudioBulkContentPermissionsSheet.kt",
+            "BuildStudioControlRows.kt",
+            "BuildStudioGridControls.kt",
+            "BuildStudioMediaSection.kt",
+            "BuildStudioScriptRecompileSheet.kt",
+            "CacheSettingsSection.kt",
+            "ChatIntelligenceUi.kt",
+            "ControllerMappingDiagram.kt",
+            "ControlsSettingsScreen.kt",
             "EepEditorDialog.kt",
-            "GroupChatPanels.kt",
-            "LoginAuthAndLayoutHelpers.kt",
-            "LoginFormSections.kt",
-            "LoginModeAndProfileSections.kt",
-            "MeshUploadDialog.kt",
+            "EstateAdminTabs.kt",
+            "EstatePathfindingTab.kt",
+            "ExperiencesScreen.kt",
+            "FavoriteWearablesTab.kt",
+            "GraphicsSettingsSection.kt",
+            "GridSearchScreen.kt",
+            "GroupListSortFilter.kt",
+            "GroupsNoticesDigestSubView.kt",
+            "GroupsRolesSubView.kt",
+            "HudOverlayLayoutControls.kt",
+            "HudToolbarToyboxSheet.kt",
+            "InventoryLinkManagerSheet.kt",
+            "InventoryShoppingToolsUi.kt",
+            "LandExperiencesPanel.kt",
+            "LindenPaymentModalSections.kt",
+            "McpControlCenterScreen.kt",
+            "MeshAssetIntegrityScannerPanel.kt",
+            "MeshUploadStudioCard.kt",
+            "MyEnvironmentsPickerSheet.kt",
+            "NotificationsAndConnectionSettingsSection.kt",
             "OfflineBuildStudioScreen.kt",
-            "OfflineColladaExportDialog.kt",
-            "OfflineCompanionHubScreen.kt",
-            "PipBoyInventoryTerminal.kt",
-            "PostDisconnectChatSheet.kt",
+            "OfflineDressingRoomSheet.kt",
+            "OfflineInventoryTab.kt",
+            "OfflineOutboxUi.kt",
+            "OfflineStudioOutboxQueueDialog.kt",
+            "ParcelAdminTabs.kt",
+            "PhototoolsCameraTab.kt",
+            "PhototoolsCaptureTab.kt",
+            "PhototoolsDrawer.kt",
+            "PhototoolsEnvironmentTab.kt",
+            "PhototoolsLookTab.kt",
+            "PoserDrawer.kt",
             "PresenceAndLogsUi.kt",
+            "ProfileExtrasDialog.kt",
+            "ProxySettingsSheet.kt",
+            "RecentPeopleScreen.kt",
+            "RoleplayStudioUi.kt",
+            "RootHeaderActions.kt",
+            "SettingsFilterBar.kt",
+            "SharedMediaSheet.kt",
+            "SnapshotPreviewSections.kt",
+            "SoundScreen.kt",
+            "SpatialPinSheets.kt",
+            "TextureConsoleSheet.kt",
+            "ViewportGizmoOverlay.kt",
+            "VoiceActionCoordinator.kt",
+            "VoiceAudioOutputSection.kt",
             "VoiceControlsSheet.kt",
-            "WorldInlineSubViewOverlay.kt",
-            "WorldMapPhotoMemorySheet.kt",
+            "WorldActionAvatarComplexitySection.kt",
+            "WorldGesturesSoundboardUi.kt",
+            "poser/PoseCaptureDialog.kt",
+            "poser/PoserPublishDialog.kt",
         )
 
         /**

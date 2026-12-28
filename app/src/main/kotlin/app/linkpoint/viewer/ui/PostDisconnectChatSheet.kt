@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -393,23 +394,31 @@ internal fun PostDisconnectChatSheet(
                                 totalCount = imThreads.size,
                                 activeIndex = activeImIndex,
                             )
-                            ThemedFlowActionRow(
+                            val imThreadOptions = partitionedIm.inline.map { threadIndex ->
+                                val thread = imThreads[threadIndex]
+                                ThemedSegmentedOption(
+                                    value = thread.key,
+                                    label = thread.title,
+                                    icon = LinkpointIcons.Avatar.Profile,
+                                    testTag = "post_disconnect_chat_thread_${thread.key}",
+                                )
+                            }
+                            Row(
                                 modifier = Modifier
-                                    .selectableGroup()
+                                    .fillMaxWidth()
                                     .testTag("post_disconnect_chat_im_threads"),
-                                horizontalSpacing = 6.dp,
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
                             ) {
-                                for (threadIndex in partitionedIm.inline) {
-                                    val thread = imThreads[threadIndex]
-                                    ThemedChip(
-                                        label = thread.title,
-                                        icon = LinkpointIcons.Avatar.Profile,
-                                        selected = thread.key == selectedImThreadKey,
-                                        role = Role.Tab,
-                                        onClick = { selectedImThreadKey = thread.key },
-                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                                    )
-                                }
+                                ThemedSegmentedSelector(
+                                    options = imThreadOptions,
+                                    selectedValue = selectedImThreadKey,
+                                    onSelect = { selectedImThreadKey = it },
+                                    modifier = Modifier.weight(1f),
+                                    role = Role.Tab,
+                                    scrollable = true,
+                                    compact = true,
+                                )
                                 if (partitionedIm.overflow.isNotEmpty()) {
                                     val overflowActions = partitionedIm.overflow.map { threadIndex ->
                                         val thread = imThreads[threadIndex]
@@ -439,23 +448,31 @@ internal fun PostDisconnectChatSheet(
                                 totalCount = groupThreads.size,
                                 activeIndex = activeGroupIndex,
                             )
-                            ThemedFlowActionRow(
+                            val groupThreadOptions = partitionedGroups.inline.map { threadIndex ->
+                                val thread = groupThreads[threadIndex]
+                                ThemedSegmentedOption(
+                                    value = thread.key,
+                                    label = thread.title,
+                                    icon = LinkpointIcons.Avatar.NearbyGroup,
+                                    testTag = "post_disconnect_chat_thread_${thread.key}",
+                                )
+                            }
+                            Row(
                                 modifier = Modifier
-                                    .selectableGroup()
+                                    .fillMaxWidth()
                                     .testTag("post_disconnect_chat_group_threads"),
-                                horizontalSpacing = 6.dp,
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
                             ) {
-                                for (threadIndex in partitionedGroups.inline) {
-                                    val thread = groupThreads[threadIndex]
-                                    ThemedChip(
-                                        label = thread.title,
-                                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                                        selected = thread.key == selectedGroupThreadKey,
-                                        role = Role.Tab,
-                                        onClick = { selectedGroupThreadKey = thread.key },
-                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                                    )
-                                }
+                                ThemedSegmentedSelector(
+                                    options = groupThreadOptions,
+                                    selectedValue = selectedGroupThreadKey,
+                                    onSelect = { selectedGroupThreadKey = it },
+                                    modifier = Modifier.weight(1f),
+                                    role = Role.Tab,
+                                    scrollable = true,
+                                    compact = true,
+                                )
                                 if (partitionedGroups.overflow.isNotEmpty()) {
                                     val overflowActions = partitionedGroups.overflow.map { threadIndex ->
                                         val thread = groupThreads[threadIndex]

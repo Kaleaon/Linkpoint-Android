@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +56,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOptionAction
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -174,55 +176,53 @@ internal fun LoginOfflineWorldsSelector(
     onDeleteCustomGrid: (String) -> Unit,
 ) {
     if (offlineCustomWorlds.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = densityTokens.listSpacing,
-        verticalSpacing = densityTokens.listSpacing,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
+    val worldOptions = buildList {
         for (world in Grid.OFFLINE_PRESETS) {
-            ThemedChip(
-                label = world.label,
-                stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
-                selected = world.key.equals(grid.key, ignoreCase = true),
-                role = Role.Tab,
-                enabled = !working,
-                onClick = { onSelectGrid(world.key) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("login_preset_grid_${world.key}"),
+            add(
+                ThemedSegmentedOption(
+                    value = world.key.lowercase(),
+                    label = world.label,
+                    stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
+                    enabled = !working,
+                    testTag = "login_preset_grid_${world.key}",
+                ),
             )
         }
         for (world in offlineCustomWorlds) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedChip(
+            add(
+                ThemedSegmentedOption(
+                    value = world.key.lowercase(),
                     label = world.label,
                     stateDescription = stringResource(R.string.shell_login_world_seed, world.worldSeed),
-                    selected = world.key.equals(grid.key, ignoreCase = true),
-                    role = Role.Tab,
                     enabled = !working,
-                    onClick = { onSelectGrid(world.key) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_custom_grid_${world.key}"),
-                )
-                ThemedIconButton(
-                    onClick = { onDeleteCustomGrid(world.key) },
-                    enabled = !working,
-                    modifier = Modifier.size(48.dp).testTag("login_delete_grid_${world.key}"),
-                ) {
-                    Icon(
-                        LinkpointIcons.Action.Trash,
-                        contentDescription = stringResource(R.string.shell_login_delete_grid_cd, world.label),
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+                    testTag = "login_custom_grid_${world.key}",
+                    trailingActions = listOf(
+                        ThemedSegmentedOptionAction(
+                            icon = LinkpointIcons.Action.Trash,
+                            contentDescription = stringResource(R.string.shell_login_delete_grid_cd, world.label),
+                            onClick = { onDeleteCustomGrid(world.key) },
+                            enabled = !working,
+                            testTag = "login_delete_grid_${world.key}",
+                            iconSize = 18.dp,
+                        ),
+                    ),
+                ),
+            )
         }
     }
+    ThemedSegmentedSelector(
+        options = worldOptions,
+        selectedValue = grid.key.lowercase(),
+        onSelect = { selectedKey ->
+            val targetKey = (Grid.OFFLINE_PRESETS + offlineCustomWorlds)
+                .firstOrNull { it.key.equals(selectedKey, ignoreCase = true) }
+                ?.key ?: selectedKey
+            onSelectGrid(targetKey)
+        },
+        role = Role.Tab,
+        scrollable = true,
+        compact = true,
+    )
 }
 
 @Composable

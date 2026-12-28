@@ -133,6 +133,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1179,24 +1181,31 @@ fun ChatLogHistorySheet(
                                     channels = channels,
                                     selectedChannel = selectedChannel,
                                 )
-                                ThemedFlowActionRow(
-                                    modifier = Modifier.selectableGroup(),
-                                    horizontalSpacing = 6.dp,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    for (channelIndex in partitionedChannels.inline) {
-                                        val (key, label) = channels[channelIndex]
-                                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                                        ThemedChip(
-                                            label = chipLabel,
-                                            selected = selectedChannel == key,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                selectedChannel = key
-                                                displayLimit = initialDisplayLimit
-                                            },
-                                            modifier = Modifier.testTag("chat_logs_filter_$key"),
-                                        )
-                                    }
+                                    ThemedSegmentedSelector(
+                                        options = partitionedChannels.inline.map { channelIndex ->
+                                            val (key, label) = channels[channelIndex]
+                                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
+                                            ThemedSegmentedOption(
+                                                value = key,
+                                                label = chipLabel,
+                                                testTag = "chat_logs_filter_$key",
+                                            )
+                                        },
+                                        selectedValue = selectedChannel,
+                                        onSelect = { key ->
+                                            selectedChannel = key
+                                            displayLimit = initialDisplayLimit
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        role = Role.Tab,
+                                        scrollable = true,
+                                        compact = true,
+                                    )
                                     if (partitionedChannels.overflow.isNotEmpty()) {
                                         val overflowActions = partitionedChannels.overflow.map { channelIndex ->
                                             val (key, label) = channels[channelIndex]

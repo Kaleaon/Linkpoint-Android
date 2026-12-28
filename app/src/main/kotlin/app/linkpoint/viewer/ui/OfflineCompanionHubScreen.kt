@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -102,6 +101,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -275,25 +276,22 @@ internal fun OfflineCompanionHubScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
                             )
-                            ThemedFlowActionRow(
-                                modifier = Modifier
-                                    .selectableGroup()
-                                    .testTag("offline_hub_account_selector"),
-                                horizontalSpacing = 8.dp,
-                            ) {
-                                for (account in accountOptions) {
-                                    ThemedChip(
+                            ThemedSegmentedSelector(
+                                options = accountOptions.map { account ->
+                                    ThemedSegmentedOption(
+                                        value = account.canonicalScope,
                                         label = account.displayLabel,
                                         icon = Icons.Filled.SwitchAccount,
-                                        selected = account.canonicalScope == selectedAccount.canonicalScope,
-                                        role = Role.Tab,
-                                        onClick = { selectedScope = account.canonicalScope },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                                        testTag = "offline_hub_account_${account.gridKey}_${account.residentName}",
                                     )
-                                }
-                            }
+                                },
+                                selectedValue = selectedAccount.canonicalScope,
+                                onSelect = { selectedScope = it },
+                                role = Role.Tab,
+                                scrollable = true,
+                                compact = true,
+                                containerTestTag = "offline_hub_account_selector",
+                            )
                         }
                     }
 
@@ -781,32 +779,30 @@ private fun OfflineChatLogsTab(
                     )
 
                     if (window.channels.size > 1) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("offline_hub_chat_channels"),
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            for ((key, label) in window.channels) {
-                                val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
-                                    stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
-                                } else {
-                                    label
-                                }
-                                ThemedChip(
-                                    label = chipLabel,
-                                    selected = selectedChannel == key,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        selectedChannel = key
-                                        displayLimit = pageSize
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_hub_chat_channel_$key"),
-                                )
+                        val channelOptions = window.channels.map { (key, label) ->
+                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
+                                stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
+                            } else {
+                                label
                             }
+                            ThemedSegmentedOption(
+                                value = key,
+                                label = chipLabel,
+                                testTag = "offline_hub_chat_channel_$key",
+                            )
                         }
+                        ThemedSegmentedSelector(
+                            options = channelOptions,
+                            selectedValue = selectedChannel,
+                            onSelect = { key ->
+                                selectedChannel = key
+                                displayLimit = pageSize
+                            },
+                            role = Role.Tab,
+                            scrollable = true,
+                            compact = true,
+                            containerTestTag = "offline_hub_chat_channels",
+                        )
                     }
 
                     status?.let { currentStatus ->
@@ -1398,31 +1394,26 @@ private fun OfflineOutfitsTab(
                 .testTag("offline_hub_outfits_search_input"),
         )
 
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .selectableGroup()
-                .testTag("offline_hub_outfits_filters"),
-            horizontalSpacing = 8.dp,
-        ) {
-            ThemedChip(
-                label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
-                selected = !pinnedOnly,
-                role = Role.Tab,
-                onClick = { pinnedOnly = false },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_outfits_filter_all"),
-            )
-            ThemedChip(
-                label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
-                selected = pinnedOnly,
-                role = Role.Tab,
-                onClick = { pinnedOnly = true },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_hub_outfits_filter_pinned"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
+                    testTag = "offline_hub_outfits_filter_all",
+                ),
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
+                    testTag = "offline_hub_outfits_filter_pinned",
+                ),
+            ),
+            selectedValue = pinnedOnly,
+            onSelect = { pinnedOnly = it },
+            role = Role.Tab,
+            scrollable = false,
+            compact = true,
+            containerTestTag = "offline_hub_outfits_filters",
+        )
 
         OutfitColorSwatchFilterBar(
             selectedColorArgb = selectedColorArgb,

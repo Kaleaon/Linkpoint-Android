@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,8 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FrameRateCap
@@ -469,44 +470,37 @@ internal fun WorldInlineSubViewOverlay(
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         // Inline CAM / GFX segmented toggle pill
-        ThemedHudSurface(
-            modifier = Modifier.testTag("world_inline_subview_pill"),
-        ) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .padding(LocalLinkpointDensity.current.microSpacing)
-                    .selectableGroup(),
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
-            ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.shell_subview_world_camera_short),
-                    selected = !isGfxActive,
-                    accent = cs.primary,
-                    role = Role.Tab,
-                    contentDescription = stringResource(R.string.world_inline_subview_cam_cd),
-                    onClick = { onSelectSubView("cam") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("world_inline_subview_cam"),
+        ThemedSegmentedSelector(
+            options = buildList {
+                add(
+                    ThemedSegmentedOption(
+                        value = "cam",
+                        label = stringResource(R.string.shell_subview_world_camera_short),
+                        contentDescription = stringResource(R.string.world_inline_subview_cam_cd),
+                        testTag = "world_inline_subview_cam",
+                    ),
                 )
                 if (showGfxTab) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.shell_subview_world_graphics_short),
-                        selected = isGfxActive,
-                        accent = cs.primary,
-                        role = Role.Tab,
-                        contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
-                        onClick = { onSelectSubView("gfx") },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .testTag("world_inline_subview_gfx"),
+                    add(
+                        ThemedSegmentedOption(
+                            value = "gfx",
+                            label = stringResource(R.string.shell_subview_world_graphics_short),
+                            contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
+                            testTag = "world_inline_subview_gfx",
+                        ),
                     )
                 }
-            }
-        }
+            },
+            selectedValue = if (isGfxActive) "gfx" else "cam",
+            onSelect = onSelectSubView,
+            role = Role.Tab,
+            fillMaxWidth = false,
+            scrollable = false,
+            compact = true,
+            useHudScrim = true,
+            minTouchTargetHeight = HUD_MIN_TOUCH_TARGET,
+            containerTestTag = "world_inline_subview_pill",
+        )
 
         if (isGfxActive) {
             WorldInlineGfxReadoutStrip(

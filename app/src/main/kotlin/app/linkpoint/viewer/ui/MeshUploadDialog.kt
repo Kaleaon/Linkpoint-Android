@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material3.Icon
@@ -50,6 +49,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -85,21 +86,21 @@ internal fun UploadCategorySelectorSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(stringResource(R.string.world_upload_step_select_category))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (assetKind in UploadAssetKind.entries) {
-            ThemedChip(
+    ThemedSegmentedSelector(
+        options = UploadAssetKind.entries.map { assetKind ->
+            ThemedSegmentedOption(
+                value = assetKind,
                 label = assetKind.shortLabelLocalized(),
                 icon = iconForKind(assetKind),
-                selected = selectedKind == assetKind,
-                role = Role.Tab,
-                onClick = { onSelectKind(assetKind) },
-                modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+                testTag = "upload_kind_${assetKind.name.lowercase()}",
             )
-        }
-    }
+        },
+        selectedValue = selectedKind,
+        onSelect = onSelectKind,
+        role = Role.Tab,
+        scrollable = true,
+        compact = true,
+    )
 
     Text(
         text = "${selectedKind.titleLocalized()} · ${selectedKind.extensionsLabel}",
@@ -127,34 +128,28 @@ internal fun UploadStudioFolderAndMetadataFields(
     invalidateQuote: () -> Unit,
 ) {
     if (initialFolderId != null) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-        ) {
-            ThemedChip(
-                label = stringResource(R.string.upload_folder_current),
-                selected = useCurrentFolder,
-                role = Role.RadioButton,
-                onClick = {
-                    onUseCurrentFolderChange(true)
-                    invalidateQuote()
-                },
-                modifier = Modifier.testTag("upload_folder_current"),
-            )
-            ThemedChip(
-                label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
-                selected = !useCurrentFolder,
-                role = Role.RadioButton,
-                onClick = {
-                    onUseCurrentFolderChange(false)
-                    invalidateQuote()
-                },
-                modifier = Modifier.testTag("upload_folder_default"),
-            )
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.upload_folder_current),
+                    testTag = "upload_folder_current",
+                ),
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
+                    testTag = "upload_folder_default",
+                ),
+            ),
+            selectedValue = useCurrentFolder,
+            onSelect = { next ->
+                onUseCurrentFolderChange(next)
+                invalidateQuote()
+            },
+            role = Role.RadioButton,
+            scrollable = false,
+            compact = true,
+        )
     }
 
     ThemedTextField(

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -94,6 +93,8 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -764,16 +765,29 @@ internal fun PipBoyInventoryThumbTabs(
 ) {
     if (entries.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-        highContrast = look.highContrast,
-    )
     val ruleWidth = look.panelBorder?.width ?: 1.dp
-    val scrollState = rememberScrollState()
+
+    val options = entries.map { entry ->
+        val label = when (entry.id) {
+            "all" -> stringResource(R.string.inventory_tab_all)
+            "recent" -> stringResource(R.string.inventory_tab_recent)
+            "worn" -> stringResource(R.string.inventory_tab_worn)
+            "inbox" -> stringResource(R.string.inventory_tab_inbox)
+            "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
+            "library" -> stringResource(R.string.inventory_tab_library)
+            else -> entry.label
+        }
+        val badgeCount = if (entry.id == "inbox") inboxCount else 0
+        ThemedSegmentedOption(
+            value = entry.id,
+            label = label,
+            testTag = "inventory_tab_${entry.id}",
+            badgeCount = badgeCount,
+            badgeTag = if (entry.id == "inbox") "inventory_tab_inbox_badge" else null,
+            badgeContentDescription = if (badgeCount > 0) "${label.uppercase(Locale.getDefault())} $badgeCount" else null,
+        )
+    }
 
     Column(
         modifier = modifier
@@ -781,107 +795,15 @@ internal fun PipBoyInventoryThumbTabs(
             .background(cs.surface)
             .testTag("inventory_pipboy_thumb_tabs"),
     ) {
-        if (!dockedAtTop) {
-            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(scrollState)
-                .selectableGroup()
-                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            entries.forEach { entry ->
-                val selected = entry.id == activeSubId
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                var isPlaced by remember { mutableStateOf(false) }
-                LaunchedEffect(selected, isPlaced) {
-                    if (selected && isPlaced) {
-                        try {
-                            bringIntoViewRequester.bringIntoView()
-                        } catch (_: IllegalStateException) {
-                            // Outer scroll parent not yet placed in compact-height viewports.
-                        }
-                    }
-                }
-                val label = when (entry.id) {
-                    "all" -> stringResource(R.string.inventory_tab_all)
-                    "recent" -> stringResource(R.string.inventory_tab_recent)
-                    "worn" -> stringResource(R.string.inventory_tab_worn)
-                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
-                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
-                    "library" -> stringResource(R.string.inventory_tab_library)
-                    else -> entry.label
-                }.uppercase(Locale.getDefault())
-                val badgeCount = if (entry.id == "inbox") inboxCount else 0
-
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.navIndicatorShape,
-                    containerColor = if (selected) cs.primary else Color.Transparent,
-                    contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = look.borderStroke(
-                        color = if (selected) cs.primary else contrastTokens.inactiveBorder,
-                        width = ruleWidth,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 56.dp, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                        .onGloballyPositioned { coords ->
-                            if (coords.size.width > 0 && coords.size.height > 0) {
-                                isPlaced = true
-                            }
-                        }
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .linkpointBringIntoViewOnFocus()
-                        .audioSelectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            sound = UiInteractionSound.TAB_SWITCH,
-                            hapticEffect = HapticEffect.SELECTION_TICK,
-                            onClick = { onSelect(entry.id) },
-                        )
-                        .testTag("inventory_tab_${entry.id}"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (selected) {
-                                PipBoyTerminalPromptPrefix(
-                                    glyph = "> ",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
-                                    color = cs.onPrimary,
-                                    testTagValue = "inventory_tab_${entry.id}_pipboy_prompt",
-                                )
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.8.sp,
-                                color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
-                        }
-                        if (badgeCount > 0) {
-                            LinkpointBadge(
-                                count = badgeCount,
-                                contentDescription = "$label $badgeCount",
-                                tag = "inventory_tab_inbox_badge",
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        ThemedSegmentedSelector(
+            options = options,
+            selectedValue = activeSubId,
+            onSelect = onSelect,
+            role = Role.Tab,
+            scrollable = true,
+            compact = true,
+            minTouchTargetHeight = PIP_BOY_MIN_TOUCH_TARGET,
+        )
         if (dockedAtTop) {
             ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
         }

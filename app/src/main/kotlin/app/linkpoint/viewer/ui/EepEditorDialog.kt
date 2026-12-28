@@ -66,6 +66,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -383,26 +385,25 @@ fun EepEditorDialog(
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-        ) {
-            EepTab.entries.forEach { tab ->
-                ThemedChip(
+        ThemedSegmentedSelector(
+            options = EepTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
                     label = stringResource(tab.labelRes),
                     icon = when (tab) {
                         EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
                         EepTab.WATER -> Icons.Filled.Water
                         EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     },
-                    selected = activeTab == tab,
-                    role = Role.Tab,
-                    onClick = { activeTab = tab },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("eep_tab_${tab.name.lowercase()}"),
+                    testTag = "eep_tab_${tab.name.lowercase()}",
                 )
-            }
-        }
+            },
+            selectedValue = activeTab,
+            onSelect = { activeTab = it },
+            role = Role.Tab,
+            scrollable = false,
+            compact = true,
+        )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 

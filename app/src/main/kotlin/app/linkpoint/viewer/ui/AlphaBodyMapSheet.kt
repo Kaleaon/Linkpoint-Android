@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -81,6 +79,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -335,46 +335,24 @@ internal fun AlphaBodyMapSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("alpha_body_map_view_toggle"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AlphaBodyView.entries.forEach { view ->
-                                val selected = state.activeView == view
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(if (selected) cs.surfaceContainerHigh else cs.surfaceContainerLow)
-                                        .selectable(
-                                            selected = selected,
-                                            enabled = !saving,
-                                            role = Role.Tab,
-                                            onClick = { state = state.withView(view) },
-                                        )
-                                        .padding(horizontal = density.controlHorizontalPadding)
-                                        .testTag("alpha_body_map_view_${view.name.lowercase()}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(view.labelRes()),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) cs.primary else cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ThemedSegmentedSelector(
+                        options = AlphaBodyView.entries.map { view ->
+                            ThemedSegmentedOption(
+                                value = view,
+                                label = stringResource(view.labelRes()),
+                                testTag = "alpha_body_map_view_${view.name.lowercase()}",
+                                enabled = !saving,
+                            )
+                        },
+                        selectedValue = state.activeView,
+                        onSelect = { view -> state = state.withView(view) },
+                        modifier = Modifier.weight(1f, fill = false),
+                        role = Role.Tab,
+                        fillMaxWidth = false,
+                        scrollable = true,
+                        compact = true,
+                        containerTestTag = "alpha_body_map_view_toggle",
+                    )
 
                     Row(
                         modifier = Modifier

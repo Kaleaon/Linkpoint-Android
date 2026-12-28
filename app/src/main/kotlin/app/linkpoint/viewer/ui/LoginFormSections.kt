@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
@@ -65,6 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOptionAction
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
@@ -115,64 +117,65 @@ internal fun ColumnScope.LoginGridSelectorField(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+        val gridOptions = buildList {
             for (g in presetGrids) {
-                ThemedChip(
-                    label = g.label,
-                    selected = g.key.equals(grid.key, ignoreCase = true),
-                    role = Role.Tab,
-                    enabled = !working,
-                    onClick = { onSelectGrid(g.key) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_preset_grid_${g.key}"),
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key.lowercase(),
+                        label = g.label,
+                        enabled = !working,
+                        testTag = "login_preset_grid_${g.key}",
+                    ),
                 )
             }
             for (g in customGrids) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedChip(
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key.lowercase(),
                         label = g.label,
-                        selected = g.key.equals(grid.key, ignoreCase = true),
-                        role = Role.Tab,
                         enabled = !working,
-                        onClick = { onSelectGrid(g.key) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_custom_grid_${g.key}"),
-                    )
-                    ThemedIconButton(
-                        onClick = { onEditCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Edit,
-                            contentDescription = stringResource(R.string.shell_login_edit_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { onDeleteCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(R.string.shell_login_delete_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                        testTag = "login_custom_grid_${g.key}",
+                        trailingActions = listOf(
+                            ThemedSegmentedOptionAction(
+                                icon = LinkpointIcons.Action.Edit,
+                                contentDescription = stringResource(R.string.shell_login_edit_grid_cd, g.label),
+                                onClick = { onEditCustomGrid(g.key) },
+                                enabled = !working,
+                                testTag = "login_edit_grid_${g.key}",
+                                iconSize = 18.dp,
+                            ),
+                            ThemedSegmentedOptionAction(
+                                icon = LinkpointIcons.Action.Trash,
+                                contentDescription = stringResource(R.string.shell_login_delete_grid_cd, g.label),
+                                onClick = { onDeleteCustomGrid(g.key) },
+                                enabled = !working,
+                                testTag = "login_delete_grid_${g.key}",
+                                iconSize = 18.dp,
+                            ),
+                        ),
+                    ),
+                )
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        ) {
+            ThemedSegmentedSelector(
+                options = gridOptions,
+                selectedValue = grid.key.lowercase(),
+                onSelect = { selectedKey ->
+                    val targetKey = (presetGrids + customGrids)
+                        .firstOrNull { it.key.equals(selectedKey, ignoreCase = true) }
+                        ?.key ?: selectedKey
+                    onSelectGrid(targetKey)
+                },
+                modifier = Modifier.weight(1f),
+                role = Role.Tab,
+                scrollable = true,
+                compact = true,
+            )
             LoginAddCustomGridAction(
                 enabled = !working,
                 onClick = onRequestAddCustomGrid,

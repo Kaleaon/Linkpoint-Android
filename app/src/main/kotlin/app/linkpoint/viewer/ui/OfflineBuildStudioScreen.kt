@@ -118,6 +118,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -2172,35 +2174,33 @@ internal fun OfflineBuildStudioScreen(
             )
 
             // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .testTag("offline_build_subtabs"),
-                horizontalSpacing = 8.dp,
-            ) {
-                for (tab in BuildStudioTab.entries) {
-                    val tabLabel = when (tab) {
-                        BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
-                        BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
-                        BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
-                        BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
-                        BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
-                        BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
-                        BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
-                        BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
-                    }
-                    ThemedChip(
-                        label = tabLabel,
-                        selected = activeTab == tab,
-                        role = Role.Tab,
-                        onClick = { if (tab != activeTab) runGuardedAction { activeTab = tab } },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_tab_${tab.name.lowercase()}"),
-                    )
+            val buildStudioTabOptions = BuildStudioTab.entries.map { tab ->
+                val tabLabel = when (tab) {
+                    BuildStudioTab.CREATE -> stringResource(R.string.world_build_studio_tab_create)
+                    BuildStudioTab.OBJECT -> stringResource(R.string.world_build_studio_tab_object)
+                    BuildStudioTab.PERMISSIONS -> stringResource(R.string.world_build_studio_tab_perms)
+                    BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
+                    BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
+                    BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                    BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
+                    BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
                 }
+                ThemedSegmentedOption(
+                    value = tab,
+                    label = tabLabel,
+                    testTag = "offline_build_tab_${tab.name.lowercase()}",
+                )
             }
+            ThemedSegmentedSelector(
+                options = buildStudioTabOptions,
+                selectedValue = activeTab,
+                onSelect = { tab -> if (tab != activeTab) runGuardedAction { activeTab = tab } },
+                role = Role.Tab,
+                scrollable = false,
+                wrap = true,
+                compact = true,
+                containerTestTag = "offline_build_subtabs",
+            )
 
             ThemedHorizontalDivider()
 

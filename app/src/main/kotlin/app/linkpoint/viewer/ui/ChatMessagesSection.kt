@@ -58,6 +58,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOptionAction
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
@@ -371,136 +374,132 @@ internal fun Messages(
                         openPeerId = id,
                     ),
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
-                        .testTag("im_thread_switcher_strip"),
-                ) {
-                    for (entryIndex in partitioned.inline) {
-                        if (entryIndex < sortedConferences.size) {
-                            val conf = sortedConferences[entryIndex]
-                            val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
-                            val confUnreadCd = if (confUnreadCount > 0) {
-                                pluralStringResource(R.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
-                            } else {
-                                null
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val selectedSwitcherKey: String? = when {
+                    activeConfId != null -> "conf:$activeConfId"
+                    id != null -> "im:$id"
+                    else -> null
+                }
+                val switcherOptions = partitioned.inline.map { entryIndex ->
+                    if (entryIndex < sortedConferences.size) {
+                        val conf = sortedConferences[entryIndex]
+                        val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
+                        val confUnreadCd = if (confUnreadCount > 0) {
+                            pluralStringResource(R.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
+                        } else {
+                            null
+                        }
+                        ThemedSegmentedOption(
+                            value = "conf:${conf.sessionId}",
+                            label = conf.title,
+                            icon = LinkpointIcons.Avatar.NearbyGroup,
+                            badgeCount = confUnreadCount,
+                            badgeContentDescription = confUnreadCd,
+                            badgeTag = "conference_thread_chip_unread_${conf.sessionId}",
+                            testTag = "conference_thread_chip_${conf.sessionId}",
+                        )
+                    } else {
+                        val thread = threads[entryIndex - sortedConferences.size]
+                        val visibleChipName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                        val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                        val imUnreadCount = unreadIms[sessionKey] ?: 0
+                        val imUnreadCd = if (imUnreadCount > 0) {
+                            pluralStringResource(R.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
+                        } else {
+                            null
+                        }
+                        val friend = friendsById[thread.peerId]
+                        val blocked = thread.peerId in mutedIds
+                        val hasPresence = blocked || friend != null
+                        val dotColor = if (hasPresence) {
+                            when {
+                                blocked -> cs.error
+                                friend?.online == true -> lp.ok
+                                else -> cs.outlineVariant
                             }
-                            ThemedChip(
-                                label = conf.title,
-                                icon = LinkpointIcons.Avatar.NearbyGroup,
-                                selected = conf.sessionId == activeConfId,
-                                role = Role.Tab,
-                                onClick = { chatNavigationState.openConference(conf.sessionId) },
-                                trailingContent = if (confUnreadCount > 0) {
-                                    {
-                                        LinkpointBadge(
-                                            count = confUnreadCount,
-                                            contentDescription = confUnreadCd,
-                                            tag = "conference_thread_chip_unread_${conf.sessionId}",
-                                        )
-                                    }
-                                } else {
-                                    null
+                        } else {
+                            null
+                        }
+                        val dotCd = if (hasPresence) {
+                            stringResource(
+                                when {
+                                    blocked -> R.string.social_people_badge_blocked
+                                    friend?.online == true -> R.string.presence_status_online
+                                    else -> R.string.presence_status_offline
                                 },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("conference_thread_chip_${conf.sessionId}"),
                             )
                         } else {
-                            val thread = threads[entryIndex - sortedConferences.size]
-                            val visibleChipName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
-                            val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                            val imUnreadCount = unreadIms[sessionKey] ?: 0
-                            val imUnreadCd = if (imUnreadCount > 0) {
-                                pluralStringResource(R.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
-                            } else {
-                                null
-                            }
-                            val friend = friendsById[thread.peerId]
-                            val blocked = thread.peerId in mutedIds
-                            val cs = MaterialTheme.colorScheme
-                            val lp = LocalLinkpoint.current
-                            val presenceDotContent: (@Composable () -> Unit)? = if (blocked || friend != null) {
-                                val dotColor = when {
-                                    blocked -> cs.error
-                                    friend?.online == true -> lp.ok
-                                    else -> cs.outlineVariant
-                                }
-                                val dotCd = stringResource(
-                                    when {
-                                        blocked -> R.string.social_people_badge_blocked
-                                        friend?.online == true -> R.string.presence_status_online
-                                        else -> R.string.presence_status_offline
-                                    },
-                                )
-                                val dotTag = when {
-                                    blocked -> "im_thread_chip_presence_blocked_${thread.peerId}"
-                                    friend?.online == true -> "im_thread_chip_presence_online_${thread.peerId}"
-                                    else -> "im_thread_chip_presence_offline_${thread.peerId}"
-                                }
-                                {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(LocalLinkpointLook.current.statusDotShape)
-                                            .background(dotColor)
-                                            .semantics { contentDescription = dotCd }
-                                            .testTag(dotTag),
-                                    )
-                                }
-                            } else {
-                                null
-                            }
-                            // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ThemedChip(
-                                    label = if (thread.hasPendingLure) {
-                                        stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(visibleChipName))
-                                    } else {
-                                        visibleChipName
-                                    },
-                                    leadingContent = presenceDotContent,
-                                    selected = thread.peerId == id,
-                                    role = Role.Tab,
-                                    accent = if (thread.hasPendingLure) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                    onClick = {
-                                        openImThread(thread.peerId, thread.peerName)
-                                    },
-                                    trailingContent = if (imUnreadCount > 0) {
-                                        {
-                                            LinkpointBadge(
-                                                count = imUnreadCount,
-                                                contentDescription = imUnreadCd,
-                                                tag = "im_thread_chip_unread_${thread.peerId}",
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_thread_chip_${thread.peerId}"),
-                                )
-                                ThemedIconButton(
-                                    onClick = { closeImThread(thread.peerId) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_thread_close_chip_${thread.peerId}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(visibleChipName)),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
+                            null
                         }
+                        val dotTag = if (hasPresence) {
+                            when {
+                                blocked -> "im_thread_chip_presence_blocked_${thread.peerId}"
+                                friend?.online == true -> "im_thread_chip_presence_online_${thread.peerId}"
+                                else -> "im_thread_chip_presence_offline_${thread.peerId}"
+                            }
+                        } else {
+                            null
+                        }
+                        ThemedSegmentedOption(
+                            value = "im:${thread.peerId}",
+                            label = if (thread.hasPendingLure) {
+                                stringResource(R.string.social_chat_im_chip_pending_tp, LocaleFormatters.isolateBidi(visibleChipName))
+                            } else {
+                                visibleChipName
+                            },
+                            leadingIndicatorColor = dotColor,
+                            leadingIndicatorContentDescription = dotCd,
+                            leadingIndicatorTestTag = dotTag,
+                            badgeCount = imUnreadCount,
+                            badgeContentDescription = imUnreadCd,
+                            badgeTag = "im_thread_chip_unread_${thread.peerId}",
+                            testTag = "im_thread_chip_${thread.peerId}",
+                            trailingActions = listOf(
+                                ThemedSegmentedOptionAction(
+                                    icon = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(visibleChipName)),
+                                    onClick = { closeImThread(thread.peerId) },
+                                    testTag = "im_thread_close_chip_${thread.peerId}",
+                                ),
+                            ),
+                        )
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        )
+                        .testTag("im_thread_switcher_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                ) {
+                    ThemedSegmentedSelector(
+                        options = switcherOptions,
+                        selectedValue = selectedSwitcherKey,
+                        onSelect = { selectedKey ->
+                            if (selectedKey.startsWith("conf:")) {
+                                val confId = runCatching { UUID.fromString(selectedKey.removePrefix("conf:")) }.getOrNull()
+                                if (confId != null) {
+                                    chatNavigationState.openConference(confId)
+                                }
+                            } else if (selectedKey.startsWith("im:")) {
+                                val peerId = runCatching { UUID.fromString(selectedKey.removePrefix("im:")) }.getOrNull()
+                                val thread = peerId?.let { targetPeerId -> threads.firstOrNull { it.peerId == targetPeerId } }
+                                if (thread != null) {
+                                    openImThread(thread.peerId, thread.peerName)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = Role.Tab,
+                        scrollable = false,
+                        wrap = true,
+                        compact = true,
+                    )
                     if (partitioned.overflow.isNotEmpty()) {
                         val overflowActions = partitioned.overflow.map { entryIndex ->
                             if (entryIndex < sortedConferences.size) {

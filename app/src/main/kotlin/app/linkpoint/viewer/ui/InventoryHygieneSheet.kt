@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +69,8 @@ import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -385,51 +383,23 @@ internal fun InventoryHygieneSheetContent(
         }
 
         // Horizontal segmented tab strip
-        Row(
+        ThemedSegmentedSelector(
+            options = InventoryHygieneTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
+                    label = stringResource(tab.labelRes),
+                    testTag = tab.testTag,
+                )
+            },
+            selectedValue = activeTab,
+            onSelect = { activeTab = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = density.listSpacing)
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup()
-                .testTag("inventory_hygiene_tab_row"),
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            for (tab in InventoryHygieneTab.entries) {
-                val isSelected = activeTab == tab
-                ThemedSurface(
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) {
-                        cs.primaryContainer
-                    } else {
-                        cs.surfaceContainerHigh
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.Tab,
-                            onClick = { activeTab = tab },
-                        )
-                        .testTag(tab.testTag),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(
-                            horizontal = density.controlHorizontalPadding,
-                            vertical = density.compactSpacing,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
+                .padding(bottom = density.listSpacing),
+            role = Role.Tab,
+            scrollable = true,
+            containerTestTag = "inventory_hygiene_tab_row",
+        )
 
         // Crawl status / notice strip
         HygieneCrawlStatusBanner(
