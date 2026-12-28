@@ -66,7 +66,7 @@ class HudRenderer(
     private class HudSlot(
         val hudId: Long,
         val rootEntity: Int,
-        val members: HashMap<Long, WorldRenderer.Drawn> = HashMap(),
+        val members: HashMap<Long, Drawn> = HashMap(),
         val texAnimMemberIds: ArrayList<Long> = ArrayList(),
         val spinningMemberIds: ArrayList<Long> = ArrayList(),
         var placements: List<HudPrimPlacement> = emptyList(),
@@ -102,6 +102,14 @@ class HudRenderer(
     private var aspect = 1f
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
+
+    /**
+     * Resident GPU vertex/index bytes for HUD-owned geometry faces (`ownsFaces == true`).
+     * Shared cache faces referenced by HUD prims are accounted for in the shared geometry caches.
+     */
+    @Volatile
+    var estimatedGeometryBytes: Long = 0L
+        private set
 
     @Volatile private var destroyed = false
 
@@ -584,6 +592,7 @@ class HudRenderer(
                         pendingSceneAdditions = hudAddBatch,
                     ) ?: continue
                     slot.members[p.obj.localId] = d
+                    estimatedGeometryBytes += d.ownedGeometryBytes
                     if (p.obj.textureAnim?.isEnabled == true) {
                         val _ = slot.texAnimMemberIds.add(p.obj.localId)
                     }
@@ -638,7 +647,10 @@ class HudRenderer(
     }
 
     private fun clearSlotMembers(slot: HudSlot) {
-        for (d in slot.members.values) host.destroyDrawn(d)
+        for (d in slot.members.values) {
+            estimatedGeometryBytes = (estimatedGeometryBytes - d.ownedGeometryBytes).coerceAtLeast(0L)
+            host.destroyDrawn(d)
+        }
         slot.members.clear()
         slot.texAnimMemberIds.clear()
         slot.spinningMemberIds.clear()
@@ -661,6 +673,7 @@ class HudRenderer(
         val hadSlots = slots.isNotEmpty()
         for (slot in slots.values) destroySlot(slot)
         slots.clear()
+        estimatedGeometryBytes = 0L
         passCoordinator.clearSnapshots()
         if (hadSlots) host.notifyHudVirtualNodesChanged()
     }

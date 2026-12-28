@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -27,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import kotlinx.coroutines.CancellationException
 
 /**
  * CompositionLocal providing the centralized, layout-pack-aware UI interaction audio dispatcher.
@@ -202,6 +206,7 @@ fun Modifier.audioCombinedClickable(
     return if (enabled && wrappedLongClick != null && !onLongClickLabel.isNullOrBlank()) {
         base.semantics {
             customActions = listOf(
+                // ui-audio-primitive: Modifier.audioCombinedClickable wraps wrappedLongClick with longClickSound
                 CustomAccessibilityAction(label = onLongClickLabel) {
                     wrappedLongClick()
                     true
@@ -210,6 +215,58 @@ fun Modifier.audioCombinedClickable(
         }
     } else {
         base
+    }
+}
+
+/**
+ * Creates a [CustomAccessibilityAction] that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.BUTTON_TAP]) and optional [hapticEffect] (via
+ * [rememberHapticPerformer]) before invoking [action]. Pass `sound = null` for intentionally quiet
+ * actions or callbacks that already emit UI interaction audio.
+ */
+@Composable
+fun audioCustomAccessibilityAction(
+    label: String,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    hapticEffect: HapticEffect? = null,
+    action: () -> Boolean,
+): CustomAccessibilityAction {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
+    return audioCustomAccessibilityAction(
+        label = label,
+        performUiAudio = performUiAudio,
+        sound = sound,
+        performHaptic = performHaptic,
+        hapticEffect = hapticEffect,
+        action = action,
+    )
+}
+
+/**
+ * Non-composable [CustomAccessibilityAction] builder for pure-Kotlin semantics helpers and
+ * `Modifier.semantics { ... }` blocks that dispatches [sound] (defaulting to
+ * [UiInteractionSound.BUTTON_TAP]) via [performUiAudio] and optional [hapticEffect] via
+ * [performHaptic] before invoking [action]. Pass `sound = null` for intentionally quiet actions or
+ * callbacks that already emit UI interaction audio.
+ */
+fun audioCustomAccessibilityAction(
+    label: String,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    performHaptic: ((HapticEffect) -> Unit)? = null,
+    hapticEffect: HapticEffect? = null,
+    action: () -> Boolean,
+): CustomAccessibilityAction {
+    // ui-audio-primitive: audioCustomAccessibilityAction delegates to CustomAccessibilityAction with UI audio
+    return CustomAccessibilityAction(label = label) {
+        if (sound != null) {
+            performUiAudio(sound)
+        }
+        if (hapticEffect != null) {
+            performHaptic?.invoke(hapticEffect)
+        }
+        action()
     }
 }
 
@@ -389,6 +446,70 @@ fun Modifier.audioSelectable(
             onClick()
         },
     )
+}
+
+/**
+ * Audio-aware [BackHandler] wrapper that reads [LocalUiAudioFeedback] and dispatches [sound]
+ * (defaulting to [UiInteractionSound.DRAWER_CLOSE]) before invoking [onBack] when [enabled] is
+ * `true`. Pass `sound = null` for intentionally quiet back actions or callbacks that already emit
+ * transition audio.
+ */
+@Composable
+fun AudioBackHandler(
+    enabled: Boolean = true,
+    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
+    onBack: () -> Unit,
+) {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentSound by rememberUpdatedState(sound)
+    val currentOnBack by rememberUpdatedState(onBack)
+    // ui-audio-primitive: AudioBackHandler wraps Compose BackHandler with UI audio
+    BackHandler(enabled = enabled) {
+        currentSound?.let(currentPerformUiAudio)
+        currentOnBack()
+    }
+}
+
+/**
+ * Audio-aware [PredictiveBackHandler] wrapper that collects predictive back progress events via
+ * [onProgress], invokes [onCancel] when the gesture is cancelled (emitting zero audio cues and
+ * rethrowing [CancellationException]), and dispatches [sound] (defaulting to
+ * [UiInteractionSound.DRAWER_CLOSE]) before invoking [onCommit] when the gesture commits. Pass
+ * `sound = null` for intentionally quiet back actions or callbacks that manage their own
+ * transition audio.
+ */
+@Composable
+fun AudioPredictiveBackHandler(
+    enabled: Boolean = true,
+    sound: UiInteractionSound? = UiInteractionSound.DRAWER_CLOSE,
+    onProgress: suspend (BackEventCompat) -> Unit = {},
+    onCancel: () -> Unit = {},
+    onCommit: suspend () -> Unit,
+) {
+    val performUiAudio = LocalUiAudioFeedback.current
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val currentSound by rememberUpdatedState(sound)
+    val currentOnProgress by rememberUpdatedState(onProgress)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val currentOnCommit by rememberUpdatedState(onCommit)
+    // ui-audio-primitive: AudioPredictiveBackHandler wraps Compose PredictiveBackHandler with UI audio
+    PredictiveBackHandler(enabled = enabled) { progressFlow ->
+        var committed = false
+        try {
+            progressFlow.collect { event ->
+                currentOnProgress(event)
+            }
+            committed = true
+            currentSound?.let(currentPerformUiAudio)
+            currentOnCommit()
+        } catch (e: CancellationException) {
+            if (!committed) {
+                currentOnCancel()
+            }
+            throw e
+        }
+    }
 }
 
 /**

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -186,11 +186,10 @@ internal fun WorldCameraControlsSheetContent(
             }
         }
     }
-    Row(
+    AdaptiveActionButtonGroup(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
@@ -200,13 +199,12 @@ internal fun WorldCameraControlsSheetContent(
             },
             variant = ThemedButtonVariant.TONAL,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            modifier = Modifier
-                .weight(1f)
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("world_cam_set_angle"),
         ) {
             Icon(
-                imageVector = Icons.Filled.BookmarkAdd,
+                imageVector = LinkpointIcons.World.BookmarkAdd,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
@@ -222,8 +220,7 @@ internal fun WorldCameraControlsSheetContent(
             },
             variant = ThemedButtonVariant.TONAL,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-            modifier = Modifier
-                .weight(1f)
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("world_cam_my_angle"),
         ) {

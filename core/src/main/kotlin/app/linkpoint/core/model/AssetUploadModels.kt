@@ -31,6 +31,8 @@ data class AssetUploadQuote(
     val physicsCost: Double? = null,
     /** Server / simulation weight returned by the simulator for mesh uploads, if present. */
     val serverCost: Double? = null,
+    /** Opaque local scope ID, bound to the session/circuit which obtained this one-time quote. */
+    val uploadScopeId: UUID? = null,
 ) {
     /** Rounded integer Land Impact computed from server weights, or null if no weights were returned. */
     val landImpact: Int?

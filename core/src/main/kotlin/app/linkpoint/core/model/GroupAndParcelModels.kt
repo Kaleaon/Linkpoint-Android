@@ -468,6 +468,8 @@ data class ParcelInfo(
     val seeAvatars: Boolean = true,
     /** True when the simulator provided `ParcelData.SeeAVs` (modern parcel limit data support). */
     val haveNewParcelLimitData: Boolean = false,
+    /** Live parcel dwell / traffic score from `ParcelDwellReply`, or null while loading or unavailable. */
+    val dwell: Float? = null,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */

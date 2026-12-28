@@ -398,7 +398,7 @@ enum class InvalidObjectSaleReason {
     NOT_VALIDLY_LISTED_FOR_SALE,
 }
 
-/** Outcome of `ViewerSession.buyObject` / `buyObjectAsync`. */
+/** Outcome of `ViewerSession.buyObjectAsync`. */
 sealed class BuyObjectResult {
     data class Sent(
         val destinationFolderId: UUID,
@@ -1406,6 +1406,33 @@ data class LandmarkFolderTree(
 ) {
     val isEmpty: Boolean
         get() = rootLandmarks.isEmpty() && subfolders.isEmpty() && otherFoldersNode == null
+}
+
+/**
+ * Scoped immutable inventory projection for Places and Teleport UI surfaces, updated only when
+ * landmark items/links, landmark folders, favorite/trash system folders, favorite ordering,
+ * or landmark folder loaded states change.
+ */
+data class PlacesInventorySnapshot(
+    val landmarkTree: LandmarkFolderTree = LandmarkFolderTree(rootFolderId = null),
+    val hasTrashFolder: Boolean = false,
+    val favoriteTargetIds: Set<UUID> = emptySet(),
+    val resolvedTargetByItemId: Map<UUID, InventoryItem> = emptyMap(),
+    val canMutateByItemId: Map<UUID, Boolean> = emptyMap(),
+    val toggleableFavoriteItemIds: Set<UUID> = emptySet(),
+) {
+    /** Return the resolved landmark target for [item], or [item] itself when direct/unresolved. */
+    fun resolvedTarget(item: InventoryItem): InventoryItem = resolvedTargetByItemId[item.id] ?: item
+
+    /** Return whether [item] (and its resolved target) resides in writable personal inventory. */
+    fun canMutate(item: InventoryItem): Boolean = canMutateByItemId[item.id] ?: false
+
+    /** Return whether [item] belongs to loaded inventory and can be pinned/unpinned in Favorites. */
+    fun canToggleFavorite(item: InventoryItem): Boolean = item.parentId != ZERO_UUID && item.id in toggleableFavoriteItemIds
+
+    companion object {
+        private val ZERO_UUID = UUID(0L, 0L)
+    }
 }
 
 /** Sort order for displaying inventory items. */

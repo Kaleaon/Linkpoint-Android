@@ -127,7 +127,15 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
-        val rootSrc = File(uiDir(), "ui/Root.kt").readText()
+        val rootSrc = listOf(
+            "ui/Root.kt",
+            "ui/RootNavigationEffects.kt",
+            "ui/RootModalAndOverlayHosts.kt",
+            "ui/RootDestinationRouting.kt",
+            "ui/RootNavChromeShells.kt",
+            "ui/RootLcarsShell.kt",
+            "ui/RootOrbitalShell.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         val designPacksSrc = File(uiDir(), "ui/DesignPackShells.kt").readText()
         val classicSrc = File(uiDir(), "ui/ClassicAppShells.kt").readText()
         val canonicalSrc = File(uiDir(), "ui/CanonicalPackShells.kt").readText()
@@ -135,7 +143,11 @@ class PeopleHubAndBadgesTest {
         assertTrue("destinationBadges = destinationBadges" in rootSrc)
         assertTrue("PeopleHubScreen(host)" in rootSrc)
         assertTrue("ShellBadgedTabIcon" in rootSrc)
-        val shellChromeSrc = File(uiDir(), "ui/ShellChromePrimitives.kt").readText()
+        val shellChromeSrc = listOf(
+            "ui/ShellChromePrimitives.kt",
+            "ui/ShellTabLabelsAndBadges.kt",
+            "ui/ShellMetroCompactChrome.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("fun ShellBadgedTabIcon" in shellChromeSrc)
         assertTrue("LinkpointBadge(" in shellChromeSrc)
         assertTrue("state.badgeCount(dest)" in designPacksSrc)
@@ -152,7 +164,11 @@ class PeopleHubAndBadgesTest {
     @Test
     fun legacyRadarDebugTabMapsToPeopleHubNearby() {
         val mainActivitySrc = File(uiDir(), "MainActivity.kt").readText()
-        val rootSrc = File(uiDir(), "ui/Root.kt").readText()
+        val rootSrc = listOf(
+            "ui/Root.kt",
+            "ui/RootNavigationEffects.kt",
+            "ui/RootDestinationRouting.kt",
+        ).joinToString("\n") { File(uiDir(), it).readText() }
         assertTrue("PeopleHubTab.NEARBY" in mainActivitySrc)
         assertTrue("PeopleHubTab.NEARBY" in rootSrc)
     }
@@ -169,12 +185,28 @@ class PeopleHubAndBadgesTest {
     }
 
     @Test
+    fun friendAndContactActionsOmitNullAgentButKeepNonzeroIds() {
+        val nil = UUID(0L, 0L)
+        val resident = UUID(0L, 1L)
+        assertNull(personIdTestTag("friend_more", nil))
+        assertNull(contactIdTestTag("contact_im", nil.toString()))
+        assertEquals("friend_more_$resident", personIdTestTag("friend_more", resident))
+        assertEquals("contact_im_$resident", contactIdTestTag("contact_im", resident.toString()))
+    }
+
+    @Test
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
-        val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { File(uiDir(), "ui/$it").readText() }
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
         assertTrue("ThemedBottomSheet" in peopleSrc)
-        assertTrue("friend_more_" in peopleSrc)
+        assertTrue("testTagForPersonId(\"friend_more\"" in peopleSrc)
         assertTrue("people_hub_tab_" in peopleSrc)
-        assertTrue("contact_im_" in moreSrc)
+        assertTrue("testTagForContactId(\"contact_im\"" in moreSrc)
     }
 }

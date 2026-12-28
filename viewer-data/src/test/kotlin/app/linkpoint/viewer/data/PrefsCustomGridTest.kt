@@ -41,8 +41,13 @@ private class InMemorySharedPreferences : SharedPreferences {
     val getStringCalls = LinkedHashMap<String, Int>()
     var editCalls = 0
     var applyCalls = 0
+    var getAllCalls = 0
+    var containsCalls = 0
 
-    override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+    override fun getAll(): MutableMap<String, *> {
+        getAllCalls++
+        return LinkedHashMap(data)
+    }
     override fun getString(key: String?, defValue: String?): String? {
         if (key != null) {
             getStringCalls[key] = (getStringCalls[key] ?: 0) + 1
@@ -56,7 +61,10 @@ private class InMemorySharedPreferences : SharedPreferences {
     override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
     override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
     override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
-    override fun contains(key: String?): Boolean = data.containsKey(key)
+    override fun contains(key: String?): Boolean {
+        containsCalls++
+        return data.containsKey(key)
+    }
 
     override fun edit(): SharedPreferences.Editor {
         editCalls++
@@ -514,6 +522,79 @@ class PrefsCustomGridTest {
             LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
         )
         assertEquals(2, sp.editCalls)
+    }
+
+    @Test
+    fun upgradingStoreWithOnlyGesturesEnabledPreservesPolishedAndInk() {
+        val sp = InMemorySharedPreferences()
+        sp.data[Prefs.KEY_GESTURES_ENABLED] = false
+
+        val prefs = Prefs(sp)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_LAYOUT_KEY, sp.data[LayoutPackPrefsMigration.KEY_LAYOUT])
+        assertEquals(LayoutPackPrefsMigration.LEGACY_DEFAULT_PALETTE_KEY, sp.data[LayoutPackPrefsMigration.KEY_PALETTE])
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun freshInstallWritingOnlyGesturesEnabledKeepsM3DefaultsAcrossColdStart() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: empty construction writes nothing; writing only gesturesEnabled persists both M3 markers
+        val session1 = Prefs(sp)
+        assertEquals(0, sp.editCalls)
+        assertTrue(sp.data.isEmpty())
+
+        session1.gesturesEnabled = false
+        assertEquals(1, sp.editCalls)
+        assertEquals(false, sp.data[Prefs.KEY_GESTURES_ENABLED])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+
+        // Subsequent writes skip repeated sentinel checks once markers are cached as persisted
+        val containsBeforeSecondWrite = sp.containsCalls
+        session1.gesturesEnabled = true
+        assertEquals(2, sp.editCalls)
+        assertEquals(containsBeforeSecondWrite, sp.containsCalls)
+
+        // Session 2: cold start keeps M3 defaults with zero sp.all scans and zero extra edits
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+        assertEquals(2, sp.editCalls)
+        assertEquals(0, sp.getAllCalls)
+    }
+
+    @Test
+    fun hasLegacyPrefsPerformsZeroSpAllCallsAndMigratedStoreBypassesSentinelScan() {
+        val emptySp = InMemorySharedPreferences()
+        assertFalse(LayoutPackPrefsMigration.hasLegacyPrefs(emptySp))
+        assertEquals(0, emptySp.getAllCalls)
+
+        val legacySp = InMemorySharedPreferences()
+        legacySp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        assertTrue(LayoutPackPrefsMigration.hasLegacyPrefs(legacySp))
+        assertEquals(0, legacySp.getAllCalls)
+
+        val migratedSp = InMemorySharedPreferences()
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3] = true
+        migratedSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3] = true
+        migratedSp.data[Prefs.KEY_GESTURES_ENABLED] = false
+        migratedSp.containsCalls = 0
+        migratedSp.getAllCalls = 0
+        migratedSp.editCalls = 0
+
+        val prefs = Prefs(migratedSp)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
+        assertEquals(2, migratedSp.containsCalls)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, prefs.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, prefs.paletteKey)
+        assertEquals(0, migratedSp.getAllCalls)
+        assertEquals(0, migratedSp.editCalls)
     }
 
     @Test
@@ -1671,62 +1752,56 @@ class PrefsCustomGridTest {
     }
 
     @Test
-    fun secretStoreRecoversFromUnrecoverableAliasAndUnblocksPrefsCredentials() {
+    fun ambiguousUnrecoverableAliasFailurePreservesStillValidPrefsCredentials() {
         val sp = InMemorySharedPreferences()
         val backend = FakeKeyStoreKeyBackend()
         val alias = "linkpoint_secrets"
-        val initialStore = SecretStore(sp, alias = alias, keyBackend = backend)
-        val initialPrefs = Prefs(sp = sp, secrets = initialStore)
+        val initialPrefs = Prefs(sp = sp, secrets = SecretStore(sp, alias = alias, keyBackend = backend))
+        initialPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "fixture-password")
+        initialPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "fixture-mfa-hash")
+        val accessCode = initialPrefs.localGridAccessCode
+        val baseline = sp.all.toMap()
 
-        initialPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "old-password")
-        initialPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "old-mfa-hash")
-        val initialAccessCode = initialPrefs.localGridAccessCode
-        assertEquals(8, initialAccessCode.length)
+        // A generic UnrecoverableKeyException need not mean permanent invalidation.
+        backend.loadFailure = { UnrecoverableKeyException("Temporary provider state") }
+        val during = Prefs(sp = sp, secrets = SecretStore(sp, alias = alias, keyBackend = backend))
+        assertEquals("", during.savedPassword(Grid.AGNI.key, "Alice Resident"))
+        during.savePassword(Grid.AGNI.key, "Alice Resident", "replacement")
+        assertEquals(baseline, sp.all)
+        assertTrue(backend.deletedAliases.isEmpty())
+
+        backend.loadFailure = null
+        val recovered = Prefs(sp = sp, secrets = SecretStore(sp, alias = alias, keyBackend = backend))
+        assertEquals("fixture-password", recovered.savedPassword(Grid.AGNI.key, "Alice Resident"))
+        assertEquals("fixture-mfa-hash", recovered.mfaHash(Grid.AGNI.key, "Alice Resident"))
+        assertEquals(accessCode, recovered.localGridAccessCode)
         assertEquals(1, backend.generateCalls.get())
-
-        // Simulate Android OS upgrade invalidating the Keystore alias with UnrecoverableKeyException.
-        backend.markUnrecoverable(alias)
-        val recoveredStore = SecretStore(sp, alias = alias, keyBackend = backend)
-        val recoveredPrefs = Prefs(sp = sp, secrets = recoveredStore)
-
-        // Reading localGridAccessCode resets the broken alias, regenerates the key, and persists a new code
-        // without throwing IllegalStateException.
-        val recoveredAccessCode = recoveredPrefs.localGridAccessCode
-        assertEquals(8, recoveredAccessCode.length)
-        assertEquals(listOf(alias), backend.deletedAliases)
-        assertEquals(2, backend.generateCalls.get())
-
-        // Subsequent credential and MCP token writes succeed under the regenerated alias.
-        recoveredPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "new-password")
-        recoveredPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "new-mfa-hash")
-        val mcpBearer = recoveredPrefs.mcpBearerToken
-        assertEquals("new-password", recoveredPrefs.savedPassword(Grid.AGNI.key, "Alice Resident"))
-        assertEquals("new-mfa-hash", recoveredPrefs.mfaHash(Grid.AGNI.key, "Alice Resident"))
-        assertTrue(mcpBearer.length >= 22)
-        assertEquals(1, backend.deletedAliases.size)
     }
 
     @Test
-    fun secretStoreRecoversFromCipherInitInvalidationWithSingleRetry() {
+    fun genericCipherInitErrorsNeverDeleteAliasOrOverwriteExistingCredentials() {
         val sp = InMemorySharedPreferences()
         val backend = FakeKeyStoreKeyBackend()
         val alias = "linkpoint_secrets"
+        val valid = FakeKeyStoreKeyBackend.newAes256Key()
+        backend.setKey(alias, valid)
+        SecretStore(sp, alias = alias, keyBackend = backend).put("saved", "original")
+        val baseline = sp.all.toMap()
 
-        // Case 1: InvalidKeyException on Cipher.init triggers deleteEntry + regenerate + single write retry.
-        backend.setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
-        val store1 = SecretStore(sp, alias = alias, keyBackend = backend)
-        store1.put("k_invalid_key", "recovered-after-invalid-key")
-        assertEquals("recovered-after-invalid-key", store1.get("k_invalid_key"))
-        assertEquals(listOf(alias), backend.deletedAliases)
-        assertEquals(1, backend.generateCalls.get())
-
-        // Case 2: Key-initialization ProviderException on Cipher.init also triggers deleteEntry + regenerate + retry.
-        backend.setKey(alias, FakeKeyStoreKeyBackend.providerExceptionOnInitKey())
-        val store2 = SecretStore(sp, alias = alias, keyBackend = backend)
-        store2.put("k_provider_err", "recovered-after-provider-exception")
-        assertEquals("recovered-after-provider-exception", store2.get("k_provider_err"))
-        assertEquals(listOf(alias, alias), backend.deletedAliases)
-        assertEquals(2, backend.generateCalls.get())
+        for (broken in listOf(
+            FakeKeyStoreKeyBackend.invalidLengthAesKey(),
+            FakeKeyStoreKeyBackend.providerExceptionOnInitKey(),
+        )) {
+            backend.setKey(alias, broken)
+            val store = SecretStore(sp, alias = alias, keyBackend = backend)
+            assertEquals("", store.get("saved"))
+            store.put("saved", "replacement")
+            assertEquals(baseline, sp.all)
+            assertTrue(backend.deletedAliases.isEmpty())
+            assertEquals(0, backend.generateCalls.get())
+        }
+        backend.setKey(alias, valid)
+        assertEquals("original", SecretStore(sp, alias = alias, keyBackend = backend).get("saved"))
     }
 
     @Test
@@ -1751,7 +1826,7 @@ class PrefsCustomGridTest {
         raw[raw.lastIndex] = (raw[raw.lastIndex].toInt() xor 0xFF).toByte()
         sp.data["tampered_gcm"] = Base64.Default.encode(raw)
         assertEquals("", store.get("tampered_gcm"))
-        assertFalse(sp.contains("tampered_gcm"))
+        assertTrue(sp.contains("tampered_gcm"))
 
         // Healthy alias must never be deleted and sibling secrets remain intact.
         assertTrue(backend.deletedAliases.isEmpty())
@@ -1773,7 +1848,7 @@ class PrefsCustomGridTest {
         assertFalse(sp.contains("secret"))
         assertTrue(unavailableBackend.deletedAliases.isEmpty())
 
-        // Case 2: Broken backend keeps returning an invalid key even after regeneration -> bounded to 1 retry.
+        // Case 2: Generic invalid key is ambiguous; no deletion or generation is attempted.
         val permanentlyBrokenBackend = FakeKeyStoreKeyBackend().apply {
             setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
             generatedKeyFactory = { FakeKeyStoreKeyBackend.invalidLengthAesKey() }
@@ -1781,13 +1856,13 @@ class PrefsCustomGridTest {
         val brokenStore = SecretStore(sp, alias = alias, keyBackend = permanentlyBrokenBackend)
         brokenStore.put("secret", "must-not-recurse")
         assertFalse(sp.contains("secret"))
-        assertEquals(listOf(alias), permanentlyBrokenBackend.deletedAliases)
-        assertEquals(1, permanentlyBrokenBackend.generateCalls.get())
+        assertTrue(permanentlyBrokenBackend.deletedAliases.isEmpty())
+        assertEquals(0, permanentlyBrokenBackend.generateCalls.get())
 
         // Verify failure classification contract directly.
-        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(UnrecoverableKeyException("gone"), isKeyInitialization = true))
-        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(InvalidKeyException("bad"), isKeyInitialization = true))
-        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("init"), isKeyInitialization = true))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(UnrecoverableKeyException("gone"), isKeyInitialization = true))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(InvalidKeyException("bad"), isKeyInitialization = true))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("init"), isKeyInitialization = true))
         assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("doFinal"), isKeyInitialization = false))
         assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(AEADBadTagException("tag"), isKeyInitialization = false))
         assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(KeyStoreException("hw"), isKeyInitialization = true))

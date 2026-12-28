@@ -24,6 +24,14 @@ class ViewerContractsUnitTest {
 
         assertEquals(RenderSettingBounds.MIN_LOD_FACTOR, RenderSettingBounds.clampLodFactor(0.1f), 0.001f)
         assertEquals(RenderSettingBounds.MAX_LOD_FACTOR, RenderSettingBounds.clampLodFactor(5.0f), 0.001f)
+
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-10))
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, RenderSettingBounds.clampMaxNonImpostorAvatars(-1))
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED, RenderSettingBounds.clampMaxNonImpostorAvatars(0))
+        assertEquals(RenderSettingBounds.MIN_MAX_NON_IMPOSTOR_AVATARS, RenderSettingBounds.clampMaxNonImpostorAvatars(1))
+        assertEquals(12, RenderSettingBounds.clampMaxNonImpostorAvatars(12))
+        assertEquals(RenderSettingBounds.MAX_MAX_NON_IMPOSTOR_AVATARS, RenderSettingBounds.clampMaxNonImpostorAvatars(65))
+        assertEquals(RenderSettingBounds.MAX_MAX_NON_IMPOSTOR_AVATARS, RenderSettingBounds.clampMaxNonImpostorAvatars(999))
     }
 
     @Test
@@ -47,6 +55,7 @@ class ViewerContractsUnitTest {
                     antiAliasingMode = AntiAliasingMode.TAA,
                     ssaoQuality = SsaoQuality.HIGH,
                     maxTextureDimension = 1024,
+                    maxNonImpostorAvatars = 18,
                 ),
             )
 
@@ -54,7 +63,20 @@ class ViewerContractsUnitTest {
         val decoded = SavedGraphicsPresetCodec.decode(encoded)
         assertEquals(1, decoded.size)
         assertEquals(original, decoded.single())
+        assertEquals(18, decoded.single().snapshot.maxNonImpostorAvatars)
         assertTrue(SavedGraphicsPresetCodec.decode("not valid json").isEmpty())
+    }
+
+    @Test
+    fun savedGraphicsPresetCodecDecodesLegacyJsonWithoutMaxNonImpostorAvatarsAsAuto() {
+        val legacyJson = """[{"name":"Legacy Club","draw":128.0,"objs":1000,"lod":1.25,"arc":120000}]"""
+        val decoded = SavedGraphicsPresetCodec.decode(legacyJson)
+        assertEquals(1, decoded.size)
+        assertEquals("Legacy Club", decoded.single().name)
+        assertEquals(
+            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+            decoded.single().snapshot.maxNonImpostorAvatars,
+        )
     }
 
     @Test

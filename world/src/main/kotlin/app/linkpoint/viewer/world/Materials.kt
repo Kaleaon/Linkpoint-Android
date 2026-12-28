@@ -31,6 +31,7 @@ class Materials(
     internal val targetApi: MaterialTargetApi = MaterialTargetApi.OPENGL,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     internal val isTexturePendingDestroy: (Texture) -> Boolean = { false },
+    internal val loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
 ) {
     internal var activeDeviceTier: DeviceTier = deviceTier
     internal var destroyed: Boolean = false
@@ -135,28 +136,26 @@ class Materials(
     val isPrimLitBlend2PassReady: Boolean
         get() = !destroyed && primLitBlend2Pass != null
 
-    /** Deferred opaque extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExt: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)) {
+    private fun loadOptionalIfEnabled(name: String, deferOptionalMaterials: Boolean): Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(name)) {
         null
     } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT, targetApi = targetApi)
+        MobileMaterialCompiler.loadOrCompile(engine, context, name, targetApi = targetApi)
     }
+
+    /** Deferred opaque extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
+    var primLitExt: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT, deferOptionalMaterials)
         internal set
 
     /** Deferred masked extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExtMask: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK, targetApi = targetApi)
-    }
+    var primLitExtMask: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK, deferOptionalMaterials)
         internal set
 
     /** Deferred blend extended PBR material (clearcoat/sheen/anisotropy maps, 9 samplers). */
-    var primLitExtBlend: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND, targetApi = targetApi)
-    }
+    var primLitExtBlend: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND, deferOptionalMaterials)
+        internal set
+
+    /** Deferred two-pass double-sided blend extended PBR material (`prim_lit_ext_blend_2pass`, 9 samplers). */
+    var primLitExtBlend2Pass: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS, deferOptionalMaterials)
         internal set
 
     /** Whether the deferred opaque extended PBR material (`prim_lit_ext`) is loaded and ready. */
@@ -171,28 +170,24 @@ class Materials(
     val isPrimLitExtBlendReady: Boolean
         get() = !destroyed && primLitExtBlend != null
 
+    /** Whether the deferred two-pass blend extended PBR material (`prim_lit_ext_blend_2pass`) is loaded and ready. */
+    val isPrimLitExtBlend2PassReady: Boolean
+        get() = !destroyed && primLitExtBlend2Pass != null
+
     /** Deferred opaque probe-capable extended PBR material (`prim_lit_ext_probe`, 9 samplers). */
-    var primLitExtProbe: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE, targetApi = targetApi)
-    }
+    var primLitExtProbe: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE, deferOptionalMaterials)
         internal set
 
     /** Deferred masked probe-capable extended PBR material (`prim_lit_ext_probe_mask`, 9 samplers). */
-    var primLitExtProbeMask: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK, targetApi = targetApi)
-    }
+    var primLitExtProbeMask: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK, deferOptionalMaterials)
         internal set
 
     /** Deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`, 9 samplers). */
-    var primLitExtProbeBlend: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND)) {
-        null
-    } else {
-        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND, targetApi = targetApi)
-    }
+    var primLitExtProbeBlend: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND, deferOptionalMaterials)
+        internal set
+
+    /** Deferred two-pass double-sided blend probe-capable extended PBR material (`prim_lit_ext_probe_blend_2pass`, 9 samplers). */
+    var primLitExtProbeBlend2Pass: Material? = loadOptionalIfEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS, deferOptionalMaterials)
         internal set
 
     /** Whether the deferred opaque probe-capable extended PBR material (`prim_lit_ext_probe`) is loaded and ready. */
@@ -206,21 +201,25 @@ class Materials(
     /** Whether the deferred blend probe-capable extended PBR material (`prim_lit_ext_probe_blend`) is loaded and ready. */
     val isPrimLitExtProbeBlendReady: Boolean
         get() = !destroyed && primLitExtProbeBlend != null
-    val particle = load("particle")
-    val particleAdd = load("particle_add")
-    val particleMultiply = load("particle_multiply")
-    val particleScreen = load("particle_screen")
+
+    /** Whether the deferred two-pass blend probe-capable extended PBR material (`prim_lit_ext_probe_blend_2pass`) is loaded and ready. */
+    val isPrimLitExtProbeBlend2PassReady: Boolean
+        get() = !destroyed && primLitExtProbeBlend2Pass != null
+    internal val worldCoreMaterials: WorldCoreMaterials? = if (loadProfile.loadsWorldMaterials) loadWorldCoreMaterials() else null
+    val particle: Material get() = requireWorldCoreMaterials("particle").particle
+    val particleAdd: Material get() = requireWorldCoreMaterials("particle_add").particleAdd
+    val particleMultiply: Material get() = requireWorldCoreMaterials("particle_multiply").particleMultiply
+    val particleScreen: Material get() = requireWorldCoreMaterials("particle_screen").particleScreen
     val flat = load("flat")
 
     /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
-    var terrain: Material = load(resolveTerrainMaterialName(activeDeviceTier))
-        internal set
+    val terrain: Material get() = requireWorldCoreMaterials("terrain").terrain
 
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
-    val sky = load("sky")
+    val sky: Material get() = requireWorldCoreMaterials("sky").sky
 
     /** Animated water surface (precompiled from materials/water.mat with premultiplied alpha and clamped refraction UVs). */
-    val water = load("water")
+    val water: Material get() = requireWorldCoreMaterials("water").water
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
     var waterLit: Material? = if (!shouldLoadWaterLitAtStartup(activeDeviceTier, deferOptionalMaterials)) {
@@ -231,13 +230,13 @@ class Materials(
         internal set
 
     /** Water surface seen from below (precompiled from materials/underwater.mat with premultiplied alpha). */
-    val underwater = load("underwater")
+    val underwater: Material get() = requireWorldCoreMaterials("underwater").underwater
 
     /** Procedural cloud layer on the sky dome (precompiled from materials/clouds.mat with world-domain Z-up projection & premultiplied alpha). */
-    val clouds = load("clouds")
+    val clouds: Material get() = requireWorldCoreMaterials("clouds").clouds
 
     /** Star field on the sky dome (precompiled from materials/stars.mat with world-domain depth culling). */
-    val stars = load("stars")
+    val stars: Material get() = requireWorldCoreMaterials("stars").stars
 
     /** Additive pulsing 3D beacon shader (precompiled .filamat asset, with runtime compiler fallback). */
     var beacon: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled("beacon")) {
@@ -536,8 +535,9 @@ class Materials(
     internal val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val aerialFogOnlyInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val projectorState = ProjectorUniformState<Texture>()
+    internal val projectorGoboAtlas = ProjectorGoboAtlas.State<Texture>()
     internal val projectorShadowScope = ProjectorShadowScopeLogic<MaterialInstance>()
-    internal val projectorParamCapsCache = IdentityHashMap<Material, Boolean>()
+    internal val projectorParamCapsCache = IdentityHashMap<Material, ProjectorParamCaps>()
     internal val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
     internal val localBoxProbeState = LocalBoxProbeBindingState<Texture>()
     internal val localBoxProbeBuckets = LocalBoxProbeBucketCoordinator<MaterialInstance, Texture>()
@@ -548,10 +548,15 @@ class Materials(
         retireMirrorInstance(key.mirrorLocalId, mi)
     }
     internal val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
+    internal val underwaterCausticsCapsCache = IdentityHashMap<Material, Boolean>()
     internal val mirrorBindingState = PlanarMirrorBindingState<Texture>()
     internal val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
     internal val instancedTintMaterials = HashMap<String, Material>()
     internal val failedInstancedTintMaterials = HashSet<String>()
+    internal val lazyProjectorMaterials = HashMap<String, Material>()
+    internal val failedLazyProjectorMaterials = HashSet<String>()
+    internal var depthOnlyMaterial: Material? = null
+    internal var depthOnlyLoadFailed: Boolean = false
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -586,8 +591,12 @@ class Materials(
 
     internal fun unbindLocalBoxProbeOnRetiredInstance(mi: MaterialInstance) {
         val probeId = localBoxProbeBuckets.onInstanceRetired(mi)
+        val hadBucketSh = probeId != null && localBoxProbeBuckets.hasBoundDiffuseSh(probeId)
         if ((probeId != null || localBoxProbeState.hasBoundProbe) && safeMaterialNativeObject(mi) != 0L) {
             applyLocalBoxProbeToInstance(mi, null, null, LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND)
+            if (hadBucketSh && iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
         }
     }
 
@@ -797,7 +806,8 @@ class Materials(
         colorR: Float,
         colorG: Float,
         colorB: Float,
-    ) = updateUnderwaterCausticsImpl(strength, timeSeconds, colorR, colorG, colorB)
+        frozen: Boolean = false,
+    ) = updateUnderwaterCausticsImpl(strength, timeSeconds, colorR, colorG, colorB, frozen)
 
     /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
     fun registerParticleInstance(mi: MaterialInstance) {
@@ -1263,8 +1273,9 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired lit prim,
-     * terrain, and mirror material instances whenever any parameter changes beyond epsilon.
+     * Broadcast Z-up above-water aerial perspective uniforms to active and still-native retired
+     * world unlit prim, particle, water-prim wall, static-batch, lit prim, terrain, and mirror
+     * instances when a parameter changes beyond epsilon. HUD instances remain neutral.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) = reaerialFogImpl(plan, activeLightDir)
 
@@ -1391,12 +1402,13 @@ class Materials(
         probeLocalId: Long,
         probeTexture: Texture?,
         uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
-    ) = bindLocalBoxProbeBucketImpl(probeLocalId, probeTexture, uniforms)
+        diffuseSh12: FloatArray? = null,
+    ) = bindLocalBoxProbeBucketImpl(probeLocalId, probeTexture, uniforms, diffuseSh12)
 
     /**
      * Zero-allocation scalar-input variant of [bindLocalBoxProbeBucket] that checks transform,
-     * scale, mip level, intensity, weight, and texture identity before building
-     * [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
+     * scale, mip level, intensity, weight, texture identity, and optional 12-float 2-band diffuse
+     * SH before building [LocalBoxProbeBindingLogic.BoxProbeUniforms] or [Vec3] axis objects.
      */
     internal fun bindLocalBoxProbeBucketFromTransform(
         probeLocalId: Long,
@@ -1414,7 +1426,8 @@ class Materials(
         maxMipLevel: Float,
         iblIntensity: Float,
         weight: Float,
-    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight)
+        diffuseSh12: FloatArray? = null,
+    ) = bindLocalBoxProbeBucketFromTransformImpl(probeLocalId, probeTexture, centerX, centerY, centerZ, rotX, rotY, rotZ, rotW, halfExtentX, halfExtentY, halfExtentZ, maxMipLevel, iblIntensity, weight, diffuseSh12)
 
     /**
      * Unbind any previously bound per-probe buckets whose `localId` is no longer in
@@ -1507,10 +1520,15 @@ class Materials(
         IblDiffuseShBindingLogic.IblDiffuseShParamCaps.resolve { name -> mat.hasParameter(name) }
     }
 
-    internal fun applyIblDiffuseShToInstance(mi: MaterialInstance) {
+    internal fun hasUnderwaterCausticsParam(mat: Material): Boolean = resolveUnderwaterCausticsSupport(underwaterCausticsCapsCache, mat) { name -> mat.hasParameter(name) }
+
+    internal fun applyIblDiffuseShToInstance(
+        mi: MaterialInstance,
+        coeffs: FloatArray = iblDiffuseShState.coeffs,
+    ) {
         val caps = iblDiffuseShCapsFor(mi.material)
         IblDiffuseShBindingLogic.applyIblDiffuseShParams(
-            coeffs = iblDiffuseShState.coeffs,
+            coeffs = coeffs,
             caps = caps,
             setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
         )
@@ -1551,9 +1569,13 @@ class Materials(
         pulsePhase: Float,
     ) = updateAvatarSilhouetteInstanceImpl(mi, revealHeight, lightweightMode, normalOffset, pulsePhase)
 
+    /** Lazily load `depth_only` and return its shared [MaterialInstance], or `null` on failure. */
+    fun getOrLoadDepthOnlyInstance(): MaterialInstance? = getOrLoadDepthOnlyInstanceImpl()
+
     fun destroy() = destroyImpl()
 
     companion object {
+        const val MATERIAL_DEPTH_ONLY: String = "depth_only"
         const val MATERIAL_PRIM_LIT: String = "prim_lit"
         const val MATERIAL_PRIM_LIT_LOW: String = "prim_lit_low"
         const val MATERIAL_PRIM_LIT_MASK: String = "prim_lit_mask"
@@ -1570,11 +1592,17 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_INSTANCED: String = "prim_lit_ext_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED: String = "prim_lit_ext_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED: String = "prim_lit_ext_probe_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED: String = "prim_lit_ext_probe_mask_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED: String = "prim_lit_ext_proj_instanced"
+        const val MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED: String = "prim_lit_ext_proj_mask_instanced"
 
         /**
-         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
-         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
-         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim or
+         * opaque/masked extended PBR material name and [deviceTier], or `null` when [baseName] has
+         * no instanced-tint variant (e.g., blended extended PBR, refractive, mirror, or avatar SSS).
          */
         fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = resolveInstancedTintMaterialNameImpl(baseName, deviceTier)
 
@@ -1676,9 +1704,11 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -1697,12 +1727,10 @@ class Materials(
          * omitting disabled blend materials and mapping lit/terrain bundles to their `*_low` variants
          * on constrained devices.
          */
-        fun selectCoreStartupMaterialNames(deviceTier: DeviceTier): List<String> {
-            val policy = RenderTierPolicy.forTier(deviceTier)
-            return CORE_MATERIAL_NAMES
-                .filter(policy::isMaterialEnabled)
-                .map { resolveCoreMaterialAssetName(it, deviceTier) }
-        }
+        fun selectCoreStartupMaterialNames(
+            deviceTier: DeviceTier,
+            loadProfile: MaterialLoadProfile = MaterialLoadProfile.WORLD,
+        ): List<String> = selectCoreStartupMaterialNamesForProfile(deviceTier, loadProfile)
 
         /** Returns whether `prim_mirror` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
@@ -1733,21 +1761,11 @@ class Materials(
             hasPrimLitExt: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT),
             hasPrimLitExtMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK),
             hasPrimLitExtBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
-        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
-            materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
-            allowTwoPassBlend = allowTwoPassBlend,
-        ).filter { name ->
-            when (name) {
-                RenderTierPolicy.MATERIAL_PRIM_MIRROR -> hasPrimMirror
-                RenderTierPolicy.MATERIAL_WATER_LIT -> hasWaterLit
-                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> hasAvatarSkinSss
-                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> hasAvatarSkinSssMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> hasPrimLitExt
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> hasPrimLitExtMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> hasPrimLitExtBlend
-                else -> true
-            }
-        }.map { resolveCoreMaterialAssetName(it, deviceTier) }
+            hasPrimLitExtBlend2Pass: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS),
+        ): List<String> = selectCoreWarmupMaterialNamesImpl(
+            deviceTier, allowTwoPassBlend, hasPrimMirror, hasWaterLit,
+            hasAvatarSkinSss, hasAvatarSkinSssMask, hasPrimLitExt, hasPrimLitExtMask, hasPrimLitExtBlend, hasPrimLitExtBlend2Pass,
+        )
 
         /**
          * Resolve the ordered list of Phase 2 secondary shader warmup targets for [deviceTier],
@@ -1756,25 +1774,18 @@ class Materials(
          */
         fun selectSecondaryWarmupMaterialNames(
             deviceTier: DeviceTier,
+            allowTwoPassBlend: Boolean = true,
             hasPrimLitRefract: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
             hasUnderwater: Boolean = true,
             hasGodRays: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_GOD_RAYS),
             hasPrimLitExtProbe: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE),
             hasPrimLitExtProbeMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK),
             hasPrimLitExtProbeBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND),
-        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
-            materialNames = MaterialVariantWarmupCoordinator.SECONDARY_WARMUP_MATERIAL_NAMES,
-        ).filter { name ->
-            when (name) {
-                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
-                "underwater" -> hasUnderwater
-                RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> hasPrimLitExtProbeMask
-                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> hasPrimLitExtProbeBlend
-                else -> true
-            }
-        }
+            hasPrimLitExtProbeBlend2Pass: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS),
+        ): List<String> = selectSecondaryWarmupMaterialNamesImpl(
+            deviceTier, allowTwoPassBlend, hasPrimLitRefract, hasUnderwater, hasGodRays,
+            hasPrimLitExtProbe, hasPrimLitExtProbeMask, hasPrimLitExtProbeBlend, hasPrimLitExtProbeBlend2Pass,
+        )
 
         /** Optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
         val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(
@@ -1789,9 +1800,11 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,

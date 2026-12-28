@@ -517,13 +517,25 @@ internal fun updateGlesObjectTransform(
             px = pos.x
             py = pos.y
             pz = pos.z
-            qx = rot.x
-            qy = rot.y
-            qz = rot.z
-            qw = rot.w
-            sx = 1f
-            sy = 1f
-            sz = 1f
+            if (d.appliedJellyDoll && !d.isGpuSkinned && d.faces.size == 1) {
+                val yawRot = app.linkpoint.viewer.world.StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(rot)
+                val hScale = app.linkpoint.viewer.world.StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
+                qx = yawRot.x
+                qy = yawRot.y
+                qz = yawRot.z
+                qw = yawRot.w
+                sx = hScale
+                sy = hScale
+                sz = hScale
+            } else {
+                qx = rot.x
+                qy = rot.y
+                qz = rot.z
+                qw = rot.w
+                sx = 1f
+                sy = 1f
+                sz = 1f
+            }
         }
 
         ownerAv != null && attachRoot != null -> {
@@ -715,6 +727,7 @@ fun computeGlesObjectSignature(
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
     foliageTerrainKey: Long = 0L,
+    isJellyDolled: Boolean = false,
 ): Int {
     var h = o.pcode.hashCode()
     h = h * 31 + (o.treeSpecies ?: -1)
@@ -730,6 +743,9 @@ fun computeGlesObjectSignature(
     h = h * 31 + animeshRootLocalId.hashCode()
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
     h = h * 31 + maxBonesSupported
+    if (o.isAvatar && isJellyDolled) {
+        h = h * 31 + 1
+    }
     return h
 }
 

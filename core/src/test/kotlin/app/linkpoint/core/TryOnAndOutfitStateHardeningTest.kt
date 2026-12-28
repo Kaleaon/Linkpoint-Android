@@ -453,6 +453,197 @@ class TryOnAndOutfitStateHardeningTest {
     }
 
     @Test
+    fun restoreTryOnWearableSlotOrderEnforcesRlvSharedFolderDetachLocksAndPreservesOrderAndCofLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val rlvOutfitsId = UUID.randomUUID()
+        val rlvLockedId = UUID.randomUUID()
+        val alphaLockedId = UUID.randomUUID()
+        val alphaUnlockedId = UUID.randomUUID()
+
+        val alphaLocked = InventoryItem(
+            id = alphaLockedId,
+            parentId = rlvLockedId,
+            name = "RLV Locked Alpha",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.ALPHA.code,
+            assetId = UUID.randomUUID(),
+        )
+        val alphaUnlocked = InventoryItem(
+            id = alphaUnlockedId,
+            parentId = clothingId,
+            name = "Unlocked Alpha",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.ALPHA.code,
+            assetId = UUID.randomUUID(),
+        )
+        val alphaUnlockedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = alphaUnlocked.name,
+            description = "@1500",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            flags = WearableType.ALPHA.code,
+            assetId = alphaUnlockedId,
+        )
+        val alphaLockedLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = alphaLocked.name,
+            description = "@1501",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            flags = WearableType.ALPHA.code,
+            assetId = alphaLockedId,
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                                InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                                InventoryFolder(rlvOutfitsId, rlvRootId, "Outfits", -1, 1),
+                                InventoryFolder(rlvLockedId, rlvOutfitsId, "Locked", -1, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                clothingId to listOf(alphaUnlocked),
+                                rlvLockedId to listOf(alphaLocked),
+                                cofId to listOf(alphaUnlockedLink, alphaLockedLink),
+                            ),
+                            loaded = setOf(rootId, cofId, clothingId, rlvRootId, rlvOutfitsId, rlvLockedId),
+                        ),
+                    )
+
+                    // Currently wearing [alphaUnlocked, alphaLocked] (reversed from baseline).
+                    injectWornWearables(
+                        sim = sim,
+                        serial = 1L,
+                        entries = listOf(
+                            Triple(alphaUnlockedId, alphaUnlocked.assetId!!, WearableType.ALPHA),
+                            Triple(alphaLockedId, alphaLocked.assetId!!, WearableType.ALPHA),
+                        ),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "reordered alphas worn") {
+                        it[WearableType.ALPHA]?.map { w -> w.itemId } == listOf(alphaUnlockedId, alphaLockedId)
+                    }
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(alphaLockedId, alphaUnlockedId),
+                        wearableOrderDescriptions = mapOf(
+                            alphaLockedId to WearableLayerOrderCodec.format(WearableType.ALPHA, 0).orEmpty(),
+                            alphaUnlockedId to WearableLayerOrderCodec.format(WearableType.ALPHA, 1).orEmpty(),
+                        ),
+                        wearablesBySlot = mapOf(
+                            WearableType.ALPHA to listOf(
+                                WornWearable(WearableType.ALPHA, alphaLockedId, alphaLocked.assetId, "RLV Locked Alpha"),
+                                WornWearable(WearableType.ALPHA, alphaUnlockedId, alphaUnlocked.assetId, "Unlocked Alpha"),
+                            ),
+                        ),
+                        attachmentsByItemId = emptyMap(),
+                    )
+
+                    fun assertOrderAndCofUnchanged() {
+                        assertEquals(
+                            listOf(alphaUnlockedId, alphaLockedId),
+                            session.wornWearables.value[WearableType.ALPHA]?.map { it.itemId },
+                        )
+                        val cofDescriptions = session.inventory.value.items[cofId].orEmpty().associate { it.id to it.description }
+                        assertEquals("@1500", cofDescriptions[alphaUnlockedLink.id])
+                        assertEquals("@1501", cofDescriptions[alphaLockedLink.id])
+                    }
+
+                    val lockObjectId = UUID.randomUUID()
+                    session.rlva.enabled = true
+
+                    // 1. @sharedunwear=n blocks restoring Alpha order.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@sharedunwear=n")
+                    val sharedUnwearRes = session.restoreTryOnWearableSlotOrderResult(baseline, WearableType.ALPHA)
+                    assertTrue(
+                        "Slot-scoped reorder must be blocked by @sharedunwear=n, got $sharedUnwearRes",
+                        sharedUnwearRes is OutfitActionResult.BlockedByRlva,
+                    )
+                    assertOrderAndCofUnchanged()
+
+                    // 2. Exact @detach:<folder>=n blocks restoring Alpha order.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@sharedunwear=y,detach:Outfits/Locked=n")
+                    val exactRes = session.restoreTryOnWearableSlotOrderResult(baseline, WearableType.ALPHA)
+                    assertTrue(
+                        "Slot-scoped reorder must be blocked by @detach:Outfits/Locked=n, got $exactRes",
+                        exactRes is OutfitActionResult.BlockedByRlva,
+                    )
+                    assertOrderAndCofUnchanged()
+
+                    // 3. Recursive @detachall:<folder>=n blocks restoring Alpha order.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@detach:Outfits/Locked=y,detachall:Outfits=n")
+                    val recursiveRes = session.restoreTryOnWearableSlotOrderResult(baseline, WearableType.ALPHA)
+                    assertTrue(
+                        "Slot-scoped reorder must be blocked by @detachall:Outfits=n, got $recursiveRes",
+                        recursiveRes is OutfitActionResult.BlockedByRlva,
+                    )
+                    assertOrderAndCofUnchanged()
+
+                    // 4. Slot-level @remoutfit:<slot>=n still returns BlockedByRlva even when curLayers is empty.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@detachall:Outfits=y,remoutfit:shirt=n")
+                    val emptySlotBlocked = session.restoreTryOnWearableSlotOrderResult(baseline, WearableType.SHIRT)
+                    assertTrue(
+                        "Empty slot under @remoutfit:shirt=n must still return BlockedByRlva, got $emptySlotBlocked",
+                        emptySlotBlocked is OutfitActionResult.BlockedByRlva,
+                    )
+
+                    // 5. Clearing RLVa locks allows restoring Alpha order.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@clear")
+                    val unlockedRes = session.restoreTryOnWearableSlotOrderResult(baseline, WearableType.ALPHA)
+                    assertTrue("Unlocked slot-scoped reorder must succeed, got $unlockedRes", unlockedRes.isSuccess)
+                    assertEquals(
+                        listOf(alphaLockedId, alphaUnlockedId),
+                        session.wornWearables.value[WearableType.ALPHA]?.map { it.itemId },
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
     fun wearOutfitFolderWithIncludeGesturesFalseSkipsDemoGesturesAndPreservesActiveGestures() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
