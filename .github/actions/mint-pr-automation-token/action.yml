@@ -1,0 +1,212 @@
+name: Mint and Verify PR Automation Token
+description: >-
+  Validates shared GitHub App credentials (failing closed on partial
+  configuration or minting failures), mints a short-lived repository-scoped
+  installation token via SHA-pinned actions/create-github-app-token, resolves
+  optional fallback secrets only when the App is unconfigured, and verifies
+  exact repository write scope with tools/ci/audit_open_prs.py
+  --verify-refresh-token without ever falling back to GITHUB_TOKEN.
+
+inputs:
+  app-id:
+    description: GitHub App ID (from vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID)
+    required: false
+    default: ''
+  app-private-key:
+    description: GitHub App PEM private key (from secrets.PR_AUDIT_APP_PRIVATE_KEY)
+    required: false
+    default: ''
+  branch-update-token:
+    description: Optional fallback secret (secrets.BRANCH_UPDATE_TOKEN), used only when the GitHub App is unconfigured
+    required: false
+    default: ''
+  pr-automation-token:
+    description: Optional fallback secret (secrets.PR_AUTOMATION_TOKEN), used only when the GitHub App and branch-update-token are unconfigured
+    required: false
+    default: ''
+  default-github-token:
+    description: Default workflow GITHUB_TOKEN used only by --verify-refresh-token to verify the resolved credential is distinct from GITHUB_TOKEN
+    required: true
+  repository:
+    description: Target repository in owner/repo format
+    required: false
+    default: ${{ github.repository }}
+  fail-on-verification-error:
+    description: >-
+      When 'true', exit 1 if a resolved credential fails --verify-refresh-token.
+      When 'false', emit a warning, clear the token, and report verification-failed
+      so callers such as pr-audit.yml can still complete read-only PR triage.
+    required: false
+    default: 'true'
+  context-label:
+    description: Short workflow or purpose label for error annotations and GITHUB_STEP_SUMMARY
+    required: false
+    default: PR automation
+
+outputs:
+  token:
+    description: Verified non-GITHUB_TOKEN automation credential (empty when unconfigured or cleared after verification failure)
+    value: ${{ steps.resolve-and-verify.outputs.token }}
+  has-token:
+    description: "'true' when a verified non-GITHUB_TOKEN credential is active, otherwise 'false'"
+    value: ${{ steps.resolve-and-verify.outputs.has_token }}
+  token-source:
+    description: "Active credential source: 'github-app', 'BRANCH_UPDATE_TOKEN', 'PR_AUTOMATION_TOKEN', or 'unset'"
+    value: ${{ steps.resolve-and-verify.outputs.token_source }}
+  app-configured:
+    description: "'true' when both app-id and app-private-key were configured, otherwise 'false'"
+    value: ${{ steps.app-creds.outputs.configured }}
+  app-credential-status:
+    description: "Status of the GitHub App credential slot ('configured', 'unset', or 'verification-failed')"
+    value: ${{ steps.resolve-and-verify.outputs.app_credential_status }}
+  branch-update-token-status:
+    description: "Status of the BRANCH_UPDATE_TOKEN slot ('configured', 'unset', or 'verification-failed')"
+    value: ${{ steps.resolve-and-verify.outputs.branch_update_token_status }}
+  pr-automation-token-status:
+    description: "Status of the PR_AUTOMATION_TOKEN slot ('configured', 'unset', or 'verification-failed')"
+    value: ${{ steps.resolve-and-verify.outputs.pr_automation_token_status }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check GitHub App credentials
+      id: app-creds
+      shell: bash
+      env:
+        PR_AUDIT_APP_ID: ${{ inputs.app-id }}
+        PR_AUDIT_APP_PRIVATE_KEY: ${{ inputs.app-private-key }}
+        CONTEXT_LABEL: ${{ inputs.context-label }}
+      run: |
+        set -euo pipefail
+        if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+          echo "configured=true" >> "${GITHUB_OUTPUT}"
+        elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+          echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### PR automation credential error (${CONTEXT_LABEL})"
+              echo ""
+              echo "- Incomplete GitHub App configuration: both \`PR_AUDIT_APP_ID\` and \`PR_AUDIT_APP_PRIVATE_KEY\` must be set together (refusing silent fallback to PAT or \`GITHUB_TOKEN\`)."
+              echo "- Remediation: configure both \`PR_AUDIT_APP_ID\` (variable or secret) and \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment; see \`docs/AUTO-PUBLISH.md\`."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          exit 1
+        else
+          echo "configured=false" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Mint GitHub App installation token
+      id: app-token
+      if: steps.app-creds.outputs.configured == 'true'
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.app-private-key }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Resolve and verify PR automation credential
+      id: resolve-and-verify
+      shell: bash
+      env:
+        APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
+        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        SECRET_BRANCH_UPDATE_TOKEN: ${{ inputs.branch-update-token }}
+        SECRET_PR_AUTOMATION_TOKEN: ${{ inputs.pr-automation-token }}
+        DEFAULT_GITHUB_TOKEN: ${{ inputs.default-github-token }}
+        TARGET_REPO: ${{ inputs.repository }}
+        FAIL_ON_VERIFICATION_ERROR: ${{ inputs.fail-on-verification-error }}
+        CONTEXT_LABEL: ${{ inputs.context-label }}
+      run: |
+        set -euo pipefail
+
+        APP_CREDENTIAL_STATUS="unset"
+        if [ "${APP_CONFIGURED:-false}" = "true" ] || [ -n "${APP_TOKEN:-}" ]; then
+          APP_CREDENTIAL_STATUS="configured"
+        fi
+        BRANCH_UPDATE_TOKEN_SLOT_STATUS="unset"
+        if [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS="configured"
+        fi
+        PR_AUTOMATION_TOKEN_SLOT_STATUS="unset"
+        if [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+          PR_AUTOMATION_TOKEN_SLOT_STATUS="configured"
+        fi
+
+        # A configured App must mint successfully. Never silently switch to a PAT or GITHUB_TOKEN.
+        RESOLVED_TOKEN=""
+        TOKEN_SOURCE="unset"
+        if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+          if [ -z "${APP_TOKEN:-}" ]; then
+            echo "::error::Configured GitHub App did not mint a token for ${CONTEXT_LABEL}; refusing credential fallback."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### PR automation credential error (${CONTEXT_LABEL})"
+                echo ""
+                echo "- Configured GitHub App did not mint an installation token; refusing silent fallback to PAT or \`GITHUB_TOKEN\`."
+                echo "- Remediation: verify \`PR_AUDIT_APP_ID\`, \`PR_AUDIT_APP_PRIVATE_KEY\`, and repository installation permissions (\`contents: write\`, \`pull_requests: write\`) in the \`pr-automation\` environment; see \`docs/AUTO-PUBLISH.md\`."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 1
+          fi
+          RESOLVED_TOKEN="${APP_TOKEN}"
+          TOKEN_SOURCE="github-app"
+        elif [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
+          RESOLVED_TOKEN="${SECRET_BRANCH_UPDATE_TOKEN}"
+          TOKEN_SOURCE="BRANCH_UPDATE_TOKEN"
+        elif [ -n "${SECRET_PR_AUTOMATION_TOKEN:-}" ]; then
+          RESOLVED_TOKEN="${SECRET_PR_AUTOMATION_TOKEN}"
+          TOKEN_SOURCE="PR_AUTOMATION_TOKEN"
+        fi
+        unset APP_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN
+
+        if [ -n "${RESOLVED_TOKEN:-}" ]; then
+          if [[ "${RESOLVED_TOKEN}" == *$'\n'* ]] || [[ "${RESOLVED_TOKEN}" == *$'\r'* ]]; then
+            echo "::error::Resolved ${CONTEXT_LABEL} credential (${TOKEN_SOURCE}) contains invalid control characters; refusing use."
+            exit 1
+          fi
+          echo "::add-mask::${RESOLVED_TOKEN}"
+          if ! BRANCH_UPDATE_TOKEN="${RESOLVED_TOKEN}" GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}" \
+            python3 tools/ci/audit_open_prs.py \
+              --repo "${TARGET_REPO}" \
+              --branch-update-token-source "${TOKEN_SOURCE}" \
+              --verify-refresh-token; then
+            case "${TOKEN_SOURCE}" in
+              github-app) APP_CREDENTIAL_STATUS="verification-failed" ;;
+              BRANCH_UPDATE_TOKEN) BRANCH_UPDATE_TOKEN_SLOT_STATUS="verification-failed" ;;
+              PR_AUTOMATION_TOKEN) PR_AUTOMATION_TOKEN_SLOT_STATUS="verification-failed" ;;
+            esac
+            if [ "${FAIL_ON_VERIFICATION_ERROR:-true}" = "true" ]; then
+              echo "::error::Configured ${CONTEXT_LABEL} credential (${TOKEN_SOURCE}) could not be verified for ${TARGET_REPO}."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### PR automation credential verification failed (${CONTEXT_LABEL})"
+                  echo ""
+                  echo "- Dedicated credential (\`${TOKEN_SOURCE}\`) failed exact repository/write verification for \`${TARGET_REPO}\`."
+                  echo "- Remediation: verify \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` (\`contents: write\`, \`pull_requests: write\`) in the \`pr-automation\` environment or rotate fallback PAT secrets; see \`docs/AUTO-PUBLISH.md\`."
+                } >> "${GITHUB_STEP_SUMMARY}"
+              fi
+              exit 1
+            fi
+            echo "::warning::Dedicated ${CONTEXT_LABEL} credential (${TOKEN_SOURCE}) failed exact repository/write verification; automated PR actions disabled."
+            RESOLVED_TOKEN=""
+            TOKEN_SOURCE="unset"
+          fi
+        fi
+        unset DEFAULT_GITHUB_TOKEN
+
+        HAS_TOKEN="false"
+        if [ -n "${RESOLVED_TOKEN:-}" ]; then
+          HAS_TOKEN="true"
+        fi
+
+        {
+          echo "token=${RESOLVED_TOKEN}"
+          echo "has_token=${HAS_TOKEN}"
+          echo "token_source=${TOKEN_SOURCE}"
+          echo "app_credential_status=${APP_CREDENTIAL_STATUS}"
+          echo "branch_update_token_status=${BRANCH_UPDATE_TOKEN_SLOT_STATUS}"
+          echo "pr_automation_token_status=${PR_AUTOMATION_TOKEN_SLOT_STATUS}"
+        } >> "${GITHUB_OUTPUT}"
