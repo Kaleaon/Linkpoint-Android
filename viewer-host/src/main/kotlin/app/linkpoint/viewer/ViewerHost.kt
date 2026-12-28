@@ -2468,6 +2468,10 @@ class ViewerHost(
     val hudClusterVisibility: StateFlow<HudClusterVisibilitySettings> = _hudClusterVisibility.asStateFlow()
     internal val _desktopCameraHudVisible = MutableStateFlow(prefs.hudShowDesktopCameraHud)
     val desktopCameraHudVisible: StateFlow<Boolean> = _desktopCameraHudVisible.asStateFlow()
+    private val _showHudInSnapshot = MutableStateFlow(prefs.showHudInSnapshot)
+    val showHudInSnapshot: StateFlow<Boolean> = _showHudInSnapshot.asStateFlow()
+    private val _showUiInSnapshot = MutableStateFlow(prefs.showUiInSnapshot)
+    val showUiInSnapshot: StateFlow<Boolean> = _showUiInSnapshot.asStateFlow()
     val multiHudState = MultiHudState().apply {
         val initial = hudOverlayLayoutSettings.value
         val _ = setGlobalLayout(
@@ -10507,6 +10511,18 @@ class ViewerHost(
     fun setDesktopCameraHudVisible(visible: Boolean) = setDesktopCameraHudVisibleImpl(visible)
 
     fun toggleDesktopCameraHudVisible() = setDesktopCameraHudVisible(!_desktopCameraHudVisible.value)
+
+    fun setShowHudInSnapshot(show: Boolean) {
+        if (_showHudInSnapshot.value == show) return
+        prefs.showHudInSnapshot = show
+        _showHudInSnapshot.value = show
+    }
+
+    fun setShowUiInSnapshot(show: Boolean) {
+        if (_showUiInSnapshot.value == show) return
+        prefs.showUiInSnapshot = show
+        _showUiInSnapshot.value = show
+    }
 
     fun setHudHopItineraryVisible(visible: Boolean) = setHudHopItineraryVisibleImpl(visible)
 
