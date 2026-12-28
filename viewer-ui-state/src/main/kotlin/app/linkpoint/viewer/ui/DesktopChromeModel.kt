@@ -549,6 +549,36 @@ object DesktopMenuNavigationReducer {
 
     fun clearFocusRestoration(state: DesktopMenuNavigationState): DesktopMenuNavigationState = if (state.restoreFocusToMenuIndex == null) state else state.copy(restoreFocusToMenuIndex = null)
 
+    fun onHeaderHover(
+        state: DesktopMenuNavigationState,
+        menuIndex: Int,
+        floaters: List<DesktopFloaterEntry>,
+        canUndo: Boolean = true,
+        canRedo: Boolean = true,
+    ): DesktopMenuNavigationState {
+        if (state.openMenu == null) return state
+        val safeIndex = menuIndex.floorMod(menus.size)
+        if (state.openMenu == menus[safeIndex]) return state
+        return openMenu(
+            menuIndex = safeIndex,
+            floaters = floaters,
+            focusLast = false,
+            canUndo = canUndo,
+            canRedo = canRedo,
+        )
+    }
+
+    fun onItemHover(
+        state: DesktopMenuNavigationState,
+        itemIndex: Int,
+        items: List<DesktopMenuItemSpec>,
+    ): DesktopMenuNavigationState {
+        if (state.openMenu == null) return state
+        val item = items.getOrNull(itemIndex) ?: return state
+        if (!item.isInteractive || state.activeItemIndex == itemIndex) return state
+        return state.copy(activeItemIndex = itemIndex)
+    }
+
     fun onKeyDown(
         state: DesktopMenuNavigationState,
         key: Key,
@@ -729,6 +759,13 @@ object DesktopMenuNavigationReducer {
                 state = closeMenu(state, restoreFocus = true),
                 consumed = true,
                 sound = UiInteractionSound.DRAWER_CLOSE,
+            )
+
+            Key.Tab -> DesktopMenuKeyResult(
+                state = closeMenu(state, restoreFocus = false),
+                consumed = true,
+                sound = UiInteractionSound.DRAWER_CLOSE,
+                releaseFocus = true,
             )
 
             else -> DesktopMenuKeyResult(state = state, consumed = false)
