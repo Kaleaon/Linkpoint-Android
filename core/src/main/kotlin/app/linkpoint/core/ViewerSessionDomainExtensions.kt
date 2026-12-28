@@ -760,6 +760,8 @@ internal suspend fun ViewerSession.fetchPendingGestureAssets() = gestureHandler.
 
 internal fun ViewerSession.cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
 
+fun ViewerSession.cancelAllGesturePlayback() = gestureHandler.cancelAllGesturePlayback()
+
 internal fun ViewerSession.cancelGestureFetchAndPlaybackJobs() {
     gestureHandler.cancelGestureFetchJobs()
     gestureHandler.cancelAllGesturePlayback()
