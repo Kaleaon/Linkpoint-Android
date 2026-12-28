@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -32,7 +31,6 @@ import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.model.SimTelemetry
-import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
@@ -42,10 +40,6 @@ import app.linkpoint.viewer.data.bugAutoUploadEnabled
 import app.linkpoint.viewer.data.bugLastExitTimestampMs
 import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.getPackageInfoCompat
-import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.CompletableDeferred
@@ -55,32 +49,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import okhttp3.Dns
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.PrintWriter
 import java.io.StringWriter
-import java.net.InetAddress
-import java.net.URI
-import java.time.Instant
 import java.util.ArrayDeque
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -98,17 +79,17 @@ import java.util.concurrent.atomic.AtomicReference
  *   to [DEFAULT_ENDPOINT] while keeping GitHub issue creation and Downloads export available.
  */
 class AutoBugReporter(
-    private val context: Context?,
-    private val prefs: Prefs,
-    private val reportsDir: File,
+    internal val context: Context?,
+    internal val prefs: Prefs,
+    internal val reportsDir: File,
     installDefaultHandler: Boolean = true,
-    private val urlLauncher: ((Context?, String) -> Boolean)? = null,
-    private val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
-    private val appKey: String = readManifestAppKey(context),
-    private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val urlLauncher: ((Context?, String) -> Boolean)? = null,
+    internal val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
+    internal val appKey: String = readManifestAppKey(context),
+    internal val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
+    internal val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
-    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    internal val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     deferStartupActivation: Boolean = false,
 ) : app.linkpoint.viewer.world.WorldErrorReporter {
     override fun captureRendererError(
@@ -126,34 +107,15 @@ class AutoBugReporter(
     }
 
     @Volatile
-    private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
+    internal var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
 
     val maxReportsDirBytes: Long get() = effectiveMaxReportsDirBytes
 
-    private val policyDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
+    internal val uploadHttpClientDelegate: Lazy<OkHttpClient> = lazy {
+        createAutoBugReportUploadHttpClient(endpointPolicy)
     }
 
-    private val peerIpInterceptor = Interceptor { chain ->
-        val peerAddress = chain.connection()?.route()?.socketAddress?.address
-            ?: throw EndpointBlockedException("Missing peer socket address for ${chain.request().url.host}")
-        endpointPolicy.validateAddress(peerAddress, chain.request().url.host)
-        chain.proceed(chain.request())
-    }
-
-    private val uploadHttpClientDelegate: Lazy<OkHttpClient> = lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .readTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .dns(policyDns)
-            .addNetworkInterceptor(peerIpInterceptor)
-            .build()
-    }
-
-    private val uploadHttpClient: OkHttpClient by uploadHttpClientDelegate
+    internal val uploadHttpClient: OkHttpClient by uploadHttpClientDelegate
 
     val isUploadHttpClientInitialized: Boolean
         get() = uploadHttpClientDelegate.isInitialized()
@@ -176,23 +138,23 @@ class AutoBugReporter(
         deferStartupActivation = deferStartupActivation,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    internal val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val diskQueue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-    private val appVersion = AppVersion.read(context)
+    internal val appVersion = AppVersion.read(context)
 
-    private val breadcrumbLock = Any()
-    private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
+    internal val breadcrumbLock = Any()
+    internal val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
     private val _breadcrumbRevision = MutableStateFlow(0L)
     val breadcrumbRevision: StateFlow<Long> = _breadcrumbRevision.asStateFlow()
-    private val storeLock = Any()
-    private val diskLoadLock = Any()
-    private val uploadMutex = Mutex()
-    private val autoExportedReportIds = HashSet<String>()
-    private val preUiCrashMarker = File(reportsDir, PRE_UI_CRASH_MARKER_NAME)
+    internal val storeLock = Any()
+    internal val diskLoadLock = Any()
+    internal val uploadMutex = Mutex()
+    internal val autoExportedReportIds = HashSet<String>()
+    internal val preUiCrashMarker = File(reportsDir, PRE_UI_CRASH_MARKER_NAME)
     private val sessionContextFile = File(reportsDir, SESSION_CONTEXT_NAME)
-    private val undoStagingRootDir = File(reportsDir, UNDO_STAGING_DIR_NAME)
-    private val activeUndoTokensLock = Any()
-    private val activeUndoTokens = HashSet<String>()
+    internal val undoStagingRootDir = File(reportsDir, UNDO_STAGING_DIR_NAME)
+    internal val activeUndoTokensLock = Any()
+    internal val activeUndoTokens = HashSet<String>()
 
     /**
      * Previous run's persisted session context, loaded before this run records any
@@ -216,7 +178,7 @@ class AutoBugReporter(
      * before any session-context write or exit-report ingestion that could
      * otherwise overwrite or miss it -- never from the constructor.
      */
-    private fun loadPreviousRunContextIfNeeded() {
+    internal fun loadPreviousRunContextIfNeeded() {
         if (previousRunContextLoaded) return
         synchronized(sessionContextLock) {
             if (previousRunContextLoaded) return
@@ -228,9 +190,9 @@ class AutoBugReporter(
     @Volatile
     private var currentScreen: String = "—"
 
-    @Volatile private var authRejectedDuringSession = false
+    @Volatile internal var authRejectedDuringSession = false
 
-    private val diskLoaded = AtomicBoolean(false)
+    internal val diskLoaded = AtomicBoolean(false)
     private val previousExitInspected = AtomicBoolean(false)
     private val interactiveActivated = AtomicBoolean(false)
     private val sessionContextPersistEnabled = AtomicBoolean(false)
@@ -239,15 +201,15 @@ class AutoBugReporter(
     val startupFlushThreadJoinCount = AtomicInteger(0)
     val trimMemoryCallCount = AtomicInteger(0)
 
-    private val _reports = MutableStateFlow<List<BugReport>>(emptyList())
+    internal val _reports = MutableStateFlow<List<BugReport>>(emptyList())
     val reports: StateFlow<List<BugReport>> = _reports.asStateFlow()
 
     /** Set when an unacknowledged fatal crash or native/ANR exit from a previous run is pending review. */
-    private val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
+    internal val _pendingCrashPrompt = MutableStateFlow<BugReport?>(null)
     val pendingCrashPrompt: StateFlow<BugReport?> = _pendingCrashPrompt.asStateFlow()
 
     @Volatile
-    private var crashPromptSuppressed = false
+    internal var crashPromptSuppressed = false
 
     val isCrashPromptSuppressed: Boolean
         get() = crashPromptSuppressed
@@ -264,17 +226,17 @@ class AutoBugReporter(
         }
     }
 
-    private fun publishPendingCrashPromptLocked(candidate: BugReport?) {
+    internal fun publishPendingCrashPromptLocked(candidate: BugReport?) {
         _pendingCrashPrompt.value = if (crashPromptSuppressed) null else candidate
     }
 
-    private val _uploadingReports = MutableStateFlow(false)
+    internal val _uploadingReports = MutableStateFlow(false)
     val uploadingReports: StateFlow<Boolean> = _uploadingReports.asStateFlow()
 
-    private val _lastUploadSummary = MutableStateFlow<String?>(null)
+    internal val _lastUploadSummary = MutableStateFlow<String?>(null)
     val lastUploadSummary: StateFlow<String?> = _lastUploadSummary.asStateFlow()
 
-    private val _lastDownloadsExport = MutableStateFlow<String?>(null)
+    internal val _lastDownloadsExport = MutableStateFlow<String?>(null)
     val lastDownloadsExport: StateFlow<String?> = _lastDownloadsExport.asStateFlow()
 
     val autoCaptureEnabled = MutableStateFlow(prefs.bugAutoCaptureEnabled)
@@ -353,7 +315,7 @@ class AutoBugReporter(
         val message: String,
     )
 
-    private sealed class UploadOutcome {
+    internal sealed class UploadOutcome {
         data object Sent : UploadOutcome()
 
         data object AuthRejected : UploadOutcome()
@@ -482,12 +444,12 @@ class AutoBugReporter(
         }
     }
 
-    private fun enqueueDiskWork(block: suspend () -> Unit) {
+    internal fun enqueueDiskWork(block: suspend () -> Unit) {
         ensureDiskWorkerStarted()
         val _ = diskQueue.trySend(block)
     }
 
-    private suspend fun <T> runSerializedDiskWork(block: () -> T): T {
+    internal suspend fun <T> runSerializedDiskWork(block: () -> T): T {
         ensureDiskWorkerStarted()
         val result = CompletableDeferred<T>()
         diskQueue.send {
@@ -627,7 +589,7 @@ class AutoBugReporter(
      * Synchronously flushes the latest session context with `fd.sync()` for fatal/crash
      * paths where the process may terminate immediately after returning.
      */
-    private fun persistSessionContextSync() {
+    internal fun persistSessionContextSync() {
         val _ = pendingSessionContext.getAndSet(null)
         writeSessionContextFile(captureSessionContextSnapshot(), forceSync = true)
     }
@@ -783,7 +745,7 @@ class AutoBugReporter(
         null
     }
 
-    private fun deleteReportFilesLocked(report: BugReport) {
+    internal fun deleteReportFilesLocked(report: BugReport) {
         File(reportsDir, "${report.id}.json").delete()
         File(reportsDir, "${report.id}.snapshot.jpg").delete()
         report.snapshotFileName?.let { safeName ->
@@ -991,7 +953,7 @@ class AutoBugReporter(
         return payload
     }
 
-    private fun buildOrCaptureUserFeedbackReport(
+    internal fun buildOrCaptureUserFeedbackReport(
         summary: String,
         cleanNotes: String,
         sceneReportMarkdown: String,
@@ -1117,7 +1079,7 @@ class AutoBugReporter(
         val stagingSucceeded: Boolean = true,
     )
 
-    private fun isProtectedReportsDirEntry(file: File): Boolean {
+    internal fun isProtectedReportsDirEntry(file: File): Boolean {
         val name = file.name
         return name == SESSION_CONTEXT_NAME ||
             name == "$SESSION_CONTEXT_NAME.tmp" ||
@@ -1326,833 +1288,34 @@ class AutoBugReporter(
         }
     }
 
-    /**
-     * Automatic (unsolicited) uploads only ever run on a real Android device, where [context] is
-     * present and the process is not executing inside a JUnit/Gradle/Robolectric test runtime.
-     * JVM unit tests construct this class with `context = null` (or mocked contexts) while default
-     * prefs leave auto-upload on against the production endpoint — without this guard every
-     * synthetic crash a test captures is POSTed to the production bug-report endpoint.
-     */
-    private fun shouldAutoUpload(): Boolean = (context != null || reportUploader != null) &&
-        (reportUploader != null || !isRunningInTestEnvironment()) &&
-        autoUploadEnabled.value &&
-        isValidEndpoint(uploadEndpoint.value, endpointPolicy) &&
-        appKey.isNotBlank()
+    fun isRemoteUploadBlocked(endpoint: String): Boolean = isRemoteUploadBlockedImpl(endpoint)
 
-    /**
-     * Blocks real outbound HTTP uploads to non-loopback endpoints when running in a unit/test
-     * environment or without an Android [context], unless a test-injected [reportUploader] handles
-     * the upload in-memory. Local loopback (`127.0.0.1` / `localhost`) endpoints remain allowed so
-     * unit tests can verify HTTP serialization, headers, and retries against a local test server.
-     */
-    fun isRemoteUploadBlocked(endpoint: String): Boolean {
-        if (reportUploader != null) return false
-        if (bypassTestEnvironmentUploadGuard) return false
-        if (isLoopbackEndpoint(endpoint)) return false
-        return context == null || isRunningInTestEnvironment()
-    }
+    fun uploadPendingReportsAsync(reason: String = "manual") = uploadPendingReportsAsyncImpl(reason)
 
-    fun uploadPendingReportsAsync(reason: String = "manual") {
-        val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint, endpointPolicy) || appKey.isBlank()) return
-        if (isRemoteUploadBlocked(endpoint)) return
-        if (authRejectedDuringSession && reason != "manual") return
-        scope.launch {
-            flushPendingInternal(isManual = false)
-        }
-    }
+    fun markPreUiCrash() = markPreUiCrashImpl()
 
-    /**
-     * Records a lightweight marker file indicating a pre-UI startup crash was persisted with
-     * `syncToDisk = true` (issue #577). Only when this marker exists will the next launch run
-     * [flushPendingReportsBlocking] synchronously on the main thread. Never throws.
-     */
-    fun markPreUiCrash() {
-        try {
-            val _ = reportsDir.mkdirs()
-            writeBytesDurably(preUiCrashMarker, byteArrayOf(1), forceSync = true)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed writing pre-UI crash marker", t)
-        }
-    }
+    fun flushPendingReportsBlocking(timeoutMs: Long = STARTUP_FLUSH_TIMEOUT_MS) = flushPendingReportsBlockingImpl(timeoutMs)
 
-    private fun clearPreUiCrashMarker() {
-        try {
-            if (preUiCrashMarker.exists()) {
-                val _ = preUiCrashMarker.delete()
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed clearing pre-UI crash marker", t)
-        }
-    }
+    suspend fun uploadPendingReportsNow(): UploadBatchResult = uploadPendingReportsNowImpl()
 
-    /**
-     * Startup flush that cannot lose the race against a repeat pre-UI death
-     * (issue #577): gated strictly on [PRE_UI_CRASH_MARKER_NAME] so normal cold
-     * starts perform zero synchronous disk scans, IPC, or thread joins. When the
-     * marker is present, loads persisted reports and previous-exit records once,
-     * then — only when something is actually pending — waits a bounded time
-     * ([STARTUP_FLUSH_TIMEOUT_MS]) for the upload before the caller proceeds into
-     * heavy native/host init. Never throws.
-     */
-    fun flushPendingReportsBlocking(timeoutMs: Long = STARTUP_FLUSH_TIMEOUT_MS) {
-        try {
-            if (!preUiCrashMarker.exists()) return
-            ensureLoadedFromDisk()
-            loadPreviousRunContextIfNeeded()
-            inspectPreviousProcessExitReasons()
-            if (!shouldAutoUpload()) {
-                clearPreUiCrashMarker()
-                return
-            }
-            val currentVersion = currentAppVersionLabel()
-            val hasPending = _reports.value.any { r ->
-                r.status == BugReportStatus.PENDING ||
-                    (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
-            }
-            if (!hasPending) {
-                clearPreUiCrashMarker()
-                return
-            }
-            // Blocking socket IO ignores coroutine cancellation, so bound the
-            // wait with a daemon thread join instead: on timeout the upload
-            // keeps running in the background and startup proceeds.
-            val flushThread = Thread {
-                runBlocking { flushPendingInternal(isManual = false) }
-            }.apply {
-                isDaemon = true
-                name = "bug-report-startup-flush"
-            }
-            startupFlushThreadJoinCount.incrementAndGet()
-            flushThread.start()
-            flushThread.join(timeoutMs)
-            if (flushThread.isAlive) {
-                Log.w(TAG, "Startup bug-report flush still running after ${timeoutMs}ms; continuing startup")
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Startup bug-report flush failed; reports remain queued", t)
-        }
-    }
+    suspend fun uploadReportByIdNow(reportId: String): SingleUploadResult = uploadReportByIdNowImpl(reportId)
 
-    /**
-     * Uploads all pending/retriable sanitized reports as Schema v1 JSON with `Authorization: Bearer`
-     * to the configured collector endpoint, updating [uploadingReports] and [lastUploadSummary].
-     */
-    suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
+    fun uploadReportNow(reportId: String) = uploadReportNowImpl(reportId)
 
-    /** Localized upload summary; English fallback keeps context-free unit tests stable. */
-    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String = context?.getString(resId, *args) ?: fallback
-
-    /** Quantity-aware variant of [uploadMessage] for `<plurals>` upload summaries. */
-    private fun uploadQuantityMessage(resId: Int, quantity: Int, fallback: String, vararg args: Any): String = context?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
-
-    /** Localized save-result message; English fallback keeps context-free unit tests stable. */
-    private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.getString(resId, *args) ?: fallback
-
-    /** Quantity-aware variant of [saveMessage] for `<plurals>` save-result messages. */
-    private fun saveQuantityMessage(ctx: Context?, resId: Int, quantity: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
-
-    private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
-        uploadMutex.withLock {
-            val endpoint = uploadEndpoint.value.trim()
-            if (!isValidEndpoint(endpoint, endpointPolicy)) {
-                _lastUploadSummary.value =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_CONFIGURE_ENDPOINT),
-                        "Configure a valid HTTPS reporting endpoint first.",
-                    )
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            if (appKey.isBlank()) {
-                _lastUploadSummary.value =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_INGEST_KEY_MISSING_MANY),
-                        "Ingest key not configured; reports remain safely queued on device.",
-                    )
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            if (isRemoteUploadBlocked(endpoint)) {
-                _lastUploadSummary.value =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
-                        TEST_UPLOAD_BLOCKED_MESSAGE,
-                    )
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            if (!isManual && authRejectedDuringSession) {
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            if (!isManual && !networkOnlineProvider() && !isLoopbackEndpoint(endpoint)) {
-                _lastUploadSummary.value =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_OFFLINE_QUEUED),
-                        "Offline — pending bug reports queued until connectivity returns.",
-                    )
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            ensureLoadedFromDisk()
-            val currentVersion = currentAppVersionLabel()
-            val pending =
-                _reports.value.filter { r ->
-                    r.status == BugReportStatus.PENDING ||
-                        (r.status == BugReportStatus.FAILED && r.uploadRejectedAppVersion != currentVersion)
-                }
-            if (pending.isEmpty()) {
-                clearPreUiCrashMarker()
-                _lastUploadSummary.value =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_ALL_SENT),
-                        "All captured reports have already been sent.",
-                    )
-                return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
-            }
-            _uploadingReports.value = true
-            var sent = 0
-            var failed = 0
-            var haltedOnAuth = false
-            try {
-                for (index in pending.indices) {
-                    val report = pending[index]
-                    when (uploadSingleReport(report, endpoint)) {
-                        UploadOutcome.Sent -> {
-                            sent++
-                            authRejectedDuringSession = false
-                        }
-
-                        UploadOutcome.AuthRejected -> {
-                            authRejectedDuringSession = true
-                            haltedOnAuth = true
-                            failed += (pending.size - index)
-                            break
-                        }
-
-                        UploadOutcome.DroppedTooLarge,
-                        UploadOutcome.SecretRejected,
-                        is UploadOutcome.TransientFailure,
-                        -> {
-                            failed++
-                        }
-                    }
-                }
-                if (failed == 0) {
-                    clearPreUiCrashMarker()
-                }
-                val summary =
-                    when {
-                        haltedOnAuth ->
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_AUTH_REJECTED_MANY),
-                                "Bug reporting key rejected (HTTP 401); reports remain queued.",
-                            )
-
-                        failed == 0 ->
-                            uploadQuantityMessage(
-                                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_SENT_MANY),
-                                sent,
-                                "Sent $sent bug report(s) to reporting endpoint.",
-                                sent,
-                            )
-
-                        sent == 0 ->
-                            uploadQuantityMessage(
-                                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_FAILED_MANY),
-                                failed,
-                                "Failed to send $failed bug report(s); queued to retry.",
-                                failed,
-                            )
-
-                        else ->
-                            uploadQuantityMessage(
-                                ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_UPLOAD_SENT_SOME_QUEUED),
-                                sent,
-                                "Sent $sent report(s); $failed remain queued.",
-                                sent,
-                                failed,
-                            )
-                    }
-                _lastUploadSummary.value = summary
-                Log.i(TAG, summary)
-                return@withLock UploadBatchResult(attempted = pending.size, sent = sent, failed = failed)
-            } finally {
-                _uploadingReports.value = false
-            }
-        }
-    }
-
-    /**
-     * Explicitly sends a single captured bug report (of any severity or status, including reports
-     * already opened on GitHub) to the configured reporting endpoint on [Dispatchers.IO].
-     */
-    suspend fun uploadReportByIdNow(reportId: String): SingleUploadResult = withContext(ioDispatcher) {
-        uploadMutex.withLock {
-            val endpoint = uploadEndpoint.value.trim()
-            if (!isValidEndpoint(endpoint, endpointPolicy)) {
-                val msg =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_CONFIGURE_ENDPOINT),
-                        "Configure a valid HTTPS reporting endpoint first.",
-                    )
-                _lastUploadSummary.value = msg
-                return@withLock SingleUploadResult(uploaded = false, message = msg)
-            }
-            if (appKey.isBlank()) {
-                val msg =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_INGEST_KEY_MISSING_ONE),
-                        "Endpoint ingest key not configured; report remains queued on device.",
-                    )
-                _lastUploadSummary.value = msg
-                return@withLock SingleUploadResult(uploaded = false, message = msg)
-            }
-            if (isRemoteUploadBlocked(endpoint)) {
-                val msg =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
-                        TEST_UPLOAD_BLOCKED_MESSAGE,
-                    )
-                _lastUploadSummary.value = msg
-                return@withLock SingleUploadResult(uploaded = false, message = msg)
-            }
-            ensureLoadedFromDisk()
-            val report = _reports.value.firstOrNull { it.id == reportId }
-            if (report == null) {
-                val msg =
-                    uploadMessage(
-                        ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_REPORT_UNAVAILABLE),
-                        "Bug report is no longer available on device.",
-                    )
-                _lastUploadSummary.value = msg
-                return@withLock SingleUploadResult(uploaded = false, message = msg)
-            }
-            _uploadingReports.value = true
-            try {
-                when (val outcome = uploadSingleReport(report, endpoint)) {
-                    UploadOutcome.Sent -> {
-                        authRejectedDuringSession = false
-                        val msg =
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_SENT_ONE),
-                                "Sent report ${report.fingerprint} to reporting endpoint.",
-                                report.fingerprint,
-                            )
-                        _lastUploadSummary.value = msg
-                        SingleUploadResult(uploaded = true, message = msg)
-                    }
-
-                    UploadOutcome.AuthRejected -> {
-                        authRejectedDuringSession = true
-                        val msg =
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_AUTH_REJECTED_ONE),
-                                "Bug reporting key rejected (HTTP 401); report remains queued.",
-                            )
-                        _lastUploadSummary.value = msg
-                        SingleUploadResult(uploaded = false, message = msg)
-                    }
-
-                    UploadOutcome.SecretRejected -> {
-                        val msg =
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_SECRET_REJECTED),
-                                "Server rejected report ${report.fingerprint} (HTTP 422 secret check); " +
-                                    "will not retry as-is.",
-                                report.fingerprint,
-                            )
-                        _lastUploadSummary.value = msg
-                        SingleUploadResult(uploaded = false, message = msg)
-                    }
-
-                    UploadOutcome.DroppedTooLarge -> {
-                        val msg =
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_DROPPED_OVERSIZED),
-                                "Dropped oversized report ${report.fingerprint} (HTTP 413 after truncation).",
-                                report.fingerprint,
-                            )
-                        _lastUploadSummary.value = msg
-                        SingleUploadResult(uploaded = false, message = msg)
-                    }
-
-                    is UploadOutcome.TransientFailure -> {
-                        val msg =
-                            uploadMessage(
-                                ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_FAILED_ONE),
-                                "Upload failed for report ${report.fingerprint} (${outcome.error}).",
-                                report.fingerprint,
-                                outcome.error,
-                            )
-                        _lastUploadSummary.value = msg
-                        SingleUploadResult(uploaded = false, message = msg)
-                    }
-                }
-            } finally {
-                _uploadingReports.value = false
-            }
-        }
-    }
-
-    fun uploadReportNow(reportId: String) {
-        scope.launch {
-            uploadReportByIdNow(reportId)
-        }
-    }
-
-    private suspend fun uploadSingleReport(
-        report: BugReport,
-        endpoint: String,
-    ): UploadOutcome {
-        if (!isValidEndpoint(endpoint, endpointPolicy)) {
-            val err = "Blocked disallowed reporting endpoint under active endpoint policy"
-            updateReportStatus(report.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
-            return UploadOutcome.TransientFailure(err)
-        }
-        if (isRemoteUploadBlocked(endpoint)) {
-            return UploadOutcome.TransientFailure(
-                uploadMessage(
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_UPLOAD_TEST_BLOCKED),
-                    TEST_UPLOAD_BLOCKED_MESSAGE,
-                ),
-            )
-        }
-        val clean = BugReportSanitizer.sanitizeReport(report)
-        var maxPayloadBytes = BugReportFormatter.MAX_ENDPOINT_PAYLOAD_BYTES
-        var payload =
-            BugReportFormatter
-                .toEndpointV1Json(
-                    report = clean,
-                    maxBytes = maxPayloadBytes,
-                ).toByteArray(Charsets.UTF_8)
-        val headers =
-            buildMap {
-                put("Content-Type", "application/json; charset=utf-8")
-                if (isDefaultEndpoint(endpoint) && appKey.isNotBlank()) {
-                    put("Authorization", "Bearer $appKey")
-                }
-                put("User-Agent", "Linkpoint-Android/${appVersion.versionName}")
-                put("X-Linkpoint-Fingerprint", clean.fingerprint)
-                put("X-Linkpoint-Severity", clean.severity.name)
-            }
-        var lastError: String? = null
-        var retried413 = false
-        var attempt = 0
-        while (attempt < 2) {
-            attempt++
-            try {
-                val code =
-                    if (reportUploader != null) {
-                        reportUploader.invoke(endpoint, payload, headers)
-                    } else {
-                        val requestBuilder =
-                            Request.Builder()
-                                .url(endpoint)
-                                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-                        for ((headerName, headerValue) in headers) {
-                            val _ = requestBuilder.header(headerName, headerValue)
-                        }
-                        uploadHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                            response.code
-                        }
-                    }
-                if (code in 200..299) {
-                    Log.i(TAG, "Uploaded bug report ${clean.fingerprint} (${clean.severity.name}) -> HTTP $code")
-                    updateReportStatus(clean.id, BugReportStatus.SENT, null, rejectedAppVersion = null)
-                    return UploadOutcome.Sent
-                }
-                lastError = "HTTP $code"
-                Log.w(TAG, "Bug report upload ${clean.fingerprint} attempt $attempt returned $lastError")
-                when {
-                    code == 401 -> {
-                        // Config/key error: keep queued in PENDING/current status and stop retrying in a loop.
-                        val keepStatus =
-                            if (clean.status ==
-                                BugReportStatus.SENT
-                            ) {
-                                BugReportStatus.PENDING
-                            } else {
-                                clean.status
-                            }
-                        updateReportStatus(
-                            clean.id,
-                            keepStatus,
-                            "HTTP 401 (bad/missing app key)",
-                            rejectedAppVersion = null,
-                        )
-                        return UploadOutcome.AuthRejected
-                    }
-
-                    code == 413 -> {
-                        if (!retried413) {
-                            retried413 = true
-                            maxPayloadBytes = BugReportFormatter.RETRY_413_PAYLOAD_BYTES
-                            payload =
-                                BugReportFormatter
-                                    .toEndpointV1Json(
-                                        report = clean,
-                                        maxBytes = maxPayloadBytes,
-                                        maxLogTailLines = 15,
-                                    ).toByteArray(Charsets.UTF_8)
-                            attempt = 0 // allow the truncated retry attempt
-                            delay(150L)
-                            continue
-                        }
-                        Log.w(TAG, "Dropping report ${clean.fingerprint} after second HTTP 413")
-                        updateReportStatus(
-                            clean.id,
-                            BugReportStatus.DISMISSED,
-                            "HTTP 413 (exceeded 256 KB after truncation)",
-                            rejectedAppVersion = null,
-                        )
-                        return UploadOutcome.DroppedTooLarge
-                    }
-
-                    code == 422 -> {
-                        Log.w(
-                            TAG,
-                            "Server rejected report ${clean.fingerprint} with HTTP 422 (secret pattern); " +
-                                "will not retry as-is",
-                        )
-                        updateReportStatus(
-                            clean.id,
-                            BugReportStatus.FAILED,
-                            "HTTP 422 (secret pattern detected; fix redactor before resend)",
-                            rejectedAppVersion = currentAppVersionLabel(),
-                        )
-                        return UploadOutcome.SecretRejected
-                    }
-
-                    code >= 500 || code == 429 -> {
-                        if (attempt >= 2) break
-                    }
-
-                    else -> {
-                        break
-                    }
-                }
-            } catch (e: EndpointBlockedException) {
-                val err = BugReportSanitizer.sanitize(e.message ?: "Blocked non-public reporting endpoint").take(160)
-                Log.w(TAG, "Bug report upload ${clean.fingerprint} blocked by endpoint policy: $err")
-                updateReportStatus(clean.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
-                return UploadOutcome.TransientFailure(err)
-            } catch (t: Throwable) {
-                lastError = BugReportSanitizer.sanitize(t.message ?: t::class.simpleName ?: "Upload error").take(160)
-                Log.w(TAG, "Bug report upload ${clean.fingerprint} attempt $attempt failed: $lastError")
-                if (attempt >= 2) break
-            }
-            delay(300L)
-        }
-        val err = lastError ?: "Upload failed"
-        updateReportStatus(clean.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
-        return UploadOutcome.TransientFailure(err)
-    }
-
-    private fun updateReportStatus(
-        reportId: String,
-        status: BugReportStatus,
-        error: String?,
-        rejectedAppVersion: String? = null,
-    ) {
-        val toPersist = ArrayList<BugReport>()
-        synchronized(storeLock) {
-            val updated =
-                _reports.value.map { r ->
-                    if (r.id == reportId) {
-                        r
-                            .copy(
-                                status = status,
-                                lastUploadedAtMs =
-                                if (status ==
-                                    BugReportStatus.SENT
-                                ) {
-                                    System.currentTimeMillis()
-                                } else {
-                                    r.lastUploadedAtMs
-                                },
-                                lastUploadError = error,
-                                uploadRejectedAppVersion = rejectedAppVersion,
-                                reviewed =
-                                if (status == BugReportStatus.SENT ||
-                                    status == BugReportStatus.DISMISSED
-                                ) {
-                                    true
-                                } else {
-                                    r.reviewed
-                                },
-                            ).also { toPersist += it }
-                    } else {
-                        r
-                    }
-                }
-            _reports.value = updated
-            if (_pendingCrashPrompt.value?.id == reportId && status == BugReportStatus.SENT) {
-                val nextPending = selectPendingCrash(updated, preferredId = null)
-                publishPendingCrashPromptLocked(nextPending)
-                prefs.setUnacknowledgedCrashId(nextPending?.id)
-            }
-        }
-        if (toPersist.isNotEmpty()) {
-            enqueueDiskWork {
-                toPersist.forEach { writeReportFile(it, forceSync = false) }
-            }
-        }
-    }
-
-    /**
-     * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder
-     * via `MediaStore.Downloads` with zero runtime storage permissions.
-     */
     fun saveReportToDownloads(
         ctx: Context?,
         report: BugReport,
         additionalNotes: String = "",
         markAsReviewed: Boolean = true,
-    ): BugReportSaveResult {
-        if (additionalNotes.isNotBlank()) {
-            updateUserNotes(report.id, additionalNotes)
-        }
-        val latest =
-            synchronized(storeLock) {
-                _reports.value.firstOrNull { it.id == report.id } ?: report
-            }
-        val clean = BugReportSanitizer.sanitizeReport(latest)
-        val fileName = BugReportExporter.buildReportFileName(clean)
-        val markdown = BugReportFormatter.toMarkdown(clean)
-        val result = exportMarkdown(ctx, fileName, markdown)
-        if (result is BugReportSaveResult.Saved) {
-            var finalResult: BugReportSaveResult.Saved = result
-            val snapshotBytes = readSnapshotBytes(clean)
-            if (snapshotBytes != null && snapshotBytes.isNotEmpty()) {
-                val snapFileName = BugReportExporter.buildSnapshotFileName(clean)
-                val snapRes = exportBinary(ctx, snapFileName, snapshotBytes, clean.snapshotMimeType ?: "image/jpeg")
-                if (snapRes is BugReportSaveResult.Saved) {
-                    finalResult =
-                        BugReportSaveResult.Saved(
-                            fileName = finalResult.fileName,
-                            locationLabel = "${finalResult.locationLabel} + ${snapRes.fileName}",
-                        )
-                }
-            }
-            if (clean.sceneReportJson.isNotBlank()) {
-                val jsonFileName = BugReportExporter.buildReportFileName(clean, extension = "json")
-                val jsonRes = exportBinary(
-                    ctx,
-                    jsonFileName,
-                    clean.sceneReportJson.toByteArray(Charsets.UTF_8),
-                    "application/json",
-                )
-                if (jsonRes is BugReportSaveResult.Saved) {
-                    finalResult =
-                        BugReportSaveResult.Saved(
-                            fileName = finalResult.fileName,
-                            locationLabel = "${finalResult.locationLabel} + ${jsonRes.fileName}",
-                        )
-                }
-            }
-            _lastDownloadsExport.value =
-                saveMessage(
-                    ctx,
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVED_TO),
-                    "Saved to ${finalResult.locationLabel}",
-                    finalResult.locationLabel,
-                )
-            Log.i(TAG, "Saved bug report ${clean.fingerprint} to ${finalResult.locationLabel}")
-            if (markAsReviewed) {
-                markReviewed(clean.id)
-            }
-            return finalResult
-        }
-        return result
-    }
+    ): BugReportSaveResult = saveReportToDownloadsImpl(ctx, report, additionalNotes, markAsReviewed)
 
-    /** Exports every captured sanitized bug report into a single Markdown file in Downloads. */
-    fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult {
-        ensureLoadedFromDisk()
-        val snapshot = synchronized(storeLock) { _reports.value.toList() }
-        if (snapshot.isEmpty()) {
-            return BugReportSaveResult.Failed(
-                saveMessage(ctx, ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_NO_CAPTURED), "No captured bug reports to save."),
-            )
-        }
-        val fileName = BugReportExporter.buildBundleFileName()
-        val markdown = BugReportExporter.formatBundleMarkdown(snapshot)
-        val result = exportMarkdown(ctx, fileName, markdown)
-        if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value =
-                saveQuantityMessage(
-                    ctx,
-                    ViewerHostBridge.pluralRes(ViewerHostPluralKey.SHELL_BUG_REPORT_SAVE_RESULT_SAVED_REPORTS),
-                    snapshot.size,
-                    "Saved ${snapshot.size} report(s) to ${result.locationLabel}",
-                    snapshot.size,
-                    result.locationLabel,
-                )
-            Log.i(TAG, "Exported ${snapshot.size} bug report(s) to ${result.locationLabel}")
-        }
-        return result
-    }
+    fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult = saveAllReportsToDownloadsImpl(ctx)
 
-    /**
-     * Exports a sanitized live session & telemetry log snapshot (breadcrumbs, network/error
-     * telemetry lines, session context, and mobile shader status) to `Downloads/Linkpoint`.
-     */
     fun exportSessionLogToDownloads(
         ctx: Context?,
         extraDiagnosticsLines: List<String> = emptyList(),
-    ): BugReportSaveResult {
-        val ctxSnapshot = runCatching { contextProvider?.invoke() }.getOrNull() ?: SessionContextSnapshot()
-        val recentCrumbs = synchronized(breadcrumbLock) { breadcrumbs.toList() }
-        ensureLoadedFromDisk()
-        val reportCount = synchronized(storeLock) { _reports.value.size }
-        val nowMs = System.currentTimeMillis()
-        val fileName = BugReportExporter.sanitizeFileName("linkpoint-session-log-$nowMs.md", "md")
-        val markdown =
-            buildString {
-                appendLine("# Linkpoint Session & Developer Log")
-                appendLine()
-                appendLine("- **Version:** ${appVersion.versionName} (${appVersion.versionCode})")
-                appendLine("- **Grid:** ${ctxSnapshot.gridName}")
-                appendLine("- **Region:** ${ctxSnapshot.regionName}")
-                appendLine("- **Connection:** ${ctxSnapshot.connectionState}")
-                appendLine("- **Layout / Palette:** ${ctxSnapshot.layoutPack} / ${ctxSnapshot.palette}")
-                appendLine("- **Captured Bug Reports on Device:** $reportCount")
-                appendLine(
-                    "- **Auto-Capture / Auto-Export:** " +
-                        "${autoCaptureEnabled.value} / ${autoSaveToDownloadsEnabled.value}",
-                )
-                appendLine()
-                if (extraDiagnosticsLines.isNotEmpty()) {
-                    appendLine("## Runtime & Render State")
-                    for (line in extraDiagnosticsLines) {
-                        appendLine("- ${BugReportSanitizer.sanitize(line)}")
-                    }
-                    appendLine()
-                }
-                if (ctxSnapshot.telemetryLines.isNotEmpty()) {
-                    appendLine("## Error Recovery & Network Telemetry")
-                    for (line in ctxSnapshot.telemetryLines) {
-                        appendLine("- ${BugReportSanitizer.sanitize(line)}")
-                    }
-                    appendLine()
-                }
-                ctxSnapshot.thermalGovernor?.let { thermal ->
-                    appendLine("## Thermal Governor")
-                    val headroomText = thermal.thermalHeadroom?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "tier=${thermal.budgetTier}, emaMs=${"%.2f".format(java.util.Locale.US, thermal.emaFrameTimeMs)}, " +
-                                "targetMs=${"%.2f".format(java.util.Locale.US, thermal.targetFrameTimeMs)}, " +
-                                "pressure=${thermal.thermalPressure}, headroom=$headroomText (${thermal.thermalHeadroomTier}), " +
-                                "batterySaver=${thermal.effectiveBatterySaver}, gameMode=${thermal.androidGameMode}, " +
-                                "preferPowerEfficiency=${thermal.preferPowerEfficiency}, gpuOverloaded=${thermal.gpuOverloaded}",
-                        )}",
-                    )
-                    appendLine()
-                }
-                ctxSnapshot.simTelemetry?.takeIf { it.hasLiveSample }?.let { sim ->
-                    appendLine("## Simulator Telemetry")
-                    fun fmtMs(v: Float?): String = v?.let { "%.2fms".format(java.util.Locale.US, it) } ?: "—"
-                    val simFpsText = sim.simFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
-                    val tdText = sim.timeDilation?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
-                    val physFpsText = sim.physicsFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
-                    val pingText = sim.pingRttMs?.let { "${it}ms" } ?: "—"
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "simFps=$simFpsText, timeDilation=$tdText, physicsFps=$physFpsText, " +
-                                "agents=${sim.activeAgents ?: "—"}, scripts=${sim.activeScripts ?: "—"}, ping=$pingText",
-                        )}",
-                    )
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "serverTimes: frameTimeMs=${fmtMs(sim.frameTimeMs)}, netTimeMs=${fmtMs(sim.netTimeMs)}, " +
-                                "physicsTimeMs=${fmtMs(sim.physicsTimeMs)}, scriptsTimeMs=${fmtMs(sim.scriptsTimeMs)}, " +
-                                "agentTimeMs=${fmtMs(sim.agentTimeMs)}, imageTimeMs=${fmtMs(sim.imageTimeMs)}",
-                        )}",
-                    )
-                    appendLine()
-                }
-                ctxSnapshot.networkTelemetry?.let { net ->
-                    appendLine("## Network & EventQueue Telemetry")
-                    val eqLast = net.eventQueueLastPollMs?.let { "${it}ms" } ?: "—"
-                    val eqAvg = net.eventQueueAvgPollMs?.let { "%.1fms".format(java.util.Locale.US, it) } ?: "—"
-                    val eqMax = net.eventQueueMaxPollMs?.let { "${it}ms" } ?: "—"
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "udpInKbps=${"%.1f".format(java.util.Locale.US, net.udpInKbps)}, " +
-                                "udpOutKbps=${"%.1f".format(java.util.Locale.US, net.udpOutKbps)}, " +
-                                "lossPct=${"%.2f".format(java.util.Locale.US, net.windowPacketLossRatio * 100f)}%, " +
-                                "resent=${net.packetsResent}, lost=${net.packetsLost}, pingMs=${net.pingRttMs ?: "—"}",
-                        )}",
-                    )
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "eventQueue: polls=${net.eventQueuePollCount}, last=$eqLast, avg=$eqAvg, max=$eqMax, " +
-                                "idleTimeouts=${net.eventQueueIdleTimeouts}",
-                        )}",
-                    )
-                    appendLine()
-                }
-                if (ctxSnapshot.assetTelemetry != null ||
-                    ctxSnapshot.gpuTextureEvictions > 0L ||
-                    ctxSnapshot.gpuTextureEvictedBytes > 0L
-                ) {
-                    appendLine("## Asset Pipeline & VRAM Evictions")
-                    ctxSnapshot.assetTelemetry?.let { assets ->
-                        val ramPct = assets.ramHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
-                        val diskPct = assets.diskHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
-                        fun fmtDecode(count: Long, avgMs: Float): String = if (count > 0L) "$count (${"%.2f".format(java.util.Locale.US, avgMs)}ms)" else "—"
-                        appendLine(
-                            "- ${BugReportSanitizer.sanitize(
-                                "cache: ramHit=$ramPct, diskHit=$diskPct, misses=${assets.totalMisses}, " +
-                                    "httpErrors=${assets.totalHttpErrors}, activeHttp=${assets.totalActiveHttp}",
-                            )}",
-                        )
-                        appendLine(
-                            "- ${BugReportSanitizer.sanitize(
-                                "decodes: textures=${fmtDecode(assets.textures.decodeCount, assets.textures.decodeAvgMs)}, " +
-                                    "meshes=${fmtDecode(assets.meshes.decodeCount, assets.meshes.decodeAvgMs)}, " +
-                                    "materials=${fmtDecode(assets.materials.decodeCount, assets.materials.decodeAvgMs)}, " +
-                                    "sculpts=${fmtDecode(assets.sculpts.decodeCount, assets.sculpts.decodeAvgMs)}",
-                            )}",
-                        )
-                    }
-                    val evictedMb = "%.2f".format(
-                        java.util.Locale.US,
-                        ctxSnapshot.gpuTextureEvictedBytes / (1024.0 * 1024.0),
-                    )
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "vramTextureEvictions=${ctxSnapshot.gpuTextureEvictions}, " +
-                                "vramTextureEvictedMb=${evictedMb}MB (${ctxSnapshot.gpuTextureEvictedBytes} bytes)",
-                        )}",
-                    )
-                    appendLine()
-                }
-                appendLine("## Recent Breadcrumbs (${recentCrumbs.size})")
-                if (recentCrumbs.isEmpty()) {
-                    appendLine("- None recorded in current session.")
-                } else {
-                    for (crumb in recentCrumbs) {
-                        appendLine(
-                            "- [${crumb.timestampMs}] (${crumb.category}) " +
-                                BugReportSanitizer.sanitize(crumb.message),
-                        )
-                    }
-                }
-            }
-        val result = exportMarkdown(ctx, fileName, markdown)
-        if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value =
-                saveMessage(
-                    ctx,
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_SAVED_SESSION_LOG),
-                    "Saved session log to ${result.locationLabel}",
-                    result.locationLabel,
-                )
-            Log.i(TAG, "Exported session log to ${result.locationLabel}")
-        }
-        return result
-    }
+    ): BugReportSaveResult = exportSessionLogToDownloadsImpl(ctx, extraDiagnosticsLines)
 
-    /** Creates a manual sanitized bug report and immediately saves it to Downloads. */
     fun createAndSaveManualReportToDownloads(
         ctx: Context?,
         summary: String,
@@ -2166,191 +1329,36 @@ class AutoBugReporter(
         snapshotHeightPx: Int = 0,
         snapshotMimeType: String? = null,
         snapshotThumbnailDataUri: String? = null,
-    ): Pair<BugReport, BugReportSaveResult> {
-        val cleanNotes = notes.trim()
-        val created =
-            buildOrCaptureUserFeedbackReport(
-                summary = summary,
-                cleanNotes = cleanNotes,
-                sceneReportMarkdown = sceneReportMarkdown,
-                sceneReportJson = sceneReportJson,
-                sceneObjectCount = sceneObjectCount,
-                sceneDrawnCount = sceneDrawnCount,
-                snapshotJpegBytes = snapshotJpegBytes,
-                snapshotWidthPx = snapshotWidthPx,
-                snapshotHeightPx = snapshotHeightPx,
-                snapshotMimeType = snapshotMimeType,
-                snapshotThumbnailDataUri = snapshotThumbnailDataUri,
-            )
-        val result = saveReportToDownloads(ctx = ctx, report = created, additionalNotes = cleanNotes)
-        return created to result
-    }
+    ): Pair<BugReport, BugReportSaveResult> = createAndSaveManualReportToDownloadsImpl(
+        ctx = ctx,
+        summary = summary,
+        notes = notes,
+        sceneReportMarkdown = sceneReportMarkdown,
+        sceneReportJson = sceneReportJson,
+        sceneObjectCount = sceneObjectCount,
+        sceneDrawnCount = sceneDrawnCount,
+        snapshotJpegBytes = snapshotJpegBytes,
+        snapshotWidthPx = snapshotWidthPx,
+        snapshotHeightPx = snapshotHeightPx,
+        snapshotMimeType = snapshotMimeType,
+        snapshotThumbnailDataUri = snapshotThumbnailDataUri,
+    )
 
-    private fun exportMarkdown(
-        ctx: Context?,
-        fileName: String,
-        markdown: String,
-    ): BugReportSaveResult {
-        downloadsExporter?.let { exporter ->
-            return exporter.invoke(ctx, fileName, markdown)
-        }
-        if (ctx == null) {
-            return BugReportSaveResult.Failed(
-                saveMessage(
-                    ctx,
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_CONTEXT_UNAVAILABLE),
-                    "Android context unavailable for Downloads export.",
-                ),
-            )
-        }
-        return BugReportExporter.saveMarkdownToDownloads(ctx, fileName, markdown)
-    }
-
-    private fun exportBinary(
-        ctx: Context?,
-        fileName: String,
-        bytes: ByteArray,
-        mimeType: String,
-    ): BugReportSaveResult {
-        binaryDownloadsExporter?.let { exporter ->
-            return exporter.invoke(ctx, fileName, bytes, mimeType)
-        }
-        if (ctx == null) {
-            return BugReportSaveResult.Failed(
-                saveMessage(
-                    ctx,
-                    ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BUG_REPORT_SAVE_RESULT_CONTEXT_UNAVAILABLE_BINARY),
-                    "Android context unavailable for binary Downloads export.",
-                ),
-            )
-        }
-        return BugReportExporter.saveBytesToDownloads(ctx, fileName, bytes, mimeType)
-    }
-
-    private fun autoSaveReportToDownloadsAsync(report: BugReport) {
-        if (!autoSaveToDownloadsEnabled.value) return
-        val shouldExport =
-            synchronized(storeLock) {
-                autoExportedReportIds.add(report.id)
-            }
-        if (!shouldExport) return
-        scope.launch {
-            val result =
-                saveReportToDownloads(
-                    ctx = context,
-                    report = report,
-                    markAsReviewed = false,
-                )
-            if (result is BugReportSaveResult.Failed) {
-                Log.w(TAG, "Auto-save to Downloads skipped/failed for ${report.fingerprint}: ${result.reason}")
-            }
-        }
-    }
-
-    /**
-     * Export a sanitized Markdown bug report (plus companion snapshot JPEG if attached)
-     * via FileProvider share sheet.
-     */
     fun shareReport(
         ctx: Context,
         report: BugReport,
-    ) {
-        val clean = BugReportSanitizer.sanitizeReport(report)
-        val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
-        val _ = sweepExpiredSharedExports(dir)
-        val mdFile = File(dir, "linkpoint-bug-${clean.fingerprint}.md")
-        val markdown = BugReportFormatter.toMarkdown(clean)
-        mdFile.writeText(markdown)
-        val mdUri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", mdFile)
-
-        val snapSrc = snapshotFileFor(clean)
-        val snapUri: Uri? =
-            if (snapSrc != null) {
-                val snapCopy = File(dir, "linkpoint-bug-${clean.fingerprint}-snapshot.jpg")
-                runCatching {
-                    snapSrc.copyTo(snapCopy, overwrite = true)
-                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", snapCopy)
-                }.getOrNull()
-            } else {
-                null
-            }
-        val sceneJsonUri: Uri? =
-            if (clean.sceneReportJson.isNotBlank()) {
-                val jsonFile = File(dir, "linkpoint-bug-${clean.fingerprint}-scene.json")
-                runCatching {
-                    jsonFile.writeText(clean.sceneReportJson)
-                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", jsonFile)
-                }.getOrNull()
-            } else {
-                null
-            }
-
-        val activity = ctx.findActivity()
-        val launchCtx = activity ?: ctx
-        val chooser =
-            buildShareReportChooserIntent(
-                ctx = launchCtx,
-                title = clean.title,
-                markdownPreview = markdown.take(2000),
-                mdUri = mdUri,
-                snapUri = snapUri,
-                addNewTaskFlag = activity == null,
-                sceneJsonUri = sceneJsonUri,
-            )
-        val _ =
-            runCatching {
-                launchCtx.startActivity(chooser)
-            }.onFailure { err ->
-                Log.w(TAG, "Failed to launch bug report share chooser", err)
-            }
-        markReviewed(clean.id)
-    }
+    ) = shareReportImpl(ctx, report)
 
     fun copyReportToClipboard(
         ctx: Context,
         report: BugReport,
-    ) {
-        copyTextToClipboard(ctx, "Linkpoint Bug Report", BugReportFormatter.toMarkdown(report))
-    }
+    ) = copyReportToClipboardImpl(ctx, report)
 
-    /** Copies sanitized diagnostic Markdown to the clipboard without creating or uploading a [BugReport]. */
     fun copyDiagnosticMarkdownToClipboard(
         ctx: Context,
         label: String,
         markdown: String,
-    ) {
-        copyTextToClipboard(ctx, label, markdown)
-    }
-
-    private fun copyTextToClipboard(
-        ctx: Context,
-        label: String,
-        text: String,
-    ) {
-        try {
-            val cm = ctx.getSystemService(ClipboardManager::class.java) ?: return
-            val clip =
-                SensitiveClipboard.newPlainText(
-                    label = label,
-                    text = BugReportSanitizer.sanitize(text),
-                    isSensitive = true,
-                )
-            cm.setPrimaryClip(clip)
-        } catch (_: Throwable) {
-            // Clipboard access may fail on headless/restricted contexts.
-        }
-    }
-
-    private fun launchBrowserUrl(
-        ctx: Context,
-        url: String,
-    ): Boolean = runCatching {
-        val activity = ctx.findActivity()
-        val launchCtx = activity ?: ctx
-        val intent = buildBrowserViewIntent(url = url, addNewTaskFlag = activity == null)
-        launchCtx.startActivity(intent)
-        true
-    }.getOrDefault(false)
+    ) = copyDiagnosticMarkdownToClipboardImpl(ctx, label, markdown)
 
     fun createUncaughtExceptionHandler(
         previous: Thread.UncaughtExceptionHandler?,
@@ -2409,7 +1417,7 @@ class AutoBugReporter(
      * On Android 11+ (API 30+), inspect OS process exit history so JVM crashes, native C++
      * Filament/WebRTC SIGSEGV crashes, and ANRs from the previous launch are captured automatically.
      */
-    private fun inspectPreviousProcessExitReasons() {
+    internal fun inspectPreviousProcessExitReasons() {
         val ctx = context ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (!autoCaptureEnabled.value) return
@@ -2645,465 +1653,16 @@ class AutoBugReporter(
         return BugReportSanitizer.sanitizeReport(rawReport)
     }
 
-    private fun currentAppVersionLabel(): String = "${appVersion.versionName} (${appVersion.versionCode})"
+    internal fun currentAppVersionLabel(): String = "${appVersion.versionName} (${appVersion.versionCode})"
 
-    private fun persistAndPublish(
-        incoming: BugReport,
-        syncToDisk: Boolean,
-    ): BugReport {
-        val saved: BugReport
-        val evicted = ArrayList<BugReport>()
-        synchronized(storeLock) {
-            val existingList = _reports.value.toMutableList()
-            val matchIdx =
-                existingList.indexOfFirst {
-                    it.fingerprint == incoming.fingerprint && it.status != BugReportStatus.DISMISSED
-                }
-            saved =
-                if (matchIdx >= 0 && incoming.severity != BugReportSeverity.USER_FEEDBACK) {
-                    val prev = existingList[matchIdx]
-                    val hasIncomingSnap = incoming.snapshotFileName != null || incoming.snapshotThumbnailDataUri != null
-                    // Per-incident dedupe: a repeat of an already-uploaded fingerprint
-                    // inside the window stays SENT (count rides the next upload)
-                    // instead of re-uploading per occurrence — one caps incident
-                    // filed 9 reports / 5 issues. Crashes always re-queue.
-                    val withinDedupeWindow =
-                        prev.status == BugReportStatus.SENT &&
-                            prev.lastUploadedAtMs > 0L &&
-                            incoming.timestampMs - prev.lastUploadedAtMs < REPEAT_UPLOAD_WINDOW_MS &&
-                            !isCrashSeverity(incoming.severity)
-                    prev
-                        .copy(
-                            timestampMs = incoming.timestampMs,
-                            occurrenceCount = prev.occurrenceCount + 1,
-                            message =
-                            if (incoming.message.length > prev.message.length &&
-                                incoming.threadName == "native/system"
-                            ) {
-                                incoming.message
-                            } else {
-                                prev.message
-                            },
-                            stackTrace =
-                            if (prev.stackTrace.isBlank() && incoming.stackTrace.isNotBlank()) {
-                                incoming.stackTrace
-                            } else {
-                                prev.stackTrace
-                            },
-                            breadcrumbs = incoming.breadcrumbs,
-                            materialStatuses = incoming.materialStatuses,
-                            telemetryLines = incoming.telemetryLines,
-                            status = if (withinDedupeWindow) BugReportStatus.SENT else BugReportStatus.PENDING,
-                            uploadRejectedAppVersion = null,
-                            reviewed = if (isCrashSeverity(incoming.severity)) false else prev.reviewed,
-                            sceneReportMarkdown = incoming.sceneReportMarkdown.ifBlank { prev.sceneReportMarkdown },
-                            sceneReportJson = incoming.sceneReportJson.ifBlank { prev.sceneReportJson },
-                            sceneObjectCount =
-                            if (incoming.sceneReportMarkdown.isNotBlank()) {
-                                incoming.sceneObjectCount
-                            } else {
-                                prev.sceneObjectCount
-                            },
-                            sceneDrawnCount =
-                            if (incoming.sceneReportMarkdown.isNotBlank()) {
-                                incoming.sceneDrawnCount
-                            } else {
-                                prev.sceneDrawnCount
-                            },
-                            snapshotFileName =
-                            if (hasIncomingSnap) incoming.snapshotFileName else prev.snapshotFileName,
-                            snapshotWidthPx = if (hasIncomingSnap) incoming.snapshotWidthPx else prev.snapshotWidthPx,
-                            snapshotHeightPx =
-                            if (hasIncomingSnap) incoming.snapshotHeightPx else prev.snapshotHeightPx,
-                            snapshotMimeType =
-                            if (hasIncomingSnap) incoming.snapshotMimeType else prev.snapshotMimeType,
-                            snapshotThumbnailDataUri =
-                            if (hasIncomingSnap) {
-                                incoming.snapshotThumbnailDataUri
-                            } else {
-                                prev.snapshotThumbnailDataUri
-                            },
-                        ).also { existingList[matchIdx] = it }
-                } else {
-                    existingList.add(0, incoming)
-                    incoming
-                }
+    fun updateMaxReportsDirBytes(newMaxBytes: Long) = updateMaxReportsDirBytesImpl(newMaxBytes)
 
-            existingList.sortByDescending { it.timestampMs }
-            while (existingList.size > MAX_STORED_REPORTS) {
-                val removed = existingList.removeAt(existingList.lastIndex)
-                if (syncToDisk) {
-                    deleteReportFilesLocked(removed)
-                } else {
-                    evicted += removed
-                }
-            }
-            _reports.value = existingList
-            val unacknowledgedCrash = isUnacknowledgedCrash(saved)
-            if (unacknowledgedCrash) {
-                publishPendingCrashPromptLocked(saved)
-            }
-            if (syncToDisk) {
-                writeReportFile(saved, forceSync = true)
-                enforceReportsDirByteCapLocked(forceSync = true)
-                if (unacknowledgedCrash) {
-                    prefs.setUnacknowledgedCrashIdSync(saved.id)
-                }
-            } else if (unacknowledgedCrash) {
-                prefs.setUnacknowledgedCrashId(saved.id)
-            }
-        }
+    fun totalReportsDirBytes(): Long = totalReportsDirBytesImpl()
 
-        if (syncToDisk) {
-            persistSessionContextSync()
-        } else {
-            enqueueDiskWork {
-                evicted.forEach { deleteReportFilesLocked(it) }
-                writeReportFile(saved, forceSync = false)
-                synchronized(storeLock) {
-                    enforceReportsDirByteCapLocked(forceSync = false)
-                }
-                if (autoSaveToDownloadsEnabled.value) {
-                    autoSaveReportToDownloadsAsync(saved)
-                }
-                if (shouldAutoUpload()) {
-                    uploadPendingReportsAsync("capture")
-                }
-            }
-        }
-        // NOTE: When syncToDisk == true (fatal UncaughtExceptionHandler on the dying thread),
-        // NEVER flush over the network here.
-        return saved
-    }
-
-    private fun writeReportFile(
-        report: BugReport,
-        forceSync: Boolean = false,
-    ) {
-        try {
-            reportsDir.mkdirs()
-            val clean = BugReportSanitizer.sanitizeReport(report)
-            val bytes = BugReportFormatter.toJson(clean).toByteArray(Charsets.UTF_8)
-            val target = File(reportsDir, "${clean.id}.json")
-            val tmp = File(reportsDir, "${clean.id}.json.tmp")
-            writeBytesDurably(tmp, bytes, forceSync)
-            if (!tmp.renameTo(target)) {
-                writeBytesDurably(target, bytes, forceSync)
-                tmp.delete()
-            }
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed writing bug report ${report.id}", t)
-        }
-    }
-
-    private fun writeBytesDurably(
-        file: File,
-        bytes: ByteArray,
-        forceSync: Boolean,
-    ) {
-        FileOutputStream(file).use { fos ->
-            fos.write(bytes)
-            fos.flush()
-            if (forceSync) {
-                val _ = runCatching { fos.fd.sync() }
-            }
-        }
-    }
-
-    /** Updates the bug reports directory byte cap in place and enforces it if lowered. */
-    fun updateMaxReportsDirBytes(newMaxBytes: Long) {
-        val clamped = newMaxBytes.coerceAtLeast(0L)
-        val shouldEnforce = synchronized(storeLock) {
-            val previous = effectiveMaxReportsDirBytes
-            effectiveMaxReportsDirBytes = clamped
-            clamped < previous
-        }
-        if (shouldEnforce) {
-            ensureLoadedFromDisk()
-            synchronized(storeLock) {
-                enforceReportsDirByteCapLocked(forceSync = false)
-            }
-        }
-    }
-
-    /** Total bytes currently stored on disk under [reportsDir] (including staged undo files). */
-    fun totalReportsDirBytes(): Long {
-        if (!reportsDir.isDirectory) return 0L
-        val directBytes =
-            reportsDir.listFiles()?.sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L } ?: 0L
-        val stagedBytes =
-            if (undoStagingRootDir.isDirectory) {
-                undoStagingRootDir.walkTopDown().sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L }
-            } else {
-                0L
-            }
-        return directBytes + stagedBytes
-    }
-
-    /**
-     * Reclaims up to [bytesToFree] bytes from [reportsDir] during low-disk sweeps.
-     * Preserves staged undo files and deletes orphaned `.snapshot.jpg` files,
-     * reviewed/sent/dismissed non-crash reports, and `.snapshot.jpg` attachments while preserving
-     * unacknowledged crash reports, `.pre_ui_crash`, and at least one latest report.
-     */
-    fun reclaimBytes(bytesToFree: Long): PurgeResult {
-        if (bytesToFree <= 0L || !reportsDir.isDirectory) return PurgeResult()
-        ensureLoadedFromDisk()
-        return synchronized(storeLock) {
-            val current = _reports.value.toMutableList()
-            current.sortByDescending { it.timestampMs }
-
-            var filesRemoved = 0
-            var bytesFreed = 0L
-            var changed = false
-
-            // 1. Reclaim orphaned .snapshot.jpg files not referenced by any tracked report.
-            val referencedNames = HashSet<String>(current.size * 2)
-            for (report in current) {
-                referencedNames += "${report.id}.json"
-                referencedNames += "${report.id}.snapshot.jpg"
-                report.snapshotFileName?.let { referencedNames += it }
-            }
-            for (file in reportsDir.listFiles().orEmpty()) {
-                if (bytesFreed >= bytesToFree) break
-                if (!file.isFile || file.name == PRE_UI_CRASH_MARKER_NAME) continue
-                if (file.name.endsWith(".snapshot.jpg") && file.name !in referencedNames) {
-                    val len = file.length().coerceAtLeast(0L)
-                    if (runCatching { file.delete() }.getOrDefault(false)) {
-                        filesRemoved++
-                        bytesFreed += len
-                    }
-                }
-            }
-
-            // 2. Evict oldest reviewed, sent, or dismissed non-crash reports while preserving at least
-            //    the latest report (index 0) and all unacknowledged crash reports.
-            while (bytesFreed < bytesToFree && current.size > 1) {
-                var victimIdx = -1
-                for (i in current.lastIndex downTo 1) {
-                    val candidate = current[i]
-                    if (isReclaimableNonCrashReport(candidate)) {
-                        victimIdx = i
-                        break
-                    }
-                }
-                if (victimIdx < 0) break
-                val removed = current.removeAt(victimIdx)
-                val deleted = deleteReportFilesCountingLocked(removed)
-                filesRemoved += deleted.filesRemoved
-                bytesFreed += deleted.bytesFreed
-                changed = true
-            }
-
-            // 3. Drop oldest .snapshot.jpg attachments while keeping report JSON metadata intact.
-            while (bytesFreed < bytesToFree) {
-                val snapIdx = current.indexOfLast { r ->
-                    r.snapshotFileName != null || File(reportsDir, "${r.id}.snapshot.jpg").isFile
-                }
-                if (snapIdx < 0) break
-                val target = current[snapIdx]
-                val snapDeleted = deleteSnapshotFilesCountingLocked(target)
-                val updated = target.copy(
-                    snapshotFileName = null,
-                    snapshotWidthPx = 0,
-                    snapshotHeightPx = 0,
-                    snapshotMimeType = null,
-                )
-                current[snapIdx] = updated
-                writeReportFile(updated, forceSync = false)
-                filesRemoved += snapDeleted.filesRemoved
-                bytesFreed += snapDeleted.bytesFreed
-                changed = true
-            }
-
-            if (changed) {
-                _reports.value = current
-                val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-                publishPendingCrashPromptLocked(pending)
-                prefs.setUnacknowledgedCrashId(pending?.id)
-            }
-            PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
-        }
-    }
-
-    private fun isReclaimableNonCrashReport(report: BugReport): Boolean = !isCrashSeverity(report.severity) &&
-        (report.reviewed || report.status == BugReportStatus.SENT || report.status == BugReportStatus.DISMISSED)
-
-    private fun deleteSnapshotFilesCountingLocked(report: BugReport): PurgeResult {
-        var filesRemoved = 0
-        var bytesFreed = 0L
-        val seenPaths = HashSet<String>(2)
-        val candidates = buildList {
-            add(File(reportsDir, "${report.id}.snapshot.jpg"))
-            report.snapshotFileName?.let { safeName ->
-                val snapFile = File(reportsDir, safeName)
-                if (snapFile.parentFile?.absolutePath == reportsDir.absolutePath) {
-                    add(snapFile)
-                }
-            }
-        }
-        for (file in candidates) {
-            if (!seenPaths.add(file.absolutePath)) continue
-            if (!file.isFile || file.name == PRE_UI_CRASH_MARKER_NAME) continue
-            val len = file.length().coerceAtLeast(0L)
-            if (runCatching { file.delete() }.getOrDefault(false)) {
-                filesRemoved++
-                bytesFreed += len
-            }
-        }
-        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
-    }
-
-    private fun deleteReportFilesCountingLocked(report: BugReport): PurgeResult {
-        var filesRemoved = 0
-        var bytesFreed = 0L
-        val jsonFile = File(reportsDir, "${report.id}.json")
-        if (jsonFile.isFile) {
-            val len = jsonFile.length().coerceAtLeast(0L)
-            if (runCatching { jsonFile.delete() }.getOrDefault(false)) {
-                filesRemoved++
-                bytesFreed += len
-            }
-        }
-        val snapDeleted = deleteSnapshotFilesCountingLocked(report)
-        return PurgeResult(
-            filesRemoved = filesRemoved + snapDeleted.filesRemoved,
-            bytesFreed = bytesFreed + snapDeleted.bytesFreed,
-        )
-    }
-
-    private fun enforceReportsDirByteCapLocked(forceSync: Boolean) {
-        val capBytes = effectiveMaxReportsDirBytes
-        if (capBytes <= 0L || !reportsDir.isDirectory) return
-        val current = _reports.value.toMutableList()
-        current.sortByDescending { it.timestampMs }
-
-        val referencedNames = HashSet<String>(current.size * 2)
-        for (report in current) {
-            referencedNames += "${report.id}.json"
-            referencedNames += "${report.id}.snapshot.jpg"
-            report.snapshotFileName?.let { referencedNames += it }
-        }
-        for (file in reportsDir.listFiles().orEmpty()) {
-            if (!file.isFile) continue
-            if (file.name.endsWith(".snapshot.jpg") && file.name !in referencedNames) {
-                val _ = runCatching { file.delete() }
-            }
-        }
-
-        fun totalDirBytes(): Long = reportsDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
-
-        var totalBytes = totalDirBytes()
-        if (totalBytes <= capBytes) return
-
-        var changed = false
-
-        // 1. Evict oldest non-unacknowledged-crash reports first.
-        while (totalBytes > capBytes) {
-            val victimIdx = current.indexOfLast { !isUnacknowledgedCrash(it) }
-            if (victimIdx < 0) break
-            val removed = current.removeAt(victimIdx)
-            deleteReportFilesLocked(removed)
-            changed = true
-            totalBytes = totalDirBytes()
-        }
-
-        // 2. Drop oldest .snapshot.jpg attachments before deleting unacknowledged crash metadata.
-        while (totalBytes > capBytes) {
-            val snapIdx = current.indexOfLast { r ->
-                r.snapshotFileName != null || File(reportsDir, "${r.id}.snapshot.jpg").isFile
-            }
-            if (snapIdx < 0) break
-            val target = current[snapIdx]
-            val _ = File(reportsDir, "${target.id}.snapshot.jpg").delete()
-            target.snapshotFileName?.let { safeName ->
-                val snapFile = File(reportsDir, safeName)
-                if (snapFile.parentFile?.absolutePath == reportsDir.absolutePath) {
-                    val _ = snapFile.delete()
-                }
-            }
-            val updated = target.copy(
-                snapshotFileName = null,
-                snapshotWidthPx = 0,
-                snapshotHeightPx = 0,
-                snapshotMimeType = null,
-            )
-            current[snapIdx] = updated
-            writeReportFile(updated, forceSync = forceSync)
-            changed = true
-            totalBytes = totalDirBytes()
-        }
-
-        // 3. Last resort: if still over cap after all snapshots are gone, evict oldest crash reports.
-        while (totalBytes > capBytes && current.size > 1) {
-            val removed = current.removeAt(current.lastIndex)
-            deleteReportFilesLocked(removed)
-            changed = true
-            totalBytes = totalDirBytes()
-        }
-
-        if (changed) {
-            _reports.value = current
-            val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
-            publishPendingCrashPromptLocked(pending)
-            if (forceSync) {
-                prefs.setUnacknowledgedCrashIdSync(pending?.id)
-            } else {
-                prefs.setUnacknowledgedCrashId(pending?.id)
-            }
-        }
-    }
-
-    private fun ensureLoadedFromDisk() {
-        if (diskLoaded.get()) return
-        synchronized(diskLoadLock) {
-            if (diskLoaded.get()) return
-            val _ = reportsDir.mkdirs()
-            loadFromDisk()
-            diskLoaded.set(true)
-        }
-    }
-
-    private fun loadFromDisk() {
-        diskLoadCount.incrementAndGet()
-        val loaded =
-            reportsDir
-                .listFiles { f -> f.isFile && f.name.endsWith(".json") }
-                ?.mapNotNull { f -> runCatching { BugReportFormatter.fromJson(f.readText()) }.getOrNull() }
-                ?.sortedByDescending { it.timestampMs }
-                .orEmpty()
-        synchronized(storeLock) {
-            val merged =
-                (_reports.value + loaded)
-                    .distinctBy { it.id }
-                    .sortedByDescending { it.timestampMs }
-            _reports.value = merged
-            val pending = selectPendingCrash(merged, preferredId = prefs.unacknowledgedCrashId)
-            publishPendingCrashPromptLocked(pending)
-            prefs.setUnacknowledgedCrashId(pending?.id)
-            enforceReportsDirByteCapLocked(forceSync = false)
-        }
-    }
-
-    private fun selectPendingCrash(
-        reports: List<BugReport>,
-        preferredId: String?,
-    ): BugReport? {
-        if (!preferredId.isNullOrBlank()) {
-            reports.firstOrNull { it.id == preferredId && isUnacknowledgedCrash(it) }?.let { return it }
-        }
-        return reports.firstOrNull { isUnacknowledgedCrash(it) }
-    }
-
-    private fun isUnacknowledgedCrash(report: BugReport): Boolean = isCrashSeverity(report.severity) &&
-        !report.reviewed &&
-        report.status != BugReportStatus.DISMISSED &&
-        report.status != BugReportStatus.SENT
-
-    private fun isCrashSeverity(s: BugReportSeverity): Boolean = s == BugReportSeverity.FATAL_CRASH || s == BugReportSeverity.NATIVE_OR_ANR
+    fun reclaimBytes(bytesToFree: Long): PurgeResult = reclaimBytesImpl(bytesToFree)
 
     companion object {
-        private const val TAG = "AutoBugReporter"
+        internal const val TAG = "AutoBugReporter"
         const val BUG_REPORT_KEY_META_DATA = "app.linkpoint.viewer.BUG_REPORT_KEY"
         private const val BUG_REPORT_KEY_PLACEHOLDER = "BUG_REPORT_KEY_DEFAULT_VALUE"
         private const val MAX_BREADCRUMBS = 60
@@ -3136,7 +1695,7 @@ class AutoBugReporter(
             val trimmed = raw?.trim().orEmpty()
             return if (trimmed == BUG_REPORT_KEY_PLACEHOLDER) "" else trimmed
         }
-        private const val MAX_STORED_REPORTS = 50
+        internal const val MAX_STORED_REPORTS = 50
         const val DEFAULT_MAX_REPORTS_DIR_BYTES = 20L * 1024L * 1024L
 
         /** Keep FileProvider share exports alive for 24 hours before sweeping. */
@@ -3145,44 +1704,14 @@ class AutoBugReporter(
         /** Protect freshly created FileProvider exports from automatic eviction during active sharing. */
         const val SHARED_EXPORT_ACTIVE_GRACE_MS = 10L * 60L * 1000L
 
-        /** Returns the total bytes currently occupied by regular files in `cacheDir/shared`. */
-        fun sharedExportsBytesUsed(sharedDir: File): Long {
-            if (!sharedDir.isDirectory) return 0L
-            var total = 0L
-            for (file in sharedDir.listFiles().orEmpty()) {
-                if (file.isFile) {
-                    total += file.length().coerceAtLeast(0L)
-                }
-            }
-            return total
-        }
+        fun sharedExportsBytesUsed(sharedDir: File): Long = sharedExportsBytesUsedImpl(sharedDir)
 
-        /**
-         * Deletes files in `cacheDir/shared` older than [maxAgeMs] so FileProvider exports do not
-         * accumulate indefinitely while still giving external share targets time to read active URIs.
-         */
         fun sweepExpiredSharedExports(
             sharedDir: File,
             nowMs: Long = System.currentTimeMillis(),
             maxAgeMs: Long = SHARED_EXPORT_TTL_MS,
-        ): Int {
-            if (!sharedDir.isDirectory) return 0
-            var deleted = 0
-            for (file in sharedDir.listFiles().orEmpty()) {
-                if (!file.isFile) continue
-                val ageMs = nowMs - file.lastModified()
-                if (ageMs > maxAgeMs && runCatching { file.delete() }.getOrDefault(false)) {
-                    deleted++
-                }
-            }
-            return deleted
-        }
+        ): Int = sweepExpiredSharedExportsImpl(sharedDir, nowMs, maxAgeMs)
 
-        /**
-         * Reclaims up to [bytesToFree] bytes from `cacheDir/shared`: deletes expired exports
-         * (`age > [maxAgeMs]`) oldest-first, then deletes remaining exports outside
-         * [activeGraceMs] unless [bypassGraceWindow] is true (manual cache clear).
-         */
         fun reclaimSharedExports(
             sharedDir: File,
             bytesToFree: Long,
@@ -3190,43 +1719,14 @@ class AutoBugReporter(
             maxAgeMs: Long = SHARED_EXPORT_TTL_MS,
             activeGraceMs: Long = SHARED_EXPORT_ACTIVE_GRACE_MS,
             bypassGraceWindow: Boolean = false,
-        ): PurgeResult {
-            if (bytesToFree <= 0L || !sharedDir.isDirectory) return PurgeResult()
-            val files = sharedDir.listFiles()
-                .orEmpty()
-                .filter { it.isFile }
-                .sortedBy { it.lastModified() }
-            var filesRemoved = 0
-            var bytesFreed = 0L
-            val remaining = ArrayList<File>()
-            for (file in files) {
-                val ageMs = nowMs - file.lastModified()
-                if (ageMs > maxAgeMs) {
-                    if (bytesFreed < bytesToFree) {
-                        val size = file.length().coerceAtLeast(0L)
-                        if (runCatching { file.delete() }.getOrDefault(false)) {
-                            filesRemoved++
-                            bytesFreed += size
-                        }
-                    }
-                } else {
-                    val _ = remaining.add(file)
-                }
-            }
-            if (bytesFreed < bytesToFree) {
-                for (file in remaining) {
-                    if (bytesFreed >= bytesToFree) break
-                    val ageMs = nowMs - file.lastModified()
-                    if (!bypassGraceWindow && ageMs <= activeGraceMs) continue
-                    val size = file.length().coerceAtLeast(0L)
-                    if (runCatching { file.delete() }.getOrDefault(false)) {
-                        filesRemoved++
-                        bytesFreed += size
-                    }
-                }
-            }
-            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
-        }
+        ): PurgeResult = reclaimSharedExportsImpl(
+            sharedDir = sharedDir,
+            bytesToFree = bytesToFree,
+            nowMs = nowMs,
+            maxAgeMs = maxAgeMs,
+            activeGraceMs = activeGraceMs,
+            bypassGraceWindow = bypassGraceWindow,
+        )
 
         /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */
         const val PRE_UI_CRASH_MARKER_NAME = ".pre_ui_crash"
@@ -3237,271 +1737,36 @@ class AutoBugReporter(
         const val STARTUP_FLUSH_TIMEOUT_MS = 500L
 
         /** Repeats of an uploaded fingerprint inside this window do not re-upload. */
-        private const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L
-        private const val TEST_UPLOAD_BLOCKED_MESSAGE =
+        internal const val REPEAT_UPLOAD_WINDOW_MS = 6L * 60L * 60L * 1000L
+        internal const val TEST_UPLOAD_BLOCKED_MESSAGE =
             "Remote bug report upload disabled in test environment."
         const val MAX_EXIT_TRACE_READ_BYTES = 64 * 1024
         const val MAX_EXIT_TRACE_LINES = 120
         const val MAX_EXIT_TRACE_CHARS = 6_000
         const val DEFAULT_ENDPOINT = BugReportFormatter.DEFAULT_ENDPOINT
 
-        /**
-         * Reads a bounded, redacted slice of [ApplicationExitInfo.getTraceInputStream].
-         *
-         * Handles both plain-text traces (ANRs, Java crashes, plain-text tombstones) and Android 12+
-         * binary protobuf tombstones (`REASON_CRASH_NATIVE`) without allocating unbounded memory or
-         * emitting raw binary garbage.
-         */
         fun extractBoundedExitTrace(
             inputStream: InputStream?,
             maxReadBytes: Int = MAX_EXIT_TRACE_READ_BYTES,
             maxLines: Int = MAX_EXIT_TRACE_LINES,
             maxChars: Int = MAX_EXIT_TRACE_CHARS,
-        ): ExtractedExitTrace {
-            if (inputStream == null) {
-                return ExtractedExitTrace(text = "", source = "unavailable")
-            }
-            val safeMaxReadBytes = maxReadBytes.coerceAtLeast(256)
-            val safeMaxLines = maxLines.coerceAtLeast(1)
-            val safeMaxChars = maxChars.coerceAtLeast(128)
-            var truncatedByBytes = false
-            val rawBytes =
-                inputStream.use { stream ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(4096)
-                    var remaining = safeMaxReadBytes
-                    while (remaining > 0) {
-                        val read = stream.read(buf, 0, minOf(buf.size, remaining))
-                        if (read <= 0) break
-                        out.write(buf, 0, read)
-                        remaining -= read
-                    }
-                    if (remaining == 0 && stream.read() != -1) {
-                        truncatedByBytes = true
-                    }
-                    out.toByteArray()
-                }
-            if (rawBytes.isEmpty()) {
-                return ExtractedExitTrace(text = "", source = "empty")
-            }
-            if (isLikelyBinaryTrace(rawBytes)) {
-                val extractedStrings = extractPrintableTombstoneStrings(rawBytes, maxLines = safeMaxLines)
-                if (extractedStrings.isEmpty()) {
-                    return ExtractedExitTrace(
-                        text = "[Binary tombstone trace (${rawBytes.size} bytes read; no printable diagnostic strings extracted)]",
-                        source = "binary_tombstone",
-                    )
-                }
-                val combined =
-                    buildString {
-                        appendLine("[Extracted printable strings from binary tombstone trace]")
-                        for (line in extractedStrings) {
-                            appendLine(line)
-                        }
-                        if (truncatedByBytes) {
-                            append("... (trace truncated)")
-                        }
-                    }.trim()
-                val sanitized = BugReportSanitizer.sanitize(combined)
-                val bounded =
-                    if (sanitized.length > safeMaxChars) {
-                        sanitized.take(safeMaxChars - 22).trimEnd() + "\n... (trace truncated)"
-                    } else {
-                        sanitized
-                    }
-                return ExtractedExitTrace(text = bounded, source = "binary_tombstone")
-            }
-            val decoded =
-                rawBytes
-                    .toString(Charsets.UTF_8)
-                    .replace("\r\n", "\n")
-                    .replace('\r', '\n')
-            val allLines =
-                decoded
-                    .lineSequence()
-                    .map { line ->
-                        line.filter { ch -> ch == '\t' || ch.code >= 0x20 }.trimEnd()
-                    }.filter { it.isNotBlank() }
-                    .toList()
-            val truncatedByLines = allLines.size > safeMaxLines
-            val selected = allLines.take(safeMaxLines)
-            val joined =
-                buildString {
-                    for (line in selected) {
-                        appendLine(line)
-                    }
-                    if (truncatedByBytes || truncatedByLines) {
-                        append("... (trace truncated)")
-                    }
-                }.trim()
-            val sanitized = BugReportSanitizer.sanitize(joined)
-            val bounded =
-                if (sanitized.length > safeMaxChars) {
-                    sanitized.take(safeMaxChars - 22).trimEnd() + "\n... (trace truncated)"
-                } else {
-                    sanitized
-                }
-            return ExtractedExitTrace(text = bounded, source = "text")
-        }
-
-        private fun isLikelyBinaryTrace(bytes: ByteArray): Boolean {
-            val sampleLen = minOf(bytes.size, 4096)
-            var controlCount = 0
-            for (i in 0 until sampleLen) {
-                val b = bytes[i].toInt() and 0xFF
-                if (b == 0) return true
-                if ((b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D) || b == 0x7F) {
-                    controlCount++
-                }
-            }
-            return controlCount * 10 > sampleLen
-        }
-
-        private fun extractPrintableTombstoneStrings(
-            bytes: ByteArray,
-            maxLines: Int,
-        ): List<String> {
-            val results = ArrayList<String>(minOf(maxLines, 64))
-            val seen = HashSet<String>()
-            val current = StringBuilder()
-            fun flush() {
-                if (current.length >= 4) {
-                    val token = current.toString().trim()
-                    if (token.length >= 4 && token.any { it.isLetterOrDigit() } && seen.add(token)) {
-                        results.add(token.take(240))
-                    }
-                }
-                current.setLength(0)
-            }
-            for (raw in bytes) {
-                val b = raw.toInt() and 0xFF
-                if (b in 0x20..0x7E) {
-                    current.append(b.toChar())
-                } else {
-                    flush()
-                    if (results.size >= maxLines) break
-                }
-            }
-            if (results.size < maxLines) {
-                flush()
-            }
-            return results
-        }
+        ): ExtractedExitTrace = extractBoundedExitTraceImpl(inputStream, maxReadBytes, maxLines, maxChars)
 
         @SuppressLint("InlinedApi")
-        fun exitReasonName(reason: Int): String = when (reason) {
-            ApplicationExitInfo.REASON_CRASH -> "REASON_CRASH"
-            ApplicationExitInfo.REASON_CRASH_NATIVE -> "REASON_CRASH_NATIVE"
-            ApplicationExitInfo.REASON_ANR -> "REASON_ANR"
-            ApplicationExitInfo.REASON_LOW_MEMORY -> "REASON_LOW_MEMORY"
-            else -> "REASON_$reason"
-        }
+        fun exitReasonName(reason: Int): String = exitReasonNameImpl(reason)
 
-        fun posixSignalName(status: Int): String? = when (status) {
-            4 -> "SIGILL"
-            5 -> "SIGTRAP"
-            6 -> "SIGABRT"
-            7 -> "SIGBUS"
-            8 -> "SIGFPE"
-            9 -> "SIGKILL"
-            11 -> "SIGSEGV"
-            15 -> "SIGTERM"
-            31 -> "SIGSYS"
-            else -> null
-        }
+        fun posixSignalName(status: Int): String? = posixSignalNameImpl(status)
 
-        fun processImportanceName(importance: Int): String = when (importance) {
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "IMPORTANCE_FOREGROUND"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "IMPORTANCE_FOREGROUND_SERVICE"
-            130 -> "IMPORTANCE_PERCEPTIBLE_PRE_26"
-            150 -> "IMPORTANCE_TOP_SLEEPING_PRE_28"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "IMPORTANCE_VISIBLE"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "IMPORTANCE_PERCEPTIBLE"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "IMPORTANCE_SERVICE"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING -> "IMPORTANCE_TOP_SLEEPING"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE -> "IMPORTANCE_CANT_SAVE_STATE"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "IMPORTANCE_CACHED"
-            ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "IMPORTANCE_GONE"
-            0 -> "UNKNOWN"
-            else -> "IMPORTANCE_$importance"
-        }
+        fun processImportanceName(importance: Int): String = processImportanceNameImpl(importance)
 
         @SuppressLint("InlinedApi")
         fun formatHistoricalExitMessage(
             info: HistoricalExitRecord,
             reasonLabel: String,
-        ): String {
-            val cleanDesc =
-                info.description
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { BugReportSanitizer.sanitize(it) }
-            val statusPart =
-                if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-                    val sigName = posixSignalName(info.status)
-                    if (sigName != null) "${info.status} ($sigName)" else "${info.status}"
-                } else {
-                    "${info.status}"
-                }
-            val tracePart =
-                when {
-                    info.traceSource.isNotBlank() -> info.traceSource
-                    info.traceText.isNotBlank() -> "present"
-                    else -> "unavailable"
-                }
-            val metaParts =
-                buildList {
-                    add("reason=${exitReasonName(info.reason)}(${info.reason})")
-                    add("status=$statusPart")
-                    if (info.importance > 0) {
-                        add("importance=${processImportanceName(info.importance)}(${info.importance})")
-                    }
-                    if (info.pid > 0) add("pid=${info.pid}")
-                    if (info.pssKb > 0L) add("pss=${info.pssKb}KB")
-                    if (info.rssKb > 0L) add("rss=${info.rssKb}KB")
-                    if (info.timestampMs > 0L) {
-                        add("exitTime=${Instant.ofEpochMilli(info.timestampMs)}")
-                    }
-                    add("trace=$tracePart")
-                }.joinToString(", ")
-            val lead = cleanDesc ?: "Process terminated by Android ($reasonLabel)"
-            return "$lead | ApplicationExitInfo: $metaParts"
-        }
+        ): String = formatHistoricalExitMessageImpl(info, reasonLabel)
 
         @SuppressLint("InlinedApi")
-        fun formatHistoricalExitStackTrace(info: HistoricalExitRecord): String {
-            val cleanTrace = BugReportSanitizer.sanitize(info.traceText).trim()
-            if (cleanTrace.isNotEmpty()) {
-                return cleanTrace.take(MAX_EXIT_TRACE_CHARS)
-            }
-            val statusPart =
-                if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-                    val sigName = posixSignalName(info.status)
-                    if (sigName != null) "${info.status} ($sigName)" else "${info.status}"
-                } else {
-                    "${info.status}"
-                }
-            val traceState = info.traceSource.ifBlank { "unavailable" }
-            return buildString {
-                appendLine("ApplicationExitInfo (traceInputStream: $traceState):")
-                appendLine("  reason: ${exitReasonName(info.reason)} (${info.reason})")
-                appendLine("  status: $statusPart")
-                if (info.importance > 0) {
-                    appendLine("  importance: ${processImportanceName(info.importance)} (${info.importance})")
-                }
-                appendLine("  process: ${BugReportSanitizer.sanitize(info.processName)}")
-                if (info.pid > 0) appendLine("  pid: ${info.pid}")
-                if (info.pssKb > 0L) appendLine("  pss: ${info.pssKb} KB")
-                if (info.rssKb > 0L) appendLine("  rss: ${info.rssKb} KB")
-                val desc = info.description?.trim()?.takeIf { it.isNotEmpty() }
-                if (desc != null) {
-                    appendLine("  description: ${BugReportSanitizer.sanitize(desc)}")
-                }
-                if (info.timestampMs > 0L) {
-                    appendLine("  exitTime: ${Instant.ofEpochMilli(info.timestampMs)}")
-                }
-            }.trim()
-        }
+        fun formatHistoricalExitStackTrace(info: HistoricalExitRecord): String = formatHistoricalExitStackTraceImpl(info)
 
         fun isRunningInTestEnvironment(): Boolean {
             if (Build.VERSION.SDK_INT == 0) return true
@@ -3513,72 +1778,17 @@ class AutoBugReporter(
 
         private fun isClassPresent(className: String): Boolean = runCatching { Class.forName(className, false, AutoBugReporter::class.java.classLoader) }.isSuccess
 
-        private const val UPLOAD_TIMEOUT_SECONDS: Long = 10L
-        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        internal const val UPLOAD_TIMEOUT_SECONDS: Long = 10L
+        internal val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun isValidEndpoint(
             raw: String,
             endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
-        ): Boolean {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
-            val uri = runCatching { EndpointPolicy.parseHttpUri(trimmed) }.getOrNull() ?: return false
-            val scheme = uri.scheme?.lowercase() ?: return false
-            val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
-            val schemeAllowed = when (scheme) {
-                "https" -> host.contains('.') || host.startsWith("[") || (endpointPolicy.allowsLocal && EndpointPolicy.isLoopbackHost(host))
-                "http" -> endpointPolicy.allowsLocal && EndpointPolicy.isLoopbackHost(host)
-                else -> false
-            }
-            if (!schemeAllowed) return false
-            return runCatching { endpointPolicy.validateHostLiteral(host) }.isSuccess
-        }
+        ): Boolean = isValidEndpointImpl(raw, endpointPolicy)
 
-        private data class NormalizedEndpoint(
-            val scheme: String,
-            val host: String,
-            val port: Int,
-            val path: String,
-            val query: String?,
-        )
+        fun isDefaultEndpoint(raw: String): Boolean = isDefaultEndpointImpl(raw)
 
-        private fun normalizeEndpointUri(raw: String): NormalizedEndpoint? {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
-            val uri = runCatching { URI(trimmed).normalize() }.getOrNull() ?: return null
-            if (uri.userInfo != null) return null
-            val scheme = uri.scheme?.lowercase() ?: return null
-            val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
-            val port =
-                when {
-                    uri.port != -1 -> uri.port
-                    scheme == "https" -> 443
-                    scheme == "http" -> 80
-                    else -> return null
-                }
-            val path =
-                (uri.rawPath ?: "").ifEmpty { "/" }.let {
-                    if (it.length > 1) it.trimEnd('/') else it
-                }
-            return NormalizedEndpoint(
-                scheme = scheme,
-                host = host,
-                port = port,
-                path = path,
-                query = uri.rawQuery,
-            )
-        }
-
-        fun isDefaultEndpoint(raw: String): Boolean {
-            val target = normalizeEndpointUri(raw) ?: return false
-            val defaultTarget = normalizeEndpointUri(DEFAULT_ENDPOINT) ?: return false
-            return target == defaultTarget
-        }
-
-        private fun isLoopbackEndpoint(raw: String): Boolean {
-            val host = runCatching { URI(raw.trim()).host?.lowercase() }.getOrNull() ?: return false
-            return EndpointPolicy.isLoopbackHost(host)
-        }
+        internal fun isLoopbackEndpoint(raw: String): Boolean = isLoopbackEndpointImpl(raw)
 
         tailrec fun Context.findActivity(): Activity? = when (this) {
             is Activity -> this

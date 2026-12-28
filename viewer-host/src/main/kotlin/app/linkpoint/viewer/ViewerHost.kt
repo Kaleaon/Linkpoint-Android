@@ -1742,6 +1742,7 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             val _ = recordCachedNotecardAsync(assetId)
         },
+        initialLocalMeshMaxTotalBytes = memoryBudgetProfile.localMeshCacheBytes,
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
         lslLocalIncludeReader = { folderUri, includeName -> lslFolders.readSafLslInclude(includeName, folderUri) }
@@ -5139,7 +5140,6 @@ class ViewerHost(
             updateLindenSession = effectiveGrid.kind != DestinationKind.LINKPOINT_WORLD,
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        val _ = drainPendingGridStoragePurgesLocked()
         return caches.activeGridKey() != previousCacheKey
     }
 
@@ -6747,6 +6747,7 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        drainPendingPurges: Boolean = updateLindenSession || worldSession.value == null,
         shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
@@ -6755,6 +6756,7 @@ class ViewerHost(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
                 clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
+                drainPendingPurges = drainPendingPurges,
             )
         }
     }
@@ -9998,6 +10000,7 @@ class ViewerHost(
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
         mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+        localMeshController.syncLocalMeshBudget(deviceTier)
     }
 
     private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
@@ -12428,7 +12431,6 @@ class ViewerHost(
         appSearchSyncController.resetCachedSnapshots()
         session.applyDeviceTier(newTier, syncLocalMeshBudget = false)
         localTextureController.syncStudioLocalAssetStoreBudget(newTier)
-        localMeshController.syncLocalMeshBudget(newTier)
         (assetHttp as? OkHttpViewerHttp)?.updateConcurrencyLimits(
             maxRequestsPerHost = if (newTier == DeviceTier.CONSTRAINED) {
                 ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -12480,6 +12482,7 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        localMeshController.syncLocalMeshBudget(newTier)
         mapTileLoader.updateCacheLimits(
             maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
             maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
@@ -13108,6 +13111,7 @@ class ViewerHost(
         val removed = existingCustomGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
             ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        requireCustomGridDeletionAllowed(cleanKey = cleanKey, removedCacheKey = removedCacheKey)
         val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
         val removingLabel = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_REMOVE_RUNNING), gridLabel)
         if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
@@ -13211,15 +13215,27 @@ class ViewerHost(
                                     removedCacheKey == caches.activeGridKey() ||
                                     removedCacheKey == activeGridCacheKey.value ||
                                     removedCacheKey == prefs.activeGridCacheKey
-                                if (isActiveCache) {
-                                    switchActiveGridCacheLocked(Grid.AGNI)
+                                val primaryActive = isPrimarySessionActiveOrReconnecting()
+                                val primaryUsesRemovedCache = primaryActive &&
+                                    (
+                                        removedCacheKey == caches.activeGridKey() ||
+                                            removedCacheKey == GridCacheKey.fromGrid(resolveActiveGrid())
+                                        )
+                                val companionUsesRemovedCache =
+                                    companionSessionManager.hasActiveOrReconnectingCacheKey(removedCacheKey)
+                                if ((isActiveCache && primaryActive) || primaryUsesRemovedCache || companionUsesRemovedCache) {
+                                    prefs.addPendingGridStoragePurge(removedCacheKey)
+                                } else {
+                                    if (isActiveCache) {
+                                        switchActiveGridCacheLocked(Grid.AGNI)
+                                    }
+                                    purgeUnusedGridStorageLocked(
+                                        gridCacheKey = removedCacheKey,
+                                        exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                        legacyGridKey = cleanKey,
+                                        clearDiskCache = { caches.clearGrid(removedCacheKey) },
+                                    )
                                 }
-                                purgeUnusedGridStorageLocked(
-                                    gridCacheKey = removedCacheKey,
-                                    exclusiveScopesToPurge = exclusiveScopesToPurge,
-                                    legacyGridKey = cleanKey,
-                                    clearDiskCache = { caches.clearGrid(removedCacheKey) },
-                                )
                             }
                             publishCacheOverview(caches.overview())
                         }
@@ -13886,7 +13902,8 @@ class ViewerHost(
         if (aggressive && (!_worldTabActive.value || !appInForeground.value)) {
             _releaseParkedWorldSignal.value += 1L
         }
-        streamingCache.clearMemoryCache()
+        evictAllHttpIdleConnections()
+        streamingCache.trimMemory(tier)
         mapTileLoader.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
@@ -13941,6 +13958,9 @@ class ViewerHost(
         chatIntelligenceController.trimMemory(tier)
         voiceLiveCaptions.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        if (updatesDelegate.isInitialized()) {
+            updatesDelegate.value.trimMemory(tier)
+        }
         companionSessionManager.trimMemory(tier)
         uiSounds.trimMemory(aggressive = aggressive)
         meshes.clearPhysicsGeometryCache()

@@ -166,6 +166,7 @@ class ViewerSession(
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
     internal val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
     internal val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
+    initialLocalMeshMaxTotalBytes: Long? = null,
 ) {
     @Volatile
     var deviceTier: DeviceTier = deviceTier
@@ -1323,7 +1324,10 @@ class ViewerSession(
         onClearedBomSlots = { scene.notifyAppearanceRevision() },
     )
 
-    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(deviceTier) { restoreLocalMeshObjects(it) }
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(
+        deviceTier = deviceTier,
+        maxTotalBytesCap = initialLocalMeshMaxTotalBytes,
+    ) { restoreLocalMeshObjects(it) }
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
