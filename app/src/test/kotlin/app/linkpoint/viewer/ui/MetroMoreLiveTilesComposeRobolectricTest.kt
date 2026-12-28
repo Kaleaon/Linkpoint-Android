@@ -304,8 +304,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             }
         }
 
-        // SYSTEM_AND_ACCOUNT starts expanded in 4-column Metro tiles and can be collapsed and re-expanded.
+        // SYSTEM_AND_ACCOUNT starts collapsed by default and can be expanded into 4-column Metro tiles and re-collapsed.
         val sysToggle = "more_section_toggle_system_and_account"
+        composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
+        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
         val sysFirstRowTags = listOf(
             "more_item_settings",
@@ -327,10 +331,6 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_settings").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag(sysToggle).assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_settings"))
-        val _ = composeRule.onNodeWithTag("more_item_settings").assertIsDisplayed()
     }
 
     @Test
@@ -350,9 +350,14 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // SYSTEM_AND_ACCOUNT starts expanded. On 1024dp tablet width (4 columns),
+        // Expand SYSTEM_AND_ACCOUNT (collapsed by default). On 1024dp tablet width (4 columns),
         // GRID_CONSOLE, MCP_AGENT, HELP_GRID_STATUS (with subtitles), and
         // DEVELOPER_SETTINGS (blank subtitle) share the second row of SYSTEM_AND_ACCOUNT.
+        val _ = composeRule
+            .onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_developer_settings"))
         val gridConsoleBounds = composeRule.onNodeWithTag("more_item_grid_console")
             .assertIsDisplayed()
@@ -520,6 +525,11 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 .assertTextEquals("2")
 
             // Live CACHE telemetry: formatted enforced global byte usage (grids + shared external storage).
+            val _ = composeRule
+                .onNodeWithTag("more_menu_list")
+                .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+            val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_cache"))
             val _ = composeRule.onNodeWithTag("more_item_cache")
                 .assertIsDisplayed()

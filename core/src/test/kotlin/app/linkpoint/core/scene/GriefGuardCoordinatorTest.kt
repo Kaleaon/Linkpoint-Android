@@ -687,4 +687,107 @@ class GriefGuardCoordinatorTest {
         assertTrue(store.state.value.isPermanent(permSpammer))
         assertEquals(0, coordinator.state.value.activeIncidentCount)
     }
+
+    @Test
+    fun visualStrobeQuarantinesOffendingObjectRespectsSelfAndHudAndUndoMarksSessionExempt() {
+        var nowMs = 90_000L
+        val selfId = UUID.randomUUID()
+        val strobeObjId = UUID.randomUUID()
+        val strobeOwnerId = UUID.randomUUID()
+        val hudObjId = UUID.randomUUID()
+        val store = AssetBlacklistStore()
+        val coordinator = GriefGuardCoordinator(
+            blacklistStore = store,
+            clock = { nowMs },
+            selfAvatarIdProvider = { selfId },
+            regionNameProvider = { "Neon Club" },
+            nameResolver = { if (it == strobeOwnerId) "Strobe Griefer" else null },
+        )
+
+        // Never quarantine self avatar or worn local HUD.
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = selfId,
+                ownerId = selfId,
+                flashHz = 12f,
+                isLocalHud = false,
+                isSelfAttachment = false,
+            ),
+        )
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = hudObjId,
+                ownerId = selfId,
+                flashHz = 12f,
+                isLocalHud = true,
+                isSelfAttachment = true,
+            ),
+        )
+        assertTrue(store.state.value.isEmpty)
+
+        // Below threshold (<= 3 Hz) never quarantines.
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = strobeObjId,
+                ownerId = strobeOwnerId,
+                flashHz = 2.5f,
+                objectName = "Slow Sign",
+            ),
+        )
+        nowMs += 1_500L
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = strobeObjId,
+                ownerId = strobeOwnerId,
+                flashHz = 2.5f,
+                objectName = "Slow Sign",
+            ),
+        )
+        assertFalse(store.isBlacklisted(strobeObjId))
+
+        // First high-rate observation starts streak without immediate quarantine.
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = strobeObjId,
+                ownerId = strobeOwnerId,
+                flashHz = 9.5f,
+                objectName = "Strobe Cube",
+                position = Vec3(64f, 64f, 22f),
+            ),
+        )
+        assertFalse(store.isBlacklisted(strobeObjId))
+
+        // Sustained > 3 Hz within windowMs triggers temporary quarantine.
+        nowMs += coordinator.config.visualStrobeSustainedDurationMs + 100L
+        val incident = coordinator.recordVisualStrobe(
+            objectId = strobeObjId,
+            ownerId = strobeOwnerId,
+            flashHz = 9.5f,
+            objectName = "Strobe Cube",
+            position = Vec3(64f, 64f, 22f),
+        )
+        assertNotNull(incident)
+        assertEquals(GriefGuardAnomalyKind.VISUAL_STROBE, incident!!.reason)
+        val detail = incident.detail as GriefGuardIncidentDetail.VisualStrobe
+        assertEquals(9.5f, detail.flashHz, 1e-4f)
+        assertTrue(detail.sustainedMs >= coordinator.config.visualStrobeSustainedDurationMs)
+        assertEquals(strobeObjId, incident.targetId)
+        assertEquals("Strobe Griefer", incident.offenderName)
+        assertTrue(store.state.value.isTemporary(strobeObjId))
+        assertFalse(store.state.value.isPermanent(strobeObjId))
+
+        // Undo / Restore unblocks and marks session-exempt so subsequent strobe frames do not re-quarantine.
+        assertTrue(coordinator.restoreIncident(strobeObjId))
+        assertFalse(store.isBlacklisted(strobeObjId))
+        nowMs += 2_000L
+        assertNull(
+            coordinator.recordVisualStrobe(
+                objectId = strobeObjId,
+                ownerId = strobeOwnerId,
+                flashHz = 12f,
+                objectName = "Strobe Cube",
+            ),
+        )
+        assertFalse(store.isBlacklisted(strobeObjId))
+    }
 }

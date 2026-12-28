@@ -24,6 +24,22 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noMockGridUnitTestsIntroduceRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("mockgrid")
+        val baselineFile =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val errors = WallClockPollingScanner.verifyRealDispatcherBaseline("mockgrid", testRoot, baselineFile)
+
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :mockgrid unit tests:\n" +
+                errors.joinToString("\n\n"),
+            errors.isEmpty(),
+        )
+    }
+
+    @Test
     fun scannerRejectsAllPollingFormsAndTightNanoTimeBenchmarksInMockGridModule() {
         val sample =
             """

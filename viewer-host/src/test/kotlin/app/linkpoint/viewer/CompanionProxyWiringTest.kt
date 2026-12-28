@@ -2,7 +2,9 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
@@ -28,11 +30,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -75,6 +77,7 @@ class CompanionProxyWiringTest {
     @Test
     fun createHeadlessCompanionSessionForwardsSocks5ProxyProviderToCircuitUdpAssociate() = runBlocking {
         val associationsCreated = AtomicInteger(0)
+        val associationSignal = TestSignal()
         val observedUsers = CopyOnWriteArrayList<String>()
         val udpRelays = CopyOnWriteArrayList<DatagramSocket>()
         val socksTcpServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
@@ -126,6 +129,7 @@ class CompanionProxyWiringTest {
                         val relaySocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
                         val _ = udpRelays.add(relaySocket)
                         val _ = associationsCreated.incrementAndGet()
+                        associationSignal.signal()
                         val port = relaySocket.localPort
                         out.write(
                             byteArrayOf(
@@ -210,10 +214,8 @@ class CompanionProxyWiringTest {
             val connectJob = sessionScope.launch {
                 val _ = runCatching { session.connect(loginResult, grid = Grid.LOCAL) }
             }
-            withTimeout(5_000L) {
-                while (associationsCreated.get() < 1) {
-                    delay(20L)
-                }
+            associationSignal.awaitCondition(timeoutMs = 5_000L) {
+                associationsCreated.get() >= 1
             }
             assertEquals(1, associationsCreated.get())
             assertEquals(listOf("companion"), observedUsers.toList())
@@ -704,6 +706,7 @@ class CompanionProxyWiringTest {
     @Test
     fun viewerHostLoginAwaitsCompanionDisconnectBeforeCallingLoginClient() = runBlocking {
         val loginRequestsReceived = AtomicInteger(0)
+        val loginRequestSignal = TestSignal()
         val loginServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val loginServerThread = thread(isDaemon = true, name = "test-primary-login-order") {
             while (!loginServer.isClosed) {
@@ -714,6 +717,7 @@ class CompanionProxyWiringTest {
                 }
                 client.use { sock ->
                     val _ = loginRequestsReceived.incrementAndGet()
+                    loginRequestSignal.signal()
                     val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
                     while (true) {
                         val line = reader.readLine() ?: break
@@ -776,10 +780,8 @@ class CompanionProxyWiringTest {
             assertTrue("Expected Started, got $startResult", startResult is CompanionStartResult.Started)
             val companionSession = requireNotNull(host.companionSessionManager.sessionFor(expectedScope))
             // Wait for the companion's initial unreachable login attempt to settle, then simulate a live session.
-            withTimeout(5_000L) {
-                while (host.companionSessionManager.companionAlts.value.firstOrNull { it.accountScope == expectedScope }?.connectionState != ConnectionState.DISCONNECTED) {
-                    delay(20L)
-                }
+            val _ = host.companionSessionManager.companionAlts.awaitState(timeoutMs = 5_000L) { alts ->
+                alts.firstOrNull { it.accountScope == expectedScope }?.connectionState == ConnectionState.DISCONNECTED
             }
             setSessionFlow(companionSession, "_state", ConnectionState.CONNECTED)
 
@@ -794,14 +796,15 @@ class CompanionProxyWiringTest {
             )
 
             // Wait until loginJob enters companionSession.logout() and suspends on logoutDone.
+            val _ = companionSession.state.awaitState(timeoutMs = 5_000L) { it == ConnectionState.LOGGING_OUT }
             withTimeout(5_000L) {
-                while (companionSession.state.value != ConnectionState.LOGGING_OUT || readSessionLogoutDone(companionSession) == null) {
-                    delay(20L)
+                while (readSessionLogoutDone(companionSession) == null) {
+                    yield()
                 }
             }
             assertFalse(host.companionSessionManager.isMonitoring(expectedScope))
             assertEquals(0, loginRequestsReceived.get())
-            delay(150L)
+            repeat(8) { yield() }
             assertEquals(
                 "LoginClient.login must not start until disconnectCompanion finishes logout",
                 0,
@@ -810,10 +813,8 @@ class CompanionProxyWiringTest {
 
             // Release the companion logout handshake and verify primary login proceeds immediately.
             val _ = requireNotNull(readSessionLogoutDone(companionSession)).complete(Unit)
-            withTimeout(5_000L) {
-                while (loginRequestsReceived.get() < 1) {
-                    delay(20L)
-                }
+            loginRequestSignal.awaitCondition(timeoutMs = 5_000L) {
+                loginRequestsReceived.get() >= 1
             }
             assertEquals(1, loginRequestsReceived.get())
             assertEquals(ConnectionState.DISCONNECTED, companionSession.state.value)

@@ -46,6 +46,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -131,6 +132,7 @@ internal fun PipBoyInventoryCommandBar(
     onRecentWindowChange: (RecentTimeWindow) -> Unit,
     onToggleDemosOnly: () -> Unit,
     onRequestDemoTrash: (InventoryActionLogic.DemoTrashPlan) -> Unit,
+    onOpenWishlist: () -> Unit = { host.openShoppingWishlist() },
     onOpenFilterSheet: () -> Unit,
     onClearSearchAndFilters: () -> Unit,
     onFolderActionsMenuExpandedChange: (Boolean) -> Unit,
@@ -511,6 +513,17 @@ internal fun PipBoyInventoryCommandBar(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_demo_filter_chip"),
+                    )
+                    ThemedChip(
+                        selected = false,
+                        enabled = !mutationBusy,
+                        onClick = onOpenWishlist,
+                        label = { Text(stringResource(R.string.commerce_wishlist_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(LinkpointIcons.World.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        shape = look.badgeShape,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_demo_wishlist_chip"),
                     )
                 }
                 if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
