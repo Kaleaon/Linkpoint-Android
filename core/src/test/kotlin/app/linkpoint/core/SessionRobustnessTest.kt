@@ -23,10 +23,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -79,7 +76,7 @@ class SessionRobustnessTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     // ---- handshakes that never finish -------------------------------------------------------
 

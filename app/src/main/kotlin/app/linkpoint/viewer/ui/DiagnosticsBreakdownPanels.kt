@@ -51,9 +51,14 @@ internal fun DiagnosticsTelemetryBreakdownSection(
 
     val layoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = layoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
+        val useTwoColumn = layoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
         if (useTwoColumn) {
             Row(
                 modifier = Modifier

@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.voice
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import app.linkpoint.core.voice.IceServerConfig
+import app.linkpoint.core.voice.LocalMicMeterState
 import app.linkpoint.core.voice.VoiceCandidate
 import app.linkpoint.core.voice.VoiceDataChannel
 import app.linkpoint.core.voice.VoiceDataChannelListener
@@ -61,12 +66,32 @@ fun interface VoiceRemoteAudioSink {
  * - Safe listen-only operation when `RECORD_AUDIO` has not yet been granted
  * - Idempotent native resource disposal
  */
-class AndroidWebRtcVoiceEngine(
+class AndroidWebRtcVoiceEngine internal constructor(
     private val context: Context,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val onAudioModeChanged: () -> Unit = {},
     defaultHandheldSpeaker: Boolean = false,
+    private val standaloneMicCaptureFactory: (
+        onPcm16Le: (ByteArray, Int) -> Unit,
+    ) -> StandaloneMicCheckCapture = { onPcm ->
+        AndroidAudioRecordMicCheckCapture(onPcm)
+    },
+    private val micMeterProcessor: LocalMicGainAndMeterProcessor = LocalMicGainAndMeterProcessor(),
 ) : VoiceEngine {
+
+    constructor(
+        context: Context,
+        audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+        onAudioModeChanged: () -> Unit = {},
+        defaultHandheldSpeaker: Boolean = false,
+    ) : this(
+        context = context,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = onAudioModeChanged,
+        defaultHandheldSpeaker = defaultHandheldSpeaker,
+        standaloneMicCaptureFactory = { onPcm -> AndroidAudioRecordMicCheckCapture(onPcm) },
+        micMeterProcessor = LocalMicGainAndMeterProcessor(),
+    )
 
     private val appContext = context.applicationContext
 
@@ -84,6 +109,11 @@ class AndroidWebRtcVoiceEngine(
     @Volatile private var remoteAudioSink: VoiceRemoteAudioSink? = null
     private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
+    private val micCheckLock = Any()
+
+    @Volatile private var micCheckActive: Boolean = false
+    private var standaloneMicCapture: StandaloneMicCheckCapture? = null
+    private var standaloneMicLease: VoiceAudioLease? = null
     private val audioLeaseManager = VoiceAudioLeaseManager(
         appContext = appContext,
         coordinator = audioFocusCoordinator,
@@ -91,6 +121,9 @@ class AndroidWebRtcVoiceEngine(
         onAudioModeChanged = onAudioModeChanged,
         defaultHandheldSpeaker = defaultHandheldSpeaker,
     )
+
+    override val localMicMeter: StateFlow<LocalMicMeterState>
+        get() = micMeterProcessor.state
 
     /** Live stream of available voice output devices and the active communication route. */
     val audioRoutingState: StateFlow<VoiceAudioRoutingState>
@@ -183,6 +216,20 @@ class AndroidWebRtcVoiceEngine(
             val adm = JavaAudioDeviceModule.builder(appContext)
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
+                .setSamplesReadyCallback { audioSamples ->
+                    val data = audioSamples.data ?: return@setSamplesReadyCallback
+                    val tuning = micCheckActive
+                    val anyUnmutedPeer = hasAnyUnmutedPeer()
+                    val nativeApm = apmFactory?.isNativeActive == true
+                    micMeterProcessor.processPcm16Le(
+                        pcmBytes = data,
+                        byteLength = data.size,
+                        micGain = processing.clampedMicGain(),
+                        applyGainInPlace = !nativeApm,
+                        muted = !anyUnmutedPeer,
+                        tuningActive = tuning,
+                    )
+                }
                 .createAudioDeviceModule()
             synchronized(admLock) {
                 audioDeviceModule = adm
@@ -212,7 +259,100 @@ class AndroidWebRtcVoiceEngine(
         }
     }
 
+    override fun startMicCheck(): Boolean {
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
+        synchronized(micCheckLock) {
+            if (activePeers.isNotEmpty()) {
+                // Non-disruptive in-call Mic Check: tap existing WebRTC capture without
+                // renegotiating or dropping the peer connection or altering mute state.
+                micCheckActive = true
+                micMeterProcessor.setMode(tuningActive = true, capturing = true)
+                return true
+            }
+            if (standaloneMicCapture != null) {
+                micCheckActive = true
+                micMeterProcessor.setMode(tuningActive = true, capturing = true)
+                return true
+            }
+            val lease = audioLeaseManager.acquireLease(
+                onFocusSuspended = { stopMicCheck() },
+                onFocusRestored = {},
+                onFocusLostPermanently = { stopMicCheck() },
+            )
+            if (!lease.isAcquired || lease.isFocusMuted) {
+                val _ = runCatching { lease.release() }
+                micCheckActive = false
+                micMeterProcessor.reset()
+                return false
+            }
+            val capture = standaloneMicCaptureFactory { pcmBytes, byteLength ->
+                micMeterProcessor.processPcm16Le(
+                    pcmBytes = pcmBytes,
+                    byteLength = byteLength,
+                    micGain = processing.clampedMicGain(),
+                    applyGainInPlace = true,
+                    muted = false,
+                    tuningActive = true,
+                )
+            }
+            if (!capture.start()) {
+                val _ = runCatching { capture.stop() }
+                val _ = runCatching { lease.release() }
+                micCheckActive = false
+                micMeterProcessor.reset()
+                return false
+            }
+            standaloneMicLease = lease
+            standaloneMicCapture = capture
+            micCheckActive = true
+            micMeterProcessor.setMode(tuningActive = true, capturing = true)
+            return true
+        }
+    }
+
+    override fun stopMicCheck() {
+        val captureToStop: StandaloneMicCheckCapture?
+        val leaseToRelease: VoiceAudioLease?
+        synchronized(micCheckLock) {
+            micCheckActive = false
+            captureToStop = standaloneMicCapture
+            standaloneMicCapture = null
+            leaseToRelease = standaloneMicLease
+            standaloneMicLease = null
+        }
+        val _ = runCatching { captureToStop?.stop() }
+        val _ = runCatching { leaseToRelease?.release() }
+        if (activePeers.isNotEmpty() && hasAnyUnmutedPeer()) {
+            micMeterProcessor.setMode(tuningActive = false, capturing = true)
+        } else {
+            micMeterProcessor.reset()
+        }
+    }
+
+    private fun stopStandaloneMicCheckBeforeCall() {
+        val captureToStop: StandaloneMicCheckCapture?
+        val leaseToRelease: VoiceAudioLease?
+        synchronized(micCheckLock) {
+            captureToStop = standaloneMicCapture
+            standaloneMicCapture = null
+            leaseToRelease = standaloneMicLease
+            standaloneMicLease = null
+        }
+        val _ = runCatching { captureToStop?.stop() }
+        val _ = runCatching { leaseToRelease?.release() }
+    }
+
+    private fun hasAnyUnmutedPeer(): Boolean {
+        for (peer in activePeers) {
+            if (peer.isEffectivelyUnmuted) return true
+        }
+        return false
+    }
+
     override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
+        stopStandaloneMicCheckBeforeCall()
         val rtcConfig = buildRtcConfig(iceServers)
         return synchronized(this) {
             val f = ensureFactory()
@@ -225,7 +365,13 @@ class AndroidWebRtcVoiceEngine(
                 audioLeaseManager = audioLeaseManager,
                 remoteAudioTapEnabledProvider = { remoteAudioTapEnabled },
                 remoteAudioSinkProvider = { remoteAudioSink },
-                onClosed = { activePeers.remove(peer) },
+                onClosed = {
+                    val _ = activePeers.remove(peer)
+                    if (activePeers.isEmpty() && standaloneMicCapture == null) {
+                        micCheckActive = false
+                        micMeterProcessor.reset()
+                    }
+                },
             )
             activePeers.add(peer)
             peer
@@ -234,6 +380,7 @@ class AndroidWebRtcVoiceEngine(
 
     fun release() {
         setRemoteAudioTap(false, null)
+        stopMicCheck()
         synchronized(this) {
             val peersToClose = activePeers.toList()
             activePeers.clear()
@@ -260,6 +407,113 @@ class AndroidWebRtcVoiceEngine(
             }
         }
         val _ = runCatching { audioLeaseManager.releaseAll() }
+    }
+}
+
+/** Capture-only standalone Mic Check handle used when no WebRTC voice call is active. */
+internal interface StandaloneMicCheckCapture {
+    fun start(): Boolean
+    fun stop()
+}
+
+/**
+ * Capture-only `AudioRecord` loop for standalone Mic Check tuning mode.
+ * Pre-allocates a single PCM16 buffer before starting so the capture loop is allocation-free,
+ * and never plays audio back to the device speaker (no acoustic feedback loop).
+ */
+private class AndroidAudioRecordMicCheckCapture(
+    private val onPcm16Le: (ByteArray, Int) -> Unit,
+) : StandaloneMicCheckCapture {
+    private val running = AtomicBoolean(false)
+    private val lock = Any()
+    private var audioRecord: AudioRecord? = null
+    private var workerThread: Thread? = null
+
+    @SuppressLint("MissingPermission")
+    override fun start(): Boolean {
+        synchronized(lock) {
+            if (running.get()) return true
+            val minBuffer = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE_HZ,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            )
+            if (minBuffer <= 0) return false
+            val bufferSizeBytes = maxOf(minBuffer, FRAME_BUFFER_BYTES)
+            val record = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    SAMPLE_RATE_HZ,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSizeBytes,
+                )
+            } catch (_: Exception) {
+                return false
+            }
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                val _ = runCatching { record.release() }
+                return false
+            }
+            try {
+                record.startRecording()
+            } catch (_: Exception) {
+                val _ = runCatching { record.release() }
+                return false
+            }
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                val _ = runCatching { record.stop() }
+                val _ = runCatching { record.release() }
+                return false
+            }
+            running.set(true)
+            audioRecord = record
+            val reusableBuffer = ByteArray(FRAME_BUFFER_BYTES)
+            val thread = Thread(
+                {
+                    while (running.get()) {
+                        val read = try {
+                            record.read(reusableBuffer, 0, reusableBuffer.size)
+                        } catch (_: Exception) {
+                            -1
+                        }
+                        if (read > 0) {
+                            val _ = runCatching { onPcm16Le(reusableBuffer, read) }
+                        } else if (read < 0) {
+                            break
+                        }
+                    }
+                },
+                "linkpoint-mic-check",
+            ).apply {
+                isDaemon = true
+            }
+            workerThread = thread
+            thread.start()
+            return true
+        }
+    }
+
+    override fun stop() {
+        val recordToRelease: AudioRecord?
+        val threadToJoin: Thread?
+        synchronized(lock) {
+            running.set(false)
+            recordToRelease = audioRecord
+            audioRecord = null
+            threadToJoin = workerThread
+            workerThread = null
+        }
+        val _ = runCatching { recordToRelease?.stop() }
+        val _ = runCatching { threadToJoin?.join(250L) }
+        val _ = runCatching { recordToRelease?.release() }
+    }
+
+    private companion object {
+        const val SAMPLE_RATE_HZ: Int = 16_000
+
+        // 50 ms mono PCM16 = 800 samples = 1600 bytes.
+        const val FRAME_BUFFER_BYTES: Int = 1600
     }
 }
 
@@ -529,6 +783,9 @@ private class AndroidPeerConnection(
     private val audioLease: VoiceAudioLease
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
+
+    val isEffectivelyUnmuted: Boolean
+        get() = !closed.get() && effectiveMicrophoneEnabled()
 
     private fun hasRecordAudioPermission(): Boolean = appContext.checkSelfPermission(
         Manifest.permission.RECORD_AUDIO,

@@ -35,10 +35,16 @@ data class RegionExperiencesLists(
     val blocked: List<UUID> = emptyList(),
 )
 
+/** Parsed `GetMetadata` capability response for a task script's Experience binding. */
+data class TaskScriptMetadata(
+    val experienceId: UUID? = null,
+)
+
 /**
  * Pure LLSD parsers and encoders for Second Life Experience `EventQueueGet` events
  * (`ExperienceMessage`) and HTTP capabilities (`GetExperiences`, `AgentExperiences`,
- * `GetExperienceInfo`, `ExperiencePreferences`, `RegionExperiences`, `FindExperienceByName`).
+ * `GetExperienceInfo`, `ExperiencePreferences`, `RegionExperiences`, `FindExperienceByName`,
+ * `GetCreatorExperiences`, `GetMetadata`).
  */
 object ExperienceProtocol {
 
@@ -336,6 +342,44 @@ object ExperienceProtocol {
      * of [ExperienceSummary] records.
      */
     fun parseFindExperienceByName(raw: Any?): List<ExperienceSummary> = parseExperienceSummaries(raw, requestedExperienceIds = null)
+
+    /**
+     * Parses a `GetCreatorExperiences` LLSD response (`{"experience_ids": [...]}`) into a
+     * deduplicated list of non-nil authorized creator Experience UUIDs. Returns `null` when
+     * [raw] is not a valid LLSD map.
+     */
+    fun parseCreatorExperiences(raw: Any?): List<UUID>? {
+        val rootMap = raw.asLlsdMap() ?: return null
+        return parseUuidList(rootMap["experience_ids"], rootMap["experiences"])
+    }
+
+    /**
+     * Encodes the LLSD XML payload for `GetMetadata` HTTP POST requests querying task script
+     * metadata fields: `{"object-id": objectId, "item-id": itemId, "fields": ["experience"]}`.
+     */
+    fun encodeGetMetadataPayload(
+        objectId: UUID,
+        itemId: UUID,
+        fields: List<String> = listOf("experience"),
+    ): ByteArray {
+        val payload = linkedMapOf<String, Any>(
+            "object-id" to objectId,
+            "item-id" to itemId,
+            "fields" to fields,
+        )
+        return Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Parses a `GetMetadata` LLSD response (`{"experience": <uuid>}`) into [TaskScriptMetadata].
+     * Returns `null` when [raw] is not a valid LLSD map; returns `TaskScriptMetadata(null)` when
+     * the script has no bound Experience or carries a nil UUID.
+     */
+    fun parseTaskScriptMetadata(raw: Any?): TaskScriptMetadata? {
+        val rootMap = raw.asLlsdMap() ?: return null
+        val experienceId = parseUuid(rootMap["experience"])
+        return TaskScriptMetadata(experienceId = experienceId)
+    }
 
     private fun sanitizeUuidList(uuids: Collection<UUID>): List<UUID> {
         val unique = LinkedHashSet<UUID>()

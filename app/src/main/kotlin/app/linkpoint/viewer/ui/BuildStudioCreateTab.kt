@@ -3,9 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,8 +23,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 
@@ -37,6 +34,7 @@ internal fun BuildStudioCreateTab(
     selectedObject: SimObject?,
     isConnected: Boolean = backend.canMutate,
     rlvaAllowsRez: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
     multiSelectEnabled: Boolean,
     canLink: Boolean,
     effectiveSelectedIds: List<Long>,
@@ -52,6 +50,8 @@ internal fun BuildStudioCreateTab(
     onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
     defaultCreationPermissions: DefaultCreationPermissions? = null,
     onUpdateDefaultCreationPermissions: (((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit)? = null,
+    foliageSelection: FoliageRezzerSelectionState = remember { FoliageRezzerSelectionState() },
+    selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -72,9 +72,9 @@ internal fun BuildStudioCreateTab(
     ) {
         for (preset in PrimPreset.entries) {
             val presetLabel = stringResource(preset.labelRes())
-            ThemedHudChip(
+            ThemedChip(
                 label = presetLabel,
-                icon = Icons.Filled.AddBox,
+                icon = LinkpointIcons.Action.AddBox,
                 enabled = canRez,
                 onClick = {
                     if (backend.rezPrim(preset, onError = { onStatus(it, true) })) {
@@ -94,9 +94,9 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_here),
-                icon = Icons.Filled.AddBox,
+                icon = LinkpointIcons.Action.AddBox,
                 enabled = !isConnected || rlvaAllowsRez,
                 onClick = onOpenRezStudioPlan,
                 modifier = Modifier
@@ -104,7 +104,7 @@ internal fun BuildStudioCreateTab(
                     .testTag("build_rez_studio_plan_here"),
             )
             if (isConnected) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.world_build_import_oxp_linkset),
                     icon = LinkpointIcons.Inventory.Archive,
                     enabled = rlvaAllowsRez,
@@ -120,7 +120,7 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_queue_offline_button),
                 icon = LinkpointIcons.Action.UploadFile,
                 enabled = canQueueOfflineBuild,
@@ -132,14 +132,21 @@ internal fun BuildStudioCreateTab(
         }
     }
     ThemedHorizontalDivider()
+    BuildStudioFoliageSection(
+        backend = backend,
+        canRez = canRez,
+        selection = foliageSelection,
+        onStatus = onStatus,
+    )
+    ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.world_build_studio_multi_select),
-            icon = Icons.Filled.SelectAll,
+            icon = LinkpointIcons.Action.SelectAll,
             checked = multiSelectEnabled,
             onClick = {
                 val next = !multiSelectEnabled
@@ -157,8 +164,28 @@ internal fun BuildStudioCreateTab(
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
         )
+        ThemedChip(
+            label = stringResource(R.string.world_build_studio_box_select),
+            icon = LinkpointIcons.Action.SelectChecked,
+            checked = selectionModes.boxSelectEnabled,
+            onClick = {
+                val next = !selectionModes.boxSelectEnabled
+                selectionModes.onToggleBoxSelect(next)
+                onStatus(
+                    resources.getString(
+                        if (next) {
+                            R.string.world_build_studio_status_box_select_on
+                        } else {
+                            R.string.world_build_studio_status_box_select_off
+                        },
+                    ),
+                    false,
+                )
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_box_select_toggle"),
+        )
         if (gridSettings != null && onUpdateGridSettings != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_filter_my_objects_chip),
                 icon = LinkpointIcons.Avatar.Profile,
                 checked = gridSettings.selectOwnedOnly,
@@ -169,7 +196,7 @@ internal fun BuildStudioCreateTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_filter_owned_only_chip"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_filter_movable_chip),
                 icon = LinkpointIcons.Action.MoveObject,
                 checked = gridSettings.selectMovableOnly,
@@ -184,7 +211,7 @@ internal fun BuildStudioCreateTab(
                 value = BuildGridSettings.sanitizeMaxSelectDistance(gridSettings.maxSelectDistanceMeters).toDouble(),
                 maxDecimals = 0,
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = if (gridSettings.limitSelectDistance) {
                     stringResource(R.string.world_build_studio_filter_limit_distance_on_chip, maxDistFormatted)
                 } else {
@@ -201,7 +228,7 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_default_perms_chip),
                 icon = LinkpointIcons.System.PermissionsShield,
                 onClick = { showDefaultPermissionsDialog = true },
@@ -211,11 +238,11 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (canLink) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_link),
                 icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.linkObjects(effectiveSelectedIds, onError = { onStatus(it, true) })) {
                         onLinkSelected()
@@ -234,7 +261,7 @@ internal fun BuildStudioCreateTab(
             )
         }
         if (effectiveSelectedIds.size > 1) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_clear_selection),
                 icon = LinkpointIcons.Action.Refresh,
                 onClick = {
@@ -268,21 +295,43 @@ internal fun BuildStudioCreateTab(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_selection),
+                icon = LinkpointIcons.Action.Copy,
+                checked = selectionModes.copySelectionEnabled,
+                enabled = canRez,
+                onClick = {
+                    val next = !selectionModes.copySelectionEnabled
+                    selectionModes.onToggleCopySelection(next)
+                    onStatus(
+                        resources.getString(
+                            if (next) {
+                                R.string.world_build_studio_status_copy_selection_on
+                            } else {
+                                R.string.world_build_studio_status_copy_selection_off
+                            },
+                        ),
+                        false,
+                    )
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_selection_toggle"),
+            )
+            ThemedChip(
                 label = stringResource(R.string.automation_duplicate_button),
                 icon = LinkpointIcons.Action.Copy,
                 enabled = canRez,
                 onClick = {
-                    if (backend.duplicateObject(selectedObject.localId, onError = { onStatus(it, true) })) {
+                    val targetIds = effectiveSelectedIds.ifEmpty { listOf(selectedObject.localId) }
+                    if (backend.duplicateObjects(targetIds, onError = { onStatus(it, true) })) {
                         onStatus(resources.getString(R.string.world_build_studio_status_duplicated_object), false)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_duplicate"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_build_studio_delink),
                 icon = LinkpointIcons.Action.Unlink,
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {
                         onStatus(resources.getString(R.string.world_build_studio_status_delink_requested), false)
@@ -290,13 +339,45 @@ internal fun BuildStudioCreateTab(
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delink"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.world_places_action_delete),
                 icon = LinkpointIcons.Action.Trash,
                 accent = cs.error,
                 enabled = isConnected,
                 onClick = onRequestDelete,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_delete"),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_keep_tool),
+                checked = selectionModes.copySelectionKeepTool,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionKeepTool(!selectionModes.copySelectionKeepTool)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_keep_tool_toggle"),
+            )
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_center),
+                checked = selectionModes.copySelectionCenterCopy,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionCenterCopy(!selectionModes.copySelectionCenterCopy)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_center_toggle"),
+            )
+            ThemedChip(
+                label = stringResource(R.string.world_build_studio_copy_rotate),
+                checked = selectionModes.copySelectionRotateCopy,
+                enabled = canRez,
+                onClick = {
+                    selectionModes.onToggleCopySelectionRotateCopy(!selectionModes.copySelectionRotateCopy)
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_copy_rotate_toggle"),
             )
         }
     }

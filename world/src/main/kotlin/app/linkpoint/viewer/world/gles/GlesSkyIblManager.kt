@@ -328,9 +328,14 @@ internal object GlesCubemapPacker {
 internal fun shouldAllowGlesDynamicSkyIblRebuild(
     dynamicSkyIbl: Boolean,
     batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
     budgetAllowsDynamicIblRebuilds: Boolean,
     isGpuOverloaded: Boolean,
-): Boolean = dynamicSkyIbl && !batterySaverEnabled && budgetAllowsDynamicIblRebuilds && !isGpuOverloaded
+): Boolean = dynamicSkyIbl &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    budgetAllowsDynamicIblRebuilds &&
+    !isGpuOverloaded
 
 /**
  * Thin GL operations adapter for [GlesSkyIblManager], defaulting to [GLES20]/[GLES30] on device
@@ -574,6 +579,7 @@ internal class GlesSkyIblWorker(
         val exec = acquireExecutorForTask() ?: return false
         val gen = generation.incrementAndGet()
         val sizeForBuild = targetCubemapSize
+        val lookupGeneration = DynamicCubemap.captureLookupGeneration()
         requestedFingerprint = fingerprint
         pending.set(null)
         try {
@@ -594,7 +600,7 @@ internal class GlesSkyIblWorker(
                                 DynamicCubemap.Scratch(size = sizeForBuild, level0Only = false)
                             }
                             workerScratch = scratch
-                            DynamicCubemap.generate(sky, state, scratch)
+                            DynamicCubemap.generate(sky, state, scratch, lookupGeneration)
                         }
                         if (shutdownCalled || generation.get() != gen) return@execute
                         GlesCubemapPacker.packR11G11B10F(cubemap)
@@ -993,8 +999,8 @@ class GlesSkyIblManager internal constructor(
      * - When [dynamicEnabled] is `false`, tears down dynamic cubemap resources, clears scratch
      *   buffers, invalidates worker state, and shuts down the idle lazy worker thread.
      * - When [dynamicEnabled] is `true` and [allowRebuild] is `false` (e.g. battery saver,
-     *   `CONSERVE` budget, or GPU overload), pauses new background rebuilds while keeping the
-     *   last uploaded cubemap bound.
+     *   thermal throttling, `CONSERVE` budget, or GPU overload), pauses new background rebuilds
+     *   while keeping the last uploaded cubemap bound.
      * - When both are `true`, triggers one-time async bootstrap (BRDF LUT + neutral cubemap) if
      *   not yet uploaded and dispatches dynamic cubemap prefiltering when the sky fingerprint moves.
      */
@@ -1102,6 +1108,7 @@ class GlesSkyIblManager internal constructor(
      */
     fun trimMemory(aggressive: Boolean) {
         rgba8ScratchBuf = null
+        DynamicCubemap.trimMemory(aggressive)
         if (aggressive) {
             deleteDynamicCubemapTexture()
             worker.invalidate()
@@ -1113,9 +1120,10 @@ class GlesSkyIblManager internal constructor(
 
     /**
      * Applies a runtime [DeviceTier] transition on the GL thread: releases CPU scratch buffers,
-     * cancels pending worker builds, updates the target cubemap resolution from
-     * [RenderTierPolicy.forTier], deletes the dynamic cubemap texture on tier downgrade, and
-     * clears the installed fingerprint so subsequent syncs rebuild at the new resolution.
+     * cancels pending worker builds, drops oversized [DynamicCubemap] static lookup tables,
+     * updates the target cubemap resolution from [RenderTierPolicy.forTier], deletes the dynamic
+     * cubemap texture on tier downgrade, and clears the installed fingerprint so subsequent syncs
+     * rebuild at the new resolution.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         val nextSize = RenderTierPolicy.forTier(tier).skyCubemapSize
@@ -1125,6 +1133,7 @@ class GlesSkyIblManager internal constructor(
         targetCubemapSize = nextSize
         worker.cancelPendingAndReleaseScratch()
         worker.setCubemapSize(nextSize)
+        DynamicCubemap.trimForMaxCubemapSize(nextSize)
         if (isDowngrade) {
             deleteDynamicCubemapTexture()
             worker.invalidate()
@@ -1923,12 +1932,13 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
-                    vec3 mirrorSpec = mirrorRefl * Fenv * mirrorStrength * ao;
+                    vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
                     envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
                 }
             }
@@ -1942,7 +1952,8 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);

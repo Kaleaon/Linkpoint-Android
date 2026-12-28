@@ -10,9 +10,6 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -186,7 +183,7 @@ class InventoryLinkResolutionTest {
     @Test
     fun sessionPreservesClothingZeroFlagGuardDecodesShadowIdAndUnwrapsRezLink() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val encodedShadow = xorShadow(expectedShadowDecodedAssetId)
         val skeleton = listOf(
             InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),

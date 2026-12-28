@@ -28,7 +28,17 @@ import java.util.Locale
  */
 class AppLanguageAndPickerContractTest {
 
-    private fun readAppFile(relPath: String): String = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }.readText()
+    private fun readAppFile(relPath: String): String {
+        val file = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
+        val files = if (file.name == "ViewerHost.kt") {
+            file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("ViewerHost") && f.name.endsWith(".kt") }
+                ?.sortedBy { it.name }
+                ?: listOf(file)
+        } else {
+            listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
+    }
 
     @Test
     fun normalizeTagAndLookupHandleCanonicalAndRegionalTags() {
@@ -232,10 +242,16 @@ class AppLanguageAndPickerContractTest {
 
     @Test
     fun loginScreenAndSettingsScreenShareLanguagePickerAndKeepScrollIndicesAccurate() {
-        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "LoginTopBar.kt",
+            "LoginModalDialogs.kt",
+        ).joinToString("\n") { readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it") } +
+            "\n" + readAppFile("../viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt")
         assertTrue(loginSrc.contains("login_language_button"))
         assertTrue(loginSrc.contains("LinkpointIcons.System.Locale"))
         assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))
@@ -347,8 +363,14 @@ class AppLanguageAndPickerContractTest {
 
     @Test
     fun loginScreenAndLanguagePickerObserveConfigurationLocaleAndExposeA11yAndDraftLifecycle() {
-        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt")
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "LoginTopBar.kt",
+        ).joinToString("\n") { readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
         assertTrue(loginSrc.contains("LocalConfiguration.current"))
         assertTrue(loginSrc.contains("AppLocaleController.resolveSystemLocale("))
         assertFalse(loginSrc.contains("configuration.locales.isEmpty"))

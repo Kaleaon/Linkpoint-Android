@@ -111,6 +111,9 @@ internal fun WorldWornHudSheet(
     val rlvaTouchHudRestricted = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canTouchHud(null)
     }
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canRez()
+    }
     val rlvaRestrictionNotice = when {
         !rlvaCanShowHuds -> stringResource(R.string.world_hud_rlva_hidden_notice)
         rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
@@ -414,8 +417,9 @@ internal fun WorldWornHudSheet(
                 canDropHud = { option ->
                     host.session.scene.get(option.localId)?.isTemporaryOnRez != true
                 },
+                rlvaAllowsRez = rlvaAllowsRez,
                 onDropHud = { option ->
-                    if (!canMutateAttachments) return@WornHudPanel
+                    if (!canMutateAttachments || !rlvaAllowsRez) return@WornHudPanel
                     val result = host.session.dropWornObjectResult(
                         localId = option.localId,
                         attachmentPointName = option.pointName,

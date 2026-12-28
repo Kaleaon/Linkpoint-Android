@@ -4,6 +4,7 @@ import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.AdHocTranslationOutcome
 import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
+import app.linkpoint.viewer.data.voiceLiveCaptionsEnabled
 import app.linkpoint.viewer.data.voiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled

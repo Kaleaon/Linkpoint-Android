@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
@@ -892,12 +893,7 @@ class PrefsPerGridCacheTest {
 
     @Test
     fun viewerHostWiresCanonicalAccountScopeSessionCacheClearsAndChatLogGridPurge() {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-            File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-            File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
-        )
-        val viewerHostSrc = candidates.first { it.isFile }.readText()
+        val viewerHostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHostSrc.contains("prefs.canonicalAccountScope("))
         assertTrue(viewerHostSrc.contains("prefs.clearGridSessionCaches("))
         assertTrue(viewerHostSrc.contains("prefs.clearAllGridSessionCaches()"))

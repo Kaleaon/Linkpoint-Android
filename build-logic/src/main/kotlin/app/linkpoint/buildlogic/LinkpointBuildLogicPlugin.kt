@@ -18,7 +18,8 @@ abstract class LintAnalysisLimiter : BuildService<BuildServiceParameters.None>
 abstract class LibraryLintAnalysisLimiter : BuildService<BuildServiceParameters.None>
 
 /**
- * Shared [BuildService] serializing Kotlin compilation tasks across Android modules
+ * Shared [BuildService] capping concurrent Kotlin compilation tasks across Android modules
+ * (default `maxParallelUsages = 1`, overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`)
  * so parallel variant compilations do not exceed the Kotlin daemon heap budget.
  */
 abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
@@ -130,7 +131,7 @@ class LintLimiterPlugin : Plugin<Project> {
         }
     }
 
-    private companion object {
+    internal companion object {
         fun isLintTaskName(name: String): Boolean = name.startsWith("lintAnalyze") ||
             name.startsWith("lintReport") ||
             name.startsWith("lintVitalAnalyze") ||
@@ -139,17 +140,20 @@ class LintLimiterPlugin : Plugin<Project> {
 }
 
 /**
- * Registers the shared `appKotlinCompileLimiter` service (maxParallelUsages = 1)
- * and attaches it to all `compile*Kotlin` tasks in the target project.
+ * Registers the shared `appKotlinCompileLimiter` service (default `maxParallelUsages = 1`,
+ * overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`) and attaches it to
+ * all `compile*Kotlin` tasks in the target project.
  */
 class KotlinCompileLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
+        val maxConcurrentKotlinCompileModules =
+            resolveConfiguredMaxConcurrentKotlinCompileModules(target.providers)
         val limiter =
             target.gradle.sharedServices.registerIfAbsent(
                 "appKotlinCompileLimiter",
                 KotlinCompileLimiter::class.java,
             ) { spec ->
-                spec.maxParallelUsages.set(1)
+                spec.maxParallelUsages.set(maxConcurrentKotlinCompileModules)
             }
         target.tasks
             .matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }

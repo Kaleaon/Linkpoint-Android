@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -10,39 +11,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ReflectionsManagerAsyncTest {
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `async cubemap scheduler dispatches without blocking and drops stale worker results`() {
@@ -259,8 +234,8 @@ class ReflectionsManagerAsyncTest {
 
     @Test
     fun `worldRenderer wires async reflections drain, pooled staging, and refraction throttling`() {
-        val worldSrc = readWorldFile("WorldRenderer.kt")
-        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
+        val worldSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        val reflectionsSrc = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue(
             "WorldRenderer passes sharedPool.textureStagingPool to ReflectionsManager",
@@ -526,28 +501,38 @@ class ReflectionsManagerAsyncTest {
             assertNull(manager.cubemapScheduler.takeReady())
             assertEquals("Queued 7-level slabs must return to stagingPool on non-aggressive trim", 7, pool.pooledCount)
 
-            // 3. Aggressive trimMemory also clears stagingPool retained slabs.
+            // 3. Aggressive trimMemory also clears stagingPool retained slabs and DynamicCubemap static tables.
             assertTrue(manager.cubemapScheduler.request(1002L, sample2, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
             assertTrue(manager.hasPendingResult)
             assertTrue(manager.hasRetainedScratch)
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
             manager.trimMemory(engine = null, aggressive = true)
             assertEquals(2, abortCalls)
             assertFalse(manager.hasPendingResult)
             assertFalse(manager.hasRetainedScratch)
             assertEquals("Aggressive trimMemory must clear stagingPool", 0, pool.pooledCount)
+            assertFalse("Aggressive trimMemory must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+            assertFalse("Aggressive trimMemory must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+            assertTrue("Aggressive trimMemory must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
 
-            // 4. Downgrading to CONSTRAINED aborts prefilters, clears pending results/scratch, and caps CPU rebuilds to 32x32 (6 mips).
+            // 4. Downgrading to CONSTRAINED aborts prefilters, clears pending results/scratch, drops 64x64 tables, and caps CPU rebuilds to 32x32 (6 mips).
             assertTrue(manager.cubemapScheduler.request(1003L, sample1, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
             assertTrue(manager.hasPendingResult)
             assertTrue(manager.hasRetainedScratch)
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
 
             manager.updateDeviceTier(engine = null, tier = DeviceTier.CONSTRAINED)
             assertEquals(3, abortCalls)
             assertFalse(manager.hasPendingResult)
             assertFalse(manager.hasRetainedScratch)
             assertEquals(32, manager.activeCubemapSize)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 GGX table", 64 in DynamicCubemap.cachedGgxTableSizes)
 
             assertTrue(manager.cubemapScheduler.request(1004L, sample2, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
