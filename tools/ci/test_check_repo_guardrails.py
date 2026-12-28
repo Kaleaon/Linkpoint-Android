@@ -1834,7 +1834,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        target_ci = "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
@@ -1844,7 +1844,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
         ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
         ci_cancel_main_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}", 1),
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
             encoding="utf-8",
         )
         res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
