@@ -619,4 +619,162 @@ class LayoutInvariantCheckerRobolectricTest {
             safeViolations.isEmpty(),
         )
     }
+
+    @Test
+    fun overlayNamedContainerDoesNotExemptSiblingOverlapOrPrimaryVerticalScrollCrush() {
+        composeRule.setContent {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("custom_panel_overlay"),
+            ) {
+                Box(modifier = Modifier.size(width = 240.dp, height = 64.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 120.dp, height = 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("overlay_overlap_btn_a"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 20.dp, y = 0.dp)
+                            .size(width = 120.dp, height = 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("overlay_overlap_btn_b"),
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp)
+                        .testTag("overlay_crushed_list"),
+                ) {
+                    items(5) { idx ->
+                        Text("Row $idx")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "overlay_enforcement_test",
+            surfaceDisplayName = "Overlay Enforcement Test",
+            configName = "overlay_enforcement_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+
+        assertTrue(
+            "Expected SIBLING_OVERLAP inside overlay-named container, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("overlay_overlap_btn_a") &&
+                    it.nodeDescriptor.contains("overlay_overlap_btn_b")
+            },
+        )
+        assertTrue(
+            "Expected COLLAPSED_NODE (primary vertical scroll crush) inside overlay-named container, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.COLLAPSED_NODE &&
+                    it.nodeDescriptor == "tag='overlay_crushed_list'"
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun verifyWideSplitInvariantsCatchesImeOccludedPanes() {
+        composeRule.setContent {
+            Row(modifier = Modifier.size(width = 1024.dp, height = 768.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(512.dp)
+                        .height(768.dp)
+                        .testTag("wide_primary_pane"),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(512.dp)
+                        .height(480.dp)
+                        .testTag("wide_secondary_pane"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val recorded = mutableListOf<Triple<LayoutInvariantRule, String, String>>()
+        LayoutInvariantChecker.verifyWideSplitInvariants(
+            composeRule = composeRule,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            imeBottomDp = 280f,
+            topInsetDp = 24f,
+            bottomInsetDp = 24f,
+            primaryPaneTag = "wide_primary_pane",
+            secondaryPaneTag = "wide_secondary_pane",
+            addViolation = { rule, desc, detail -> recorded += Triple(rule, desc, detail) },
+        )
+
+        assertTrue(
+            "Expected VERTICAL_CLIPPING on primary pane occluded by 280dp IME, got: $recorded",
+            recorded.any {
+                it.first == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.second == "tag='wide_primary_pane'" &&
+                    it.third.contains("imeBottomDp=280.0")
+            },
+        )
+        assertTrue(
+            "Expected secondary pane (480dp <= 488dp visibleHeight) to pass, got: $recorded",
+            recorded.none { it.second == "tag='wide_secondary_pane'" },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun verifyPortraitStackedSplitInvariantsCatchesImeOccludedSecondaryPane() {
+        composeRule.setContent {
+            Column(modifier = Modifier.size(width = 800.dp, height = 1280.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(600.dp)
+                        .testTag("portrait_primary_pane"),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(680.dp)
+                        .testTag("portrait_secondary_pane"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val recorded = mutableListOf<Triple<LayoutInvariantRule, String, String>>()
+        LayoutInvariantChecker.verifyPortraitStackedSplitInvariants(
+            composeRule = composeRule,
+            viewportHeightDp = 1280f,
+            imeBottomDp = 280f,
+            topInsetDp = 24f,
+            bottomInsetDp = 24f,
+            primaryPaneTag = "portrait_primary_pane",
+            secondaryPaneTag = "portrait_secondary_pane",
+            addViolation = { rule, desc, detail -> recorded += Triple(rule, desc, detail) },
+        )
+
+        assertTrue(
+            "Expected VERTICAL_CLIPPING on secondary pane occluded by 280dp IME, got: $recorded",
+            recorded.any {
+                it.first == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.second == "tag='portrait_secondary_pane'" &&
+                    it.third.contains("imeBottomDp=280.0")
+            },
+        )
+        assertTrue(
+            "Expected primary pane (600dp <= 1000dp visibleHeight) to pass, got: $recorded",
+            recorded.none { it.second == "tag='portrait_primary_pane'" },
+        )
+    }
 }

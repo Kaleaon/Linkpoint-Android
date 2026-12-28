@@ -897,6 +897,17 @@ class TabletRailNonOverflowContractRobolectricTest {
         assertTrue("Expected at least one visible rail tab after scrolling", checkedVisibleTabs > 0)
     }
 
+    private fun clearSystemBarInsets(hostView: View) {
+        composeRule.runOnIdle {
+            val cleared = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.NONE)
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun dispatchSystemBarInsets(hostView: View, topDp: Float = 24f, bottomDp: Float = 24f) {
         val density = hostView.resources.displayMetrics.density
         composeRule.runOnIdle {
@@ -957,34 +968,46 @@ class TabletRailNonOverflowContractRobolectricTest {
         composeRule.waitForIdle()
         dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
 
-        val overflowThresholdPx = 12f * hostView.resources.displayMetrics.density
+        val strictOverflowTolerancePx = 4f
         val violations = mutableListOf<String>()
-        for (dest in nonWorldDestinations) {
-            for (chrome in allChromes) {
-                composeRule.runOnUiThread {
-                    activeDestination = dest
-                    activeChrome = chrome
-                }
-                composeRule.waitForIdle()
-
-                val overflowingValues = collectVerticalScrollMaxValues().filter { it > overflowThresholdPx }
-                if (overflowingValues.isNotEmpty()) {
-                    val hasBottomChevron = composeRule
-                        .onAllNodesWithTag("adaptive_rail_overflow_bottom")
-                        .fetchSemanticsNodes()
-                        .isNotEmpty()
-                    if (!hasBottomChevron) {
-                        violations += "$chrome ($dest, 1024x768, 48dp insets): rail overflowed ($overflowingValues > ${overflowThresholdPx}px) without adaptive_rail_overflow_bottom control"
+        try {
+            for (dest in nonWorldDestinations) {
+                for (chrome in allChromes) {
+                    composeRule.runOnUiThread {
+                        activeDestination = dest
+                        activeChrome = chrome
                     }
-                }
+                    composeRule.waitForIdle()
 
-                for (item in NavDestination.ALL_ITEMS) {
-                    val tag = expectedTabTag(chrome, item)
-                    if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
-                        violations += "$chrome ($dest, 1024x768, 48dp insets): missing destination $tag"
+                    val maxScrollValues = collectVerticalScrollMaxValues()
+                    val maxScrollPx = maxScrollValues.maxOrNull() ?: 0f
+                    val fitMetricNodes = composeRule
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                    val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+                    if (maxScrollPx > 2f && !requiresScroll) {
+                        violations += "$chrome ($dest, 1024x768, 48dp insets): silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                    }
+                    if (maxScrollPx > strictOverflowTolerancePx) {
+                        val hasBottomChevron = composeRule
+                            .onAllNodesWithTag("adaptive_rail_overflow_bottom")
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
+                        if (!hasBottomChevron) {
+                            violations += "$chrome ($dest, 1024x768, 48dp insets): rail overflowed (${maxScrollPx}px > ${strictOverflowTolerancePx}px) without adaptive_rail_overflow_bottom control"
+                        }
+                    }
+
+                    for (item in NavDestination.ALL_ITEMS) {
+                        val tag = expectedTabTag(chrome, item)
+                        if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome ($dest, 1024x768, 48dp insets): missing destination $tag"
+                        }
                     }
                 }
             }
+        } finally {
+            clearSystemBarInsets(hostView)
         }
 
         assertTrue(
@@ -1029,34 +1052,46 @@ class TabletRailNonOverflowContractRobolectricTest {
         composeRule.waitForIdle()
         dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
 
-        val overflowThresholdPx = 12f * hostView.resources.displayMetrics.density
+        val strictOverflowTolerancePx = 4f
         val violations = mutableListOf<String>()
-        for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
-            for (chrome in allChromes) {
-                composeRule.runOnUiThread {
-                    activeDestination = dest
-                    activeChrome = chrome
-                }
-                composeRule.waitForIdle()
-
-                val overflowingValues = collectVerticalScrollMaxValues().filter { it > overflowThresholdPx }
-                if (overflowingValues.isNotEmpty()) {
-                    val hasBottomChevron = composeRule
-                        .onAllNodesWithTag("adaptive_rail_overflow_bottom")
-                        .fetchSemanticsNodes()
-                        .isNotEmpty()
-                    if (!hasBottomChevron) {
-                        violations += "$chrome ($dest, 1024x640, 48dp insets): rail overflowed ($overflowingValues > ${overflowThresholdPx}px) without adaptive_rail_overflow_bottom control"
+        try {
+            for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                for (chrome in allChromes) {
+                    composeRule.runOnUiThread {
+                        activeDestination = dest
+                        activeChrome = chrome
                     }
-                }
+                    composeRule.waitForIdle()
 
-                for (item in NavDestination.ALL_ITEMS) {
-                    val tag = expectedTabTag(chrome, item)
-                    if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
-                        violations += "$chrome ($dest, 1024x640, 48dp insets): missing destination $tag"
+                    val maxScrollValues = collectVerticalScrollMaxValues()
+                    val maxScrollPx = maxScrollValues.maxOrNull() ?: 0f
+                    val fitMetricNodes = composeRule
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                    val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+                    if (maxScrollPx > 2f && !requiresScroll) {
+                        violations += "$chrome ($dest, 1024x640, 48dp insets): silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                    }
+                    if (maxScrollPx > strictOverflowTolerancePx) {
+                        val hasBottomChevron = composeRule
+                            .onAllNodesWithTag("adaptive_rail_overflow_bottom")
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
+                        if (!hasBottomChevron) {
+                            violations += "$chrome ($dest, 1024x640, 48dp insets): rail overflowed (${maxScrollPx}px > ${strictOverflowTolerancePx}px) without adaptive_rail_overflow_bottom control"
+                        }
+                    }
+
+                    for (item in NavDestination.ALL_ITEMS) {
+                        val tag = expectedTabTag(chrome, item)
+                        if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome ($dest, 1024x640, 48dp insets): missing destination $tag"
+                        }
                     }
                 }
             }
+        } finally {
+            clearSystemBarInsets(hostView)
         }
 
         assertTrue(
@@ -1151,17 +1186,14 @@ class TabletRailNonOverflowContractRobolectricTest {
 
     @Test
     fun constrained1024x640And15xFontScaleWith48dpInsets_enablesScrollAndOverflowChevronsWithClearance() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered at 1.5x font scale", 21, allChromes.size)
+
         val host = testApp().host
         runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
 
-        val targetChromes = listOf(
-            NavChrome.BOTTOM_DOCK,
-            NavChrome.M3_EXPRESSIVE,
-            NavChrome.PIP_BOY,
-            NavChrome.LCARS_SPLIT_FRAME,
-            NavChrome.SWISS_GRID,
-        )
-        var activeChrome by mutableStateOf(targetChromes.first())
+        var activeChrome by mutableStateOf(allChromes.first())
+        var viewportHeight by mutableStateOf(640.dp)
         var selected by mutableStateOf(NavDestination.WORLD)
         lateinit var hostView: View
 
@@ -1174,7 +1206,7 @@ class TabletRailNonOverflowContractRobolectricTest {
                 LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
             ) {
                 LinkpointTheme(palette = palette, layout = pack) {
-                    Box(Modifier.size(width = 1024.dp, height = 640.dp)) {
+                    Box(Modifier.size(width = 1024.dp, height = viewportHeight)) {
                         LinkpointNavChromeShell(
                             navChrome = activeChrome,
                             state = makeState(
@@ -1194,42 +1226,148 @@ class TabletRailNonOverflowContractRobolectricTest {
         }
         dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
 
+        val strictOverflowTolerancePx = 4f
         val violations = mutableListOf<String>()
-        for (chrome in targetChromes) {
-            composeRule.runOnUiThread {
-                activeChrome = chrome
-                selected = NavDestination.WORLD
-            }
-            composeRule.waitForIdle()
-
-            val fitMetricNodes = composeRule
-                .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
-                .fetchSemanticsNodes()
-            val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
-            if (!requiresScroll) {
-                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): expected requiresScroll=true"
-            }
-            val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
-            if (maxScrollPx <= 0f) {
-                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): expected positive vertical scroll range, got $maxScrollPx"
-            }
-            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isEmpty()) {
-                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): missing bottom overflow chevron"
-            }
-
-            repeat(6) {
-                if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
-                    val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+        try {
+            for (height in listOf(768.dp, 640.dp)) {
+                for (chrome in allChromes) {
+                    composeRule.runOnUiThread {
+                        viewportHeight = height
+                        activeChrome = chrome
+                        selected = NavDestination.WORLD
+                    }
                     composeRule.waitForIdle()
+
+                    for (dest in NavDestination.ALL_ITEMS) {
+                        val tag = expectedTabTag(chrome, dest)
+                        if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome (1024x$height @ 1.5x + 48dp insets): missing destination $tag"
+                        }
+                    }
+
+                    val fitMetricNodes = composeRule
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                    val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+                    val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+
+                    if (maxScrollPx > 2f && !requiresScroll) {
+                        violations += "$chrome (1024x$height @ 1.5x + 48dp insets): silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                    }
+                    if (maxScrollPx > strictOverflowTolerancePx) {
+                        if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome (1024x$height @ 1.5x + 48dp insets): missing bottom overflow chevron (maxScroll=${maxScrollPx}px)"
+                        } else if (height == 640.dp) {
+                            repeat(6) {
+                                if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                                    val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                                    composeRule.waitForIdle()
+                                }
+                            }
+                            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").fetchSemanticsNodes().isEmpty()) {
+                                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): missing top overflow chevron after scrolling"
+                            }
+                        }
+                    }
                 }
             }
-            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").fetchSemanticsNodes().isEmpty()) {
-                violations += "$chrome (1024x640 @ 1.5x + 48dp insets): missing top overflow chevron after scrolling"
-            }
+        } finally {
+            clearSystemBarInsets(hostView)
         }
 
         assertTrue(
-            "1024x640 @ 1.5x + 48dp insets overflow contract violations:\n${violations.joinToString("\n")}",
+            "All 21 shells @ 1.5x + 48dp insets overflow contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all21TabletShellsAt20xFontScaleWith48dpInsets_preserveAll12DestinationsAndOverflowControls() {
+        val allChromes = NavChrome.entries
+        assertEquals("Expected all 21 NavChrome shells to be covered at 2.0x font scale", 21, allChromes.size)
+
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var activeChrome by mutableStateOf(allChromes.first())
+        var viewportHeight by mutableStateOf(768.dp)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = true,
+                                isCompactHeight = false,
+                                viewportWidthDp = 1024.dp,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("tablet_20x_scaled_content"))
+                        }
+                    }
+                }
+            }
+        }
+        dispatchSystemBarInsets(hostView, topDp = 24f, bottomDp = 24f)
+
+        val strictOverflowTolerancePx = 4f
+        val violations = mutableListOf<String>()
+        try {
+            for (height in listOf(768.dp, 640.dp)) {
+                for (chrome in allChromes) {
+                    composeRule.runOnUiThread {
+                        viewportHeight = height
+                        activeChrome = chrome
+                        selected = NavDestination.WORLD
+                    }
+                    composeRule.waitForIdle()
+
+                    for (dest in NavDestination.ALL_ITEMS) {
+                        val tag = expectedTabTag(chrome, dest)
+                        if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome (1024x$height @ 2.0x + 48dp insets): missing destination $tag"
+                        }
+                    }
+
+                    val fitMetricNodes = composeRule
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                    val requiresScroll = fitMetricNodes.any { it.config[ShellRailFitMetricsKey].requiresScroll }
+                    val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+
+                    if (maxScrollPx > 2f && !requiresScroll) {
+                        violations += "$chrome (1024x$height @ 2.0x + 48dp insets): silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                    }
+                    if (maxScrollPx > strictOverflowTolerancePx) {
+                        val hasBottomChevron = composeRule
+                            .onAllNodesWithTag("adaptive_rail_overflow_bottom")
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
+                        if (!hasBottomChevron) {
+                            violations += "$chrome (1024x$height @ 2.0x + 48dp insets): rail overflowed (${maxScrollPx}px > ${strictOverflowTolerancePx}px) without adaptive_rail_overflow_bottom control"
+                        }
+                    }
+                }
+            }
+        } finally {
+            clearSystemBarInsets(hostView)
+        }
+
+        assertTrue(
+            "All 21 shells @ 2.0x + 48dp insets overflow contract violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

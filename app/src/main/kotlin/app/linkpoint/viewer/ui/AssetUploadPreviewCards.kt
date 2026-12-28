@@ -1091,7 +1091,7 @@ internal fun ServerFeeQuoteTray(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1100,6 +1100,7 @@ internal fun ServerFeeQuoteTray(
                         fontWeight = FontWeight.Bold,
                     ),
                     color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
                 val (badgeLabel, badgeTint) = when (quoteState) {
                     UploadQuoteState.Idle -> stringResource(R.string.upload_quote_badge_unquoted) to cs.onSurfaceVariant
@@ -1130,6 +1131,9 @@ internal fun ServerFeeQuoteTray(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = badgeTint,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
