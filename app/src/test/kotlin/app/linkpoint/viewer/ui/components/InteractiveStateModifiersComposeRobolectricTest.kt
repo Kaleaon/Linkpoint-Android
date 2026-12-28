@@ -45,13 +45,16 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.FloaterWindowFrame
 import app.linkpoint.viewer.ui.resolveFloaterEffectiveElevation
+import app.linkpoint.viewer.ui.shouldDrawFloaterInteractiveDragBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -779,6 +782,158 @@ class InteractiveStateModifiersComposeRobolectricTest {
         assertTrue(
             "Expected Terminal floater drag feedback to reset when corner resize cancels",
             duringResize.diffPixelCount(afterResizeCancel) > 0,
+        )
+    }
+
+    @Test
+    fun skeuomorphDesktopChromeAndFloaterDragKeepOverlayAndElevationFeedbackWithoutFlatBorder() {
+        var rect by mutableStateOf(LpRect(xDp = 40, yDp = 240, widthDp = 320, heightDp = 220))
+        val viewport = LpViewport(widthDp = 1280, heightDp = 800)
+        lateinit var rootView: View
+        var capturedLook: ResolvedLook? = null
+        var capturedStateTokens: ThemedControlStateTokens? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                capturedStateTokens = rememberThemedControlStateTokens()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        DesktopMenuBarTrigger(
+                            label = "World",
+                            expanded = false,
+                            onClick = {},
+                            modifier = Modifier.testTag("skeuo_menu_trigger"),
+                        )
+                        DesktopTaskbarWindowPill(
+                            title = "Chat",
+                            isFocused = false,
+                            isMinimized = false,
+                            onClick = {},
+                            modifier = Modifier.testTag("skeuo_window_pill"),
+                        )
+                        DesktopTaskbarToggleButton(
+                            accessibleLabel = "Camera",
+                            active = false,
+                            enabled = true,
+                            onClick = {},
+                            modifier = Modifier.testTag("skeuo_toggle_btn"),
+                        ) {
+                            Text("CAM")
+                        }
+                    }
+                    FloaterWindowFrame(
+                        panelId = "skeuo_drag_test",
+                        title = "Skeuomorph Drag",
+                        rect = rect,
+                        viewport = viewport,
+                        isFocused = true,
+                        shaded = false,
+                        stackIndex = 1,
+                        canClose = true,
+                        canMinimise = true,
+                        onFocus = {},
+                        onRectChange = { rect = it },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedLook)
+        val stateTokens = requireNotNull(capturedStateTokens)
+        val isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH)
+        val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+        assertFalse("SKEUOMORPH must not be classified as sharp bevel", isSharpBevel)
+        assertTrue("SKEUOMORPH must be classified as rounded bevel", isRoundedBevel)
+        assertFalse(
+            "SKEUOMORPH desktop chrome controls must suppress flat interactive border",
+            shouldDrawDesktopChromeInteractiveBorder(
+                look = look,
+                isSharpBevel = isSharpBevel,
+                hasCustomFrameModifier = false,
+            ),
+        )
+        assertFalse(
+            "SKEUOMORPH floater drag overlay must suppress flat interactive border",
+            shouldDrawFloaterInteractiveDragBorder(
+                isSharpBevel = isSharpBevel,
+                isRoundedBevel = isRoundedBevel,
+            ),
+        )
+        assertTrue(
+            "SKEUOMORPH floater must keep positive drag elevation lift when dragging",
+            resolveFloaterEffectiveElevation(
+                baseElevation = 0.dp,
+                isDragging = true,
+                dragElevationDelta = stateTokens.dragElevationDelta,
+                shadowPolicy = look.overlayShadowPolicy,
+            ) > 0.dp,
+        )
+
+        // Hover feedback (fill overlay) remains active on all three Skeuomorph desktop controls.
+        for (tag in listOf("skeuo_menu_trigger", "skeuo_window_pill", "skeuo_toggle_btn")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val before = captureNodeBitmap(rootView, tag)
+            val _ = node.performMouseInput { enter(center) }
+            composeRule.waitForIdle()
+            val hovered = captureNodeBitmap(rootView, tag)
+            assertTrue(
+                "Expected visible hover overlay on SKEUOMORPH $tag without flat border",
+                before.diffPixelCount(hovered) > 0,
+            )
+            val _ = node.performMouseInput { exit() }
+            composeRule.waitForIdle()
+            val afterExit = captureNodeBitmap(rootView, tag)
+            assertEquals(
+                "Expected SKEUOMORPH $tag to reset cleanly after pointer exit",
+                0,
+                before.diffPixelCount(afterExit),
+            )
+        }
+
+        // Dragging a Skeuomorph floater still applies drag fill overlay and elevation lift.
+        val floaterTag = "desktop_floater_skeuo_drag_test"
+        val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_skeuo_drag_test")
+        val beforeMove = captureNodeBitmap(rootView, floaterTag)
+
+        val _ = titlebarNode.performTouchInput {
+            down(center)
+            moveBy(Offset(40f, 30f))
+        }
+        composeRule.waitForIdle()
+        val floaterNode = composeRule.onNodeWithTag(floaterTag, useUnmergedTree = true).fetchSemanticsNode()
+        val moveShadows = buildList {
+            addAll(extractModifierShadowElevations(floaterNode.layoutInfo.getModifierInfo().map { it.modifier }))
+            floaterNode.children.forEach { child ->
+                addAll(extractModifierShadowElevations(child.layoutInfo.getModifierInfo().map { it.modifier }))
+            }
+        }
+        assertTrue(
+            "Expected positive modifier shadowElevation lift during Skeuomorph floater drag, got $moveShadows",
+            moveShadows.any { it > 0f },
+        )
+        val duringMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected visible drag fill overlay feedback during Skeuomorph floater drag",
+            beforeMove.diffPixelCount(duringMove) > 0,
+        )
+
+        val _ = titlebarNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        val afterMove = captureNodeBitmap(rootView, floaterTag)
+        assertTrue(
+            "Expected Skeuomorph floater drag feedback to reset after drag release",
+            duringMove.diffPixelCount(afterMove) > 0,
         )
     }
 
