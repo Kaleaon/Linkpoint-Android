@@ -108,9 +108,8 @@ internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_B
     if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
     val identity = snapshotSessionIdentity() ?: return false
     val generation = groupNoticeDigestConnectionGeneration.get()
-    fun isOriginalConnection(): Boolean =
-        _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
-            groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
+    fun isOriginalConnection(): Boolean = _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
+        groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
     val eligibleGroups = _groups.value.filter { it.acceptNotices }
     if (eligibleGroups.isEmpty()) {
         _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
@@ -1522,6 +1521,8 @@ internal fun ViewerSession.scheduleRegionTransitionAttachmentReconcile(epoch: Lo
 
 internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) {
     if (!outcome.completed) return
+    val completedEpoch = outcome.completedEpoch ?: return
+    if (!attachmentStateReconciler.isCurrentCompletedTransition(completedEpoch)) return
     regionTransitionReconcileJob.getAndSet(null)?.cancel()
     if (outcome.rlvaReleaseIds.isNotEmpty()) {
         for (id in outcome.rlvaReleaseIds) {
@@ -1532,7 +1533,10 @@ internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentSt
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
     }
-    flushDeferredCofRemovals(outcome.cofRemovalItemIds)
+    // Keep deferred COF links intact. A transition result is not an authorization to
+    // delete later: queued mutation, COF fetch, AIS retries and UDP fallback can cross
+    // a reattach or session handoff. Only explicit/current-region detach paths may
+    // mutate COF until an end-to-end guarded deletion lease is available.
 }
 
 internal fun ViewerSession.flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
@@ -1647,6 +1651,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
 
             is SceneStore.AttachmentLifecycleEvent.Detached -> {
                 if (event.isTemporary) {
+                    if (_state.value != ConnectionState.CONNECTED || teleportOrHandoffInFlight()) continue
                     val stillWornBySelf = event.fullId?.let { fullId ->
                         scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
                     } == true
