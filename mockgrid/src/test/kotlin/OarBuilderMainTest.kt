@@ -458,13 +458,35 @@ class OarBuilderMainTest {
                 assertEquals("${tier.id} sculptCount", tier.sculptCount, observedSculptParts)
                 assertEquals("${tier.id} animeshCount", tier.animeshCount, countAnimeshParts(entries))
                 assertEquals("${tier.id} particleEmitterCount", tier.particleEmitterCount, observedParticles)
+                if (tier.id == CanonicalWorkloads.SPARSE_BASELINE_ID) {
+                    assertEquals("${tier.id} must keep particleEmitterCount at 0", 0, observedParticles)
+                } else {
+                    assertTrue(
+                        "${tier.id} stress tier must emit non-zero <ParticleSystem> blocks (got $observedParticles)",
+                        observedParticles > 0,
+                    )
+                }
 
                 val pbrMaterials = entries.keys.count { it.startsWith("assets/") && it.endsWith("_prmat.dat") }
                 assertEquals("${tier.id} pbrMaterialCount", tier.pbrMaterialCount, pbrMaterials)
 
                 val expectedTextureAssets = tier.textureBudgetPerRegion + if (tier.sculptCount > 0) 1 else 0
-                val actualTextureAssets = entries.keys.count { it.startsWith("assets/") && it.endsWith("_texture.jp2") }
-                assertEquals("${tier.id} texture asset count", expectedTextureAssets, actualTextureAssets)
+                val actualTextureEntries = entries.filter { (k, _) -> k.startsWith("assets/") && k.endsWith("_texture.jp2") }
+                assertEquals("${tier.id} texture asset count", expectedTextureAssets, actualTextureEntries.size)
+                val observedDimensions =
+                    actualTextureEntries.values
+                        .map { bytes ->
+                            val decoded = app.linkpoint.core.image.J2kDecoder.decode(bytes)
+                            assertEquals("${tier.id} texture must be square", decoded.width, decoded.height)
+                            decoded.width
+                        }
+                        .filter { it in tier.textureDimensions }
+                        .toSet()
+                assertEquals(
+                    "${tier.id} decoded texture dimensions must match manifest textureDimensions",
+                    tier.textureDimensions.toSet(),
+                    observedDimensions,
+                )
 
                 val meshAssets = entries.keys.count { it.startsWith("assets/") && it.endsWith("_mesh.llmesh") }
                 assertEquals(

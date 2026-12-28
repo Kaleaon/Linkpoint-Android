@@ -1,8 +1,9 @@
+import app.linkpoint.buildlogic.GIT_HOOKS_INSTALLED_CONFIGURATION_NAME
 import app.linkpoint.buildlogic.InstallGitHooksTask
 import app.linkpoint.buildlogic.ResolveVerificationDependenciesTask
+import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME
 import app.linkpoint.buildlogic.SHARED_ROBOLECTRIC_DEPS_TASK_NAME
 import app.linkpoint.buildlogic.isImportBuild
-import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
@@ -15,6 +16,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.roborazzi) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
+    alias(libs.plugins.firebase.appdistribution) apply false
+    id("linkpoint.spotless")
 }
 
 val isImportBuild = isImportBuild(project)
@@ -30,11 +35,19 @@ if (!isImportBuild && !isJvmOnly) {
     dependencies {
         sharedRobolectricSdk(libs.robolectric.android.all)
     }
-    tasks.register<Sync>(SHARED_ROBOLECTRIC_DEPS_TASK_NAME) {
-        group = "verification"
-        description = "Stages shared Robolectric offline Android SDK dependencies once for all Android modules."
-        from(sharedRobolectricSdk)
-        into(layout.buildDirectory.dir("robolectric-deps"))
+    val prepareSharedRobolectricDependencies =
+        tasks.register<Sync>(SHARED_ROBOLECTRIC_DEPS_TASK_NAME) {
+            group = "verification"
+            description = "Stages shared Robolectric offline Android SDK dependencies once for all Android modules."
+            from(sharedRobolectricSdk)
+            into(layout.buildDirectory.dir("robolectric-deps"))
+        }
+    configurations.create(SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME) {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        outgoing.artifact(prepareSharedRobolectricDependencies.map { it.destinationDir }) {
+            builtBy(prepareSharedRobolectricDependencies)
+        }
     }
     tasks.register<ResolveVerificationDependenciesTask>("resolveVerificationDependencies") {
         group = "verification"
@@ -51,56 +64,6 @@ if (!isImportBuild && !isJvmOnly) {
                 }.files,
         )
         outputs.upToDateWhen { false }
-    }
-}
-
-val enableSpotless =
-    !isImportBuild &&
-        providers
-            .gradleProperty("linkpoint.enableSpotless")
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .map { it.equals("true", ignoreCase = true) }
-            .orElse(true)
-            .get()
-
-if (enableSpotless) {
-    apply(plugin = libs.plugins.spotless.get().pluginId)
-
-    val ktlintVersion =
-        the<VersionCatalogsExtension>()
-            .named("libs")
-            .findVersion("ktlint")
-            .get()
-            .requiredVersion
-
-    extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
-        if (layout.projectDirectory
-                .file(".git")
-                .asFile
-                .exists()
-        ) {
-            val spotlessRatchetFrom =
-                providers
-                    .gradleProperty("spotlessRatchetFrom")
-                    .map(String::trim)
-                    .filter(String::isNotEmpty)
-                    .orElse("origin/main")
-                    .get()
-            if (!spotlessRatchetFrom.equals("none", ignoreCase = true)) {
-                ratchetFrom(spotlessRatchetFrom)
-            }
-        }
-        kotlin {
-            target("**/*.kt")
-            targetExclude("**/build/**", "**/GeneratedCanonical*.kt")
-            ktlint(ktlintVersion)
-        }
-        kotlinGradle {
-            target("**/*.kts")
-            targetExclude("**/build/**")
-            ktlint(ktlintVersion)
-        }
     }
 }
 
@@ -137,26 +100,11 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
             }
         }
 
-    listOf(
-        ":app" to "preBuild",
-        ":viewer-contracts" to "preBuild",
-        ":world" to "preBuild",
-        ":viewer-data" to "preBuild",
-        ":media-audio" to "preBuild",
-        ":core" to "compileKotlin",
-        ":mockgrid" to "compileKotlin",
-        ":wear" to "preBuild",
-    ).forEach { (projectPath, taskName) ->
-        findProject(projectPath)?.let { targetProject ->
-            targetProject.tasks.matching { it.name == taskName }.configureEach {
-                dependsOn(installGitHooks)
-            }
+    configurations.create(GIT_HOOKS_INSTALLED_CONFIGURATION_NAME) {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        outgoing.artifact(installGitHooks.flatMap { it.markerFile }) {
+            builtBy(installGitHooks)
         }
     }
-}
-
-val verificationResolutionProjects =
-    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
-verificationResolutionProjects.forEach { projectPath ->
-    findProject(projectPath)?.pluginManager?.apply("linkpoint.verification-dependencies")
 }

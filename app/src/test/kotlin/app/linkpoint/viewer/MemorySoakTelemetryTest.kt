@@ -981,4 +981,93 @@ class MemorySoakTelemetryTest {
         assertFalse(strictRealEval.usedSoftwareGlFallback)
         assertEquals("real_graphics_pss", strictRealEval.graphicsPssEvaluationMode)
     }
+
+    @Test
+    fun strictPhysicalHardwareModeFailsZeroGraphicsPssEvenWhenNativePssDrops() {
+        val preTrim = PssMemorySample(
+            label = "pre-zero-gfx",
+            cycleIndex = 10,
+            dalvikPssKb = 50_000,
+            nativePssKb = 95_000,
+            graphicsPssKb = 0,
+            totalPssKb = 145_000,
+            gpuTextureBytes = 24L * 1024L * 1024L,
+            sharedPoolBytes = 8L * 1024L * 1024L,
+        )
+        val postTrim = preTrim.copy(
+            label = "post-zero-gfx",
+            nativePssKb = 80_000,
+            graphicsPssKb = 0,
+            totalPssKb = 130_000,
+            gpuTextureBytes = 0L,
+            sharedPoolBytes = 0L,
+        )
+
+        val eval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postTrim,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = true,
+            allowSoftwareGlFallback = false,
+        )
+        assertFalse(
+            "Physical hardware mode must fail when graphicsPssKb stays zero even if nativePssKb drops",
+            eval.passed,
+        )
+        assertTrue(
+            "Expected software GL fallback disallowed violation, got ${eval.violations}",
+            eval.violations.any { it.contains("software GL fallback disallowed", ignoreCase = true) },
+        )
+    }
+
+    @Test
+    fun reportToJsonSerializesSoakClassificationAndViewportDimensions() {
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(standardProfile())
+        val sample = PssMemorySample(
+            label = "Soak Region 01",
+            cycleIndex = 1,
+            dalvikPssKb = 50_000,
+            nativePssKb = 80_000,
+            graphicsPssKb = 40_000,
+            totalPssKb = 170_000,
+            gpuTextureBytes = 10_000_000L,
+            gpuGeometryBytes = 2_000_000L,
+            sharedPoolBytes = 3_000_000L,
+        )
+        val plateau = MemorySoakEvaluator.evaluatePlateau(List(6) { sample.copy(cycleIndex = it) }, ceiling)
+        val hwReport = MemorySoakReport(
+            suiteName = "MultiTeleportPssSoakInstrumentationTest",
+            backend = "filament-vulkan",
+            regionCount = 10,
+            budgetCeiling = ceiling,
+            teleportSamples = listOf(sample),
+            plateauEvaluation = plateau,
+            trimEvaluations = emptyList(),
+            activeGraphicsApi = "VULKAN",
+            executionProfile = ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE,
+            usedSoftwareGlFallback = false,
+            viewportWidthPx = 1080,
+            viewportHeightPx = 2400,
+        )
+        assertEquals(MemorySoakReport.SOAK_CLASSIFICATION_HARDWARE, hwReport.soakClassification)
+        val hwJson = hwReport.toJson()
+        assertTrue(hwJson.contains("\"soakClassification\": \"hardware_soak\""))
+        assertTrue(hwJson.contains("\"viewportWidthPx\": 1080"))
+        assertTrue(hwJson.contains("\"viewportHeightPx\": 2400"))
+
+        val emuReport = hwReport.copy(
+            backend = "filament",
+            activeGraphicsApi = "OPENGL_ES",
+            executionProfile = ThermalSoakExecutionConfig.EXECUTION_PROFILE_SOFTWARE_EMULATOR,
+            soakClassification = MemorySoakReport.SOAK_CLASSIFICATION_EMULATOR_FUNCTIONAL,
+            usedSoftwareGlFallback = true,
+            viewportWidthPx = 512,
+            viewportHeightPx = 512,
+        )
+        val emuJson = emuReport.toJson()
+        assertTrue(emuJson.contains("\"soakClassification\": \"emulator_functional\""))
+        assertTrue(emuJson.contains("\"viewportWidthPx\": 512"))
+        assertTrue(emuJson.contains("\"viewportHeightPx\": 512"))
+    }
 }

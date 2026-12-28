@@ -316,6 +316,24 @@ class NotificationToneUriValidatorTest {
     }
 
     @Test
+    fun audioMimeTypeAloneDoesNotValidateMissingMediaStoreItem() {
+        val existing = "content://media/external/audio/media/42".toUri()
+        val missing = "content://media/external/audio/media/404".toUri()
+        registerProvider(
+            authority = MediaStore.AUTHORITY,
+            queryHandler = { uri -> if (uri == existing) titleCursor("Chime") else null },
+            typeHandler = { MediaStore.Audio.Media.ENTRY_CONTENT_TYPE },
+        ) { _, _ -> throw SecurityException("Direct open denied") }
+
+        fun delegatedReadability(uri: Uri): Boolean = NotificationToneUriValidator.isReadable(app, uri) { context, deniedUri ->
+            NotificationToneUriValidator.resolveSystemDelegatedTone(context, deniedUri) { _, _ -> null }
+        }
+
+        assertTrue(delegatedReadability(existing))
+        assertFalse(delegatedReadability(missing))
+    }
+
+    @Test
     fun ringtoneManagerDefaultUriSucceedsViaSystemDelegatedValidationOnSecurityException() {
         val defaultNotificationUri = Settings.System.DEFAULT_NOTIFICATION_URI
         val defaultRingtoneUri = Settings.System.DEFAULT_RINGTONE_URI

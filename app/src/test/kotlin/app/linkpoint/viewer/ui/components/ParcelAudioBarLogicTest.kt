@@ -9,10 +9,14 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -281,5 +285,168 @@ class ParcelAudioBarLogicTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun surfaceBorderFallbackCoversFrostedPacksHighContrastTacticalAndFlatPacks() {
+        val palette = Palettes.ALL.first()
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        for (pack in frostedPacks) {
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(pack))
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val standardLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+            val highContrastLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+
+            for (floatingOverlay in listOf(false, true)) {
+                assertNull(
+                    "${pack.key} (floating=$floatingOverlay): active frosted shader must suppress outer surface border",
+                    resolveParcelAudioBarSurfaceBorder(
+                        look = standardLook,
+                        layout = pack,
+                        floatingOverlay = floatingOverlay,
+                        frostedActive = true,
+                    ),
+                )
+
+                val glassOffBorder = resolveParcelAudioBarSurfaceBorder(
+                    look = standardLook,
+                    layout = pack,
+                    floatingOverlay = floatingOverlay,
+                    frostedActive = false,
+                )
+                assertNotNull("${pack.key} (floating=$floatingOverlay): glass-off fallback must restore border", glassOffBorder)
+                assertTrue(
+                    "${pack.key} (floating=$floatingOverlay): glass-off border must be >= 1.dp",
+                    requireNotNull(glassOffBorder).width >= 1.dp,
+                )
+
+                val hcBorder = resolveParcelAudioBarSurfaceBorder(
+                    look = highContrastLook,
+                    layout = pack,
+                    floatingOverlay = floatingOverlay,
+                    frostedActive = false,
+                )
+                assertNotNull("${pack.key} (floating=$floatingOverlay): High Contrast fallback must restore border", hcBorder)
+                assertTrue(
+                    "${pack.key} (floating=$floatingOverlay): High Contrast border must be >= 2.dp",
+                    requireNotNull(hcBorder).width >= 2.dp,
+                )
+            }
+
+            // Opaque tonal elevation fallback matches resolveShellChromeElevation when glass is disabled
+            assertEquals(
+                "${pack.key}: active frosted glass suppresses tonal elevation",
+                0.dp,
+                resolveShellChromeElevation(
+                    shadowPolicy = standardLook.shadowPolicy,
+                    cardElevation = standardLook.cardTonalElevation,
+                    surfaceTreatment = standardLook.surfaceTreatment,
+                    glassEnabled = true,
+                ),
+            )
+            assertEquals(
+                "${pack.key}: glass-off opaque fallback restores cardTonalElevation for elevated packs",
+                standardLook.cardTonalElevation,
+                resolveShellChromeElevation(
+                    shadowPolicy = standardLook.shadowPolicy,
+                    cardElevation = standardLook.cardTonalElevation,
+                    surfaceTreatment = standardLook.surfaceTreatment,
+                    glassEnabled = false,
+                ),
+            )
+        }
+
+        // Frame-owned tactical packs and retro/sharp bevel packs must return null to prevent double borders
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.RULE_RAIL, LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(layout = pack, colorScheme = cs, extra = extra)
+            val hcLook = LookResolver.resolve(layout = pack, colorScheme = cs, extra = extra, highContrast = true)
+            for (floatingOverlay in listOf(false, true)) {
+                assertNull(
+                    "${pack.key} (floating=$floatingOverlay): frame-owned or bevel pack must omit surface border",
+                    resolveParcelAudioBarSurfaceBorder(look, pack, floatingOverlay, frostedActive = false),
+                )
+                assertNull(
+                    "${pack.key} HC (floating=$floatingOverlay): frame-owned or bevel pack must omit surface border",
+                    resolveParcelAudioBarSurfaceBorder(hcLook, pack, floatingOverlay, frostedActive = false),
+                )
+            }
+        }
+
+        // CardStyle.FLAT (METRO) keeps docked border null while restoring viewportOverlayBorder when floating
+        val metroPack = LayoutPacks.METRO
+        val metroCs = buildLinkpointColorScheme(palette, metroPack)
+        val metroExtra = buildLinkpointExtraColors(palette, metroPack, metroCs)
+        val metroLook = LookResolver.resolve(layout = metroPack, colorScheme = metroCs, extra = metroExtra)
+        val metroHcLook = LookResolver.resolve(layout = metroPack, colorScheme = metroCs, extra = metroExtra, highContrast = true)
+        assertNull(resolveParcelAudioBarSurfaceBorder(metroLook, metroPack, floatingOverlay = false, frostedActive = false))
+        assertEquals(
+            1.dp,
+            resolveParcelAudioBarSurfaceBorder(metroLook, metroPack, floatingOverlay = true, frostedActive = false)?.width,
+        )
+        assertEquals(
+            2.dp,
+            resolveParcelAudioBarSurfaceBorder(metroHcLook, metroPack, floatingOverlay = true, frostedActive = false)?.width,
+        )
+    }
+
+    @Test
+    fun bottomDividerSuppressedOnlyForRoundedFloatingPill() {
+        val liquidGlassFloatingRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = true,
+            layout = LayoutPacks.LIQUID_GLASS,
+        )
+        assertTrue(liquidGlassFloatingRadius > 0.dp)
+        assertFalse(
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = true,
+                barCornerRadius = liquidGlassFloatingRadius,
+            ),
+        )
+
+        val liquidGlassDockedRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = false,
+            layout = LayoutPacks.LIQUID_GLASS,
+        )
+        assertEquals(0.dp, liquidGlassDockedRadius)
+        assertTrue(
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = false,
+                barCornerRadius = liquidGlassDockedRadius,
+            ),
+        )
+
+        val orbitalFloatingRadius = resolveParcelAudioBarCornerRadius(
+            floatingOverlay = true,
+            layout = LayoutPacks.ORBITAL,
+        )
+        assertEquals(0.dp, orbitalFloatingRadius)
+        assertTrue(
+            shouldShowParcelAudioBarBottomDivider(
+                floatingOverlay = true,
+                barCornerRadius = orbitalFloatingRadius,
+            ),
+        )
     }
 }

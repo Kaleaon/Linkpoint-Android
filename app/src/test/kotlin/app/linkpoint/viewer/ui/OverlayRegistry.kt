@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -16,11 +18,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,7 +33,11 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupProfile
@@ -47,6 +56,7 @@ import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -55,6 +65,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UriGroupInspectorState
 import app.linkpoint.viewer.UriParcelInspectorState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -164,6 +175,7 @@ data class OverlayMatrixConfig(
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+    val imeBottomDp: Float = 0f,
     val keypadActive: Boolean = false,
 )
 
@@ -195,6 +207,32 @@ fun OverlayMatrixHost(
         viewportHeightPx = (config.viewportHeightDp * baseDensity.density).toInt(),
         hingeThicknessPx = (24f * baseDensity.density).toInt(),
     )
+    val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, postureState) {
+        classifyWindowLayout(
+            widthDp = config.viewportWidthDp,
+            heightDp = config.viewportHeightDp,
+            posture = postureState,
+        )
+    }
+    val hostView = LocalView.current
+    val imeBottomPx = with(baseDensity) { config.imeBottomDp.dp.roundToPx() }
+    DisposableEffect(hostView, imeBottomPx) {
+        if (imeBottomPx > 0) {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        onDispose {
+            if (imeBottomPx > 0) {
+                val cleared = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(hostView, cleared)
+            }
+        }
+    }
+
     val softKeyHost = remember(config.keypadActive) {
         if (config.keypadActive) SoftKeyHost() else null
     }
@@ -210,7 +248,23 @@ fun OverlayMatrixHost(
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    content()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { if (config.imeBottomDp > 0f) it.padding(bottom = config.imeBottomDp.dp) else it },
+                    ) {
+                        content()
+                    }
+                    if (config.imeBottomDp > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(config.imeBottomDp.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+                                .testTag("ime_keyboard_scrim"),
+                        )
+                    }
                 }
             }
         }
@@ -220,6 +274,7 @@ fun OverlayMatrixHost(
         LocalDensity provides scaledDensity,
         LocalLayoutDirection provides config.layoutDirection,
         LocalWindowPosture provides postureState,
+        LocalWindowLayoutClass provides windowLayoutClass,
     ) {
         if (config.keypadActive && softKeyHost != null) {
             CompositionLocalProvider(
@@ -278,6 +333,154 @@ object OverlayFixtureFactory {
         CatalogScreenRegistry.seedNearbyFixture(app)
         CatalogScreenRegistry.seedRegionFixture(app)
         CatalogScreenRegistry.seedParcelFixture(app)
+    }
+
+    fun seedLocalTexturePickerFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        val store = app.host.session.localTextures
+        for (existing in store.activeEntries.value.toList()) {
+            val _ = store.removeTexture(existing.id)
+        }
+        val solidRgba = ByteArray(4 * 4 * 4) { idx ->
+            when (idx % 4) {
+                0 -> 0x4C.toByte()
+                1 -> 0x8A.toByte()
+                2 -> 0xD2.toByte()
+                else -> 0xFF.toByte()
+            }
+        }
+        val pngBytes = MinimalRgbaPngCodec.encodePng(solidRgba, width = 4, height = 4)
+        val _ = store.register(
+            displayName = "Courtyard Stone Diffuse",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = solidRgba,
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val _ = store.register(
+            displayName = "Brass Trim Normal Map",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = solidRgba,
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val _ = store.register(
+            displayName = "Lantern Glass Roughness",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = solidRgba,
+            hasAlpha = true,
+            pngBytes = pngBytes,
+        )
+    }
+
+    fun seedProtectedFoldersFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        val outfitsId = UUID.fromString("dddddddd-0000-4000-8000-000000000001")
+        val favoriteWearablesId = UUID.fromString("dddddddd-0000-4000-8000-000000000002")
+        val scriptsArchiveId = UUID.fromString("dddddddd-0000-4000-8000-000000000003")
+        val folders = linkedMapOf(
+            ROOT_FOLDER_ID to InventoryFolder(ROOT_FOLDER_ID, null, "My Inventory", 8, 1),
+            outfitsId to InventoryFolder(outfitsId, ROOT_FOLDER_ID, "Signature Outfits", -1, 1),
+            favoriteWearablesId to InventoryFolder(favoriteWearablesId, outfitsId, "Mesh Bodies & Heads", -1, 1),
+            scriptsArchiveId to InventoryFolder(scriptsArchiveId, ROOT_FOLDER_ID, "Production LSL Scripts", -1, 1),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = ROOT_FOLDER_ID,
+                folders = folders,
+                items = emptyMap(),
+                loaded = folders.keys,
+                userProtectedFolderIds = setOf(outfitsId, favoriteWearablesId, scriptsArchiveId),
+            ),
+        )
+    }
+
+    fun seedWardrobeLayerPickerFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        val clothingFolderId = UUID.fromString("eeeeeeee-0000-4000-8000-000000000001")
+        val jacketFolderId = UUID.fromString("eeeeeeee-0000-4000-8000-000000000002")
+        val folders = linkedMapOf(
+            ROOT_FOLDER_ID to InventoryFolder(ROOT_FOLDER_ID, null, "My Inventory", 8, 1),
+            clothingFolderId to InventoryFolder(clothingFolderId, ROOT_FOLDER_ID, "Clothing", 5, 1),
+            jacketFolderId to InventoryFolder(jacketFolderId, clothingFolderId, "Outerwear", -1, 1),
+        )
+        val shirtItem = InventoryItem(
+            id = UUID.fromString("eeeeeeee-1111-4000-8000-000000000001"),
+            parentId = clothingFolderId,
+            name = "Ahern Linen Shirt",
+            description = "Breathable BoM shirt layer",
+            assetId = UUID.fromString("eeeeeeee-2222-4000-8000-000000000001"),
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        val pantsItem = InventoryItem(
+            id = UUID.fromString("eeeeeeee-1111-4000-8000-000000000002"),
+            parentId = clothingFolderId,
+            name = "Explorer Cargo Pants",
+            description = "Everyday field pants",
+            assetId = UUID.fromString("eeeeeeee-2222-4000-8000-000000000002"),
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.PANTS.code,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        val jacketItem = InventoryItem(
+            id = UUID.fromString("eeeeeeee-1111-4000-8000-000000000003"),
+            parentId = jacketFolderId,
+            name = "Canvas Field Jacket",
+            description = "Layered explorer jacket",
+            assetId = UUID.fromString("eeeeeeee-2222-4000-8000-000000000003"),
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.JACKET.code,
+            ownerMask = InventoryPermissions.PERM_ALL,
+            nextOwnerMask = InventoryPermissions.PERM_COPY,
+        )
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = ROOT_FOLDER_ID,
+                folders = folders,
+                items = mapOf(
+                    clothingFolderId to listOf(shirtItem, pantsItem),
+                    jacketFolderId to listOf(jacketItem),
+                ),
+                loaded = folders.keys,
+            ),
+        )
+    }
+
+    fun seedPersonaStudioFixture(app: TestLinkpointApp) {
+        seedBaseHost(app)
+        CatalogScreenRegistry.seedInventoryAndOutfitsFixture(app)
+        app.host.saveRoleplayPersona(
+            RoleplayPersona(
+                id = "fixture_persona_aria",
+                displayName = "Aria Voss · Archivist",
+                outfitFolderName = "Ahern Casual",
+                titlerChannel = 42,
+                titlerCommand = "title Archivist of Ahern",
+            ),
+        )
+        app.host.saveRoleplayPersona(
+            RoleplayPersona(
+                id = "fixture_persona_captain",
+                displayName = "Captain Vance",
+                outfitFolderName = "Grid Explorer",
+                titlerChannel = 42,
+                titlerCommand = "title Airship Captain",
+            ),
+        )
     }
 
     fun seedSimulatorModalAlert(app: TestLinkpointApp) {
@@ -620,7 +823,7 @@ object OverlayFixtureFactory {
 @OptIn(ExperimentalMaterial3Api::class)
 object OverlayRegistry {
 
-    const val HOST_ROOT_TAG_PREFIX = "overlay_matrix_root_"
+    const val HOST_ROOT_TAG_PREFIX = "matrix_surface_host_root_"
 
     /**
      * Standalone snapshot entry for the shared [ThemedCommerceConfirmationDialog] shell so its
