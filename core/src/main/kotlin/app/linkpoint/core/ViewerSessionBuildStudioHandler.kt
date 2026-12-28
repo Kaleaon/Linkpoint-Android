@@ -1017,6 +1017,10 @@ internal suspend fun ViewerSession.requestObjectPhysicsDataBatchImpl(objectIds: 
 internal suspend fun ViewerSession.requestObjectCostResultImpl(objectId: UUID): CapabilityResourceResult<ObjectCostData> {
     val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
         ?: return CapabilityResourceResult.CapabilityUnavailable
+    val requestIdentity = snapshotSessionIdentity()
+    val requestCircuit = circuit
+    fun requestStillCurrent(): Boolean = snapshotSessionIdentity() == requestIdentity &&
+        circuit === requestCircuit && _capabilities.value["GetObjectCost"] == capUrl
     val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
     val resp = try {
         val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
@@ -1042,9 +1046,13 @@ internal suspend fun ViewerSession.requestObjectCostResultImpl(objectId: UUID): 
     val parsed = runCatching {
         ObjectCostData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
     }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized object cost response")
+    if (!requestStillCurrent()) return CapabilityResourceResult.Error("Object cost request is no longer current")
     scene.findByFullId(objectId)?.let { existing ->
-        scene.updateObjectLocal(existing.localId) { it.copy(costData = parsed) }
+        scene.updateObjectLocal(existing.localId) {
+            if (it.fullId == objectId && requestStillCurrent()) it.copy(costData = parsed) else it
+        }
     }
+    if (!requestStillCurrent()) return CapabilityResourceResult.Error("Object cost request is no longer current")
     return CapabilityResourceResult.Available(parsed)
 }
 

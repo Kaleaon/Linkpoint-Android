@@ -1975,3 +1975,6 @@ fun BuildStudioSheet(
         )
     }
 }
+
+internal val BuildStudioPasteIcon
+    get() = LinkpointIcons.Action.Paste
