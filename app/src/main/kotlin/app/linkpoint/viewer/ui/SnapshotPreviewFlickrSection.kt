@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -222,7 +221,8 @@ internal fun SnapshotPreviewFlickrSection(
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val look = LocalLinkpointLook.current
+    val spacing = look.densityTokens.listSpacing
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val bridgeOverride = LocalSnapshotFlickrBridge.current
@@ -393,7 +393,7 @@ internal fun SnapshotPreviewFlickrSection(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(look.hudStatusIndicatorShape)
                                 .background(cs.primary),
                         )
                         Text(

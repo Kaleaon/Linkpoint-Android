@@ -13,9 +13,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,11 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
         var explicitOverrideTextColor: Color? = null
         var expectedOverrideColor: Color? = null
         var tonalContentColor: Color? = null
+        var disabledOutlinedContentColor: Color? = null
+        var explicitOverrideOutlinedDisabledColor: Color? = null
+        var expectedOverrideOutlinedDisabledColor: Color? = null
+        var disabledOutlinedBorderColor: Color? = null
+        var disabledCloseTintColor: Color? = null
         var adaptedTonalPair: Pair<Color, Color>? = null
         var defaultTonalFill: Color? = null
         var expectedChromeFloor = 0.0
@@ -103,6 +110,13 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                 expectedChromeFloor = look.chromeFloor
                 expectedTextFloor = look.textFloor
                 expectedOverrideColor = cs.tertiary
+                expectedOverrideOutlinedDisabledColor = calibrateThemedButtonColors(
+                    colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = cs.tertiary),
+                    variant = ThemedButtonVariant.OUTLINED,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                ).disabledContentColor
                 defaultTonalFill = look.tonalButtonContainer
                 adaptedTonalPair = resolvePanelHeaderContainerContrastColor(style)?.let { contrast ->
                     resolveThemedContainerTonalButtonColors(
@@ -113,11 +127,32 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                         stateTokens = stateTokens,
                     )
                 }
+                disabledOutlinedBorderColor = resolvePanelHeaderContainerContrastColor(style)?.let { contrast ->
+                    resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = contrast,
+                        enabled = false,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                        containerBackgroundColor = style.headerBackground,
+                    )?.let { (it.brush as SolidColor).value }
+                }
+                disabledCloseTintColor = resolveToolPanelCloseIconTint(
+                    tint = style.closeIconTint,
+                    closeEnabled = false,
+                    closeStyle = style.closeStyle,
+                    stateTokens = stateTokens,
+                    hostBackgroundColor = style.headerBackground.takeIf { !style.useMacAquaPinstripeHeader },
+                )
 
                 PanelChromeHeader(
                     title = "Camera Controls",
                     accentColor = cs.primary,
                     style = style,
+                    onClose = {},
+                    closeTestTag = "sweep_close_disabled",
+                    playCloseSound = false,
+                    closeEnabled = false,
                     headerActions = {
                         ThemedButton(
                             onClick = {},
@@ -150,6 +185,27 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                         }
                         ThemedButton(
                             onClick = {},
+                            enabled = false,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sweep_outlined_disabled"),
+                        ) {
+                            disabledOutlinedContentColor = LocalContentColor.current
+                            Text("Reset")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = cs.tertiary),
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("sweep_outlined_override"),
+                        ) {
+                            explicitOverrideOutlinedDisabledColor = LocalContentColor.current
+                            Text("Custom")
+                        }
+                        ThemedButton(
+                            onClick = {},
                             variant = ThemedButtonVariant.TONAL,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sweep_tonal_enabled"),
@@ -166,12 +222,19 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("sweep_text_enabled").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("sweep_text_disabled").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("sweep_text_override").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("sweep_outlined_disabled").assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("sweep_outlined_override").assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("sweep_tonal_enabled").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("sweep_close_disabled").assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
 
         val bg = requireNotNull(headerBg)
         val enabledFg = requireNotNull(enabledTextColor)
         val disabledFg = requireNotNull(disabledTextColor)
         val overrideFg = requireNotNull(explicitOverrideTextColor)
+        val disabledOutlinedFg = requireNotNull(disabledOutlinedContentColor)
+        val overrideOutlinedDisabledFg = requireNotNull(explicitOverrideOutlinedDisabledColor)
+        val disabledOutlinedBorder = requireNotNull(disabledOutlinedBorderColor)
+        val disabledCloseTint = requireNotNull(disabledCloseTintColor)
         val tonalFg = requireNotNull(tonalContentColor)
 
         val enabledRatio = ColorContrast.contrastRatio(enabledFg, bg)
@@ -184,10 +247,33 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
             "Disabled TEXT header button must meet chrome floor $expectedChromeFloor (got ${"%.2f".format(disabledRatio)}:1, highContrast=$highContrast)",
             disabledRatio >= expectedChromeFloor,
         )
+        val disabledOutlinedRatio = ColorContrast.contrastRatio(disabledOutlinedFg, bg)
+        assertTrue(
+            "Disabled OUTLINED header button content must meet chrome floor $expectedChromeFloor " +
+                "(got ${"%.2f".format(disabledOutlinedRatio)}:1, highContrast=$highContrast)",
+            disabledOutlinedRatio >= expectedChromeFloor,
+        )
+        val disabledOutlinedBorderRatio = ColorContrast.contrastRatio(disabledOutlinedBorder, bg)
+        assertTrue(
+            "Disabled OUTLINED header button border must meet chrome floor $expectedChromeFloor " +
+                "(got ${"%.2f".format(disabledOutlinedBorderRatio)}:1, highContrast=$highContrast)",
+            disabledOutlinedBorderRatio >= expectedChromeFloor,
+        )
+        val disabledCloseRatio = ColorContrast.contrastRatio(disabledCloseTint, bg)
+        assertTrue(
+            "Disabled header close icon tint must meet chrome floor $expectedChromeFloor " +
+                "(got ${"%.2f".format(disabledCloseRatio)}:1, highContrast=$highContrast)",
+            disabledCloseRatio >= expectedChromeFloor,
+        )
         assertEquals(
             "Explicit caller colors override must not be replaced by container contrast (highContrast=$highContrast)",
             expectedOverrideColor,
             overrideFg,
+        )
+        assertEquals(
+            "Explicit caller disabled outlined colors override must not be replaced by container contrast (highContrast=$highContrast)",
+            expectedOverrideOutlinedDisabledColor,
+            overrideOutlinedDisabledFg,
         )
 
         val adaptedTonal = adaptedTonalPair
@@ -210,6 +296,8 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
         var observedTextContent: Color? = null
         var expectedTonalContent: Color? = null
         var observedTonalContent: Color? = null
+        var expectedDisabledOutlinedContent: Color? = null
+        var observedDisabledOutlinedContent: Color? = null
 
         composeRule.setContent {
             LinkpointTheme(
@@ -219,6 +307,7 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                 val cs = MaterialTheme.colorScheme
                 val lp = LocalLinkpoint.current
                 val look = LocalLinkpointLook.current
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = false)
                 val style = panelChromeStyle(
                     pack = LayoutPacks.DEFAULT,
                     accentColor = cs.primary,
@@ -229,6 +318,7 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                 )
                 expectedTextContent = look.textButtonContent
                 expectedTonalContent = look.tonalButtonContent
+                expectedDisabledOutlinedContent = stateTokens.buttonOutlinedDisabledContentColor
 
                 PanelChromeHeader(
                     title = "Standard Header",
@@ -242,6 +332,15 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
                         ) {
                             observedTextContent = LocalContentColor.current
                             Text("Reset")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                        ) {
+                            observedDisabledOutlinedContent = LocalContentColor.current
+                            Text("Disabled")
                         }
                         ThemedButton(
                             onClick = {},
@@ -261,6 +360,11 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
             "Transparent panel header must not alter TEXT button content color",
             expectedTextContent,
             observedTextContent,
+        )
+        assertEquals(
+            "Transparent panel header must not alter disabled OUTLINED button content color",
+            expectedDisabledOutlinedContent,
+            observedDisabledOutlinedContent,
         )
         assertEquals(
             "Transparent panel header must not alter TONAL button content color",
@@ -500,5 +604,50 @@ class ThemedContainerContrastPropagationComposeRobolectricTest {
 
         assertNull("Neutral ThemedCard must clear stale outer container contrast", insideNeutralCardContrast)
         assertNull("Neutral ThemedCard must clear stale outer container background", insideNeutralCardBg)
+    }
+
+    @Test
+    fun disabledOutlinedButtonInsideSemanticCardCalibratesAgainstCardBackground() {
+        var cardBg: Color? = null
+        var disabledOutlinedContent: Color? = null
+        var expectedChromeFloor = 0.0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("liquid_glass_dark"),
+                layout = LayoutPacks.LCARS,
+                highContrastOverride = false,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                cardBg = cs.primaryContainer
+                expectedChromeFloor = look.chromeFloor
+
+                ThemedCard(containerColor = cs.primaryContainer) {
+                    ThemedButton(
+                        onClick = {},
+                        enabled = false,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("semantic_card_outlined_disabled"),
+                    ) {
+                        disabledOutlinedContent = LocalContentColor.current
+                        Text("Unavailable")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("semantic_card_outlined_disabled")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(48.dp)
+
+        val ratio = ColorContrast.contrastRatio(requireNotNull(disabledOutlinedContent), requireNotNull(cardBg))
+        assertTrue(
+            "Disabled OUTLINED button inside semantic ThemedCard must meet chrome floor $expectedChromeFloor (got ${"%.2f".format(ratio)}:1)",
+            ratio >= expectedChromeFloor,
+        )
     }
 }

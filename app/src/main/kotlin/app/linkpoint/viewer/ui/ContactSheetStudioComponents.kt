@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -293,7 +292,6 @@ internal fun ContactSheetGridPreview(
                                         onClick = { if (controlsEnabled) onRetakeTile(slotIndex) },
                                         enabled = controlsEnabled,
                                         role = ThemedSurfaceRole.BADGE,
-                                        shape = CircleShape,
                                         containerColor = cs.hudOverlaySurface(look),
                                         borderColor = cs.primaryContainer,
                                         modifier = Modifier.testTag("contact_sheet_retake_tile_$slotIndex"),
@@ -326,7 +324,6 @@ internal fun ContactSheetGridPreview(
                                             onClick = { if (controlsEnabled) onToggleSwapTile(slotIndex) },
                                             enabled = controlsEnabled,
                                             role = ThemedSurfaceRole.BADGE,
-                                            shape = CircleShape,
                                             containerColor = if (isSwapSource) {
                                                 cs.tertiaryContainer
                                             } else {
@@ -380,7 +377,6 @@ internal fun ContactSheetGridSelectorRow(
                 onClick = { if (enabled) onSelectPreset(preset) },
                 enabled = enabled,
                 role = ThemedSurfaceRole.TILE,
-                shape = CircleShape,
                 containerColor = if (isSelected) {
                     cs.subtleContainerTint(ContainerTone.PRIMARY)
                 } else {
