@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -368,6 +369,71 @@ internal fun FrostedBackdropScope(
         CompositionLocalProvider(
             LocalFrostedBackdropHost provides true,
             LocalContentColor provides frostedSpec.contentColor,
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Unified frosted Liquid Glass host container that pairs [Modifier.themedLiquidGlass] with
+ * [FrostedBackdropScope] using matching container tint, glass alpha, and refraction parameters.
+ *
+ * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
+ * [SurfaceTreatment.FROSTED], paints the frosted glass backdrop and provides calibrated
+ * [MaterialTheme.colorScheme], [LocalLinkpointColorScheme], [LocalContentColor], and
+ * [LocalFrostedBackdropHost] to all descendants. Acts as a transparent pass-through [Box] when
+ * inactive or when non-frosted layout packs are active.
+ */
+@Composable
+internal fun ThemedFrostedGlassHost(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 22.dp,
+    bottomCornerRadius: Dp = cornerRadius,
+    glassAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    containerTint: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tintOverride: Color? = null,
+    rawContentColor: Color = LocalContentColor.current,
+    borderColor: Color? = null,
+    rimWidth: Dp = 1.dp,
+    drawRim: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
+    isLightOverride: Boolean? = null,
+    propagateMinConstraints: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val look = LocalLinkpointLook.current
+    val frostedActive = active && glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val resolvedTint = tintOverride ?: containerTint
+    val hostModifier = if (frostedActive) {
+        modifier.themedLiquidGlass(
+            cornerRadius = cornerRadius,
+            alpha = glassAlpha,
+            refractionStrength = refractionStrength,
+            bottomCornerRadius = bottomCornerRadius,
+            borderColor = borderColor,
+            tintOverride = tintOverride,
+            rimWidth = rimWidth,
+            drawRim = drawRim,
+            cornerRadii = cornerRadii,
+            isLightOverride = isLightOverride,
+        )
+    } else {
+        modifier
+    }
+    Box(
+        modifier = hostModifier,
+        propagateMinConstraints = propagateMinConstraints,
+    ) {
+        FrostedBackdropScope(
+            active = frostedActive,
+            containerTint = resolvedTint,
+            rawContentColor = rawContentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = refractionStrength,
         ) {
             content()
         }

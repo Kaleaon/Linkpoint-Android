@@ -477,7 +477,6 @@ fun AlertToastHost(
     val toasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     if (toasts.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
     val redactedTitle = stringResource(R.string.privacy_shield_redacted_notification_title)
     val redactedBody = stringResource(R.string.privacy_shield_redacted_notification_body)
 
@@ -523,13 +522,8 @@ fun AlertToastHost(
                 isFriendPresence -> LinkpointIcons.Avatar.Profile
                 else -> LinkpointIcons.Comms.Notifications
             }
-            val toastIconTint = when {
-                isFriendPresence && !isFriendOnline -> cs.onSurfaceVariant
-                else -> cs.primary
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                contentColor = cs.onSurface,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
                         .fillMaxWidth()
@@ -563,6 +557,11 @@ fun AlertToastHost(
                         .testTag("alert_toast_card_${item.id}")
                 },
             ) {
+                val surfaceCs = MaterialTheme.colorScheme
+                val toastIconTint = when {
+                    isFriendPresence && !isFriendOnline -> surfaceCs.onSurfaceVariant
+                    else -> surfaceCs.primary
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -591,7 +590,7 @@ fun AlertToastHost(
                             text = displayTitle,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = surfaceCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -599,7 +598,7 @@ fun AlertToastHost(
                             Text(
                                 text = displaySubtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = surfaceCs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -608,7 +607,7 @@ fun AlertToastHost(
                             Text(
                                 text = displayBody,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = surfaceCs.onSurfaceVariant,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -623,7 +622,7 @@ fun AlertToastHost(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
-                            tint = cs.onSurfaceVariant,
+                            tint = surfaceCs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     }

@@ -997,19 +997,7 @@ fun <T> ThemedSegmentedSelector(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
-        val frostedContainerModifier = if (useFrostedGlass) {
-            Modifier
-                .themedLiquidGlass(
-                    cornerRadius = layout.cornerLarge,
-                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                    borderColor = frostedOuterBorder,
-                    tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
-                )
-                .clip(RoundedCornerShape(layout.cornerLarge))
-        } else {
-            Modifier
-        }
+        val frostedTint = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer
         val widthModifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier
         Column(modifier = widthModifier) {
             if (isPipBoy) {
@@ -1018,9 +1006,22 @@ fun <T> ThemedSegmentedSelector(
                     color = cs.primary.copy(alpha = 0.8f),
                 )
             }
-            Box(
+            ThemedFrostedGlassHost(
+                active = useFrostedGlass,
+                cornerRadius = layout.cornerLarge,
+                glassAlpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                borderColor = frostedOuterBorder,
+                containerTint = frostedTint,
+                tintOverride = frostedTint,
                 modifier = widthModifier
-                    .then(frostedContainerModifier)
+                    .then(
+                        if (useFrostedGlass) {
+                            Modifier.clip(RoundedCornerShape(layout.cornerLarge))
+                        } else {
+                            Modifier
+                        },
+                    )
                     .onSizeChanged { size ->
                         measuredWidthPx = size.width
                         measuredWidthDp = with(density) { size.width.toDp() }

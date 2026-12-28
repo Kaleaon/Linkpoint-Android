@@ -135,7 +135,7 @@ internal fun PrivacyShieldScreenshotBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = look.borderStroke(color = cs.primary),
         modifier = modifier
             .then(
                 if (applyTopInsetPadding) {
@@ -151,6 +151,7 @@ internal fun PrivacyShieldScreenshotBanner(
             .linkpointPoliteStatus("$title. $body")
             .testTag("privacy_shield_screenshot_banner"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -161,7 +162,7 @@ internal fun PrivacyShieldScreenshotBanner(
             Icon(
                 imageVector = LinkpointIcons.System.PermissionsShield,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = surfaceCs.primary,
                 modifier = Modifier.size(20.dp),
             )
             Column(
@@ -172,14 +173,14 @@ internal fun PrivacyShieldScreenshotBanner(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = surfaceCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = surfaceCs.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -207,7 +208,7 @@ internal fun PrivacyShieldScreenshotBanner(
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
-                    tint = cs.onSurfaceVariant,
+                    tint = surfaceCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }

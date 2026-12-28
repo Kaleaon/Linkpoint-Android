@@ -1,0 +1,142 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.FrostedCalibrationScanner
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * CI static guardrail preventing `:app` production code from bypassing `FrostedSurfaceContentTheme`
+ * contrast calibration on Liquid Glass surfaces, either by calling `Modifier.themedLiquidGlass(`
+ * without `ThemedFrostedGlassHost`/`FrostedBackdropScope` or by reading outer
+ * `MaterialTheme.colorScheme` foreground tokens inside a `ThemedSurface` content lambda.
+ */
+class FrostedCalibrationGuardrailTest {
+
+    @Test
+    fun noUncalibratedLiquidGlassCallsInAppMain() {
+        val appMainRoot = FrostedCalibrationScanner.resolveAppMainRoot()
+        val violations = FrostedCalibrationScanner.scanUncalibratedLiquidGlassDirectory(appMainRoot)
+
+        assertTrue(
+            "Uncalibrated themedLiquidGlass( calls found in app/src/main/kotlin/. " +
+                "Use ThemedFrostedGlassHost or pair with FrostedBackdropScope:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noOuterColorSchemeForegroundCapturesInGuardedFrostedSurfaces() {
+        val appMainRoot = FrostedCalibrationScanner.resolveAppMainRoot()
+        val guardedTargets = listOf(
+            "app/linkpoint/viewer/ui/NotificationCenterUi.kt" to "AlertToastHost",
+            "app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt" to "RegionRestartCountdownBanner",
+            "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
+            "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",
+            "app/linkpoint/viewer/ui/MoreScreens.kt" to "MoreProfileCard",
+        )
+        val violations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
+            mainRoot = appMainRoot,
+            guardedTargets = guardedTargets,
+        )
+
+        assertTrue(
+            "Outer MaterialTheme.colorScheme foreground captures found inside guarded ThemedSurface content lambdas:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerRejectsUncalibratedLiquidGlassAndAllowsUnifiedHostScopeAndAllowlist() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadFrostedCard() {
+                Box(modifier = Modifier.themedLiquidGlass(alpha = 0.80f)) {
+                    Text("Uncalibrated")
+                }
+            }
+            @Composable
+            fun GoodUnifiedHostCard() {
+                ThemedFrostedGlassHost(active = true) {
+                    Text("Calibrated via unified host")
+                }
+            }
+            @Composable
+            fun GoodScopedCard() {
+                Box(modifier = Modifier.themedLiquidGlass(alpha = 0.80f)) {
+                    FrostedBackdropScope(active = true) {
+                        Text("Calibrated via scope")
+                    }
+                }
+            }
+            fun Modifier.helperModifier(): Modifier = themedLiquidGlass(alpha = 0.80f)
+            @Composable
+            fun CommentsAndStringsOnly() {
+                // Modifier.themedLiquidGlass(alpha = 0.80f)
+                val docs = "Modifier.themedLiquidGlass(alpha = 0.80f)"
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanUncalibratedLiquidGlassSource("SampleFrosted.kt", sample)
+        assertEquals(1, violations.size)
+        assertEquals(4, violations[0].lineNumber)
+        assertEquals(FrostedCalibrationScanner.ViolationKind.UNCALIBRATED_LIQUID_GLASS, violations[0].kind)
+
+        for (allowed in FrostedCalibrationScanner.LIQUID_GLASS_ALLOWLIST) {
+            assertTrue(
+                "Allowlisted primitive $allowed must not be flagged",
+                FrostedCalibrationScanner.scanUncalibratedLiquidGlassSource("ui/components/$allowed", sample).isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun scannerRejectsOuterColorSchemeForegroundCapturesAndAllowsParameterArgsAndRebinds() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadBanner() {
+                val cs = MaterialTheme.colorScheme
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, cs.error),
+                ) {
+                    Icon(tint = cs.error)
+                    Text(text = "Title", color = cs.onSurface)
+                    Text(text = "Body", color = cs.onSurfaceVariant)
+                }
+            }
+            @Composable
+            fun GoodBanner() {
+                val cs = MaterialTheme.colorScheme
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, cs.primary),
+                ) {
+                    val surfaceCs = MaterialTheme.colorScheme
+                    Icon(tint = surfaceCs.primary)
+                    Text(text = "Title", color = surfaceCs.onSurface)
+                    Text(text = "Body", color = surfaceCs.onSurfaceVariant)
+                }
+            }
+            @Composable
+            fun GoodShadowedRebindBanner() {
+                val cs = MaterialTheme.colorScheme
+                ThemedSurface(containerColor = cs.surfaceContainerHigh) {
+                    val cs = MaterialTheme.colorScheme
+                    Text(text = "Rebound", color = cs.onSurface)
+                }
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanThemedSurfaceOuterColorSchemeCaptures("SampleBanner.kt", sample)
+        assertEquals(3, violations.size)
+        assertEquals(listOf(9, 10, 11), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.kind == FrostedCalibrationScanner.ViolationKind.OUTER_COLOR_SCHEME_CAPTURE })
+    }
+}

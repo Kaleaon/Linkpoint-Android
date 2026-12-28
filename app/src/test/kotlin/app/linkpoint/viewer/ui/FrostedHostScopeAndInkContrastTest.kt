@@ -11,10 +11,14 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -29,6 +33,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.audio.SoundSourceOverrides
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.viewer.R
@@ -65,6 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -72,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.calibrateNestedFrostedForeground
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
@@ -2065,6 +2076,322 @@ class FrostedHostScopeAndInkContrastTest {
                 assertEnvelopeContrast("$tag nested tonal icon button fg", tonalIconFg, insetEnvelope)
             }
         }
+    }
+
+    @Test
+    fun themedFrostedGlassHostProvidesCalibratedTokensAndPassThroughWhenInactive() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        var observedFrostedHost = false
+        var observedPrimary = Color.Unspecified
+        var observedLinkpointPrimary = Color.Unspecified
+        var observedOnSurfaceVariant = Color.Unspecified
+        var observedInactiveHost = true
+        var observedInactivePrimary = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    ThemedFrostedGlassHost(
+                        active = true,
+                        cornerRadius = 16.dp,
+                        glassAlpha = 0.80f,
+                        refractionStrength = 0.9f,
+                        containerTint = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        observedFrostedHost = LocalFrostedBackdropHost.current
+                        observedPrimary = MaterialTheme.colorScheme.primary
+                        observedLinkpointPrimary = LocalLinkpointColorScheme.current.primary
+                        observedOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        Text("Frosted host child")
+                    }
+                    ThemedFrostedGlassHost(
+                        active = false,
+                        cornerRadius = 16.dp,
+                    ) {
+                        observedInactiveHost = LocalFrostedBackdropHost.current
+                        observedInactivePrimary = MaterialTheme.colorScheme.primary
+                        Text("Inactive host child")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Active ThemedFrostedGlassHost must set LocalFrostedBackdropHost=true", observedFrostedHost)
+        assertNotEquals("Active ThemedFrostedGlassHost must calibrate MaterialTheme.colorScheme.primary", rawScheme.primary, observedPrimary)
+        assertEquals("LocalLinkpointColorScheme must match calibrated MaterialTheme.colorScheme", observedPrimary, observedLinkpointPrimary)
+        assertNotEquals("Active ThemedFrostedGlassHost must calibrate onSurfaceVariant", rawScheme.onSurfaceVariant, observedOnSurfaceVariant)
+        assertFalse("Inactive ThemedFrostedGlassHost must pass through LocalFrostedBackdropHost=false", observedInactiveHost)
+        assertEquals("Inactive ThemedFrostedGlassHost must preserve raw primary", rawScheme.primary, observedInactivePrimary)
+    }
+
+    @Test
+    fun all64PalettesResolveMoreHubTileSubtitleColorWithOverlayAndHighContrastFloors() {
+        assertEquals(64, Palettes.ALL.size)
+        val epsilon = 0.01
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in frostedPacks) {
+                    val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, scheme, extra, palette.effects, highContrast = highContrast)
+                    val frostedConfig = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = true,
+                    )
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val opaqueBase = scheme.surfaceContainerHigh.copy(alpha = 1f)
+                    val overlaidBase = applyLiquidGlassOverlayTint(
+                        tint = opaqueBase,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                    val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                        baseTint = overlaidBase,
+                        alpha = MORE_SECTION_FROSTED_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+                        minTextContrast = look.textFloor,
+                    )
+                    val sectionEnvelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = sectionTint,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+                    )
+                    val subtitleColor = resolveMoreHubTileSubtitleColor(
+                        isFrosted = true,
+                        tileSurfaceColor = frostedConfig.tileSurfaceColor,
+                        sectionBaseColor = scheme.surfaceContainerHigh,
+                        preferredSubtitleColor = scheme.onSurfaceVariant,
+                        specularHighlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                        minTextContrast = look.textFloor,
+                    )
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
+                    assertTrue("look.textFloor must be >= $expectedFloor", look.textFloor >= expectedFloor)
+                    sectionEnvelope.forEachIndexed { idx, sectionBg ->
+                        val compositedTileBg = frostedConfig.tileSurfaceColor.compositeOver(sectionBg)
+                        val ratio = ColorContrast.contrastRatio(subtitleColor, compositedTileBg)
+                        assertTrue(
+                            "${palette.key}/${pack.key} hc=$highContrast subtitle contrast ${"%.2f".format(ratio)}:1 < ${look.textFloor}:1 on envelope[$idx]",
+                            ratio >= look.textFloor - epsilon,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun migratedHudChipTrailingContentAndSegmentedSubViewBarProvideCalibratedFrostedScope() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        var trailingFrostedHost = false
+        var trailingPrimary = Color.Unspecified
+        var trailingLinkpointPrimary = Color.Unspecified
+        var trailingContentColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    ThemedHudChip(
+                        label = "Radar",
+                        onClick = {},
+                        trailingContent = {
+                            trailingFrostedHost = LocalFrostedBackdropHost.current
+                            trailingPrimary = MaterialTheme.colorScheme.primary
+                            trailingLinkpointPrimary = LocalLinkpointColorScheme.current.primary
+                            trailingContentColor = LocalContentColor.current
+                            Text("3", modifier = Modifier.testTag("hud_chip_trailing_badge"))
+                        },
+                    )
+                    ThemedSegmentedSubViewBar(
+                        entries = listOf(
+                            SubViewEntry(id = "nearby", label = "Nearby"),
+                            SubViewEntry(id = "friends", label = "Friends"),
+                        ),
+                        selectedId = "nearby",
+                        onSelect = {},
+                        rowTestTag = "segmented_bar_frosted_host_test",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("hud_chip_trailing_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("segmented_bar_frosted_host_test").assertIsDisplayed()
+        assertTrue("ThemedHudChip trailingContent must see LocalFrostedBackdropHost=true", trailingFrostedHost)
+        assertNotEquals("ThemedHudChip trailingContent must receive calibrated primary", rawScheme.primary, trailingPrimary)
+        assertEquals(trailingPrimary, trailingLinkpointPrimary)
+        assertNotEquals(Color.Unspecified, trailingContentColor)
+    }
+
+    @Test
+    fun appearanceLivePreviewRendersCalibratedInStandardAndHighContrastModes() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        var highContrastState by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack, highContrast = highContrastState) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        LiveDesignPreviewCardForTest(
+                            activeLayout = pack,
+                            activePalette = palette,
+                            crtEffectsEnabled = false,
+                            glassEffectsEnabled = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_title").assertIsDisplayed()
+
+        composeRule.runOnIdle { highContrastState = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_title").assertIsDisplayed()
+    }
+
+    @Test
+    fun moreScreenRendersFrostedSectionsAndProfileCardInHighContrastMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack, highContrast = true) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
+    }
+
+    @Test
+    fun alertToastHostReadsCalibratedColorSchemeInsideThemedSurface() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        app.host.notificationPresentation.reset()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                        AlertToastHost(host = app.host, applyTopInsetPadding = false)
+                    }
+                }
+            }
+            app.host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = "frosted-toast-calibration",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Calibrated Toast Title",
+                    subtitle = "Calibrated Toast Subtitle",
+                    body = "Calibrated Toast Body",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            )
+            composeRule.waitForIdle()
+            assertNotEquals(
+                "AlertToastHost subtitle must read calibrated primary inside ThemedSurface",
+                rawScheme.primary,
+                composeRule.onNodeWithText("Calibrated Toast Subtitle").readRenderedTextColor(),
+            )
+            assertNotEquals(
+                "AlertToastHost body must read calibrated onSurfaceVariant inside ThemedSurface",
+                rawScheme.onSurfaceVariant,
+                composeRule.onNodeWithText("Calibrated Toast Body").readRenderedTextColor(),
+            )
+        } finally {
+            app.host.notificationPresentation.reset()
+        }
+    }
+
+    @Test
+    fun regionRestartCountdownBannerReadsCalibratedColorSchemeInsideThemedSurface() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    RegionRestartCountdownBanner(
+                        restartState = RegionRestartState(
+                            regionName = "Caledon",
+                            restartAtMs = 2_125_000L,
+                            rawMessage = "Restart calibration body message.",
+                            notificationId = "alert:frosted:1",
+                            updatedAtMs = 2_000_000L,
+                        ),
+                        isConnected = true,
+                        onTeleportHome = {},
+                        onStay = {},
+                        onDismiss = {},
+                        nowMsProvider = { 2_000_000L },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertNotEquals(
+            "RegionRestartCountdownBanner body must read calibrated onSurfaceVariant inside ThemedSurface",
+            rawScheme.onSurfaceVariant,
+            composeRule.onNodeWithText("Restart calibration body message.").readRenderedTextColor(),
+        )
+    }
+
+    @Test
+    fun privacyShieldScreenshotBannerReadsCalibratedColorSchemeInsideThemedSurface() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+        val rawScheme = buildLinkpointColorScheme(palette, pack)
+        val bannerBody = app.getString(R.string.privacy_shield_screenshot_banner_body)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    PrivacyShieldScreenshotBanner(
+                        onEnablePrivacyShield = {},
+                        onDismiss = {},
+                        applyTopInsetPadding = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertNotEquals(
+            "PrivacyShieldScreenshotBanner body must read calibrated onSurfaceVariant inside ThemedSurface",
+            rawScheme.onSurfaceVariant,
+            composeRule.onNodeWithText(bannerBody).readRenderedTextColor(),
+        )
     }
 
     private fun assertEnvelopeContrast(

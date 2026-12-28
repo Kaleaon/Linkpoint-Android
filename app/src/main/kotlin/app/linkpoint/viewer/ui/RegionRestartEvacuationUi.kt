@@ -216,13 +216,13 @@ internal fun RegionRestartCountdownBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        contentColor = cs.onSurface,
         containerColor = cs.surfaceContainerHigh,
         border = look.borderStroke(color = cs.error),
         modifier = modifier
             .fillMaxWidth()
             .testTag("region_restart_countdown_banner"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -242,7 +242,7 @@ internal fun RegionRestartCountdownBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = cs.error,
+                    tint = surfaceCs.error,
                     modifier = Modifier
                         .padding(top = density.microSpacing)
                         .size(20.dp),
@@ -261,7 +261,7 @@ internal fun RegionRestartCountdownBanner(
                             text = headline,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = surfaceCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("region_restart_banner_headline"),
@@ -278,7 +278,7 @@ internal fun RegionRestartCountdownBanner(
                         Text(
                             text = rawMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = surfaceCs.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
