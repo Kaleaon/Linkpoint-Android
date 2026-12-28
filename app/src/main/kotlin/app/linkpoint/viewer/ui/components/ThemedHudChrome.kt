@@ -1533,7 +1533,15 @@ fun ThemedHudChip(
         resolvedLook.retroControlBevel.enabled ->
             Modifier.retroBevelChrome(
                 look = resolvedLook,
-                polarity = resolveRetroBevelPolarity(selectedOrChecked = isActive),
+                polarity = if (enabled) {
+                    rememberRetroBevelPolarity(
+                        look = resolvedLook,
+                        interactionSource = chipInteractionSource,
+                        selectedOrChecked = isActive,
+                    )
+                } else {
+                    resolveRetroBevelPolarity(selectedOrChecked = isActive)
+                },
             )
 
         pack.navChrome == NavChrome.SKEUOMORPH -> {

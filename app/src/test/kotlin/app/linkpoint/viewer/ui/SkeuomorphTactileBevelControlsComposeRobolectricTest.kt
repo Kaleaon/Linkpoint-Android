@@ -52,10 +52,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
+import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
@@ -79,6 +82,7 @@ import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
+import app.linkpoint.viewer.ui.components.shouldDrawDesktopChromeInteractiveBorder
 import app.linkpoint.viewer.ui.components.skeuomorphRecessedWellBrush
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -378,6 +382,185 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Clicking chip toggles selection", selected)
         assertTrue("Selected chip must remain sunken (raised = false)", collectRoundedBevels(chipNode.fetchSemanticsNode()).any { !it.raised })
+    }
+
+    @Test
+    fun chipCheckedAndActiveBevelPolarityAndPrecedenceUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+        var precedenceChecked by mutableStateOf(false)
+        var precedenceActive by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = { checked = !checked },
+                            label = { Text("Checked") },
+                            checked = checked,
+                            modifier = Modifier.testTag("skeuo_chip_checked"),
+                        )
+                        ThemedChip(
+                            onClick = { active = !active },
+                            label = { Text("Active") },
+                            active = active,
+                            modifier = Modifier.testTag("skeuo_chip_active"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Precedence") },
+                            checked = precedenceChecked,
+                            active = precedenceActive,
+                            modifier = Modifier.testTag("skeuo_chip_precedence"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledInactive") },
+                            active = false,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_inactive"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledActive") },
+                            active = true,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_active"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_chip_checked")
+        val _ = checkedNode.assertExists().assertIsDisplayed()
+        assertTrue("checked = false chip must be raised", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = checkedNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed unchecked chip must depress (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = checkedNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking checked chip toggles checked state", checked)
+        assertTrue("checked = true chip must be sunken (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_chip_active")
+        val _ = activeNode.assertExists().assertIsDisplayed()
+        assertTrue("active = false chip must be raised", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = activeNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed inactive chip must depress (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = activeNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking active chip toggles active state", active)
+        assertTrue("active = true chip must be sunken (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_chip_precedence")
+        val _ = precedenceNode.assertExists().assertIsDisplayed()
+        assertTrue(
+            "checked = false with active = true must stay raised because effectiveSelected takes precedence over active",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
+
+        composeRule.runOnUiThread {
+            precedenceChecked = true
+            precedenceActive = false
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "checked = true with active = false must be sunken (raised = false)",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val disabledInactiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_inactive").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled inactive chip must preserve enabled = false and remain raised",
+            disabledInactiveBevels.any { it.raised && !it.enabled },
+        )
+
+        val disabledActiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_active").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled active chip must preserve enabled = false and remain sunken",
+            disabledActiveBevels.any { !it.raised && !it.enabled },
+        )
+    }
+
+    @Test
+    fun stringLabelChipOverloadCheckedAndActiveBevelPolarityUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedChip(
+                        label = "Filter",
+                        onClick = { checked = !checked },
+                        checked = checked,
+                        modifier = Modifier.testTag("skeuo_string_chip_checked"),
+                    )
+                    ThemedChip(
+                        label = "Mode",
+                        onClick = { active = !active },
+                        active = active,
+                        modifier = Modifier.testTag("skeuo_string_chip_active"),
+                    )
+                    ThemedChip(
+                        label = "Override",
+                        onClick = {},
+                        checked = false,
+                        active = true,
+                        modifier = Modifier.testTag("skeuo_string_chip_precedence"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_string_chip_checked")
+        assertTrue(
+            "String-label chip with checked = false must be raised",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = checkedNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label checked chip toggles checked state", checked)
+        assertTrue(
+            "String-label chip with checked = true must be sunken (raised = false)",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_string_chip_active")
+        assertTrue(
+            "String-label chip with active = false must be raised",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = activeNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label active chip toggles active state", active)
+        assertTrue(
+            "String-label chip with active = true must be sunken (raised = false)",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_string_chip_precedence")
+        assertTrue(
+            "String-label chip with checked = false and active = true must stay raised",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
     }
 
     @Test
@@ -1439,6 +1622,175 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         assertTrue("DEFAULT disabled FloaterCaptionButton must attach zero Bevel3DFrameElements", defaultCaptionSharp.isEmpty())
 
         for (tag in listOf("enabled_segment_item", "disabled_segment_item", "disabled_text_field")) {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            assertTrue("DEFAULT $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
+            assertTrue("DEFAULT $tag must attach zero Bevel3DFrameElements", collectSharpBevels(node).isEmpty())
+        }
+    }
+
+    @Test
+    fun desktopChromeAndFloaterInteractiveBorderContractExcludesBevelPacksAndCustomFrames() {
+        for (palette in listOf(lightPalette(), darkPalette())) {
+            for (pack in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val isSharpBevel = LookResolver.isSharpBevel(pack)
+                val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+                val expectedDrawBorder = !isSharpBevel && !isRoundedBevel
+
+                assertEquals(
+                    "Desktop chrome drawBorder mismatch for pack=${pack.key} light=${palette.light}",
+                    expectedDrawBorder,
+                    shouldDrawDesktopChromeInteractiveBorder(
+                        look = look,
+                        isSharpBevel = isSharpBevel,
+                        hasCustomFrameModifier = false,
+                    ),
+                )
+                assertFalse(
+                    "Desktop chrome drawBorder must stay false with custom frame modifier for pack=${pack.key}",
+                    shouldDrawDesktopChromeInteractiveBorder(
+                        look = look,
+                        isSharpBevel = isSharpBevel,
+                        hasCustomFrameModifier = true,
+                    ),
+                )
+                assertEquals(
+                    "Floater drag drawBorder mismatch for pack=${pack.key} light=${palette.light}",
+                    expectedDrawBorder,
+                    shouldDrawFloaterInteractiveDragBorder(
+                        isSharpBevel = isSharpBevel,
+                        isRoundedBevel = isRoundedBevel,
+                    ),
+                )
+            }
+        }
+
+        // Explicitly verify key representative packs.
+        for (bevelPack in listOf(LayoutPacks.SKEUOMORPH, LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val cs = buildLinkpointColorScheme(lightPalette(), bevelPack)
+            val extra = buildLinkpointExtraColors(lightPalette(), bevelPack)
+            val look = LookResolver.resolve(bevelPack, cs, extra)
+            val isSharp = LookResolver.isSharpBevel(bevelPack)
+            val isRounded = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharp
+            assertFalse(
+                "${bevelPack.key} must suppress desktop chrome interactive border",
+                shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharp,
+                    hasCustomFrameModifier = false,
+                ),
+            )
+            assertFalse(
+                "${bevelPack.key} must suppress floater drag interactive border",
+                shouldDrawFloaterInteractiveDragBorder(
+                    isSharpBevel = isSharp,
+                    isRoundedBevel = isRounded,
+                ),
+            )
+        }
+
+        val defaultCs = buildLinkpointColorScheme(lightPalette(), LayoutPacks.DEFAULT)
+        val defaultExtra = buildLinkpointExtraColors(lightPalette(), LayoutPacks.DEFAULT)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra)
+        assertTrue(
+            "DEFAULT pack must keep desktop chrome interactive border",
+            shouldDrawDesktopChromeInteractiveBorder(
+                look = defaultLook,
+                isSharpBevel = false,
+                hasCustomFrameModifier = false,
+            ),
+        )
+        assertTrue(
+            "DEFAULT pack must keep floater drag interactive border",
+            shouldDrawFloaterInteractiveDragBorder(
+                isSharpBevel = false,
+                isRoundedBevel = false,
+            ),
+        )
+    }
+
+    @Test
+    fun desktopChromeControlsPreserveSkeuomorphRoundedBevelAndRetroSharpBevelContracts() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DesktopMenuBarTrigger(
+                        label = "World",
+                        expanded = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("bevel_menu_trigger"),
+                    )
+                    DesktopTaskbarWindowPill(
+                        title = "Chat",
+                        isFocused = false,
+                        isMinimized = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("bevel_window_pill"),
+                    )
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Camera",
+                        active = false,
+                        enabled = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("bevel_toggle_btn"),
+                    ) {
+                        Text(
+                            text = "CAM",
+                            modifier = Modifier.testTag("bevel_toggle_btn_label"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val controlTags = listOf("bevel_menu_trigger", "bevel_window_pill", "bevel_toggle_btn")
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            for (tag in controlTags) {
+                val node = composeRule.onNodeWithTag(tag)
+                val idleRounded = collectRoundedBevels(node.fetchSemanticsNode())
+                assertTrue("SKEUOMORPH $tag must attach raised RoundedTactileBevelElement (light=$light)", idleRounded.any { it.raised })
+                assertTrue("SKEUOMORPH $tag must attach zero Bevel3DFrameElements (light=$light)", collectSharpBevels(node.fetchSemanticsNode()).isEmpty())
+
+                val _ = node.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val pressedRounded = collectRoundedBevels(node.fetchSemanticsNode())
+                assertTrue("SKEUOMORPH $tag must depress bevel while pressed (light=$light)", pressedRounded.any { !it.raised })
+
+                val _ = node.performTouchInput { cancel() }
+                composeRule.waitForIdle()
+            }
+        }
+
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+
+            for (tag in controlTags) {
+                val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                assertTrue("${retroPack.key} $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
+                assertTrue("${retroPack.key} $tag must preserve Bevel3DFrameElement", collectSharpBevels(node).isNotEmpty())
+            }
+        }
+
+        composeRule.runOnUiThread { pack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        for (tag in controlTags) {
             val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
             assertTrue("DEFAULT $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
             assertTrue("DEFAULT $tag must attach zero Bevel3DFrameElements", collectSharpBevels(node).isEmpty())
