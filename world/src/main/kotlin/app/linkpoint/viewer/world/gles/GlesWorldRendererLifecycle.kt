@@ -154,6 +154,8 @@ internal fun GlesWorldRenderer.resolveHoverWorldLabel(hit: PickHit): String {
 
 internal fun GlesWorldRenderer.applySurfaceScaleIfNeeded(holder: SurfaceHolder?) {
     if (holder == null) return
+    // A fixed buffer may not get a callback when its View layout changes.
+    attachedSurface?.let { surfaceScaleState.onLayoutSizeChanged(it.width, it.height) }
     when (
         resolveGlesWorldSurfaceScaleAction(
             surfaceScaleState = surfaceScaleState,
@@ -164,6 +166,7 @@ internal fun GlesWorldRenderer.applySurfaceScaleIfNeeded(holder: SurfaceHolder?)
             batterySaverEnabled = effectiveBatterySaver,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = appliedThermalTier,
+            governorMaxScale = currentBudget.dynamicResMaxScale,
         )
     ) {
         GlesSurfaceScaleAction.NO_OP -> Unit
