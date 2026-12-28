@@ -32,6 +32,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -48,6 +49,9 @@ import kotlin.concurrent.thread
  * sit / teleport / teardown clearing, `ParcelFlags.ALLOW_FLY` advisory, and AutoPilot propagation.
  */
 class SessionFlightStateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private fun scope() = liveIoTestScope()

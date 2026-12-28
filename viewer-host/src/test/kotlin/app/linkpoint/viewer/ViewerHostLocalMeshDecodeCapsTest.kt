@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshUploadEncoder
@@ -16,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +25,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostLocalMeshDecodeCapsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val createdHosts = mutableListOf<ViewerHost>()
 

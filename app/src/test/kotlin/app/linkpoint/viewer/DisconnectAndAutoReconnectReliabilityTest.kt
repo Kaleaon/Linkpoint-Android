@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +42,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Single connect-time FGS sync path in `ViewerHost`.
  */
 class DisconnectAndAutoReconnectReliabilityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun readHostSources(): String = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 

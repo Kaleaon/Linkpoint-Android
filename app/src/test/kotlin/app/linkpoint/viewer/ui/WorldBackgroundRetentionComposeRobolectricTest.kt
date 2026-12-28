@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.TestLinkpointApp
@@ -59,6 +60,8 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class WorldBackgroundRetentionComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

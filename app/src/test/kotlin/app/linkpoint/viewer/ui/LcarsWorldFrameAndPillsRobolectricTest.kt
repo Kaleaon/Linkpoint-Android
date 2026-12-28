@@ -46,6 +46,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
@@ -81,6 +82,8 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LcarsWorldFrameAndPillsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2679,6 +2682,9 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 class LcarsWorldViewportMatrixRobolectricTest(
     private val spec: ViewportCase,
 ) {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     data class ViewportCase(
         val name: String,
         val widthDp: Dp,

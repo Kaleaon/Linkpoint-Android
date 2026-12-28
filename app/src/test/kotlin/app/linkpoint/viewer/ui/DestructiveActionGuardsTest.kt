@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelAccessEntry
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -40,6 +42,9 @@ import java.util.UUID
  *    authoritative simulator `ParcelProperties` updates instead of optimistic mutation.
  */
 class DestructiveActionGuardsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private object NoOpHttp : Http {

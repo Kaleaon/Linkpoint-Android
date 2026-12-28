@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -24,6 +25,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ProtectedFoldersLogicAndUiTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.lens
 
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -11,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +24,9 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VisualLensBitmapResolverTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val sampleTextureId: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
 
     private fun pixelRgba(

@@ -51,6 +51,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
@@ -94,6 +95,8 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LookCompareComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

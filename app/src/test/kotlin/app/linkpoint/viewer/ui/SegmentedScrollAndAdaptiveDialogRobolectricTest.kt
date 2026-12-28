@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -58,6 +59,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SegmentedScrollAndAdaptiveDialogRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

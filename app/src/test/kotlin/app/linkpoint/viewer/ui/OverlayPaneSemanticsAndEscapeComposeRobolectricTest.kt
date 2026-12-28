@@ -24,6 +24,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
@@ -59,6 +60,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class OverlayPaneSemanticsAndEscapeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

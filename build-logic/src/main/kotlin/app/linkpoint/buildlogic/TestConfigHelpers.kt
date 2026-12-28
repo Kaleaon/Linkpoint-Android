@@ -681,7 +681,8 @@ class UnitTestMethodTimeoutWatchdogListener(
                 val elapsedSeconds = TimeUnit.NANOSECONDS.toSeconds(elapsedNanos)
                 val message =
                     "[unit-test-watchdog] $taskPath: test $testName has been running for " +
-                        "${elapsedSeconds}s (threshold=${thresholdSeconds}s)"
+                        "${elapsedSeconds}s without JUnit interruption (threshold=${thresholdSeconds}s; " +
+                        "possible uninterruptible native/I/O hang or missing TestTimeoutRule)"
                 if (sink != null) {
                     sink(message)
                 } else {

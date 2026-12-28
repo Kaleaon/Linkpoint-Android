@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -31,6 +32,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LureCardComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

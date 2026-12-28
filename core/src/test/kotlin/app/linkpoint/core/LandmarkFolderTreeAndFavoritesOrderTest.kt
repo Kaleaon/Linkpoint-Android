@@ -12,10 +12,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class LandmarkFolderTreeAndFavoritesOrderTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun fakeHttp() = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 

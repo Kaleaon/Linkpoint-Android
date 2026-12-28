@@ -11,6 +11,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -41,6 +42,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +51,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationChannelSoundReconcilerRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var app: TestLinkpointApp
     private lateinit var nm: NotificationManager

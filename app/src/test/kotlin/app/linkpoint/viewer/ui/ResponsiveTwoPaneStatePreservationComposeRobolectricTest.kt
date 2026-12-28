@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -87,6 +88,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h800dp-land")
 class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

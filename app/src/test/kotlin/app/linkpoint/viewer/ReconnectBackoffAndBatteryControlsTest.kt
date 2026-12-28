@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.BatteryComplianceState
@@ -15,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
@@ -25,6 +27,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  * battery-optimization settings contract.
  */
 class ReconnectBackoffAndBatteryControlsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun computeDelayMsDoublesUpToCapWithSymmetricJitterAndSpansOverFiveMinutes() {

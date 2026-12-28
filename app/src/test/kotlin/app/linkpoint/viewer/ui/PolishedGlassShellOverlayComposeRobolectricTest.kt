@@ -66,6 +66,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -108,6 +109,8 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PolishedGlassShellOverlayComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

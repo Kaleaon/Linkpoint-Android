@@ -21,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
@@ -40,6 +41,8 @@ import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class EdgeToEdgeThemeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

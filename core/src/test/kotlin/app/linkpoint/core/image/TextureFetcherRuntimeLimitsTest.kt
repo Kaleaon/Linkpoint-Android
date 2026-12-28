@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.liveIoTestScope
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
@@ -22,6 +24,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class TextureFetcherRuntimeLimitsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun solidJ2k(size: Int, r: Byte = 0x30, g: Byte = 0x60, b: Byte = 0x90.toByte()): ByteArray {
         val rgb = ByteArray(size * size * 3)

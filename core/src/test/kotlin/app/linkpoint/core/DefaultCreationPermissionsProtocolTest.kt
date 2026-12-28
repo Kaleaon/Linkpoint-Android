@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.Closeable
 import java.net.DatagramPacket
@@ -43,6 +44,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
 class DefaultCreationPermissionsProtocolTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class CapturingUdpSim(
         private val onPacket: ((Int, ByteArray) -> Unit)? = null,

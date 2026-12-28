@@ -2,16 +2,21 @@ package app.linkpoint.core.benchmark
 
 import app.linkpoint.core.LiveLatencyBudgets
 import app.linkpoint.core.LiveLatencyRecorder
+import app.linkpoint.core.TestTimeoutRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
 
 class DensePbrMaterialSetupTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun preloadedPbrBindingsCompleteWithZeroRuntimeUploads() = runBlocking {
         val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)

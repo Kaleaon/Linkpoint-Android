@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchOutcome
 import app.linkpoint.core.model.InventoryCopyBatchResult
@@ -25,11 +26,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
 
 class InventoryActionLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000002")

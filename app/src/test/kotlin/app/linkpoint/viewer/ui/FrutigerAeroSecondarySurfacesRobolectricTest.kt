@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.SubViewEntry
@@ -44,6 +45,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class FrutigerAeroSecondarySurfacesRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +43,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * [ViewerHost] reconnect service retention.
  */
 class ViewerServiceLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeIntent(
         private val fakeAction: String? = null,
@@ -3090,6 +3094,8 @@ class ViewerServiceLifecycleTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "+fr")
 class ViewerServiceDisconnectingNotificationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `createSessionNotification renders localized disconnecting status instead of English sentinel`() {
@@ -3159,6 +3165,8 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerServiceColdStartHostResolutionRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var app: TestLinkpointApp
 

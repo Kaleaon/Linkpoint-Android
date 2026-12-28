@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ChatSessionScope
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -15,10 +16,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class BuildStudioMaterialSwatchLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val diffuseTexA = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val diffuseTexB = UUID.fromString("22222222-2222-2222-2222-222222222222")

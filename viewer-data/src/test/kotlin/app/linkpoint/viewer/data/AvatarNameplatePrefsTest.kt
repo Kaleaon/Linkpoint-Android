@@ -3,17 +3,22 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AvatarGroupTitleMode
 import app.linkpoint.core.scene.AvatarNameplateMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AvatarNameplatePrefsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun freshPrefs(name: String): Prefs {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val sp = ctx.getSharedPreferences(name, Context.MODE_PRIVATE)

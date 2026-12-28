@@ -1,6 +1,7 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
@@ -32,6 +33,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -39,6 +41,9 @@ import java.nio.file.Files
 import java.util.UUID
 
 class LocalGridIarAssetAndBulkUpdateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `bulkUpdateInventory and bulkUpdateInventoryChunks round-trip without truncating datagrams`() {
         val agentId = UUID.randomUUID()

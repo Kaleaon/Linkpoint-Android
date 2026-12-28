@@ -4,12 +4,14 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.getPackageInfoCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +21,9 @@ import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class AutoBugReporterManifestKeyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `null context falls back to blank key`() {
         assertEquals("", AutoBugReporter.readManifestAppKey(null))

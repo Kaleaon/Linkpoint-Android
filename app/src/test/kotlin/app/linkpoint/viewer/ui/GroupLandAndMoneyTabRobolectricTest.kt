@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupAccountDetailEntry
 import app.linkpoint.core.model.GroupAccountDetails
 import app.linkpoint.core.model.GroupAccountSummary
@@ -56,6 +57,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class GroupLandAndMoneyTabRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

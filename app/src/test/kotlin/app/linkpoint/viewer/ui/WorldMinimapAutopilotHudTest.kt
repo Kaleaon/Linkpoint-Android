@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -91,6 +92,8 @@ import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class WorldMinimapAutopilotHudTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

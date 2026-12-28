@@ -36,6 +36,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroStep
 import app.linkpoint.core.model.ScriptDialogMacroStepKind
@@ -64,6 +65,8 @@ import java.util.UUID
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FocusAutoScrollAndPlainChatComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

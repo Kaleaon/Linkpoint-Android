@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -13,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.DataInputStream
 import java.net.DatagramPacket
@@ -26,6 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 class Socks5UdpTransportTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun encapsulateAndUnwrapIpv4UdpRoundTrip() {

@@ -39,6 +39,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -58,6 +59,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Snapshot discard on explicit logout, simulator kick, and account/grid switch.
  */
 class ReconnectContinuityAndClassifierTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class ReconnectTestSim(
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),

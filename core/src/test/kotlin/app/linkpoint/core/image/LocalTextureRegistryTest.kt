@@ -1,6 +1,7 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.liveIoTestScope
@@ -25,6 +26,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -33,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class LocalTextureRegistryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun solidRgba(width: Int, height: Int, r: Int = 200, g: Int = 100, b: Int = 50, a: Int = 255): ByteArray {
         val out = ByteArray(width * height * 4)

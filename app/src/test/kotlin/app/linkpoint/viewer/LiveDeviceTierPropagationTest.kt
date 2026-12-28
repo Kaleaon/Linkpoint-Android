@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.image.StudioLocalAssetStore
@@ -66,6 +67,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -78,6 +80,8 @@ import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 class LiveDeviceTierPropagationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `applyRenderMemoryBudget forwards texture cache byte caps to TextureFetcher`() {

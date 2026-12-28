@@ -26,12 +26,15 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BulkContentPermissionsSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun stubHttp(): Http = object : Http {
         override suspend fun get(

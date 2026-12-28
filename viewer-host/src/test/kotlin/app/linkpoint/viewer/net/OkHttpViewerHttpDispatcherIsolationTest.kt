@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -14,6 +15,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -31,6 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * sockets across isolated and shared pools.
  */
 class OkHttpViewerHttpDispatcherIsolationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun constructorConfiguresDedicatedDispatcherAndRejectsNonPositiveLimits() {

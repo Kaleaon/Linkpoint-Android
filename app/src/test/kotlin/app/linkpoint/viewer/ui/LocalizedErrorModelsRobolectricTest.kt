@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
@@ -47,6 +48,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LocalizedErrorModelsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createComposeRule()
 

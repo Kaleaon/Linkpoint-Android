@@ -55,6 +55,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.DatagramPacket
@@ -73,6 +74,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * recovery, bounded watchdog reconnection, coroutine-cancellable HTTP, and teleport deadline/epoch guards.
  */
 class MobileNetworkRecoveryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private fun login(

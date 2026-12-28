@@ -1,6 +1,7 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.HttpResponse
@@ -11,9 +12,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class VoiceControllerMicCheckTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeMeterVoiceEngine : VoiceEngine {
         val meterFlow = MutableStateFlow(LocalMicMeterState.IDLE)

@@ -14,10 +14,14 @@ import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class GltfMaterialTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val baseUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
     private val mrUuid = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 

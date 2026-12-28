@@ -6,6 +6,7 @@ import androidx.appsearch.app.AppSearchSchema
 import androidx.appsearch.app.GenericDocument
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.AccountKey
@@ -28,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,6 +43,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AppSearchIndexManagerRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class InMemoryAppSearchBackend(
         override val storageKind: AppSearchStorageKind = AppSearchStorageKind.PLATFORM,

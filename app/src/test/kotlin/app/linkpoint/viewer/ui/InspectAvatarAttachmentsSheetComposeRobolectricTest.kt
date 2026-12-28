@@ -37,6 +37,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
@@ -74,6 +75,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class InspectAvatarAttachmentsSheetComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

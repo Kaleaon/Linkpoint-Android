@@ -25,12 +25,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class LandmarkResolutionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun mapBlockReplyPacket(agentId: UUID, blocks: List<MapBlockInfo>): Outgoing {
         val w = WireWriter().uuid(agentId).u32(0).u8(blocks.size)

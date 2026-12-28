@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
@@ -24,6 +25,9 @@ import java.util.concurrent.atomic.AtomicLong
  * first failed restart; seed-not-consumed paths keep the second restart).
  */
 class EventQueueErrorBodySnippetTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun consumedSeedWithEventQueueCapGetsOneWatchdogRestart() {
         assertEquals(1, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = true))

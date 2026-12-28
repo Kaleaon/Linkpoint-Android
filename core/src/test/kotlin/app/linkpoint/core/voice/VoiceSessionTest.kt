@@ -3,6 +3,7 @@ package app.linkpoint.core.voice
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.awaitStateValue
@@ -35,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -45,6 +47,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** The voice session state machine against a fake engine and fake caps — no network, no sockets. */
 class VoiceSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeDataChannel : VoiceDataChannel {
         override var listener: VoiceDataChannelListener? = null

@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MaturityRating
@@ -67,6 +68,8 @@ import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

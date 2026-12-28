@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
@@ -72,6 +73,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class SharedMediaSheetAccessibilityComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

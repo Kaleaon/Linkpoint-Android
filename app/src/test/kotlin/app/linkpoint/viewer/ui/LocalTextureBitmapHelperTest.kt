@@ -8,6 +8,7 @@ import android.util.Size
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.LocalTextureRegistry
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +33,8 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LocalTextureBitmapHelperTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun cropSquareAndScalePotCenterCropsLandscapeInput() {

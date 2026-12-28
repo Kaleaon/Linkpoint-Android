@@ -24,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * `_resolvedLandmarks` snapshots.
  */
 class MapReplyCoalescingAndLandmarkEnrichmentTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun stubHttp(): Http = object : Http {
         override suspend fun post(

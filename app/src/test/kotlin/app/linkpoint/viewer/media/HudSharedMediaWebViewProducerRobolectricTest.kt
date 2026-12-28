@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainFilterStore
@@ -36,6 +37,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -44,6 +46,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class HudSharedMediaWebViewProducerRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun stubHttp(): Http = object : Http {
         override suspend fun get(

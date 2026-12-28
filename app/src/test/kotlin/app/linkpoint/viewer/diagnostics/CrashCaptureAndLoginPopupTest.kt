@@ -2,6 +2,7 @@ package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -30,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.net.InetSocketAddress
@@ -187,6 +189,9 @@ private class CrashTestSharedPreferences(
 }
 
 class CrashCaptureAndLoginPopupTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val forbidNetworkUpload: (String, ByteArray, Map<String, String>) -> Int = { endpoint, _, _ ->
         throw AssertionError("Unit test attempted unexpected bug report upload to $endpoint")
     }

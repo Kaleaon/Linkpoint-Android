@@ -14,6 +14,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -115,10 +116,12 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     )
 
     val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
-        (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
-            DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
-            TIERED_CONCRETE_OVERLAY_SURFACE_IDS +
-            CONCRETE_SNAPSHOT_SURFACE_IDS).distinct()
+        (
+            BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
+                DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+                TIERED_CONCRETE_OVERLAY_SURFACE_IDS +
+                CONCRETE_SNAPSHOT_SURFACE_IDS
+            ).distinct()
     }
 
     /**
@@ -149,8 +152,10 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val CONCRETE_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
         val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
-        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
-            TIERED_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
+        val requiredIds = (
+            BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+                TIERED_CONCRETE_OVERLAY_SURFACE_IDS + REPRESENTATIVE_STRESS_SURFACE_IDS
+            ).distinct()
         requiredIds.filterNot { it in catalogIds }.onEach { id ->
             require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
         }
@@ -238,6 +243,8 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CatalogOverlayVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

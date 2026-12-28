@@ -2,6 +2,7 @@ package app.linkpoint.viewer.voice
 
 import android.content.Intent
 import android.view.KeyEvent
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
@@ -18,12 +19,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class HardwarePttKeyRouterTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun bindingFromKeyDefaultsToOffAndMapsAllSingleKeyBindings() {

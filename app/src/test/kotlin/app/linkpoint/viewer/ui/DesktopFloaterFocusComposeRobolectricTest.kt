@@ -31,6 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -58,6 +59,8 @@ import java.util.UUID
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1440dp-h900dp-land")
 class DesktopFloaterFocusComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

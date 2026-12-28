@@ -29,12 +29,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 
 class TypedCoreReasonsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val baseReq = LoginRequest(
         grid = Grid.AGNI,
         username = "Test Resident",

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -58,6 +59,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,6 +76,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostCacheSerializationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val managedScopes = ArrayList<CoroutineScope>()
 

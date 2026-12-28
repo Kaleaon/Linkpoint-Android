@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -86,6 +87,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h915dp-port")
 class WorldCameraPassthroughOverlayRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

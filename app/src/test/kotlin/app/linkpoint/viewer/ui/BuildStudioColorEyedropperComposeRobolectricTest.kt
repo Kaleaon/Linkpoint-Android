@@ -29,6 +29,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.SimObject
@@ -49,6 +50,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioColorEyedropperComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

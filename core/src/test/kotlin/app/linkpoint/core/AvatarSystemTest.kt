@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.abs
@@ -31,6 +32,8 @@ import kotlin.math.sqrt
  * skeleton rig & attachment anchors, CPU linear-blend skinning, and alpha-mask detection.
  */
 class AvatarSystemTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun face(texId: UUID) = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
 

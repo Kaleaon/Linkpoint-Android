@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.tools.ActiveGesture
@@ -50,6 +51,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class SecondaryPanelsInlineStateBlockComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

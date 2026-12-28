@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.TeleportAutoRetryState
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
@@ -47,6 +48,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class HopItineraryHudAndTeleportBannerComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

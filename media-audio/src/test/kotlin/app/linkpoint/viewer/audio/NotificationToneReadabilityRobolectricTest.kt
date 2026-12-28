@@ -15,12 +15,14 @@ import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +33,9 @@ import java.io.FileNotFoundException
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationToneReadabilityRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private lateinit var app: Application
 
     @Before

@@ -1,6 +1,7 @@
 package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.liveIoTestScope
@@ -17,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -24,6 +26,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class AssetUploadPipelineSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000002")

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
@@ -134,6 +135,8 @@ import javax.crypto.SecretKey
  */
 @RunWith(RobolectricTestRunner::class)
 class WorldHudOverlaysComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

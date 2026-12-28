@@ -31,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.BufferedInputStream
 import java.net.Inet4Address
@@ -50,6 +51,9 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 class McpServerAndPolicyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class FakeBridge : McpSessionBridge {
         val executedTools = CopyOnWriteArrayList<Pair<String, JsonObject>>()
         val readResources = CopyOnWriteArrayList<String>()

@@ -28,6 +28,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
@@ -64,6 +65,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class ModalCloseAudioSheetsDropdownsPopupComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

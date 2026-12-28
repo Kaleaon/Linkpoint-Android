@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MediaNavigateResult
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AttachmentPoint
@@ -46,6 +47,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class SharedMediaSheetReactiveAndDismissalComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

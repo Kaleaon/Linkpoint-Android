@@ -131,6 +131,7 @@ class TestMethodTimeoutWatchdogTest {
             assertEquals("Expected stalled test to be warned once", 1, warnings.size)
             assertTrue(warnings[0].contains(":core:test"))
             assertTrue(warnings[0].contains("app.linkpoint.core.StalledTest.deadlockedMethod"))
+            assertTrue(warnings[0].contains("without JUnit interruption"))
             assertTrue(warnings[0].contains("threshold=10s"))
 
             listener.afterTest(testDescriptor, fakeResult())

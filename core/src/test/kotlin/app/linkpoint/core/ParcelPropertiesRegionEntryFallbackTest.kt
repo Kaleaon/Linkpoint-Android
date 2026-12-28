@@ -15,10 +15,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class ParcelPropertiesRegionEntryFallbackTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun scope() = liveIoTestScope()
 
     private fun login(port: Int, agent: UUID, seed: String) = LoginResult(

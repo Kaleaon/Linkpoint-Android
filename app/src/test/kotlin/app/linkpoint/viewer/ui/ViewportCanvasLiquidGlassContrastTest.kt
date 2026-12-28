@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
@@ -48,6 +49,9 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class ViewportCanvasLiquidGlassContrastTest {
     @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
     val composeRule = createComposeRule()
 
     @Test
@@ -59,8 +63,7 @@ class ViewportCanvasLiquidGlassContrastTest {
             isLight = false,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
         )
-        fun actualTop(tint: Color, scene: Color): Color =
-            Color.White.copy(alpha = 0.06f).compositeOver(tint.compositeOver(scene))
+        fun actualTop(tint: Color, scene: Color): Color = Color.White.copy(alpha = 0.06f).compositeOver(tint.compositeOver(scene))
         assertTrue(ColorContrast.contrastRatio(Color.White, actualTop(initial, Color.White)) < ColorContrast.WCAG_AA_TEXT)
         val corrected = resolveLiquidGlassCanvasTint(
             baseTint = Color.Black,

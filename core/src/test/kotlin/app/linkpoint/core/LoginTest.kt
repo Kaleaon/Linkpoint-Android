@@ -29,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 import java.util.UUID
@@ -67,6 +68,9 @@ class FakeHttp(
 }
 
 class LoginTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val req = LoginRequest(Grid.AGNI, "Test Resident", "secret", deviceId = "dev-1")
 
     private fun ok(xml: String) = HttpResponse(200, xml.toByteArray())

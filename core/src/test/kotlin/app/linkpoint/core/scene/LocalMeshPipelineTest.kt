@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
@@ -23,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -31,6 +33,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
 
 class LocalMeshPipelineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun minimalRiggedCollada(): ByteArray = """
         <?xml version="1.0" encoding="utf-8"?>
         <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">

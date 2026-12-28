@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.net.DatagramPacket
@@ -32,6 +33,8 @@ import java.util.UUID
  * files that are out of scope for bulk migration.
  */
 class TestViewerSessionGuardrailTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     data class Violation(
         val filePath: String,

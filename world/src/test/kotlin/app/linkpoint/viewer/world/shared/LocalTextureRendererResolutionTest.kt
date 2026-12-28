@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
@@ -29,6 +30,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -41,6 +43,8 @@ import java.util.concurrent.atomic.AtomicReference
  * on removal or session clear.
  */
 class LocalTextureRendererResolutionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private data class FakeGpuHandle(
         val id: Int,

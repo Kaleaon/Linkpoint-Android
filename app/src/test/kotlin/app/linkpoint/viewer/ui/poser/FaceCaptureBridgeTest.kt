@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.viewer.TestLinkpointApp
@@ -39,6 +40,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -53,6 +55,8 @@ import java.nio.ByteBuffer
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FaceCaptureBridgeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeFacePhotoProvider : ContentProvider() {
         var openFileBehavior: (Uri, Int) -> ParcelFileDescriptor? = { _, _ -> null }

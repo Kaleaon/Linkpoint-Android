@@ -7,10 +7,14 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class SoundAssetTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val tone: ByteArray = javaClass.getResourceAsStream("/mock/tone.ogg")!!.readBytes() // 0.5 s, mono, 44.1 kHz Ogg Vorbis from ffmpeg
 
     // ---- OggInfo ---------------------------------------------------------------------------------

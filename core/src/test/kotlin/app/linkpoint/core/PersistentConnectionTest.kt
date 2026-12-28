@@ -39,6 +39,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.DatagramPacket
@@ -60,6 +61,9 @@ import java.util.concurrent.atomic.AtomicLong
  * 5. AutoReconnectController bounded exponential backoff, offline wait, handover wakeups, and abort/cancel.
  */
 class PersistentConnectionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(

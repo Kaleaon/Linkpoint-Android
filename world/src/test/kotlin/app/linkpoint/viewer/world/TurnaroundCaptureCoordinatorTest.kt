@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.viewer.world.shared.TurnaroundCaptureResult
@@ -10,9 +11,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class TurnaroundCaptureCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun captureTurnaroundSequenceStepsAllAnglesReportsProgressAndRestoresAnchor() = runBlocking {

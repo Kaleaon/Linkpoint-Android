@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.EventDirectoryInfo
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
@@ -71,6 +72,8 @@ import java.util.UUID
 import android.text.format.DateFormat as AndroidDateFormat
 
 class LocaleFormattersTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun formatIntegerUsesLocaleGroupingSeparators() {
@@ -887,6 +890,8 @@ class LocaleFormattersTest {
 
 @RunWith(RobolectricTestRunner::class)
 class LocaleFormattersRtlRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

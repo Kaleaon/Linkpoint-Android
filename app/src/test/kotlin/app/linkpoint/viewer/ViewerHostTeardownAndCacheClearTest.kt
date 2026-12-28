@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
@@ -43,6 +44,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +53,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostTeardownAndCacheClearTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val createdHosts = mutableListOf<ViewerHost>()
 

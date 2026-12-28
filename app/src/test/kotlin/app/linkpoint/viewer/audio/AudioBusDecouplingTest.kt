@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
@@ -24,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -32,6 +34,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 class AudioBusDecouplingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun masterMuteSilencesWorldAudioWhileKeepingUiChimesActive() {

@@ -36,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -44,6 +45,9 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class ServerDmHistoryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val agentId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val peerId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val secondPeerId = UUID.fromString("33333333-3333-3333-3333-333333333333")

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.voice
 import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.MissedVoiceCallCallbackCoordinator
@@ -13,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -22,6 +24,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceCallAcceptTrampolineRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun ringingCall(callId: String = "call-123"): IncomingVoiceCall = IncomingVoiceCall(
         callId = callId,

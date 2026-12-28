@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -30,6 +31,9 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 class RlvaRegionCrossingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private fun scope() = liveIoTestScope()

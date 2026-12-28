@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.Closeable
 import java.net.DatagramPacket
@@ -36,6 +37,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class StackedWearablesTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class StackedFakeSim : Closeable {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugMessageKind
 import app.linkpoint.core.model.ScriptDebugObjectGroup
@@ -48,6 +49,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ScriptDebugConsoleSheetRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

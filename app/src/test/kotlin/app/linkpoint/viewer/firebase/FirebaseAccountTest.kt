@@ -1,15 +1,19 @@
 package app.linkpoint.viewer.firebase
 
 import android.content.Context
+import app.linkpoint.core.TestTimeoutRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class FirebaseAccountTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun validateCredentialsRejectsMalformedEmail() {

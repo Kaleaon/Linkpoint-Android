@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.LLWearable
@@ -35,6 +36,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ShapeXmlImportExportTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundCapture
@@ -11,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +20,8 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class ContactSheetComposerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun makeTiles(preset: TurnaroundPreset, color: Int = Color.rgb(60, 120, 200)): List<ContactSheetTile> {
         val rig = CameraRig()

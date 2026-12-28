@@ -30,6 +30,7 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -70,6 +71,8 @@ import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 class WearUiAudioComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

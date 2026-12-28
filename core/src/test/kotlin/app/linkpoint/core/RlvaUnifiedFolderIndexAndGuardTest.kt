@@ -37,10 +37,13 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaUnifiedFolderIndexAndGuardTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `AT_LINK and AT_LINK_FOLDER worn items enforce shared locks and avoid false unshared blocks`() {

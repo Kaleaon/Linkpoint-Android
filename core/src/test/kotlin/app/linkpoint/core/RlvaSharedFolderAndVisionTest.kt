@@ -48,10 +48,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaSharedFolderAndVisionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun buildSampleSharedInventory(): Triple<InventoryState, Map<String, UUID>, Map<String, UUID>> {
         val rootId = UUID(0, 1)

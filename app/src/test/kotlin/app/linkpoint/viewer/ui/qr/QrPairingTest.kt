@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
@@ -48,6 +49,9 @@ import android.graphics.Color as AndroidColor
 
 @RunWith(RobolectricTestRunner::class)
 class QrPairingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 

@@ -26,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -35,6 +36,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 class ViewerEffectLookAtTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val stubHttp = object : Http {
         override suspend fun get(
             url: String,

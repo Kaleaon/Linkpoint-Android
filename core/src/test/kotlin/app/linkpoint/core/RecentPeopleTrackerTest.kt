@@ -20,10 +20,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RecentPeopleTrackerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
     private val kiraId = UUID.fromString("00000000-0000-0000-0000-000000000011")

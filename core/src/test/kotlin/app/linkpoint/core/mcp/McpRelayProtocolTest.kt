@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.runBlocking
@@ -12,12 +13,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class McpRelayProtocolTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class RecordingBridge : McpSessionBridge {
         val executedTools = CopyOnWriteArrayList<Pair<String, JsonObject>>()

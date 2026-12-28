@@ -28,11 +28,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 /** Wire formats of sounds and parcel media (layouts from the official message template), and what the session does with them. */
 class SoundProtocolTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val snd = UUID.fromString("5a5a5a5a-0000-4000-8000-000000000001")
     private val obj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000002")
     private val owner = UUID.fromString("0c0c0c0c-0000-4000-8000-000000000003")

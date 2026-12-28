@@ -7,6 +7,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.Env
@@ -55,6 +56,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -72,6 +74,9 @@ import java.util.concurrent.TimeUnit
  * - Sky disc horizon gating on raw d.z > 0.0 and GL state restoration contracts
  */
 class GlesPipelineHygieneTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun baseDrawItem(
@@ -1320,6 +1325,9 @@ class GlesPipelineHygieneTest {
 
 @RunWith(RobolectricTestRunner::class)
 class GlesWorldRendererTeardownHygieneTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun destroyRunsNoGlTeardownWhenMakeCurrentFails() {
         val stubHttp = object : Http {

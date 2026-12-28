@@ -5,9 +5,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
+import java.util.concurrent.TimeUnit
 
 class WearDataLayerContractTest {
+    @get:Rule
+    val timeoutRule: Timeout =
+        Timeout
+            .builder()
+            .withTimeout(
+                System
+                    .getProperty("linkpoint.unitTestMethodTimeoutSeconds")
+                    ?.trim()
+                    ?.toLongOrNull()
+                    ?.takeIf { it > 0L }
+                    ?: 30L,
+                TimeUnit.SECONDS,
+            ).withLookingForStuckThread(true)
+            .build()
+
     @Test
     fun `snapshot round-trips through payload map and normalizes fields`() {
         val original = WearPresenceSnapshot(

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundSourceCategory
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.data.soundRadarMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import kotlin.math.PI
 
 @RunWith(RobolectricTestRunner::class)
 class SoundRadarTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val listener = Listener(position = Vec3(100f, 100f, 30f), forward = Vec3(1f, 0f, 0f))
 

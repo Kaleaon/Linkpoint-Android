@@ -16,10 +16,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class ViewerSessionRenameObjectPropertiesTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun renameObjectSeedsBaselineObjectPropertiesWhenAbsentAndPreservesUnrelatedFieldsOnMerge() = runBlocking {

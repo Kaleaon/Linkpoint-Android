@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
 import android.content.pm.PackageInfo
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -9,6 +11,9 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class AppVersionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun `null context falls back to static BuildConfig defaults`() {
         val version = AppVersion.read(null)

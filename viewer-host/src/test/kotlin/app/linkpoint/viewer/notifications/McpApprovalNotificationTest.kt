@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.notifications
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPendingApproval
@@ -33,10 +34,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
 class McpApprovalNotificationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakePoster : McpApprovalNotificationPoster {
         var channelEnsured = false

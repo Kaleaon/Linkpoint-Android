@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.OtherHttpProxyMode
@@ -9,6 +10,7 @@ import app.linkpoint.core.net.Socks5Protocol
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.BufferedReader
 import java.io.DataInputStream
@@ -22,6 +24,8 @@ import kotlin.concurrent.thread
 import kotlin.io.encoding.Base64
 
 class OkHttpViewerHttpProxyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun httpProxyRoutesVerbatimHttpCapabilityUrlWith407AuthAndBlocksSsrfTargets() = runBlocking {

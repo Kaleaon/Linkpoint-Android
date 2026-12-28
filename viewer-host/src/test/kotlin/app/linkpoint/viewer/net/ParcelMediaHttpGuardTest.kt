@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import com.sun.net.httpserver.HttpServer
 import okhttp3.Dns
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
@@ -17,6 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.SocketFactory
 
 class ParcelMediaHttpGuardTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun parcelMediaCleartextScopeAllowsPublicStreamsAndDeniesGridAndPrivate() {

@@ -4,12 +4,14 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.FilamentInitStatus
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,6 +19,8 @@ import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class Lazy3dInitRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun appLaunchLeavesFilamentNotAttemptedAndWorldTabInactive() {

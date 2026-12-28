@@ -10,12 +10,16 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Sending friend requests and teleport offers, and what happens when the other side answers. */
 class SocialTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
     private fun scope() = liveIoTestScope()
 
@@ -169,6 +173,9 @@ class SocialTest {
  * and blocking enforcement across chat, IMs, offers, script dialogs/permissions, and sounds.
  */
 class MuteListTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
     private fun scope() = liveIoTestScope()
 
@@ -907,6 +914,9 @@ class MuteListTest {
 }
 
 class RadarTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     /**
@@ -1135,6 +1145,9 @@ class RadarTest {
  * and single-fetch-per-login guarding across teleports.
  */
 class OfflineImTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seed: String = "", sessionId: UUID = UUID.randomUUID()) = LoginResult(

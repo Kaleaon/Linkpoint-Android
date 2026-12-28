@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -71,6 +72,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class KeywordAlertsUiTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

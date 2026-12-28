@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.LOCAL_GRID_BACKGROUND_START_MESSAGE
@@ -20,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -99,6 +101,8 @@ private class MfaTestSharedPreferences : SharedPreferences {
 }
 
 class LoginMfaFlowTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun mfaFieldIsShownOnlyOnChallengeOrWhenInputExists() {

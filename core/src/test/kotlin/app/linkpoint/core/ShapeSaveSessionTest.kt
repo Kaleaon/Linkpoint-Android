@@ -28,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -35,6 +36,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ShapeSaveSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val bodyPartsId = UUID.fromString("00000000-0000-4000-8000-000000000013")

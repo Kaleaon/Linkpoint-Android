@@ -53,6 +53,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -66,6 +67,8 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 class ViewerParityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun animDecoderRoundTripAndKeyframeSampling() {

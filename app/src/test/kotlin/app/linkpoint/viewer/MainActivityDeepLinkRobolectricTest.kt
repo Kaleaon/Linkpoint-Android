@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.PeopleHubTab
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -15,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -23,6 +25,8 @@ import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityDeepLinkRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun mainActivityLaunchesWithTestLinkpointAppAndBindsHost() {

@@ -23,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -47,6 +48,9 @@ import java.util.zip.Deflater
  * 5-minute timeout with ~1,465 queued tests never run (Publish #622/#623).
  */
 class FetcherGenerationGuardTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val rev5Bytes: ByteArray =
         File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes()
     private val checker128Bytes: ByteArray =

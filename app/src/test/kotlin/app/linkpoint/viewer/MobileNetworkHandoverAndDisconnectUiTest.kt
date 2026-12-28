@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.net.InetAddress
@@ -24,6 +26,9 @@ import java.net.ServerSocket
  * DisconnectNotice formatting, and UI/service contract checks across shells and screens.
  */
 class MobileNetworkHandoverAndDisconnectUiTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun connectivityObserverDetectsSeamlessHandoverAndOfflineRestore() {
         val monitor = BasicNetworkMonitor(initialOnline = true)

@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -34,6 +35,8 @@ import java.net.InetSocketAddress
  * backwards compatibility.
  */
 class MockGridMultiRegionTeleportTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun catalogAssignsDistinctTextureAndMeshAssetIdsPerRegionAndPreservesLegacyRegionZero() {

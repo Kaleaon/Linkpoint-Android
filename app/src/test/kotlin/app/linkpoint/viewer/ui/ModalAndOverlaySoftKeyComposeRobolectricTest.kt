@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
@@ -82,6 +83,8 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class ModalAndOverlaySoftKeyComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

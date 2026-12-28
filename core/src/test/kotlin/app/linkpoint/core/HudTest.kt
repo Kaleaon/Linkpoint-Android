@@ -30,6 +30,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -39,6 +40,9 @@ import java.util.UUID
  * pick, and the ObjectGrab/ObjectDeGrab wire layout.
  */
 class HudTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val agent = UUID.fromString("0a0a0a0a-0000-4000-8000-000000000001")
     private val session = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000002")
 

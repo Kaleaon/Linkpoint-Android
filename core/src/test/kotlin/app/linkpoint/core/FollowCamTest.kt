@@ -30,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.PI
@@ -45,6 +46,8 @@ import kotlin.math.sin
  * RLVa distance bounds, mouselook/reset precedence, and lifecycle resets.
  */
 class FollowCamTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun setFollowCamBody(objectId: UUID, vararg props: Pair<Int, Float>): ByteArray {
         val w = WireWriter().uuid(objectId).u8(props.size)

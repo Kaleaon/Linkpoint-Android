@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -54,6 +55,9 @@ private class MeshB {
 
 /** Pins the MeshFetcher download-once / decode-per-LOD shape (design §6, session 235). */
 class MeshFetcherTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val id = UUID(0L, 42L)
 
     private fun u16s(vararg v: Int): ByteArray {

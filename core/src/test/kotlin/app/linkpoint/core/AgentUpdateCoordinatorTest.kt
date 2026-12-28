@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -37,6 +38,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class AgentUpdateCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private data class DecodedAgentUpdate(
         val agentId: UUID,
         val sessionId: UUID,

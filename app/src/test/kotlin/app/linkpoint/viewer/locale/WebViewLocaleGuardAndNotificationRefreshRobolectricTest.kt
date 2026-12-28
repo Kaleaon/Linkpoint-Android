@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.voice.IncomingVoiceCall
@@ -54,6 +55,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val managedScopes = ArrayList<CoroutineScope>()
 

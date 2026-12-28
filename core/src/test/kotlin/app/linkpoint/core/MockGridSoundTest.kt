@@ -10,6 +10,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -18,6 +19,9 @@ import java.util.UUID
  * looping sound, the SoundTrigger, the ViewerAsset download, the Ogg check, placement in 3D, and the parcel's music and media.
  */
 class MockGridSoundTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class Recorder : SoundBackend {
         class Play(val channel: Int, val soundId: UUID, val loop: Boolean, val left: Float, val right: Float)
         val plays = java.util.concurrent.CopyOnWriteArrayList<Play>()

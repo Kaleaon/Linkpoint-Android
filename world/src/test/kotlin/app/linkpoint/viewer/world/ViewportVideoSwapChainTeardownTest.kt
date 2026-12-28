@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import com.google.android.filament.Camera
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
@@ -11,6 +12,7 @@ import com.google.android.filament.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,6 +28,8 @@ import kotlin.math.tan
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportVideoSwapChainTeardownTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeCodecHandle(
         private val onDequeue: (MediaCodec.BufferInfo) -> Int,

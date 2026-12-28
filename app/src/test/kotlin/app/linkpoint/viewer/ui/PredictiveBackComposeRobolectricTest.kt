@@ -28,6 +28,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.ui.components.AudioBackHandler
@@ -49,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PredictiveBackComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

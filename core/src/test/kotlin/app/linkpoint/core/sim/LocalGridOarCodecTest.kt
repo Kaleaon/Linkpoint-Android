@@ -1,5 +1,6 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -43,6 +44,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -62,6 +64,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class LocalGridOarCodecTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun exportOarStreamsBoundedChunksAndPreservesArchiveAndCallerOwnership() {

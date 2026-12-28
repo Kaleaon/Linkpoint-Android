@@ -11,6 +11,7 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -18,6 +19,9 @@ import org.junit.Test
  * region handshake, terrain, objects, capabilities, texture / mesh / sculpt downloads and decoding.
  */
 class MockGridTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test fun fullSessionAgainstTheMockGrid() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)

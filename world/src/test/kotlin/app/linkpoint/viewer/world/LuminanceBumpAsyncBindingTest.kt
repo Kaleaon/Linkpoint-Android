@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureBlockCompressor
@@ -35,6 +36,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -43,6 +45,8 @@ import java.util.UUID
  * [SharedTextureCacheCoordinator], [GpuTextures], [GlesTextureCache], and [drawnFacesNeedTextureRefresh].
  */
 class LuminanceBumpAsyncBindingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun rampJ2k(size: Int, levels: Int = 2): ByteArray {
         val pixels = ByteArray(size * size * 3)

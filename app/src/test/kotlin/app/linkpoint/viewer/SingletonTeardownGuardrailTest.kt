@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestResetRegistry
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.calendar.EventReminderStore
@@ -22,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +39,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @RunWith(RobolectricTestRunner::class)
 class SingletonTeardownGuardrailTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun testLinkpointAppOnTerminateResetsAllTrackedSingletonsAndDrainsRegistry() {

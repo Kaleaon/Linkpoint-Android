@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
@@ -57,6 +58,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class VipFriendDirectReplyAndDndUiRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

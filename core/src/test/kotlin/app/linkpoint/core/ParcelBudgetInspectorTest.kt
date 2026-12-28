@@ -34,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
@@ -42,6 +43,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class ParcelBudgetInspectorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun face(texId: UUID) = FaceAppearance(
         textureId = texId,
@@ -484,6 +487,7 @@ class ParcelBudgetInspectorTest {
             ),
         )
     }
+
     @Test
     fun parcelScopeRejectsHolesUnverifiedBitmapsAndStaleReturnTargets() = runBlocking {
         val bitmap = ByteArray(512)
@@ -549,5 +553,4 @@ class ParcelBudgetInspectorTest {
             }
         }
     }
-
 }

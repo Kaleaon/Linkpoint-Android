@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -32,6 +33,8 @@ import org.robolectric.shadows.ShadowDialog
  */
 @RunWith(RobolectricTestRunner::class)
 class DialogWindowSystemBarsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

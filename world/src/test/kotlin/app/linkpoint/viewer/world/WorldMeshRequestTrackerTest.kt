@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFetcher
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -24,6 +26,9 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.Deflater
 
 class WorldMeshRequestTrackerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class LlsdBinBuilder {
         private val out = ByteArrayOutputStream()
         fun raw(vararg b: Int) = apply { b.forEach { out.write(it) } }

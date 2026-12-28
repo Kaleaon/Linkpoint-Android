@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimDecoder
@@ -105,6 +106,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 @RunWith(RobolectricTestRunner::class)
 class PoserDrawerPublishAndCaptureComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

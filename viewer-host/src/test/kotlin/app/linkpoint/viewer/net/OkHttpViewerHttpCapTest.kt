@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.readBoundedBytes
 import com.sun.net.httpserver.HttpServer
@@ -10,12 +11,15 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 
 class OkHttpViewerHttpCapTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private suspend inline fun <reified T : Throwable> assertThrowsSuspend(
         description: String,

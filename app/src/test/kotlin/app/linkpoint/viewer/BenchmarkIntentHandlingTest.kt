@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.Prefs
@@ -17,6 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class BenchmarkIntentHandlingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun benchmarkWorkloadIntentSelectsBackendLocalGridAndWorldTab() {

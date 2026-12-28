@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureBlockCompressor
@@ -33,6 +34,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -44,6 +46,9 @@ import java.util.UUID
  * bump eviction/flushing.
  */
 class GlesLegacyBumpCacheLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val identity = FloatArray(16)
 
     private fun rampJ2k(size: Int = 32, levels: Int = 1): ByteArray {

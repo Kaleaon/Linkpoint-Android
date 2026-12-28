@@ -2,14 +2,18 @@ package app.linkpoint.viewer.data
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OutfitColorPaletteTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun extractDominantColorsFromSolidAndSplitBitmaps() {

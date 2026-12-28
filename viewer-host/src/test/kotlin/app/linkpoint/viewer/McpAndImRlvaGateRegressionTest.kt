@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.login.LoginResult
@@ -47,6 +48,8 @@ import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
 class McpAndImRlvaGateRegressionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

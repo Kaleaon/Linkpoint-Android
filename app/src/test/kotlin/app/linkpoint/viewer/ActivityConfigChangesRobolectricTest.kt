@@ -10,9 +10,11 @@ import android.os.PowerManager
 import android.view.Display
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,6 +23,8 @@ import org.robolectric.Shadows
 
 @RunWith(RobolectricTestRunner::class)
 class ActivityConfigChangesRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun mainActivityHandlesDensityFontScaleKeyboardAndNavigationWithoutRecreationAndSyncsDisplay() {

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.app.ActivityManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
@@ -24,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +37,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class TextureMemoryTierProbeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val gib = 1024L * 1024L * 1024L
 
     private data class UploadedHandle(

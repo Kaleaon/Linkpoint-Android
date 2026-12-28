@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.SocketTimeoutException
 import java.util.UUID
@@ -35,6 +36,9 @@ import java.util.concurrent.atomic.AtomicLong
  * recovery, permanent 4xx seed escalation, and watchdog EventQueue liveness supervision.
  */
 class EventQueueBackoffAndWatchdogTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun scope() = liveIoTestScope()
 
     private fun login(sim: FakeSim, seed: String) = LoginResult(

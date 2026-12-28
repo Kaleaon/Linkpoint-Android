@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,6 +35,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Regression tests for Issue #89 (teleport timeout after TeleportProgress / EventQueue / reconnect).
  */
 class TeleportEventQueueRecoveryTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val loopback = byteArrayOf(127, 0, 0, 1)
 
     private fun scope() = liveIoTestScope()

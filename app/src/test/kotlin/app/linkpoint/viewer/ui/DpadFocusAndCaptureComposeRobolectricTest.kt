@@ -46,6 +46,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.LinkpointApp
@@ -82,6 +83,8 @@ import android.graphics.Color as AndroidColor
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
 class DpadFocusAndCaptureComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
