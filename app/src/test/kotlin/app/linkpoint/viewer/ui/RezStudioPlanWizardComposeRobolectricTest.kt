@@ -31,6 +31,7 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -359,7 +360,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 StudioPlanLocalTexture(
                     localTextureId = localTexId,
                     name = "Wood",
-                    imageBytes = byteArrayOf(1, 2, 3),
+                    imageBytes = validTestJ2c(),
                 ),
             ),
         )
@@ -1264,7 +1265,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 StudioPlanLocalTexture(
                     localTextureId = localTexId,
                     name = "Wood",
-                    imageBytes = byteArrayOf(1, 2, 3),
+                    imageBytes = validTestJ2c(),
                 ),
             ),
         )
@@ -1348,7 +1349,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 StudioPlanLocalTexture(
                     localTextureId = localTexId,
                     name = "Wood",
-                    imageBytes = byteArrayOf(1, 2, 3),
+                    imageBytes = validTestJ2c(),
                 ),
             ),
         )
@@ -1658,7 +1659,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                 StudioPlanLocalTexture(
                     localTextureId = texId,
                     name = "Tex $idx",
-                    imageBytes = byteArrayOf(idx.toByte(), 1, 2),
+                    imageBytes = validTestJ2c(),
                 )
             },
         )
@@ -1729,8 +1730,8 @@ class RezStudioPlanWizardComposeRobolectricTest {
             assets = mapOf(
                 legacyOnlyNormId to app.linkpoint.core.sim.PfsBundledAsset(
                     id = legacyOnlyNormId,
-                    extension = "png",
-                    bytes = byteArrayOf(1, 2, 3),
+                    extension = "j2k",
+                    bytes = validTestJ2c(),
                     kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
                 ),
             ),
@@ -1799,8 +1800,8 @@ class RezStudioPlanWizardComposeRobolectricTest {
             assets = mapOf(
                 pbrOnlyTexId to app.linkpoint.core.sim.PfsBundledAsset(
                     id = pbrOnlyTexId,
-                    extension = "png",
-                    bytes = byteArrayOf(1, 2, 3),
+                    extension = "j2k",
+                    bytes = validTestJ2c(),
                     kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
                 ),
             ),
@@ -2158,5 +2159,12 @@ class RezStudioPlanWizardComposeRobolectricTest {
             repeat(6) { f32(0f) }
             return out.toByteArray()
         }
+
+        private fun validTestJ2c(): ByteArray = J2kEncoder.encode(
+            width = 4,
+            height = 4,
+            components = 4,
+            pixels = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+        ).bytes
     }
 }

@@ -1,5 +1,7 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.image.LocalTexturePngCodec
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -48,6 +50,7 @@ class StudioPlanRezCoordinator(
     private val accountScope: String = "",
     private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
+    private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
 ) {
     private val primCorrelator = RezzedPrimCorrelator(
         session = session,
@@ -56,6 +59,7 @@ class StudioPlanRezCoordinator(
     private val assetUploader = StudioPlanAssetUploader(
         session = session,
         assetBatchConcurrency = assetBatchConcurrency,
+        pngCodec = pngCodec,
     )
     private val propertyApplier = StudioPlanPrimPropertyApplier(session = session)
     private val linksetReconciler = StudioPlanLinksetReconciler(

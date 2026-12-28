@@ -39,6 +39,7 @@ import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.ui.AndroidLocalTexturePngCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -479,6 +480,7 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
             manifestStore = studioBuildSyncManifestStore,
             accountScope = activeAccountKey(),
             assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
+            pngCodec = AndroidLocalTexturePngCodec,
         )
         val manifestProvenance = payload.manifestProvenanceToken
             ?.takeIf { it.isNotBlank() }

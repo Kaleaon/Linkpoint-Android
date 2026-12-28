@@ -50,6 +50,8 @@ object J2kHeader {
         val xosiz: Long,
         val yosiz: Long,
         val decompositionLevels: Int?,
+        val codestreamStart: Int,
+        val codestreamEnd: Int,
     )
 
     private fun ceilDivPow2Long(value: Long, shift: Int): Long {
@@ -131,6 +133,8 @@ object J2kHeader {
             xosiz = xo,
             yosiz = yo,
             decompositionLevels = codLevels,
+            codestreamStart = p,
+            codestreamEnd = end,
         )
     }
 
@@ -189,6 +193,21 @@ object J2kHeader {
             height = it.height,
             components = it.components,
         )
+    }
+
+    /**
+     * Extracts a validated raw ISO 15444-1 JPEG 2000 (`.j2c`) codestream from [b].
+     *
+     * Returns [b] directly when it is already a raw `.j2c` codestream, slices the inner `jp2c`
+     * box when [b] is a `.jp2` container, or returns `null` when [b] is invalid.
+     */
+    fun extractCodestream(b: ByteArray): ByteArray? {
+        val info = parseHeader(b) ?: return null
+        return if (info.codestreamStart == 0 && info.codestreamEnd == b.size) {
+            b
+        } else {
+            b.copyOfRange(info.codestreamStart, info.codestreamEnd)
+        }
     }
 
     fun size(b: ByteArray): Pair<Int, Int>? = parseHeader(b)?.let { it.width to it.height }

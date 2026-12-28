@@ -8,6 +8,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -16,6 +17,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.*
@@ -1981,6 +1983,9 @@ internal suspend fun ViewerSession.uploadTextureImpl(
     nextOwnerMask: Int? = null,
     quote: AssetUploadQuote? = null,
 ): UploadedAssetResult {
+    require(MeshUploadEncoder.isJpeg2000Codestream(imageBytes) && J2kHeader.probe(imageBytes) != null) {
+        "Texture upload requires a valid JPEG 2000 (.j2c) codestream"
+    }
     val activeQuote = quote ?: requestTextureUploadQuote(name, description, targetFolderId, nextOwnerMask)
     val res = confirmAssetUpload(activeQuote, imageBytes)
     return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)

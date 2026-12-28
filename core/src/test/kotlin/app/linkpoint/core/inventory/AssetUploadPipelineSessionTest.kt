@@ -3,6 +3,8 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -205,9 +207,16 @@ class AssetUploadPipelineSessionTest {
                 it["NewFileAgentInventory"] != null
             }
 
+            val validJ2c = J2kEncoder.encode(
+                width = 4,
+                height = 4,
+                components = 4,
+                pixels = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+            ).bytes
+
             // 1. Step-2 error state throws server message
             try {
-                session.uploadTexture("Broken", byteArrayOf(1, 2, 3))
+                session.uploadTexture("Broken", validJ2c)
                 fail("Expected IOException on step-2 error")
             } catch (e: IOException) {
                 assertTrue(
@@ -225,7 +234,7 @@ class AssetUploadPipelineSessionTest {
                 "new_inventory_item" to UUID(0L, 0L),
             )
             try {
-                session.uploadTexture("ZeroIds", byteArrayOf(1, 2, 3))
+                session.uploadTexture("ZeroIds", validJ2c)
                 fail("Expected IOException on zero UUIDs")
             } catch (e: IOException) {
                 assertNotNull(e.message)
@@ -329,6 +338,52 @@ class AssetUploadPipelineSessionTest {
             } catch (e: IllegalArgumentException) {
                 assertTrue(e.message?.contains("Ogg Vorbis") == true)
             }
+        } finally {
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun uploadTextureRejectsRawPngWithoutRequestingQuote() = runBlocking {
+        val sim = FakeSim()
+        val calls = CopyOnWriteArrayList<RecordedCall>()
+        val fetched = CopyOnWriteArrayList<UUID>()
+        val scope = liveIoTestScope()
+        val session = ViewerSession(
+            http = buildHttp(
+                calls = calls,
+                step2Response = { mapOf("state" to "complete") },
+                fetchedFolders = fetched,
+            ),
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            session.connect(buildLogin(sim))
+            val _ = session.capabilities.awaitState(what = "NewFileAgentInventory capability") {
+                it["NewFileAgentInventory"] != null
+            }
+            calls.clear()
+
+            val rawPng = MinimalRgbaPngCodec.encodePng(
+                rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+                width = 4,
+                height = 4,
+            )
+            try {
+                session.uploadTexture("RawPng", rawPng)
+                fail("Expected IllegalArgumentException for raw PNG upload")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(
+                    "Expected JPEG 2000 error message, got: ${e.message}",
+                    e.message?.contains("JPEG 2000") == true,
+                )
+            }
+            assertTrue(
+                "Expected zero quote or upload HTTP calls for non-J2C payload, got $calls",
+                calls.isEmpty(),
+            )
         } finally {
             scope.cancel()
             sim.close()
