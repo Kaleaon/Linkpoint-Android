@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
@@ -10,7 +11,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 /**
@@ -19,17 +19,7 @@ import java.util.UUID
  */
 class RespectfulUiNamesAndLabelsTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = if (file.name == "WorldScreen.kt") {
-            listOf(file, File(file.parentFile, "WorldStatsOverlay.kt"))
-        } else {
-            listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun resolveResidentDisplayNameShowsLoadingResidentInsteadOfBlankOrRawUuid() {
@@ -111,7 +101,7 @@ class RespectfulUiNamesAndLabelsTest {
 
     @Test
     fun areaSearchPanelPrefetchesObjectNamesAndReactsToKnownNames() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue("AreaSearchPanel must collect session.knownNames", src.contains("session.knownNames.collectAsStateWithLifecycle()"))
         assertTrue("AreaSearchPanel must trigger prefetchMissingObjectNames", src.contains("session.prefetchMissingObjectNames"))
         assertTrue("AreaSearchPanel must show resolving count", src.contains("Resolving "))
@@ -119,8 +109,8 @@ class RespectfulUiNamesAndLabelsTest {
 
     @Test
     fun parcelAdminScreenUsesResidentPickerAndResolvesAvatarNames() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
-        val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ResidentPicker.kt")
+        val src = loadPackage("app", "app.linkpoint.viewer.ui")
+        val pickerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         assertFalse("ParcelAdminScreen must not show raw Owner UUID label", src.contains("Owner UUID:"))
         assertFalse("ParcelAdminScreen must not demand raw Resident UUID to add", src.contains("Resident UUID to add"))
         assertTrue("ParcelAdminScreen must call session.searchPeople", src.contains("host.session.searchPeople("))
@@ -135,7 +125,7 @@ class RespectfulUiNamesAndLabelsTest {
 
     @Test
     fun worldScreenAndMeshUploadDialogUsePlainViewerLabels() {
-        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val statsSection = worldSrc.substringAfter("else if (showRenderStats)").substringBefore("AnimatedVisibility(")
         assertTrue(
             "WorldScreen stats must use Shadows label resource",
@@ -148,7 +138,7 @@ class RespectfulUiNamesAndLabelsTest {
         assertFalse("WorldScreen stats must not expose raw CSM token", statsSection.contains("CSM"))
         assertFalse("WorldScreen stats must not expose raw ptcl token", statsSection.contains("ptcl"))
 
-        val uploadSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt")
+        val uploadSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val pillSection = uploadSrc.substringAfter("upload_grid_capability_pill").substringBefore("if (initialFolderId != null)")
         assertTrue(
             "MeshUploadDialog must show plain unavailable message",

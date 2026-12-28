@@ -51,7 +51,11 @@ target_link_options(linkpoint_texcomp PRIVATE -Wl,-z,max-page-size=16384)
 add_library(
     openjp2_static
     STATIC
-    third_party/openjpeg/openjp2_amalgam.c
+    third_party/openjpeg/openjp2_amalgam_01.c
+    third_party/openjpeg/openjp2_amalgam_02.c
+    third_party/openjpeg/openjp2_amalgam_03.c
+    third_party/openjpeg/openjp2_amalgam_04.c
+    third_party/openjpeg/openjp2_amalgam_05.c
 )
 
 target_include_directories(openjp2_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openjpeg)
@@ -110,7 +114,10 @@ target_compile_options(
 add_library(
     vorbis_static
     STATIC
-    third_party/vorbis/vorbis_amalgam.c
+    third_party/vorbis/vorbis_amalgam_01.c
+    third_party/vorbis/vorbis_amalgam_02.c
+    third_party/vorbis/vorbis_amalgam_03.c
+    third_party/vorbis/vorbis_amalgam_04.c
 )
 
 target_include_directories(vorbis_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vorbis)
@@ -175,5 +182,31 @@ target_link_libraries(
     EGL
     GLESv2
 )
+
+add_library(
+    linkpoint_occlusion
+    SHARED
+    linkpoint_occlusion.cpp
+    linkpoint_occlusion_jni.cpp
+)
+
+target_compile_features(linkpoint_occlusion PRIVATE cxx_std_17)
+target_compile_options(
+    linkpoint_occlusion
+    PRIVATE
+    $<$<CONFIG:Debug>:-O1>
+    $<$<CONFIG:Release>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    -Wall
+    -Wextra
+    -fvisibility=hidden
+)
+target_link_options(linkpoint_occlusion PRIVATE -Wl,-z,max-page-size=16384)
+target_link_libraries(
+    linkpoint_occlusion
+    PRIVATE
+    m
+)
+
 
 

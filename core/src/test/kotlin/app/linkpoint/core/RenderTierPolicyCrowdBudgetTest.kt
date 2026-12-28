@@ -109,4 +109,17 @@ class RenderTierPolicyCrowdBudgetTest {
         assertEquals(policy.maxActiveWorldAnimesh, policy.resolveEffectiveMaxActiveWorldAnimesh(scale = Float.POSITIVE_INFINITY))
         assertEquals(policy.minWorldGeometryShare, policy.resolveEffectiveMinWorldGeometryShare(floorShare = Float.NaN), 1e-6f)
     }
+
+    @Test
+    fun `explicit ceiling clamps below tier limit without raising CONSTRAINED safety ceiling`() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertEquals(3, constrained.resolveEffectiveMaxNonImpostorAvatars(scale = 1.0f, ceiling = 3))
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS,
+            constrained.resolveEffectiveMaxNonImpostorAvatars(scale = 1.0f, ceiling = 65),
+        )
+
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        assertEquals(15, standard.resolveEffectiveMaxNonImpostorAvatars(scale = 1.0f, ceiling = 15))
+    }
 }

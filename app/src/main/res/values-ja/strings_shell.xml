@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">すべての重要度フィルターがオフになっています。レベルを有効にするか、フィルターを解除してバッファ済みログを表示してください。</string>
     <string name="dest_grid_console_empty_filter_no_match">現在の重要度フィルターと検索条件に一致するバッファ済みログがありません。</string>
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\" に一致するバッファ済みログがありません。</string>
+    <string name="dest_grid_console_empty_title">テレメトリログがありません</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$dの</string>
     <string name="dest_grid_console_errors_empty">エラーのテレメトリーエントリが記録されていない。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore がダウンロードに %1$s を作成できませんでした。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">不明なエラー</string>
     <string name="dest_grid_console_filter_label">フィルタ テレメトリー ログ</string>
     <string name="dest_grid_console_info_count">情報: %1$d</string>
+    <string name="dest_grid_console_no_match_title">一致するログがありません</string>
     <string name="dest_grid_console_pause">一時停止</string>
     <string name="dest_grid_console_resume">再開</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -213,6 +215,33 @@
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
     <string name="event_planner_upcoming_title">予定のイベント</string>
+    <string name="event_ready_kit_accordion_title">準備キット（任意）</string>
+    <string name="event_ready_kit_clear_none">なし</string>
+    <plurals name="event_ready_kit_friends_chip">
+        <item quantity="other">フレンド%1$s人</item>
+    </plurals>
+    <string name="event_ready_kit_friends_empty">利用可能なフレンドがいません</string>
+    <string name="event_ready_kit_friends_empty_title">招待できるフレンドがいません</string>
+    <string name="event_ready_kit_friends_label">招待するフレンド</string>
+    <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s 人を選択中</string>
+    <string name="event_ready_kit_friends_picker_title">招待するフレンドを選択</string>
+    <plurals name="event_ready_kit_friends_selected">
+        <item quantity="other">%1$s人を選択中</item>
+    </plurals>
+    <string name="event_ready_kit_invite_message_default">このイベントに一緒に参加しよう</string>
+    <string name="event_ready_kit_invite_message_with_title">「%1$s」に一緒に参加しよう</string>
+    <string name="event_ready_kit_look_empty">保存済みのルックプリセットがありません</string>
+    <string name="event_ready_kit_look_label">ルックプリセット</string>
+    <string name="event_ready_kit_look_picker_title">ルックプリセットを選択</string>
+    <string name="event_ready_kit_missing_look_notice">ルックプリセット「%1$s」は保存されていません。準備キットを続行します。</string>
+    <string name="event_ready_kit_missing_outfit_notice">アウトフィット「%1$s」を利用できません。準備キットを続行します。</string>
+    <string name="event_ready_kit_offline_slurl_toggle">オフラインのフレンドにSLURL IMを送信</string>
+    <string name="event_ready_kit_outfit_empty">保存済みのアウトフィットがありません</string>
+    <string name="event_ready_kit_outfit_label">アウトフィット</string>
+    <string name="event_ready_kit_outfit_picker_title">アウトフィットを選択</string>
+    <string name="event_ready_kit_picker_done">完了</string>
+    <string name="event_reminder_action_edit_kit">キットを編集</string>
+    <string name="event_reminder_action_launch_ready_kit">準備キットを起動</string>
     <string name="event_reminder_action_snooze_10_min">10分スヌーズ</string>
     <string name="event_reminder_action_teleport_now">今すぐテレポート</string>
     <string name="event_reminder_cancel_action">リマインダーを解除</string>
@@ -237,6 +266,7 @@
     <string name="event_reminder_notification_body">%1$s 開始 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_picker_title">テレポートリマインダーを設定</string>
+    <string name="event_reminder_save_action">リマインダーを保存</string>
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
     <string name="event_reminder_starts_at">開始: %1$s</string>
@@ -400,8 +430,10 @@
     <string name="more_outfits_label">アウトフィット、ウェア&amp;シェイプ</string>
     <string name="more_outfits_short">アウトフィット</string>
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
-    <string name="more_parcel_label">土地及び小包のadmin</string>
+    <string name="more_parcel_label">土地と区画の管理</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
+    <string name="more_performance_deck_label">パフォーマンスデッキ</string>
+    <string name="more_performance_deck_subtitle">DJアナウンス、チップジャー、ホストキュー、会場ストリーム</string>
     <string name="more_report_abuse_label">レポート 虐待</string>
     <string name="more_report_abuse_subtitle">ハラスメント、悲嘆、TOS違反の報告</string>
     <string name="more_section_social_and_grid">ソーシャルとグリッド</string>
@@ -410,7 +442,7 @@
     <string name="more_settings_label">設定と外観</string>
     <string name="more_settings_subtitle">テーマ、レイアウトパック、グラフィック</string>
     <string name="more_sound_label">音、声、媒体</string>
-    <string name="more_sound_subtitle">オーディオミックス、小包ストリーム&amp;WebRTC</string>
+    <string name="more_sound_subtitle">オーディオミックス、区画ストリーム、WebRTC</string>
     <string name="more_teleport_label">テレポート</string>
     <string name="more_teleport_subtitle">ランドマーク、最近の歴史とSLurl</string>
     <string name="more_transactions_label">取引とL$</string>
@@ -461,12 +493,17 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · 警告 %1$d 件</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">ロックされた%1$d個のプリムは削除できません。先に権限タブでロックを解除してください。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">%1$d個のプリムを削除 · ロック済み%2$d個を保護</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
     <string name="offline_build_edit_kind_create">プリム作成</string>
     <string name="offline_build_edit_kind_delete">プリム削除</string>
-    <string name="offline_build_edit_kind_nudge">微調整</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
     <string name="offline_build_edit_kind_rotation">回転</string>
@@ -673,7 +710,7 @@
     <string name="offline_outbox_banner_title">送信トレイの準備完了</string>
     <string name="offline_outbox_build_dialog_edit_title">予約済みスタジオビルドを編集</string>
     <string name="offline_outbox_build_fee_cap_label">承認済みアップロード料金上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">競合時にリモートのインワールド編集を上書き</string>
+    <string name="offline_outbox_build_quoted_fee_hint">前回の見積もりアップロード料金: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_compose_notecard">新しいノートカード下書き</string>
     <string name="offline_outbox_discard_confirm_body">この予約項目はオフライン送信トレイから完全に削除されます。</string>
@@ -722,13 +759,17 @@
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>
     <string name="offline_outbox_status_syncing">同期中…</string>
-    <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。</string>
+    <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。項目を編集するか、手動で調整してください。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">リンクセットの警告付きでビルドがレズされました。一部のプリムを正常にリンクまたはリンク解除できませんでした。インワールドで確認するか再試行してください。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">このキュー登録済みビルドの対象区画にいません。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
+    <string name="offline_outbox_sync_error_im_rlva">このインスタントメッセージは現在 RLVa により制限されています。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">この衣装フォルダは無効になっています。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">この予約メッセージの宛先が無効です。</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">持ち物を読み込み中です。少し待ってから再試行してください。</string>
@@ -790,7 +831,7 @@
     <string name="parcel_audio_stop">ストップ</string>
     <string name="parcel_audio_stream_card_title">区画オーディオストリーム</string>
     <string name="parcel_audio_url_hidden">区画所有者により非表示</string>
-    <string name="parcel_audio_volume_label">小包の音楽の音量</string>
+    <string name="parcel_audio_volume_label">区画の音楽音量</string>
     <string name="parcel_edit_details_title">区画の詳細を編集</string>
     <string name="parcel_flag_create_objects">オブジェクト作成</string>
     <string name="parcel_flag_edit_terrain">地形編集</string>
@@ -828,6 +869,8 @@
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="parcel_shared_media_title">共有メディア</string>
+    <string name="parcel_traffic_label">トラフィック: %1$s</string>
+    <string name="parcel_traffic_loading">トラフィック: 読み込み中…</string>
     <string name="persistent_map_mini_footer">北上表示 · 描画距離 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
@@ -1011,6 +1054,7 @@
     <string name="shell_bug_report_clear_all">全てクリア</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">明確な移動式 .filamat のシェーダーのキャッシュ</string>
     <string name="shell_bug_report_clear_snapshot_cd">選択したスナップショット画像をクリア</string>
+    <string name="shell_bug_report_clear_staging_failed">レポートを安全に消去できませんでした。復元可能な診断ファイルは保持されています。</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="other">キャッシュされたモバイル .filamat ファイル %1$d 件を消去しました。次回の 3D ビュー読み込み時に再コンパイルされます。</item>
     </plurals>
@@ -1133,6 +1177,7 @@
     <string name="shell_bug_report_replace_snapshot">スナップショットを差し替え</string>
     <string name="shell_bug_report_reporting">報告: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3Dアセットを再スキャン</string>
+    <string name="shell_bug_report_restore_staging_failed">すべてのファイルを元に戻せませんでした。既存の診断ファイルと退避したファイルは保持されています。</string>
     <string name="shell_bug_report_save">保存</string>
     <string name="shell_bug_report_save_all">すべて保存</string>
     <string name="shell_bug_report_save_all_downloads_cd">記録済みの全バグレポートをダウンロードフォルダに保存</string>
@@ -1370,6 +1415,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">メニューバーにフォーカス</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">デスクトップメニュー</string>
@@ -1385,6 +1431,7 @@
     <string name="shell_desktop_shortcut_preferences">環境設定</string>
     <string name="shell_desktop_shortcut_radar">レーダー</string>
     <string name="shell_desktop_shortcut_search">検索</string>
+    <string name="shell_desktop_shortcut_show_friends_only">フレンドのみ表示を切り替え</string>
     <string name="shell_desktop_shortcut_sit_stand">座る / 立つ</string>
     <string name="shell_desktop_shortcut_take_snapshot">スナップショットを撮る</string>
     <string name="shell_desktop_shortcut_teleport">テレポート</string>
@@ -1411,7 +1458,10 @@
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+        <item quantity="other">%3$sから%1$d個のプリム（アセット%2$d件を読み込み）をインポートしました。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$sから%1$d個のプリム（アセット%2$d件を読み込み、%3$d件をスキップ）をインポートしました。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
     <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>
@@ -1516,6 +1566,7 @@
     <string name="shell_help_live_grid_status_title">ライブグリッド状況</string>
     <string name="shell_help_no_region">リージョンなし</string>
     <string name="shell_help_no_support_links">このグリッドには外部サポートリンクが公開されていません。</string>
+    <string name="shell_help_no_support_links_title">サポートリンクがありません</string>
     <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
     <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
     <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
@@ -1614,7 +1665,7 @@
     <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
-    <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
+    <string name="shell_login_orbital_cockpit_link">オービタル・コックピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
     <string name="shell_login_overlay_developer_settings">開発者向け設定</string>
     <string name="shell_login_overlay_diagnostics">診断とバグ報告</string>
@@ -1626,6 +1677,7 @@
     <string name="shell_login_password_not_saved_disclosure">パスワードはグリッドのログインサービスにのみ送信され、このデバイスには保存されません。</string>
     <string name="shell_login_password_optional">パスワード(任意)</string>
     <string name="shell_login_password_saved_disclosure">保存されたパスワードとMFAハッシュはAndroid Keystoreで暗号化され、選択したグリッドにのみ送信されます。</string>
+    <string name="shell_login_proxy">プロキシ</string>
     <string name="shell_login_qr_destination_set">目的地を設定しました: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">サインインしてスキャンしたグループ招待を開いてください。</string>
     <string name="shell_login_qr_mcp_hint">MCP QRコードは外部AIクライアントでスキャンします。</string>
@@ -1651,7 +1703,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGCダイヤリングコンソール // グリッドリンク</string>
     <string name="shell_login_show_password_cd">パスワードを表示</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
-    <string name="shell_login_sound">サウンド</string>
     <string name="shell_login_start_at">スタート</string>
     <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
     <string name="shell_login_start_favorites">お気に入り</string>
@@ -1749,10 +1800,15 @@
     <string name="shell_more_username_id_or_address">ユーザー名、ID、アドレス</string>
     <string name="shell_more_visual_game_controller_key_mapping">ビジュアルゲームコントローラー&amp;キーマッピング(SLデフォルト)</string>
     <string name="shell_more_where_region_slurl">どこ (region / SLurl)</string>
+    <plurals name="shell_non_world_nearby_count">
+        <item quantity="other">近くに %1$s 人</item>
+    </plurals>
     <string name="shell_notification_badge_new">新着</string>
     <string name="shell_notification_bell_do_not_disturb_cd">おやすみモード有効</string>
     <string name="shell_notification_bell_security_warning_cd">セキュリティ警告が保留中</string>
-    <string name="shell_notification_center_accept">承認</string>
+    <string name="shell_notification_center_accept_friend">フレンドを承認</string>
+    <string name="shell_notification_center_accept_item">アイテムを受け取る</string>
+    <string name="shell_notification_center_accept_teleport">テレポートを承認</string>
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
     <string name="shell_notification_center_clear_read">明確な読書</string>
@@ -1766,17 +1822,22 @@
     <string name="shell_notification_center_do_not_disturb">捨てるべきではないです</string>
     <string name="shell_notification_center_from">から: %1$s</string>
     <string name="shell_notification_center_grant">助成金</string>
+    <string name="shell_notification_center_join_chat">チャットに参加</string>
+    <string name="shell_notification_center_join_group">グループに参加</string>
     <string name="shell_notification_center_mark_all_read">マーク・オール・リード</string>
     <string name="shell_notification_center_no_notifications_in">%1$sで通知なし</string>
     <string name="shell_notification_center_notifications">インフォメーション</string>
     <string name="shell_notification_center_ok">お問い合わせ</string>
     <string name="shell_notification_center_open_external_web_link">外部リンクを開く?</string>
+    <string name="shell_notification_center_open_group_chat">グループチャットを開く</string>
     <string name="shell_notification_center_open_link">リンク集</string>
     <string name="shell_notification_center_owner">%1$s・所有者:%2$s</string>
     <string name="shell_notification_center_requested">要求される: %1$s</string>
     <string name="shell_notification_center_response">ソリューション</string>
+    <string name="shell_notification_center_send_teleport">テレポートを送信</string>
     <string name="shell_notification_center_show_all">すべて表示</string>
     <string name="shell_notification_center_submit">参加申し込み</string>
+    <string name="shell_notification_center_teleport_now">今すぐテレポート</string>
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
     <string name="shell_notification_drawer_open_full_screen_cd">通知画面を全画面で開く</string>
     <string name="shell_notification_hub_empty_im">ソーシャルまたは対応が必要な通知はありません</string>
@@ -1798,10 +1859,14 @@
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
     <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
     <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
+    <string name="shell_reader_typography_large">Aa 大</string>
+    <string name="shell_reader_typography_normal">Aa 標準</string>
+    <string name="shell_reader_typography_state_large">大きい文字</string>
+    <string name="shell_reader_typography_state_normal">標準の文字</string>
+    <string name="shell_reader_typography_toggle_cd">リーダーの文字サイズ</string>
     <string name="shell_reconnecting_action_unavailable">シミュレータへの接続を解除します。接続までお待ちください。</string>
     <string name="shell_reconnecting_simulator_notice">シミュレータへの再接続。 接続されるまで、シミュレータの動作が一時停止します。</string>
     <string name="shell_redo_action">やり直し</string>
-    <string name="shell_root_47_ok">47-OK(47-OK)</string>
     <string name="shell_root_account_menu">口座メニュー(%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部リンクは、この領域に世界内通信を要求し、座標を調整しました。今すぐ通信してください。</string>
     <string name="shell_root_auto_reply">自動返信</string>
@@ -1824,7 +1889,6 @@
     <string name="shell_root_group_invite_only">招待制</string>
     <string name="shell_root_group_open_enrollment">自由参加</string>
     <string name="shell_root_ignore">イグノーレ</string>
-    <string name="shell_root_lcars_47">LCARS-47の特長</string>
     <string name="shell_root_linkpoint">LINKPOINT・%1$s</string>
     <string name="shell_root_location_hidden">ロケーション 非表示</string>
     <string name="shell_root_log_out">ログイン</string>
@@ -1936,6 +2000,7 @@
     <string name="shell_subview_people_offline_short">オフ</string>
     <string name="shell_subview_people_online_short">オン</string>
     <string name="shell_subview_search_classifieds_short">広告</string>
+    <string name="shell_subview_search_destinations_short">案内</string>
     <string name="shell_subview_search_events_short">行事</string>
     <string name="shell_subview_search_people_short">人物</string>
     <string name="shell_subview_search_places_short">場所</string>
@@ -1964,6 +2029,7 @@
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
+    <string name="shell_update_cancel_download">ダウンロードをキャンセル</string>
     <string name="shell_update_check_for_updates">アップデートをチェックする</string>
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
@@ -1999,7 +2065,6 @@
     <string name="shell_update_open_settings">設定を開く</string>
     <string name="shell_update_permission_body">アップデートはダウンロードされますが、Android は Linkpoint をインストールする前に OK が必要です。 [設定] を開き、Linkpoint の \"このソースから許可\" をオンにして、ここで戻ってインストールをタップします。</string>
     <string name="shell_update_permission_title">Linkpoint が更新プログラムをインストールできるようにする</string>
-    <string name="shell_update_please_wait">お待ちください</string>
     <string name="shell_update_ready_body">アップデートのダウンロードと検証が完了しました。「インストール」をタップして Android インストーラーを開いてください。</string>
     <string name="shell_update_ready_title">アップデートの準備完了</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s は、インストールする準備が整っています。</string>
@@ -2022,7 +2087,6 @@
     <string name="split_detail_empty_transactions">取引を選択して領収書と操作を確認します。</string>
     <string name="split_detail_inventory_rename_failed">「%1$s」の名前を変更できませんでした</string>
     <string name="split_detail_inventory_renamed_notice">「%1$s」に名前を変更しました</string>
-    <string name="split_detail_inventory_restore_failed">「%1$s」を復元できませんでした</string>
     <string name="split_detail_inventory_restored_notice">「%1$s」を復元しました</string>
     <string name="split_detail_inventory_rez_failed">「%1$s」をレズできませんでした</string>
     <string name="split_detail_inventory_rezzed_notice">「%1$s」をレズしました</string>
@@ -2056,7 +2120,11 @@
     <string name="split_detail_object_sat_notice">「%1$s」に座りました</string>
     <string name="split_detail_object_sit_failed">「%1$s」に座れませんでした</string>
     <string name="split_detail_object_take_failed">「%1$s」を取得できませんでした</string>
-    <string name="split_detail_object_taken_notice">「%1$s」をインベントリに取得しました</string>
+    <string name="split_detail_object_take_requested_notice">「%1$s」をインベントリに取得するよう要求しました</string>
+    <string name="split_detail_object_task_inventory_empty">このオブジェクトにコンテンツはありません。</string>
+    <string name="split_detail_object_task_inventory_loading">オブジェクトのコンテンツを読み込み中…</string>
+    <string name="split_detail_object_task_inventory_refresh">更新</string>
+    <string name="split_detail_object_task_inventory_title">オブジェクトインベントリ</string>
     <string name="split_detail_object_touch_failed">「%1$s」に触れませんでした</string>
     <string name="split_detail_object_touched_notice">「%1$s」に触りました</string>
     <string name="split_detail_object_unmute_failed">「%1$s」のミュートを解除できませんでした</string>
@@ -2079,12 +2147,11 @@
     <string name="tab_chat">チャット</string>
     <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
+    <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
-    <string name="tab_inventory_rail">所持品</string>
     <string name="tab_map">マップ</string>
     <string name="tab_more">その他</string>
     <string name="tab_mute_list">ミュート一覧</string>
-    <string name="tab_mute_list_rail">ミュート中</string>
     <string name="tab_objects">オブジェクト</string>
     <string name="tab_outfits">アウトフィット</string>
     <string name="tab_parcel">区画</string>

@@ -1,13 +1,25 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Sculpt
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -400,7 +412,8 @@ class OfflineColladaExportHelperTest {
             if (id == texFound) fakePng else null
         }
 
-        // Single .dae must omit relative texture paths even when localTexturePngReader is provided.
+        // Single .dae must omit relative texture paths even when localTexturePngReader is provided,
+        // and emit a clear warning explaining that local textures cannot be embedded in standalone .dae.
         val singleOut = ByteArrayOutputStream()
         val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
             prims = listOf(prim),
@@ -411,6 +424,10 @@ class OfflineColladaExportHelperTest {
         assertEquals(1, singleSummary.fileCount)
         assertFalse(singleXml.contains("<library_images>"))
         assertFalse(singleXml.contains("textures/$texFound.png"))
+        assertTrue(
+            "Expected standalone .dae local texture warning, got ${singleSummary.warnings}",
+            singleSummary.warnings.any { it.contains("Standalone .dae") && it.contains("1 local texture") },
+        )
 
         // LOD ZIP package bundles resolved PNGs and references textures/<uuid>.png in LOD .dae files.
         val cacheDir = Files.createTempDirectory("offline_collada_textures_cache_").toFile()
@@ -734,6 +751,303 @@ class OfflineColladaExportHelperTest {
             assertFalse("textures/${oversizedEntry.id}.png" in entries)
         } finally {
             val _ = projectDir.deleteRecursively()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun customMeshResolvesViaLlMeshDecodeAcrossSingleDaeLodZipAndPreflight() {
+        val sphereDae = PrimToColladaExporter.exportPrimParams(
+            params = PrimParams(pathCurve = 0x20, profileCurve = 5),
+            name = "CustomSphere",
+        )
+        val uploadModel = MeshUploadEncoder.parseCollada(sphereDae.daeBytes, "CustomSphere.dae")
+        val llMeshBytes = MeshUploadEncoder.encodeMultiLodPackage(uploadModel).llMeshBytes
+        val expectedHighTris = LlMesh.decode(llMeshBytes, preferred = "high_lod").faces.sumOf { it.indices.size / 3 }
+        val boxTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 }
+        assertTrue(expectedHighTris > boxTris * 4)
+
+        val meshAssetId = UUID.fromString("55555555-aaaa-bbbb-cccc-666666666666")
+        val meshPrim = SimObject(
+            localId = 5001L,
+            fullId = UUID(0L, 5001L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+        )
+        val meshProvider: (UUID) -> ByteArray? = { id -> if (id == meshAssetId) llMeshBytes else null }
+
+        // Single .dae uses decoded LLMesh geometry with no fallback warnings
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(meshPrim),
+            output = singleOut,
+            meshBytesProvider = meshProvider,
+        )
+        assertEquals(expectedHighTris, singleSummary.triangleCount)
+        assertTrue("Expected no fallback warnings, got ${singleSummary.warnings}", singleSummary.warnings.isEmpty())
+
+        // LOD ZIP uses decoded LLMesh geometry across all 4 LODs + physics hull
+        val cacheDir = Files.createTempDirectory("offline_collada_llmesh_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = listOf(meshPrim),
+                output = zipOut,
+                cacheDir = cacheDir,
+                meshBytesProvider = meshProvider,
+            )
+            assertEquals(5, zipSummary.fileCount)
+            assertEquals(expectedHighTris, zipSummary.triangleCount)
+            assertTrue("Expected no fallback warnings, got ${zipSummary.warnings}", zipSummary.warnings.isEmpty())
+
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(zipOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    entries[entry.name] = zis.readBytes()
+                    zis.closeEntry()
+                }
+            }
+            assertEquals(
+                setOf("high_lod.dae", "medium_lod.dae", "low_lod.dae", "lowest_lod.dae", "physics_convex.dae"),
+                entries.keys,
+            )
+            val highModel = MeshUploadEncoder.parseCollada(entries.getValue("high_lod.dae"), "high_lod.dae")
+            val lowModel = MeshUploadEncoder.parseCollada(entries.getValue("lowest_lod.dae"), "lowest_lod.dae")
+            assertEquals(expectedHighTris, highModel.totalTriangles)
+            assertTrue(lowModel.totalTriangles < highModel.totalTriangles)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+
+        // Pre-flight face-limit inspection uses decoded custom mesh (9 faces triggers warning)
+        val nineFaces = List(9) { idx ->
+            MeshFace(
+                faceIndex = idx,
+                positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+                normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2),
+            )
+        }
+        val preflightWarnings = OfflineColladaExportHelper.inspectFaceLimitWarnings(
+            prims = listOf(meshPrim),
+            decodedMeshProvider = { id, _ ->
+                if (id == meshAssetId) LlMesh.Decoded("high_lod", nineFaces, hasSkin = false) else null
+            },
+        )
+        assertTrue(preflightWarnings.any { it.contains("9") && it.contains("8") })
+    }
+
+    @Test
+    fun sculptPrimResolvesViaJ2kDecoderAndSculptBuildAcrossSingleDaeAndLodZip() {
+        val size = 32
+        val rgb = ByteArray(size * size * 3)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val p = (y * size + x) * 3
+                rgb[p] = ((x * 255) / (size - 1)).toByte()
+                rgb[p + 1] = ((y * 255) / (size - 1)).toByte()
+                rgb[p + 2] = 128.toByte()
+            }
+        }
+        val sculptJ2k = J2kEncoder.encodeCodestream(rgb, size, size, components = 3, levels = 1)
+        val decodedImage = J2kDecoder.decode(sculptJ2k)
+        val expectedHighTris = Sculpt.build(decodedImage, sculptType = 3, maxGrid = 32).indices.size / 3
+
+        val sculptAssetId = UUID.fromString("77777777-aaaa-bbbb-cccc-888888888888")
+        val sculptPrim = SimObject(
+            localId = 5002L,
+            fullId = UUID(0L, 5002L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = sculptAssetId, type = 3),
+        )
+        val sculptProvider: (UUID) -> ByteArray? = { id -> if (id == sculptAssetId) sculptJ2k else null }
+
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(sculptPrim),
+            output = singleOut,
+            sculptBytesProvider = sculptProvider,
+        )
+        assertEquals(expectedHighTris, singleSummary.triangleCount)
+        assertTrue("Expected no fallback warnings, got ${singleSummary.warnings}", singleSummary.warnings.isEmpty())
+
+        val cacheDir = Files.createTempDirectory("offline_collada_sculpt_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = listOf(sculptPrim),
+                output = zipOut,
+                cacheDir = cacheDir,
+                sculptBytesProvider = sculptProvider,
+            )
+            assertEquals(5, zipSummary.fileCount)
+            assertEquals(expectedHighTris, zipSummary.triangleCount)
+            assertTrue("Expected no fallback warnings, got ${zipSummary.warnings}", zipSummary.warnings.isEmpty())
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun missingOrCorruptMeshAndSculptAssetsFallBackWithClearWarnings() {
+        val missingMeshId = UUID.fromString("10101010-aaaa-bbbb-cccc-202020202020")
+        val corruptSculptId = UUID.fromString("30303030-aaaa-bbbb-cccc-404040404040")
+        val missingMeshPrim = SimObject(
+            localId = 6001L,
+            fullId = UUID(0L, 6001L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = missingMeshId, type = 5),
+        )
+        val corruptSculptPrim = SimObject(
+            localId = 6002L,
+            fullId = UUID(0L, 6002L),
+            position = Vec3(2f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            sculpt = SculptInfo(assetId = corruptSculptId, type = 1),
+        )
+        val corruptSculptProvider: (UUID) -> ByteArray? = { id ->
+            if (id == corruptSculptId) byteArrayOf(1, 2, 3, 4) else null
+        }
+
+        val preflightWarnings = OfflineColladaExportHelper.inspectFaceLimitWarnings(
+            prims = listOf(missingMeshPrim, corruptSculptPrim),
+            sculptBytesProvider = corruptSculptProvider,
+        )
+        assertTrue(preflightWarnings.any { it.contains(missingMeshId.toString()) && it.contains("missing") })
+        assertTrue(
+            preflightWarnings.any { it.contains(corruptSculptId.toString()) && it.contains("could not be decoded") },
+        )
+
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(missingMeshPrim, corruptSculptPrim),
+            output = singleOut,
+            sculptBytesProvider = corruptSculptProvider,
+        )
+        val expectedFallbackTris = PrimVolume.build(PrimParams()).faces.sumOf { it.indices.size / 3 } * 2
+        assertEquals(expectedFallbackTris, singleSummary.triangleCount)
+        assertTrue(singleSummary.warnings.any { it.contains(missingMeshId.toString()) && it.contains("missing") })
+        assertTrue(
+            singleSummary.warnings.any {
+                it.contains(corruptSculptId.toString()) && it.contains("could not be decoded")
+            },
+        )
+    }
+
+    @Test
+    fun pbrMaterialsBundleBaseColorTexturesInLodZipAndSurfaceWarningsInSingleDaeAndPreflight() {
+        val matId = UUID.fromString("99999999-aaaa-bbbb-cccc-000000000001")
+        val pbrBaseTexId = UUID.fromString("99999999-aaaa-bbbb-cccc-000000000002")
+        val fakePng = byteArrayOf(
+            0x89.toByte(),
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            0x09,
+            0x08,
+            0x07,
+            0x06,
+        )
+        val baseMaterial = GltfMaterial(
+            baseColor = floatArrayOf(0.25f, 0.5f, 0.75f, 1f),
+            metallicFactor = 0.9f,
+            roughnessFactor = 0.2f,
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            alphaMode = AlphaMode.MASK,
+            textures = mapOf(TextureSlot.BASE_COLOR to pbrBaseTexId),
+        )
+        val prim = SimObject(
+            localId = 7001L,
+            fullId = UUID(0L, 7001L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            materialIds = listOf(matId),
+        )
+        val baseMatProvider: (UUID) -> GltfMaterial? = { id -> if (id == matId) baseMaterial else null }
+        val overrideProvider: (Long) -> Map<Int, MaterialOverride>? = { localId ->
+            if (localId == 7001L) {
+                mapOf(0 to MaterialOverride(emissive = floatArrayOf(0.4f, 0.2f, 0.1f)))
+            } else {
+                null
+            }
+        }
+        val pngReader: (UUID) -> ByteArray? = { id -> if (id == pbrBaseTexId) fakePng else null }
+
+        // Pre-flight surfaces lossy-PBR warning + standalone .dae local texture warning
+        val preflightWarnings = OfflineColladaExportHelper.inspectFaceLimitWarnings(
+            prims = listOf(prim),
+            baseMaterialProvider = baseMatProvider,
+            materialOverridesProvider = overrideProvider,
+            format = OfflineColladaExportFormat.SINGLE_DAE,
+            localTexturePngReader = pngReader,
+        )
+        assertTrue(preflightWarnings.any { it.contains("metallic/roughness") && it.contains("MASK alpha mode") })
+        assertTrue(preflightWarnings.any { it.contains("Standalone .dae") && it.contains("1 local texture") })
+
+        // Single .dae maps PBR emissive override, omits <library_images>, and surfaces both warnings
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(prim),
+            output = singleOut,
+            localTexturePngReader = pngReader,
+            baseMaterialProvider = baseMatProvider,
+            materialOverridesProvider = overrideProvider,
+        )
+        val singleXml = singleOut.toString(Charsets.UTF_8.name())
+        assertTrue(singleXml.contains("<emission><color sid=\"emission\">0.4 0.2 0.1 1</color></emission>"))
+        assertFalse(singleXml.contains("<library_images>"))
+        assertTrue(singleSummary.warnings.any { it.contains("metallic/roughness") })
+        assertTrue(singleSummary.warnings.any { it.contains("Standalone .dae") })
+
+        // LOD ZIP bundles PBR BASE_COLOR texture PNG and references it in high_lod.dae
+        val cacheDir = Files.createTempDirectory("offline_collada_pbr_zip_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = listOf(prim),
+                output = zipOut,
+                cacheDir = cacheDir,
+                localTexturePngReader = pngReader,
+                baseMaterialProvider = baseMatProvider,
+                materialOverridesProvider = overrideProvider,
+            )
+            assertEquals(6, zipSummary.fileCount)
+            assertTrue(zipSummary.warnings.any { it.contains("metallic/roughness") })
+            assertFalse(zipSummary.warnings.any { it.contains("Standalone .dae") })
+
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(zipOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    entries[entry.name] = zis.readBytes()
+                    zis.closeEntry()
+                }
+            }
+            val expectedTexEntry = "textures/$pbrBaseTexId.png"
+            assertTrue(expectedTexEntry in entries)
+            assertArrayEquals(fakePng, entries[expectedTexEntry])
+            val highXml = entries.getValue("high_lod.dae").toString(Charsets.UTF_8)
+            assertTrue(highXml.contains("<init_from>$expectedTexEntry</init_from>"))
+        } finally {
             val _ = cacheDir.deleteRecursively()
         }
     }

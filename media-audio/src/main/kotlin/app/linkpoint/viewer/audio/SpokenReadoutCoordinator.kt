@@ -69,10 +69,12 @@ data class SpokenReadoutState(
  */
 sealed class SpokenAlertEvent {
     abstract val classification: AlertClassification
+    open val accountScope: String? get() = null
 
     data class Chat(
         val entry: ChatEntry,
         override val classification: AlertClassification,
+        override val accountScope: String? = null,
     ) : SpokenAlertEvent()
 
     data class GroupChat(
@@ -114,6 +116,7 @@ data class SpokenReadoutItem(
     val onStarted: (() -> Unit)? = null,
     val onCompleted: (() -> Unit)? = null,
     val onInterrupted: (() -> Unit)? = null,
+    val accountScope: String? = null,
 )
 
 /** Resolved speech text and optional BCP-47 locale tag after querying [ChatTranslationController]. */
@@ -587,12 +590,15 @@ class SpokenReadoutCoordinator(
     private val coalesceWindowMs: Long = DEFAULT_COALESCE_WINDOW_MS,
     private val staleLowPriorityAgeMs: Long = DEFAULT_STALE_LOW_PRIORITY_AGE_MS,
     private val maxUtteranceChars: Int = SpokenReadoutFormatter.DEFAULT_MAX_UTTERANCE_CHARS,
+    private val isDoNotDisturbForAccount: (String) -> Boolean = { isDoNotDisturb() },
+    private val mutedIdsForAccount: (String) -> Set<UUID> = { mutedIdsProvider() },
 ) {
     private data class QueuedUtterance(
         val id: String,
         val channel: SpokenReadoutChannel,
         val priority: AlertPriority,
         val senderKey: String?,
+        val senderId: UUID?,
         val senderName: String?,
         val bodyText: String,
         val spokenText: String,
@@ -604,7 +610,20 @@ class SpokenReadoutCoordinator(
         val onCompleted: (() -> Unit)? = null,
         val onInterrupted: (() -> Unit)? = null,
         val respectDoNotDisturb: Boolean = true,
+        val accountScope: String? = null,
     )
+
+    private fun isDoNotDisturbFor(accountScope: String?): Boolean = if (accountScope != null) {
+        isDoNotDisturbForAccount(accountScope)
+    } else {
+        isDoNotDisturb()
+    }
+
+    private fun mutedIdsFor(accountScope: String?): Set<UUID> = if (accountScope != null) {
+        mutedIdsForAccount(accountScope)
+    } else {
+        mutedIdsProvider()
+    }
 
     private val lock = Any()
     private val focusOwner = Any()
@@ -697,6 +716,7 @@ class SpokenReadoutCoordinator(
                     soundEffect = event.classification.soundEffect,
                     respectDoNotDisturb = event.classification.respectDoNotDisturb,
                     enqueuedAtMs = now,
+                    accountScope = event.accountScope,
                 )
             }
 
@@ -810,8 +830,8 @@ class SpokenReadoutCoordinator(
             if (!settings.isSpokenReadoutChannelEnabled(item.channel)) return false
             if (settings.spokenReadoutHeadsetOnly && !isHeadsetConnected()) return false
         }
-        if (isDoNotDisturb() && item.respectDoNotDisturb) return false
-        if (item.senderId != null && item.senderId in mutedIdsProvider()) return false
+        if (isDoNotDisturbFor(item.accountScope) && item.respectDoNotDisturb) return false
+        if (item.senderId != null && item.senderId in mutedIdsFor(item.accountScope)) return false
         if (policyGate?.allowsSpokenReadout(bypassDnd = !item.respectDoNotDisturb) == false) return false
         if (isVoiceOrRingingActive() || audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) {
             return false
@@ -857,8 +877,9 @@ class SpokenReadoutCoordinator(
                 messageId = item.messageId,
                 conversationId = item.conversationId,
                 explicitLocaleTag = item.explicitLocaleTag,
-                translationStates = translationStatesProvider(),
-                detectedLanguages = detectedLanguagesProvider(),
+                // Host translation maps belong to the primary account; companion message IDs can collide.
+                translationStates = if (item.accountScope == null) translationStatesProvider() else emptyMap(),
+                detectedLanguages = if (item.accountScope == null) detectedLanguagesProvider() else emptyMap(),
                 isLanguageSupported = { tag -> engine.isLanguageAvailable(tag) },
             )
             missingLocale = resolved.missingRequestedLocaleTag
@@ -902,6 +923,7 @@ class SpokenReadoutCoordinator(
             val coalesced = if (!item.isExplicitBriefing && !privacyActive && senderKey != null) {
                 tryCoalesceLocked(
                     senderKey = senderKey,
+                    accountScope = item.accountScope,
                     channel = item.channel,
                     incomingBody = bodyText,
                     incomingPriority = item.priority,
@@ -919,6 +941,7 @@ class SpokenReadoutCoordinator(
                     channel = item.channel,
                     priority = item.priority,
                     senderKey = senderKey,
+                    senderId = item.senderId,
                     senderName = senderName,
                     bodyText = bodyText,
                     spokenText = spokenText,
@@ -930,6 +953,7 @@ class SpokenReadoutCoordinator(
                     onCompleted = item.onCompleted,
                     onInterrupted = item.onInterrupted,
                     respectDoNotDisturb = item.respectDoNotDisturb,
+                    accountScope = item.accountScope,
                 )
                 if (!makeRoomForLocked(candidate.priority, dropped)) {
                     publishStateLocked()
@@ -1020,7 +1044,8 @@ class SpokenReadoutCoordinator(
             val active = activeUtterance
             active != null && !active.respectDoNotDisturb
         }
-        if (gate.policyState.value.isCacheWarm && gate.allowsSpokenReadout(bypassDnd = activeBypassDnd)) return
+        val cacheWarm = gate.policyState.value.isCacheWarm
+        if (cacheWarm && gate.allowsSpokenReadout(bypassDnd = activeBypassDnd, refreshIfCold = false)) return
         val shouldStop: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted: QueuedUtterance?
@@ -1039,7 +1064,7 @@ class SpokenReadoutCoordinator(
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
         interrupted?.onInterrupted?.invoke()
-        if (gate.allowsSpokenReadout(bypassDnd = true)) {
+        if (cacheWarm && gate.allowsSpokenReadout(bypassDnd = true, refreshIfCold = false)) {
             drainNext()
         }
     }
@@ -1133,29 +1158,34 @@ class SpokenReadoutCoordinator(
      * Stops any active or queued explicit briefing utterances without disturbing unrelated live
      * readout items, and abandons spoken readout focus if no utterances remain.
      */
-    fun stopBriefingUtterances() {
+    fun stopBriefingUtterances() = stopMatchingUtterances { it.isExplicitBriefing }
+
+    /** Remove all queued or active speech for a detached companion, without affecting other accounts. */
+    fun stopCompanionUtterances(accountScope: String) = stopMatchingUtterances { it.accountScope == accountScope }
+
+    private fun stopMatchingUtterances(matches: (QueuedUtterance) -> Boolean) {
         if (released.get()) return
         val shouldStop: Boolean
         val shouldDrainNext: Boolean
         val shouldAbandonFocus: Boolean
         val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {
-            val activeIsBriefing = activeUtterance?.isExplicitBriefing == true
-            if (activeIsBriefing) {
+            val activeMatches = activeUtterance?.let(matches) == true
+            if (activeMatches) {
                 activeUtterance?.let { interrupted += it }
                 activeUtterance = null
             }
             val iterator = queue.iterator()
             while (iterator.hasNext()) {
                 val queued = iterator.next()
-                if (queued.isExplicitBriefing) {
+                if (matches(queued)) {
                     interrupted += queued
                     iterator.remove()
                 }
             }
-            shouldStop = activeIsBriefing
+            shouldStop = activeMatches
             val hasMore = activeUtterance == null && queue.isNotEmpty() && !sessionMuted && !dictationListening
-            shouldDrainNext = activeIsBriefing && hasMore
+            shouldDrainNext = activeMatches && hasMore
             shouldAbandonFocus = activeUtterance == null && !hasMore && focusHeld
             if (shouldAbandonFocus) {
                 focusHeld = false
@@ -1310,9 +1340,10 @@ class SpokenReadoutCoordinator(
             var eligible: QueuedUtterance? = null
             while (queue.isNotEmpty()) {
                 val candidate = queue.removeAt(0)
-                val blockedBySlDnd = isDoNotDisturb() && candidate.respectDoNotDisturb
+                val blockedBySlDnd = isDoNotDisturbFor(candidate.accountScope) && candidate.respectDoNotDisturb
                 val blockedByOsDnd = policyGate?.allowsSpokenReadout(bypassDnd = !candidate.respectDoNotDisturb) == false
-                if (!blockedBySlDnd && !blockedByOsDnd) {
+                val blockedByMute = candidate.senderId?.let { it in mutedIdsFor(candidate.accountScope) } == true
+                if (!blockedBySlDnd && !blockedByOsDnd && !blockedByMute) {
                     eligible = candidate
                     break
                 }
@@ -1366,7 +1397,8 @@ class SpokenReadoutCoordinator(
                     activeUtterance?.id != next.id ||
                     sessionMuted ||
                     dictationListening ||
-                    (isDoNotDisturb() && next.respectDoNotDisturb) ||
+                    (isDoNotDisturbFor(next.accountScope) && next.respectDoNotDisturb) ||
+                    next.senderId?.let { it in mutedIdsFor(next.accountScope) } == true ||
                     policyGate?.allowsSpokenReadout(bypassDnd = !next.respectDoNotDisturb) == false
                 ) {
                     // Superseded while acquiring focus.
@@ -1491,6 +1523,7 @@ class SpokenReadoutCoordinator(
 
     private fun tryCoalesceLocked(
         senderKey: String,
+        accountScope: String?,
         channel: SpokenReadoutChannel,
         incomingBody: String,
         incomingPriority: AlertPriority,
@@ -1503,6 +1536,7 @@ class SpokenReadoutCoordinator(
             val existing = queue[i]
             if (existing.redacted) continue
             if (existing.senderKey == senderKey &&
+                existing.accountScope == accountScope &&
                 existing.channel == channel &&
                 nowMs - existing.enqueuedAtMs <= coalesceWindowMs
             ) {

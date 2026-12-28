@@ -5,6 +5,8 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AgentExperienceAction
 import app.linkpoint.core.model.ExperiencePermissionDecision
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.net.Caps
@@ -16,6 +18,7 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
@@ -23,8 +26,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -78,7 +79,7 @@ class ExperiencePermissionTest {
         ): HttpResponse = reply("DELETE", url, "")
     }
 
-    private fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun testScope(): CoroutineScope = liveIoTestScope()
 
     private fun testLogin(port: Int, agentId: UUID, seedCap: String): LoginResult = LoginResult(
         agentId = agentId.toString(),
@@ -1287,6 +1288,132 @@ class ExperiencePermissionTest {
                     sc.cancel()
                 }
             }
+        }
+    }
+
+    @Test
+    fun experienceMessageEnforcesObjectExperienceChildPrimAndNameMutes() = runBlocking {
+        val sc = testScope()
+        val noHttp = ExperienceTestHttp { _, _, _ -> HttpResponse(404, ByteArray(0)) }
+        val s = createTestViewerSession(
+            http = noHttp,
+            scope = sc,
+            clock = { 30_000L },
+        )
+        try {
+            val mutedObjectId = UUID.randomUUID()
+            val rootPrimId = UUID.randomUUID()
+            val childPrimId = UUID.randomUUID()
+            val mutedExperienceId = UUID.randomUUID()
+            val unmutedExperienceId = UUID.randomUUID()
+            val unmutedObjectId = UUID.randomUUID()
+
+            s.scene.putForTest(
+                SimObject(localId = 900L, fullId = rootPrimId, parentId = 0L, pcode = PCode.PRIM),
+            )
+            s.scene.putForTest(
+                SimObject(localId = 901L, fullId = childPrimId, parentId = 900L, pcode = PCode.PRIM),
+            )
+
+            s.applyMuteEntries(
+                listOf(
+                    MuteEntry(type = MuteType.OBJECT, id = mutedObjectId, name = "Muted Portal"),
+                    MuteEntry(type = MuteType.OBJECT, id = rootPrimId, name = "Muted Root"),
+                    MuteEntry(type = MuteType.BY_NAME, id = Messages.NULL_UUID, name = "Noisy Object"),
+                    MuteEntry(type = MuteType.AGENT, id = mutedExperienceId, name = "Muted Exp"),
+                    MuteEntry(type = MuteType.BY_NAME, id = Messages.NULL_UUID, name = "Banned Experience"),
+                ),
+                persistToCache = false,
+            )
+
+            // 1. Muted objectId suppressed.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Blocked by objectId",
+                        "experience_id" to unmutedExperienceId,
+                        "experience_name" to "Quest Engine",
+                        "object_id" to mutedObjectId,
+                        "object_name" to "Muted Portal",
+                    ),
+                ),
+            )
+            // 2. Muted objectName (BY_NAME) suppressed even when experienceName is non-blank.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Blocked by objectName despite experienceName",
+                        "experience_id" to unmutedExperienceId,
+                        "experience_name" to "Quest Engine",
+                        "object_id" to unmutedObjectId,
+                        "object_name" to "Noisy Object",
+                    ),
+                ),
+            )
+            // 3. Child prim objectId whose linkset root is muted suppressed.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Blocked by child prim linkset root",
+                        "experience_id" to unmutedExperienceId,
+                        "experience_name" to "Quest Engine",
+                        "object_id" to childPrimId,
+                        "object_name" to "Child Prim",
+                    ),
+                ),
+            )
+            // 4. Muted experienceId suppressed.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Blocked by experienceId",
+                        "experience_id" to mutedExperienceId,
+                        "experience_name" to "Other Exp",
+                        "object_id" to unmutedObjectId,
+                        "object_name" to "Clean Object",
+                    ),
+                ),
+            )
+            // 5. Muted experienceName (BY_NAME) suppressed.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Blocked by experienceName",
+                        "experience_id" to unmutedExperienceId,
+                        "experience_name" to "Banned Experience",
+                        "object_id" to unmutedObjectId,
+                        "object_name" to "Clean Object",
+                    ),
+                ),
+            )
+
+            assertTrue("All muted ExperienceMessage alerts must be suppressed", s.notifications.value.isEmpty())
+
+            // 6. Unmuted ExperienceMessage still surfaces normally.
+            s.onEvent(
+                SimEvent(
+                    "ExperienceMessage",
+                    mapOf(
+                        "Message" to "Welcome to the quest!",
+                        "experience_id" to unmutedExperienceId,
+                        "experience_name" to "Quest Engine",
+                        "object_id" to unmutedObjectId,
+                        "object_name" to "Clean Object",
+                        "Modal" to true,
+                    ),
+                ),
+            )
+
+            assertEquals(1, s.notifications.value.size)
+            assertEquals("Welcome to the quest!", s.notifications.value.single().body)
+            assertTrue(s.notifications.value.single().modal)
+        } finally {
+            sc.cancel()
         }
     }
 }

@@ -18,7 +18,7 @@ internal fun AdaptiveFrameGovernor.BudgetTier.toOffscreenPassBudgetTier(): Offsc
 }
 
 /**
- * Pure-Kotlin per-frame candidate inputs for all six offscreen passes coordinated within a single
+ * Pure-Kotlin per-frame candidate inputs for all eight offscreen passes coordinated within a single
  * `beginFrame`..`endFrame` command buffer.
  */
 internal data class OffscreenFramePassCandidates(
@@ -32,12 +32,16 @@ internal data class OffscreenFramePassCandidates(
     val projectorShadowEligible: Boolean = false,
     val projectorShadowSlotCount: Int = 1,
     val projectorShadowMissingTarget: Boolean = false,
+    val projectorGoboAtlasEligible: Boolean = false,
+    val projectorGoboAtlasMissingTarget: Boolean = false,
     val waterRefractionEligible: Boolean = false,
     val waterRefractionMissingTarget: Boolean = false,
     val planarMirrorEligible: Boolean = false,
     val planarMirrorMissingTarget: Boolean = false,
     val waterPlanarReflectionEligible: Boolean = false,
     val waterPlanarReflectionMissingTarget: Boolean = false,
+    val sceneDepthEligible: Boolean = false,
+    val sceneDepthMissingTarget: Boolean = false,
     val localProbeEligible: Boolean = false,
     val localProbePrefiltering: Boolean = false,
     val localProbeMissingTarget: Boolean = false,
@@ -45,7 +49,7 @@ internal data class OffscreenFramePassCandidates(
 
 /**
  * Coordinates the shared [OffscreenPassBudgetArbiter] across `runPreViewFramePasses` and
- * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all six
+ * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all eight
  * offscreen passes consume from one per-frame cost budget.
  */
 internal class OffscreenPassFrameCoordinator(
@@ -84,6 +88,13 @@ internal class OffscreenPassFrameCoordinator(
                 isOptional = true,
             ),
             OffscreenPassRequest(
+                pass = OffscreenPassKind.PROJECTOR_GOBO_ATLAS,
+                eligible = candidates.projectorGoboAtlasEligible,
+                costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                missingOrInvalidTarget = candidates.projectorGoboAtlasMissingTarget,
+                isOptional = true,
+            ),
+            OffscreenPassRequest(
                 pass = OffscreenPassKind.WATER_REFRACTION,
                 eligible = candidates.waterRefractionEligible,
                 costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
@@ -102,6 +113,13 @@ internal class OffscreenPassFrameCoordinator(
                 eligible = candidates.waterPlanarReflectionEligible,
                 costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
                 missingOrInvalidTarget = candidates.waterPlanarReflectionMissingTarget,
+                isOptional = true,
+            ),
+            OffscreenPassRequest(
+                pass = OffscreenPassKind.SCENE_DEPTH,
+                eligible = candidates.sceneDepthEligible,
+                costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                missingOrInvalidTarget = candidates.sceneDepthMissingTarget,
                 isOptional = true,
             ),
             OffscreenPassRequest(

@@ -4,8 +4,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -22,8 +25,10 @@ import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -339,6 +345,136 @@ class ChatDraftScopingRobolectricTest {
             searchMatchEvaluations,
         )
         assertEquals(0, outgoingTranslationEffects)
+    }
+
+    @Test
+    fun imComposerPreservesDraftOnDisconnectedAndFullQueueThenSettlesOnlyAcceptedSend() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 11L,
+                    fromId = peerId,
+                    fromName = "Alice Resident",
+                    text = "Hey there!",
+                    kind = ChatKind.IM,
+                    sessionId = Messages.imSessionId(selfId, peerId),
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        host.chatNavigationState.openImPeer(peerId, "Alice Resident")
+        assertComposerSendSettlement(app, host, selfId, ChatDraftKey.Im(peerId)) { target ->
+            assertEquals(peerId, (target as OutboundChatTarget.PrivateIm).peerId)
+        }
+    }
+
+    @Test
+    fun groupComposerPreservesDraftOnDisconnectedAndFullQueueThenSettlesOnlyAcceptedSend() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Builders United", acceptNotices = true)),
+        )
+        setSessionFlow(host.session, "_activeGroupSessions", setOf(groupId))
+        setSessionFlow(
+            host.session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 31L,
+                        groupId = groupId,
+                        fromId = UUID.randomUUID(),
+                        fromName = "Alice Resident",
+                        text = "Build night at 8",
+                        timestampMs = 1_000L,
+                    ),
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+        host.chatNavigationState.openGroup(groupId, "Builders United")
+        assertComposerSendSettlement(app, host, selfId, ChatDraftKey.Group(groupId)) { target ->
+            assertEquals(groupId, (target as OutboundChatTarget.GroupChat).groupId)
+        }
+    }
+
+    private fun assertComposerSendSettlement(
+        app: TestLinkpointApp,
+        host: ViewerHost,
+        selfId: UUID,
+        key: ChatDraftKey,
+        assertTarget: (OutboundChatTarget) -> Unit,
+    ) {
+        host.prefs.gridKey = "agni"
+        host.chatDrafts.clearAll()
+        host.chatSentHistory.clearAll()
+        host.outboundChatQueue.clear()
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatScreen(host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val draft = "Keep this unsent"
+        val input = composeRule.onNodeWithTag("chat_composer_input")
+        val send = composeRule.onNodeWithTag("chat_composer_send")
+        input.performTextInput(draft)
+        composeRule.waitForIdle()
+        assertFalse(host.canQueueOutboundChat())
+        send.performClick()
+        composeRule.waitForIdle()
+        assertEquals(draft, host.chatDrafts.draftFor(key))
+        assertTrue(host.chatSentHistory.historyFor(key).isEmpty())
+        assertTrue(host.outboundChatQueue.pendingMessages.value.isEmpty())
+        composeRule.onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable)).assertExists()
+
+        composeRule.runOnUiThread {
+            setSessionSelfId(host.session, selfId)
+            setSessionFlow(host.session, "_state", ConnectionState.RECONNECTING)
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.canQueueOutboundChat())
+        assertEquals(selfId, host.activeChatSessionAccountId())
+        // Fill the real bounded queue with unrelated messages, avoiding the selected transcript.
+        repeat(host.outboundChatQueue.maxItems) { index ->
+            assertNotNull(host.outboundChatQueue.enqueue(OutboundChatTarget.LocalChat(), "Filler $index"))
+        }
+        composeRule.runOnUiThread { host.chatDrafts.setDraft(key, draft) }
+        composeRule.waitForIdle()
+        send.performClick()
+        composeRule.waitForIdle()
+        assertEquals(draft, host.chatDrafts.draftFor(key))
+        assertTrue(host.chatSentHistory.historyFor(key).isEmpty())
+        assertEquals(host.outboundChatQueue.maxItems, host.outboundChatQueue.pendingMessages.value.size)
+        composeRule.onNodeWithText(app.getString(R.string.chat_queue_full_error)).assertExists()
+
+        host.outboundChatQueue.clear()
+        composeRule.waitForIdle()
+        send.performClick()
+        composeRule.waitForIdle()
+        assertEquals("", host.chatDrafts.draftFor(key))
+        assertEquals(listOf(draft), host.chatSentHistory.historyFor(key))
+        val queued = host.outboundChatQueue.pendingMessages.value.single()
+        assertEquals(draft, queued.text)
+        assertEquals(selfId, queued.accountId)
+        assertTarget(queued.target)
+        host.outboundChatQueue.clear()
     }
 
     @Test

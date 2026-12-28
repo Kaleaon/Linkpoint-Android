@@ -8,11 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,8 +29,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -50,7 +46,7 @@ internal fun BomChannelInspectorCard(
     val context = LocalContext.current
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        borderColor = cs.primary.copy(alpha = 0.45f),
+        borderColor = cs.primary,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
@@ -62,7 +58,7 @@ internal fun BomChannelInspectorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = diag.spec.label,
+                    text = stringResource(diag.spec.labelRes()),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -115,15 +111,18 @@ internal fun BomChannelInspectorCard(
                     verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 ) {
                     if (onSketchChannel != null) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.bom_layer_sketch_channel_action, diag.spec.shortLabel),
+                        ThemedChip(
+                            label = stringResource(
+                                R.string.bom_layer_sketch_channel_action,
+                                stringResource(diag.spec.shortLabelRes()),
+                            ),
                             icon = Icons.Filled.Brush,
                             onClick = onSketchChannel,
                             modifier = Modifier.testTag("bom_channel_sketch_button"),
                         )
                     }
                     if (diag.hasLocalPreview && onClearLocalPreview != null) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.bom_layer_channel_clear_local_preview),
                             icon = LinkpointIcons.Action.Close,
                             onClick = onClearLocalPreview,
@@ -220,14 +219,14 @@ internal fun WearableSlotStackCard(
                             .testTag("bom_clear_slot_${slot.rlvaName}"),
                     ) {
                         Icon(
-                            Icons.Filled.DeleteSweep,
+                            LinkpointIcons.Action.ClearList,
                             contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, stringResource(slot.labelRes())),
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
                     ),
@@ -284,7 +283,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_down_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ArrowDownward,
+                                    LinkpointIcons.Nav.ArrowDownward,
                                     contentDescription = stringResource(R.string.bom_layer_move_down_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -297,7 +296,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_up_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.ArrowUpward,
+                                    LinkpointIcons.Nav.ArrowUpward,
                                     contentDescription = stringResource(R.string.bom_layer_move_up_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -312,7 +311,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_remove_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.RemoveCircleOutline,
+                                    LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = stringResource(R.string.bom_layer_take_off_cd, layer.name),
                                     tint = cs.error,
                                     modifier = Modifier.size(18.dp),
@@ -333,12 +332,19 @@ internal fun AttachmentSummaryRow(
     detachEnabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val subtitle = buildString {
-        append(if (summary.isHud) "${summary.attachmentPointLabel} · HUD" else summary.attachmentPointLabel)
-        if (summary.bomChannelsBound.isNotEmpty()) {
-            append(" · BoM: ")
-            append(summary.bomChannelsBound.joinToString(", "))
-        }
+    val baseSubtitle = if (summary.isHud) {
+        stringResource(R.string.bom_layer_attachment_subtitle_hud, summary.attachmentPointLabel)
+    } else {
+        summary.attachmentPointLabel
+    }
+    val subtitle = if (summary.bomChannelsBound.isNotEmpty()) {
+        stringResource(
+            R.string.bom_layer_attachment_subtitle_bom,
+            baseSubtitle,
+            summary.bomChannelsBound.joinToString(", "),
+        )
+    } else {
+        baseSubtitle
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -367,9 +373,9 @@ internal fun AttachmentSummaryRow(
             }
             if (summary.detachItemId != null || summary.localId != null) {
                 val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.bom_layer_detach),
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = detachEnabled,
                     onClick = onDetach,
                     modifier = Modifier.testTag("bom_detach_$detachTagSuffix"),

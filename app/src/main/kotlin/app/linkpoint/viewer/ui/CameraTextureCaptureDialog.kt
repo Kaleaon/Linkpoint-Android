@@ -4,12 +4,9 @@ import android.graphics.Bitmap
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,12 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,6 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -82,10 +77,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
@@ -116,10 +111,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -143,15 +139,6 @@ internal enum class CameraCaptureMode {
 }
 
 /** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
-internal enum class PbrPreviewChannel(
-    val tagSuffix: String,
-    val labelRes: Int,
-) {
-    BASE_COLOR(tagSuffix = "base_color", labelRes = R.string.upload_pbr_channel_base_color),
-    NORMAL(tagSuffix = "normal", labelRes = R.string.upload_pbr_channel_normal),
-    ROUGHNESS(tagSuffix = "roughness", labelRes = R.string.upload_pbr_channel_roughness),
-    OCCLUSION(tagSuffix = "occlusion", labelRes = R.string.upload_pbr_channel_occlusion),
-}
 
 internal fun buildCameraCaptureResolutionSelector(
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
@@ -241,99 +228,64 @@ private fun defaultCameraSessionBinder(
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
-                    .build()
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                onBound(
-                    object : CameraCaptureHandle {
-                        override fun takePicture(
-                            onSuccess: (Bitmap) -> Unit,
-                            onError: (Throwable) -> Unit,
-                        ) {
-                            if (dialogDisposed.get() || captureExecutor.isShutdown) return
-                            capture.takePicture(
-                                captureExecutor,
-                                object : ImageCapture.OnImageCapturedCallback() {
-                                    override fun onCaptureSuccess(image: ImageProxy) {
-                                        if (dialogDisposed.get()) {
-                                            image.close()
-                                            return
-                                        }
-                                        val result = runCatching {
-                                            val rotation = image.imageInfo.rotationDegrees
-                                            val buffer = image.planes[0].buffer
-                                            val bytes = ByteArray(buffer.remaining())
-                                            val _ = buffer.get(bytes)
-                                            decodeAndCropCapturedJpeg(
-                                                bytes = bytes,
-                                                rotationDegrees = rotation,
-                                                maxDimension = clampedCap,
-                                                decodeFailureMessage =
-                                                ctx.getString(R.string.upload_camera_decode_failed),
-                                            )
-                                        }
-                                        image.close()
-                                        mainExecutor.execute {
-                                            result.onSuccess(onSuccess).onFailure(onError)
-                                        }
-                                    }
-
-                                    override fun onError(exception: ImageCaptureException) {
-                                        mainExecutor.execute {
-                                            onError(exception)
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
-                }
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { _ ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
             }
+            val capture = ImageCapture.Builder()
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(buildCameraCaptureResolutionSelector(clampedCap))
+                .build()
+            listOf(preview, capture)
         },
-        mainExecutor,
+        onBound = { session ->
+            val capture = session.useCases.filterIsInstance<ImageCapture>().first()
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureJpegBytes(
+                            imageCapture = capture,
+                            captureExecutor = captureExecutor,
+                            mainExecutor = mainExecutor,
+                            isDisposed = dialogDisposed::get,
+                            decode = { bytes, rotation ->
+                                decodeAndCropCapturedJpeg(
+                                    bytes = bytes,
+                                    rotationDegrees = rotation,
+                                    maxDimension = clampedCap,
+                                    decodeFailureMessage =
+                                    ctx.getString(R.string.upload_camera_decode_failed),
+                                )
+                            },
+                            onSuccess = onSuccess,
+                            onError = onError,
+                        )
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
+
+/** Snapshot of resident PBR preview buffers in [CameraTextureCaptureDialog] for diagnostics and tests. */
+internal data class PbrPreviewBufferSnapshot(
+    val hasCapturedBitmap: Boolean,
+    val hasPreviewSourceRgba: Boolean,
+    val hasSynthesizedMaps: Boolean,
+    val hasChannelBitmap: Boolean,
+)
 
 /**
  * CameraX square-crop texture capture dialog with optional 2x2 tile-edge preview.
@@ -362,9 +314,10 @@ internal fun CameraTextureCaptureDialog(
     )? = null,
     onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
     pbrPreviewDebounceMs: Long = PBR_SLIDER_DEBOUNCE_MS,
-    pbrSynthesizer: (size: Int, rgbaBottomUp: ByteArray, params: PbrSynthesisParams) -> SynthesizedPbrMaps =
-        PbrMaterialSynthesizer::synthesize,
+    pbrSynthesizer: ((size: Int, rgbaBottomUp: ByteArray, params: PbrSynthesisParams) -> SynthesizedPbrMaps)? = null,
     pbrParamsState: MutableState<PbrSynthesisParams>? = null,
+    memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
+    onPbrBufferStateChanged: ((PbrPreviewBufferSnapshot) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -395,51 +348,147 @@ internal fun CameraTextureCaptureDialog(
     var pbrChannelBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pbrSynthesizing by remember { mutableStateOf(false) }
     var pbrConfirming by remember { mutableStateOf(false) }
+    var pbrPreviewTrimmed by remember { mutableStateOf(false) }
+    var pbrPreviewReloadNonce by remember { mutableIntStateOf(0) }
+    var pbrSynthesisReloadNonce by remember { mutableIntStateOf(0) }
+    var pbrChannelReloadNonce by remember { mutableIntStateOf(0) }
+    val pbrPreviewWorkEpoch = remember { PbrPreviewWorkEpoch() }
+    val previewEpochAtComposition = pbrPreviewWorkEpoch.current
+    var pbrPreviewJob by remember { mutableStateOf<Job?>(null) }
     var pbrConfirmJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(mode, capturedBitmap, previewCap) {
+    fun reportPbrBufferState() {
+        onPbrBufferStateChanged?.invoke(
+            PbrPreviewBufferSnapshot(
+                hasCapturedBitmap = capturedBitmap?.let { !it.isRecycled } == true,
+                hasPreviewSourceRgba = pbrPreviewSourceRgba != null,
+                hasSynthesizedMaps = synthesizedPbrMaps != null,
+                hasChannelBitmap = pbrChannelBitmap?.let { !it.isRecycled } == true,
+            ),
+        )
+    }
+
+    fun clearAllPbrPreviewBuffers() {
+        pbrPreviewWorkEpoch.invalidate()
+        pbrPreviewJob?.cancel()
+        pbrPreviewJob = null
+        pbrSynthesizing = false
+        pbrPreviewSourceRgba = null
+        synthesizedPbrMaps = null
+        pbrChannelBitmap = null
+        reportPbrBufferState()
+    }
+
+    LaunchedEffect(memoryTrimEvents) {
+        val trimFlow = memoryTrimEvents ?: return@LaunchedEffect
+        trimFlow.drop(1).collect { event ->
+            when (event.tier) {
+                MemoryTrimTier.MODERATE -> Unit
+
+                MemoryTrimTier.NORMAL -> {
+                    pbrPreviewWorkEpoch.invalidate()
+                    pbrPreviewJob?.cancel()
+                    pbrPreviewJob = null
+                    pbrSynthesizing = false
+                    if (!pbrConfirming && !captureBusy) {
+                        pbrChannelBitmap = null
+                        if (capturedBitmap != null && synthesizedPbrMaps == null) {
+                            pbrPreviewTrimmed = true
+                        }
+                    }
+                    reportPbrBufferState()
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> {
+                    if (capturedBitmap != null) {
+                        pbrPreviewTrimmed = true
+                    }
+                    clearAllPbrPreviewBuffers()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(mode, capturedBitmap, previewCap, pbrPreviewReloadNonce) {
         val bmp = capturedBitmap?.takeUnless { it.isRecycled }
         if (mode != CameraCaptureMode.PBR_MATERIAL || bmp == null) {
-            pbrPreviewSourceRgba = null
-            synthesizedPbrMaps = null
-            pbrSynthesizing = false
+            pbrPreviewTrimmed = false
+            clearAllPbrPreviewBuffers()
             return@LaunchedEffect
         }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
+        pbrPreviewTrimmed = false
         pbrSynthesizing = true
         synthesizedPbrMaps = null
-        pbrPreviewSourceRgba = withContext(Dispatchers.Default) {
-            LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap)
-        }
+        pbrPreviewWorkEpoch.produceIfCurrent(
+            token = previewEpochAtComposition,
+            dispatcher = Dispatchers.Default,
+            produce = { LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap) },
+            publish = { pbrPreviewSourceRgba = it },
+        )
+        reportPbrBufferState()
     }
 
-    LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs) {
+    LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs, pbrSynthesisReloadNonce) {
         val source = pbrPreviewSourceRgba
         if (mode != CameraCaptureMode.PBR_MATERIAL || source == null) {
+            pbrPreviewJob?.cancel()
+            pbrPreviewJob = null
             synthesizedPbrMaps = null
             pbrSynthesizing = false
+            reportPbrBufferState()
             return@LaunchedEffect
         }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
         val shouldDebounce = synthesizedPbrMaps != null && pbrPreviewDebounceMs > 0L
         pbrSynthesizing = true
-        if (shouldDebounce) {
-            delay(pbrPreviewDebounceMs)
+        val job = launch {
+            try {
+                if (shouldDebounce) {
+                    delay(pbrPreviewDebounceMs)
+                }
+                val maps = withContext(Dispatchers.Default) {
+                    pbrSynthesizer?.invoke(source.first, source.second, pbrParams)
+                        ?: PbrMaterialSynthesizer.synthesize(
+                            size = source.first,
+                            rgbaBottomUp = source.second,
+                            params = pbrParams,
+                            reuseInputBuffer = false,
+                        )
+                }
+                if (pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) && !pbrConfirming) {
+                    synthesizedPbrMaps = maps
+                    pbrPreviewTrimmed = false
+                }
+            } finally {
+                if (pbrPreviewJob === coroutineContext[Job]) {
+                    pbrPreviewJob = null
+                    pbrSynthesizing = false
+                }
+                reportPbrBufferState()
+            }
         }
-        val maps = withContext(Dispatchers.Default) {
-            pbrSynthesizer(source.first, source.second, pbrParams)
-        }
-        synthesizedPbrMaps = maps
-        pbrSynthesizing = false
+        pbrPreviewJob = job
+        job.join()
     }
 
-    LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel) {
+    LaunchedEffect(mode, synthesizedPbrMaps, pbrChannel, pbrChannelReloadNonce) {
         val maps = synthesizedPbrMaps
         if (mode != CameraCaptureMode.PBR_MATERIAL || maps == null) {
             pbrChannelBitmap = null
+            reportPbrBufferState()
             return@LaunchedEffect
         }
-        pbrChannelBitmap = withContext(Dispatchers.Default) {
-            LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, pbrChannel)
-        }
+        if (!pbrPreviewWorkEpoch.accepts(previewEpochAtComposition) || pbrConfirming) return@LaunchedEffect
+        val channel = pbrChannel
+        pbrPreviewWorkEpoch.produceIfCurrent(
+            token = previewEpochAtComposition,
+            dispatcher = Dispatchers.Default,
+            produce = { LocalTextureBitmapHelper.pbrChannelToPreviewBitmap(maps, channel) },
+            discard = { if (!it.isRecycled) it.recycle() },
+            publish = { pbrChannelBitmap = it },
+        )
+        reportPbrBufferState()
     }
 
     DisposableEffect(pbrChannelBitmap) {
@@ -454,6 +503,8 @@ internal fun CameraTextureCaptureDialog(
     DisposableEffect(Unit) {
         onDispose {
             dialogDisposed.set(true)
+            pbrPreviewWorkEpoch.invalidate()
+            pbrPreviewJob?.cancel()
             pbrConfirmJob?.cancel()
             captureExecutor.shutdown()
         }
@@ -499,41 +550,24 @@ internal fun CameraTextureCaptureDialog(
                                                         { errMsg -> onError(IllegalStateException(errMsg)) },
                                                     )
                                                 } else {
-                                                    imageCapture.takePicture(
-                                                        executor,
-                                                        object : ImageCapture.OnImageCapturedCallback() {
-                                                            override fun onCaptureSuccess(image: ImageProxy) {
-                                                                if (disposed.get()) {
-                                                                    image.close()
-                                                                    return
-                                                                }
-                                                                val result = runCatching {
-                                                                    val rotation = image.imageInfo.rotationDegrees
-                                                                    val buffer = image.planes[0].buffer
-                                                                    val bytes = ByteArray(buffer.remaining())
-                                                                    val _ = buffer.get(bytes)
-                                                                    decodeAndCropCapturedJpeg(
-                                                                        bytes = bytes,
-                                                                        rotationDegrees = rotation,
-                                                                        maxDimension = clampedCap,
-                                                                        decodeFailureMessage =
-                                                                        ctx.getString(
-                                                                            R.string.upload_camera_decode_failed,
-                                                                        ),
-                                                                    )
-                                                                }
-                                                                image.close()
-                                                                mainExecutor.execute {
-                                                                    result.onSuccess(onSuccess).onFailure(onError)
-                                                                }
-                                                            }
-
-                                                            override fun onError(exception: ImageCaptureException) {
-                                                                mainExecutor.execute {
-                                                                    onError(exception)
-                                                                }
-                                                            }
+                                                    captureJpegBytes(
+                                                        imageCapture = imageCapture,
+                                                        captureExecutor = executor,
+                                                        mainExecutor = mainExecutor,
+                                                        isDisposed = disposed::get,
+                                                        decode = { bytes, rotation ->
+                                                            decodeAndCropCapturedJpeg(
+                                                                bytes = bytes,
+                                                                rotationDegrees = rotation,
+                                                                maxDimension = clampedCap,
+                                                                decodeFailureMessage =
+                                                                ctx.getString(
+                                                                    R.string.upload_camera_decode_failed,
+                                                                ),
+                                                            )
                                                         },
+                                                        onSuccess = onSuccess,
+                                                        onError = onError,
                                                     )
                                                 }
                                             }
@@ -610,7 +644,7 @@ internal fun CameraTextureCaptureDialog(
                 val activeMaps = synthesizedPbrMaps
                 val isPbrBusy = mode == CameraCaptureMode.PBR_MATERIAL && (pbrSynthesizing || pbrConfirming)
                 val canConfirmPbr = mode != CameraCaptureMode.PBR_MATERIAL ||
-                    (activeMaps != null && !pbrSynthesizing && !pbrConfirming)
+                    ((activeMaps != null || pbrPreviewTrimmed) && !pbrSynthesizing && !pbrConfirming)
                 ThemedButton(
                     enabled = !isConfirmBusy && canConfirmPbr,
                     onClick = {
@@ -627,8 +661,11 @@ internal fun CameraTextureCaptureDialog(
                                 val targetBitmap = previewBmp
                                 val targetParams = pbrParams
                                 pbrConfirmJob?.cancel()
+                                // Release preview buffers (~5.25 MiB at 1024 px) before full-res synthesis starts.
+                                clearAllPbrPreviewBuffers()
                                 pbrConfirming = true
                                 pbrConfirmJob = coroutineScope.launch {
+                                    var delivered = false
                                     try {
                                         val fullMaps = withContext(Dispatchers.Default) {
                                             if (dialogDisposed.get() || targetBitmap.isRecycled) {
@@ -643,7 +680,13 @@ internal fun CameraTextureCaptureDialog(
                                                 if (dialogDisposed.get() || !isActive) {
                                                     return@withContext null
                                                 }
-                                                pbrSynthesizer(fullSize, fullRgba, targetParams)
+                                                pbrSynthesizer?.invoke(fullSize, fullRgba, targetParams)
+                                                    ?: PbrMaterialSynthesizer.synthesize(
+                                                        size = fullSize,
+                                                        rgbaBottomUp = fullRgba,
+                                                        params = targetParams,
+                                                        reuseInputBuffer = true,
+                                                    )
                                             } catch (ce: CancellationException) {
                                                 throw ce
                                             } catch (_: IllegalStateException) {
@@ -657,10 +700,19 @@ internal fun CameraTextureCaptureDialog(
                                             !targetBitmap.isRecycled &&
                                             pbrParams == targetParams
                                         ) {
+                                            delivered = true
                                             onPbrCaptured(fullMaps, "pbr_scan_$stamp")
                                         }
                                     } finally {
                                         pbrConfirming = false
+                                        if (
+                                            !delivered &&
+                                            !dialogDisposed.get() &&
+                                            capturedBitmap === targetBitmap &&
+                                            !targetBitmap.isRecycled
+                                        ) {
+                                            pbrPreviewReloadNonce += 1
+                                        }
                                     }
                                 }
                             }
@@ -677,7 +729,7 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_use_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
@@ -689,7 +741,7 @@ internal fun CameraTextureCaptureDialog(
                         )
                     } else {
                         Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
@@ -736,11 +788,11 @@ internal fun CameraTextureCaptureDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("camera_capture_snap_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_capturing))
                     } else {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_snap))
                     }
                 }
@@ -806,7 +858,18 @@ internal fun CameraTextureCaptureDialog(
                         for (channel in PbrPreviewChannel.entries) {
                             ThemedChip(
                                 selected = pbrChannel == channel,
-                                onClick = { pbrChannel = channel },
+                                onClick = {
+                                    pbrChannel = channel
+                                    if (!pbrConfirming) {
+                                        if (pbrPreviewSourceRgba == null) {
+                                            pbrPreviewReloadNonce += 1
+                                        } else if (synthesizedPbrMaps == null) {
+                                            pbrSynthesisReloadNonce += 1
+                                        } else if (pbrChannelBitmap == null) {
+                                            pbrChannelReloadNonce += 1
+                                        }
+                                    }
+                                },
                                 label = { Text(stringResource(channel.labelRes)) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -821,6 +884,9 @@ internal fun CameraTextureCaptureDialog(
                         onParamsChange = { next ->
                             if (pbrControlsEnabled) {
                                 pbrParams = next
+                                if (pbrPreviewSourceRgba == null) {
+                                    pbrPreviewReloadNonce += 1
+                                }
                             }
                         },
                     )
@@ -851,7 +917,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retake))
                     }
                 }
@@ -869,12 +935,9 @@ internal fun CameraTextureCaptureDialog(
                         .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                         .testTag("camera_capture_viewfinder"),
                 ) {
-                    AndroidView(
-                        factory = { viewCtx ->
-                            PreviewView(viewCtx).also { previewView = it }
-                        },
-                        update = {},
-                        onRelease = { releasedView ->
+                    DialogCameraPreview(
+                        onPreviewViewCreated = { previewView = it },
+                        onPreviewViewReleased = { releasedView ->
                             if (previewView === releasedView) {
                                 previewView = null
                             }
@@ -919,7 +982,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
                     ) {
                         Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.upload_camera_flip))
                     }
                 }
@@ -946,7 +1009,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.upload_camera_retry))
                     }
                 }
@@ -954,40 +1017,6 @@ internal fun CameraTextureCaptureDialog(
         }
     }
 }
-
-internal data class PbrSliderReadouts(
-    val seamBlendText: String,
-    val normalStrengthText: String,
-    val roughnessBiasText: String,
-    val metallicFactorText: String,
-)
-
-internal fun formatPbrSliderReadouts(
-    params: PbrSynthesisParams,
-    locale: Locale = Locale.getDefault(),
-): PbrSliderReadouts = PbrSliderReadouts(
-    seamBlendText = LocaleFormatters.formatDecimal(
-        value = params.seamBlendWidth * 100f,
-        decimals = 0,
-        template = "%s%%",
-        locale = locale,
-    ),
-    normalStrengthText = LocaleFormatters.formatDecimal(
-        value = params.normalStrength,
-        decimals = 1,
-        locale = locale,
-    ),
-    roughnessBiasText = LocaleFormatters.formatDecimal(
-        value = params.roughnessBias,
-        decimals = 2,
-        locale = locale,
-    ),
-    metallicFactorText = LocaleFormatters.formatDecimal(
-        value = params.metallicFactor,
-        decimals = 2,
-        locale = locale,
-    ),
-)
 
 internal interface CameraColorSessionHandle {
     val hasTorch: Boolean
@@ -1028,81 +1057,58 @@ private fun defaultCameraColorSessionBinder(
 ): () -> Unit {
     val ctx = previewView.context
     val mainExecutor = ctx.mainExecutor
-    var effectDisposed = false
-    var resolvedProvider: ProcessCameraProvider? = null
-    val providerFuture = ProcessCameraProvider.getInstance(ctx)
-    providerFuture.addListener(
-        {
-            runCatching {
-                val provider = providerFuture.get()
-                if (effectDisposed || dialogDisposed.get()) {
-                    provider.unbindAll()
-                    return@runCatching
-                }
-                resolvedProvider = provider
-                val preview = Preview.Builder().build().apply {
-                    surfaceProvider = previewView.surfaceProvider
-                }
-                val analysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setResolutionSelector(buildColorAnalysisResolutionSelector())
-                    .build()
-                analysis.setAnalyzer(analysisExecutor) { image ->
-                    try {
-                        if (effectDisposed || dialogDisposed.get() || isFrozen.get()) {
-                            return@setAnalyzer
-                        }
-                        val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
-                            ?: return@setAnalyzer
-                        mainExecutor.execute {
-                            if (!effectDisposed && !dialogDisposed.get() && !isFrozen.get()) {
-                                onSample(sample)
-                            }
-                        }
-                    } finally {
-                        image.close()
+    return bindCameraXSession(
+        context = ctx,
+        lifecycleOwner = lifecycleOwner,
+        useFrontCamera = useFrontCamera,
+        unbindPolicy = CameraXUnbindPolicy.UNBIND_ALL,
+        fallbackPolicy = CameraXLensFallbackPolicy.STRICT,
+        externalDisposed = dialogDisposed::get,
+        mainExecutor = mainExecutor,
+        buildUseCases = { isDisposed ->
+            val preview = Preview.Builder().build().apply {
+                surfaceProvider = previewView.surfaceProvider
+            }
+            val analysis = ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setResolutionSelector(buildColorAnalysisResolutionSelector())
+                .build()
+            analysis.setAnalyzer(analysisExecutor) { image ->
+                try {
+                    if (isDisposed() || isFrozen.get()) {
+                        return@setAnalyzer
                     }
-                }
-                provider.unbindAll()
-                val preferred = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                }
-                val fallback = if (useFrontCamera) {
-                    CameraSelector.DEFAULT_BACK_CAMERA
-                } else {
-                    CameraSelector.DEFAULT_FRONT_CAMERA
-                }
-                val selector = when {
-                    provider.hasCamera(preferred) -> preferred
-                    provider.hasCamera(fallback) -> fallback
-                    else -> error(ctx.getString(R.string.upload_camera_unavailable))
-                }
-                val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                val hasFlash = camera.cameraInfo.hasFlashUnit() && selector == CameraSelector.DEFAULT_BACK_CAMERA
-                onBound(
-                    object : CameraColorSessionHandle {
-                        override val hasTorch: Boolean = hasFlash
-                        override fun setTorchEnabled(enabled: Boolean) {
-                            if (hasFlash && !effectDisposed && !dialogDisposed.get()) {
-                                val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
-                            }
+                    val sample = BuildStudioColorSamplerLogic.analyzeImageProxy(image)
+                        ?: return@setAnalyzer
+                    mainExecutor.execute {
+                        if (!isDisposed() && !isFrozen.get()) {
+                            onSample(sample)
                         }
-                    },
-                )
-            }.onFailure { err ->
-                if (!effectDisposed && !dialogDisposed.get()) {
-                    onError(err)
+                    }
+                } finally {
+                    image.close()
                 }
             }
+            listOf(preview, analysis)
         },
-        mainExecutor,
+        onBound = { session ->
+            val camera = session.camera
+            val hasFlash = camera != null &&
+                camera.cameraInfo.hasFlashUnit() &&
+                session.selector == CameraSelector.DEFAULT_BACK_CAMERA
+            onBound(
+                object : CameraColorSessionHandle {
+                    override val hasTorch: Boolean = hasFlash
+                    override fun setTorchEnabled(enabled: Boolean) {
+                        if (hasFlash && !session.isDisposed()) {
+                            val _ = runCatching { camera.cameraControl.enableTorch(enabled) }
+                        }
+                    }
+                },
+            )
+        },
+        onError = onError,
     )
-    return {
-        effectDisposed = true
-        val _ = runCatching { resolvedProvider?.unbindAll() }
-    }
 }
 
 @Composable
@@ -1112,7 +1118,9 @@ private fun PbrScannerSliderControls(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val readouts = formatPbrSliderReadouts(params)
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val readouts = formatPbrSliderReadouts(params, locale = activeLocale)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1380,7 +1388,7 @@ internal fun CameraColorEyedropperDialog(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
                 }
             }
@@ -1419,12 +1427,11 @@ internal fun CameraColorEyedropperDialog(
                         .testTag("camera_eyedropper_viewfinder"),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        AndroidView(
-                            factory = { viewCtx ->
-                                PreviewView(viewCtx).apply {
-                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                                    previewView = this
+                        DialogCameraPreview(
+                            onPreviewViewCreated = { previewView = it },
+                            onPreviewViewReleased = { releasedView ->
+                                if (previewView === releasedView) {
+                                    previewView = null
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
@@ -1507,11 +1514,11 @@ internal fun CameraColorEyedropperDialog(
                             .testTag("camera_eyedropper_freeze_btn"),
                     ) {
                         Icon(
-                            imageVector = if (isFrozen) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
+                            imageVector = if (isFrozen) LinkpointIcons.System.Unlocked else LinkpointIcons.System.Locked,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isFrozen) {
@@ -1540,7 +1547,7 @@ internal fun CameraColorEyedropperDialog(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_camera_eyedropper_switch_camera))
                     }
                     if (sessionHandle?.hasTorch == true && !useFrontCamera) {
@@ -1561,7 +1568,7 @@ internal fun CameraColorEyedropperDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_camera_eyedropper_torch))
                         }
                     }
@@ -1694,7 +1701,7 @@ private fun CameraEyedropperFallbackContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
                     }
                 }
@@ -1711,7 +1718,7 @@ private fun CameraEyedropperFallbackContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.outfits_color_manual_swatch_fallback))
                     }
                 }
@@ -1804,6 +1811,7 @@ internal fun ViewportColorLoupeDialog(
         maxWidth = 640.dp,
         maxHeight = 760.dp,
         widthFraction = 0.96f,
+        applyReadingMeasure = false,
         scrollableBody = false,
         dismissButton = {
             ThemedButton(
@@ -1828,7 +1836,7 @@ internal fun ViewportColorLoupeDialog(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_build_studio_eyedropper_apply_color))
             }
         },
@@ -1932,6 +1940,7 @@ internal fun ViewportColorLoupeDialog(
                                 },
                             )
                             .pointerInput(snapshotBitmap) {
+                                // ui-audio-quiet: eyedropper loupe pixel color sample updates preview continuously
                                 detectTapGestures { offset ->
                                     updateSampleFromOffset(offset)
                                 }
@@ -2181,8 +2190,8 @@ internal fun BuildStudioPbrScannerCard(
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_scan_btn"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_build_studio_pbr_local_scan_btn))
                 }
                 val previewCandidate = activeLocalPbrEntry ?: localPbrMaterials.lastOrNull()
@@ -2211,7 +2220,7 @@ internal fun BuildStudioPbrScannerCard(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_preview_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_preview_btn))
                     }
                     if (activeLocalPbrEntry != null) {
@@ -2228,7 +2237,7 @@ internal fun BuildStudioPbrScannerCard(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_revert"),
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.world_build_studio_pbr_local_revert_btn))
                         }
                     }
@@ -2240,8 +2249,8 @@ internal fun BuildStudioPbrScannerCard(
                         variant = ThemedButtonVariant.PRIMARY,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_upload_pack"),
                     ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.world_build_studio_pbr_local_upload_pack_btn))
                     }
                 }
@@ -2253,6 +2262,7 @@ internal fun BuildStudioPbrScannerCard(
         CameraTextureCaptureDialog(
             mode = CameraCaptureMode.PBR_MATERIAL,
             maxDimension = session.localTextures.maxDimension,
+            memoryTrimEvents = host.creativeToolTrimEvent,
             onDismiss = { showPbrScannerDialog = false },
             onCaptured = { bmp, _ ->
                 if (!bmp.isRecycled) bmp.recycle()
@@ -2318,6 +2328,7 @@ internal fun AssetUploadCaptureDialogs(
         CameraTextureCaptureDialog(
             isConfirmBusy = isEncodingCameraPng,
             maxDimension = cameraMaxDimension,
+            memoryTrimEvents = host?.creativeToolTrimEvent,
             cameraSessionBinder = cameraSessionBinderFactory?.invoke(cameraMaxDimension),
             initialCapturedBitmap = initialCameraBitmap,
             onCaptured = { capturedBitmap, capturedName ->

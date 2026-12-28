@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
@@ -87,7 +88,7 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun sharedOverflowMenuAndFlowActionRowAreDefinedInAccessibleControls() {
-        val src = uiFile("components/AccessibleControls.kt")
+        val src = uiFile("components/AccessibleToggleAndMenuControls.kt")
         assertTrue(src.contains("fun ThemedOverflowActionMenu("))
         assertTrue(src.contains("fun ThemedFlowActionRow("))
         assertTrue(src.contains("minimumInteractiveComponentSize()"))
@@ -96,11 +97,18 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun rootHeaderOverflowAndLcarsIntrinsicHeightContractsHold() {
-        val src = uiFile("Root.kt")
+        val src = listOf("RootHeaderActions.kt", "RootLcarsShell.kt").joinToString("\n", transform = ::uiFile)
         val lcarsPrimitivesSrc = uiFile("components/LcarsPrimitives.kt")
         assertTrue(src.contains("shouldCollapseHeaderActions("))
-        assertTrue(src.contains("topbar_more_actions_button"))
-        assertTrue(src.contains("ThemedOverflowActionMenu("))
+        assertTrue(src.contains("topbar_sound_button"))
+        assertTrue(src.contains("topbar_account_hub_button"))
+        assertTrue(src.contains("account_hub_balance_button"))
+        assertTrue(src.contains("account_hub_appearance_button"))
+        assertTrue(src.contains("sound_sheet_master_mute_toggle"))
+        assertFalse(
+            "HeaderActionIcons must not render a standalone balance pill or overflow menu button",
+            src.contains("topbar_balance_pill") || src.contains("topbar_more_actions_button"),
+        )
         assertTrue(lcarsPrimitivesSrc.contains(".height(IntrinsicSize.Min)"))
         assertFalse(
             "LcarsSplitFrameShell must not hard-clip its top bar to .height(58.dp)",
@@ -110,15 +118,22 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun peopleScreensEliminateHorizontalScrollActionTraps() {
-        val src = uiFile("PeopleScreens.kt")
+        val src = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { uiFile(it) }
         assertEquals(
-            "PeopleScreens.kt may only use horizontalScroll for its segmented subscreen filter strip, " +
-                "not for friend/radar action strips",
-            1,
+            "PeopleScreens.kt must not use raw horizontalScroll (segmented strip migrated " +
+                "to a focus-safe primitive); friend/radar action strips use ThemedFlowActionRow",
+            0,
             src.split(".horizontalScroll(").size - 1,
         )
         assertTrue(src.contains("ThemedFlowActionRow("))
-        assertTrue(src.contains("friend_more_"))
+        // Friend rows tag via testTagForPersonId("friend_more", id) -> friend_more_<id>.
+        assertTrue(src.contains("testTagForPersonId(\"friend_more\""))
         assertTrue(src.contains("radar_selected_action_bar"))
     }
 
@@ -168,13 +183,13 @@ class ReflowAndOverflowUiTest {
             teleportSrc.contains("10.sp"),
         )
 
-        val mapSrc = uiFile("MapScreen.kt")
+        val mapSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapDestinationBar")
         assertTrue(mapSrc.contains("ThemedFlowActionRow("))
     }
 
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 17 verified raw horizontalScroll sites under
+        // Explicit allowlist of the 15 verified raw horizontalScroll sites under
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
@@ -182,20 +197,19 @@ class ReflowAndOverflowUiTest {
             "BuildStudioFeaturesTab.kt" to 1,
             // 1: Classic app shell navigation strip
             "ClassicAppShells.kt" to 1,
-            // 3: Desktop chrome menu/toolbar/status strips
-            "DesktopChrome.kt" to 3,
+            // 2: Desktop chrome menu/dock strips
+            "DesktopChrome.kt" to 2,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
             // 2: Offline hub inventory filter strip & folder breadcrumb trail
             "OfflineInventoryTab.kt" to 2,
-            // 1: Segmented people subscreen filter strip
-            "PeopleScreens.kt" to 1,
             // 3: Pip-Boy inventory terminal horizontal strips
-            "PipBoyInventoryTerminal.kt" to 3,
+            "PipBoyInventoryTerminal.kt" to 2,
+            "PipBoyInventoryCommandBar.kt" to 1,
             // 3: Shared adaptive compact nav bar primitives
             "ShellChromePrimitives.kt" to 3,
             // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
-            "components/AccessibleControls.kt" to 1,
+            "components/AccessibleFocusAndTextField.kt" to 1,
             // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
             "components/ThemedSegmentedSubViewBar.kt" to 1,
         )
@@ -214,7 +228,7 @@ class ReflowAndOverflowUiTest {
             }
 
         assertEquals(
-            "Only the 17 documented raw horizontalScroll sites are permitted under ui/. " +
+            "Only the 15 documented raw horizontalScroll sites are permitted under ui/. " +
                 "Migrate focusable strips to LinkpointHorizontalScrollStrip or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -255,10 +269,9 @@ class ReflowAndOverflowUiTest {
         // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
         // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: 3-key numeric keypad bottom row (Clear / 0 / Backspace)
-            "components/BlockKeypad.kt" to 1,
-        )
+        // Ratchet reached zero: the keypad bottom row migrated off ThemedButton
+        // (custom key composables), so no fixed 3+ button Row is allowlisted.
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -320,10 +333,8 @@ class ReflowAndOverflowUiTest {
         // ThemedButton, ThemedChip, or ThemedHudChip controls must use ThemedFlowActionRow
         // so labels wrap cleanly at 320.dp width and 200% font scale.
         // Rows with Modifier.weight(...) children or documented horizontalScroll are exempt.
-        val allowlist: Map<String, Int> = linkedMapOf(
-            // 2: Excluded from this migration because McpControlCenter is tracked by a separate loop
-            "McpControlCenterScreen.kt" to 2,
-        )
+        // McpControlCenterScreen migrated (was 2); ratchet is now zero-allowlist.
+        val allowlist: Map<String, Int> = emptyMap()
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -348,13 +359,22 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun fixedRowBlocksDoNotHoldMixedControlsOrDenseIconStrips() {
-        // Zero-allowlist WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
+        // Ratcheted WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
         // app/src/main/kotlin/app/linkpoint/viewer/ui/.
         // Non-wrapping Row blocks (excluding documented horizontalScroll docks and homogeneous
         // button-only/chip-only rows covered by their dedicated guardrails) must not hold 3+
-        // non-icon controls, 4+ total mixed controls, or 4+ icon buttons. Migrate to
+        // non-icon controls, 4+ total mixed controls, 4+ icon buttons, or 3+ icon buttons
+        // (including ThemedFilledTonalIconButton) beside weighted content. Migrate to
         // AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, or ThemedFlowActionRow.
-        val allowlist: Map<String, Int> = emptyMap()
+        val allowlist: Map<String, Int> = linkedMapOf(
+            "AutoReplaceSettingsScreen.kt" to 1,
+            "BomLayerCards.kt" to 1,
+            "GroupDetailView.kt" to 1,
+            "HopItineraryPanel.kt" to 1,
+            "QuickPrefsEditMode.kt" to 1,
+            "SoundScreen.kt" to 2,
+            "WorldCameraControlsSheet.kt" to 1,
+        )
 
         val root = uiRootDir()
         val actualCounts = linkedMapOf<String, Int>()
@@ -509,6 +529,42 @@ class ReflowAndOverflowUiTest {
                 }
             }
         """.trimIndent()
+        val loopWithNestedFlowActionRow = """
+            Row(modifier = Modifier.selectableGroup()) {
+                for (group in groups) {
+                    ThemedFlowActionRow {
+                        ThemedChip(selected = false, onClick = {}, label = { Text(group) })
+                    }
+                }
+            }
+        """.trimIndent()
+        val forEachWithNestedFlowActionRow = """
+            Row(modifier = Modifier.selectableGroup()) {
+                groups.forEach { group ->
+                    ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                        ThemedHudChip(label = group, selected = false, onClick = {})
+                    }
+                }
+            }
+        """.trimIndent()
+        val offendingLoopWithBoxWrapper = """
+            Row(modifier = Modifier.selectableGroup()) {
+                for (p in 0..6) {
+                    Box {
+                        ThemedHudChip(label = "${'$'}p", selected = false, onClick = {})
+                    }
+                }
+            }
+        """.trimIndent()
+        val offendingNestedLoop = """
+            Row(modifier = Modifier.selectableGroup()) {
+                for (group in groups) {
+                    group.forEach { item ->
+                        ThemedChip(selected = false, onClick = {}, label = { Text(item) })
+                    }
+                }
+            }
+        """.trimIndent()
 
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offending))
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingHudChips))
@@ -517,6 +573,10 @@ class ReflowAndOverflowUiTest {
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(wrapping))
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(wrappingLoop))
         assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(scrollingDock))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(loopWithNestedFlowActionRow))
+        assertEquals(0, countFixedRowsWithThreeOrMoreThemedChips(forEachWithNestedFlowActionRow))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingLoopWithBoxWrapper))
+        assertEquals(1, countFixedRowsWithThreeOrMoreThemedChips(offendingNestedLoop))
     }
 
     @Test
@@ -617,6 +677,25 @@ class ReflowAndOverflowUiTest {
                 ThemedButton(onClick = {}) { Text("C") }
             }
         """.trimIndent()
+        val threeIconsBesideWeightedTextWithTonalIcon = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dance Wave", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ThemedFilledTonalIconButton(onClick = {}) { Icon(Icons.Filled.PlayArrow, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Edit, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Close, null) }
+            }
+        """.trimIndent()
+        val twoIconsBesideWeightedText = """
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dance Wave", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ThemedFilledTonalIconButton(onClick = {}) { Icon(Icons.Filled.PlayArrow, null) }
+                ThemedIconButton(onClick = {}) { Icon(Icons.Filled.Edit, null) }
+            }
+        """.trimIndent()
 
         assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedSwitchChipButtonInBox))
         assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(mixedTextFieldsAndSurfaceIcons))
@@ -627,6 +706,8 @@ class ReflowAndOverflowUiTest {
         assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(flowIconStrip))
         assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(scrollingIconDock))
         assertEquals(1, countFixedRowsWithThreeOrMoreThemedButtons(wrappedButtonsInExistingButtonScanner))
+        assertEquals(1, countFixedRowsWithMixedControlsOrDenseIcons(threeIconsBesideWeightedTextWithTonalIcon))
+        assertEquals(0, countFixedRowsWithMixedControlsOrDenseIcons(twoIconsBesideWeightedText))
     }
 
     @Test
@@ -666,6 +747,32 @@ class ReflowAndOverflowUiTest {
                 Text("Decline", maxLines = 2)
             }
         """.trimIndent()
+        val offendingQualifiedMaterial3 = """
+            ThemedButton(onClick = {}) {
+                androidx.compose.material3.Text("Decline", maxLines = 1)
+            }
+        """.trimIndent()
+        val offendingQualifiedMaterial = """
+            ThemedButton(onClick = {}) {
+                androidx.compose.material.Text("Decline", maxLines = 1)
+            }
+        """.trimIndent()
+        val offendingQualifiedMultiline = """
+            ThemedButton(onClick = {}) {
+                androidx.compose
+                    .material3
+                    .Text("Decline", maxLines = 1)
+            }
+        """.trimIndent()
+        val ellipsizedQualified = """
+            ThemedButton(onClick = {}) {
+                androidx.compose.material3.Text("Decline", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        """.trimIndent()
+        val receiverTextCalls = """
+            builder.Text("Decline", maxLines = 1)
+            custom.androidx.compose.material3.Text("Decline", maxLines = 1)
+        """.trimIndent()
 
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingButton))
         assertEquals(1, countUnellipsizedSingleLineTexts(offendingChip))
@@ -673,6 +780,11 @@ class ReflowAndOverflowUiTest {
         assertEquals(1, countUnellipsizedSingleLineTexts(standaloneText))
         assertEquals(0, countUnellipsizedSingleLineTexts(ellipsized))
         assertEquals(0, countUnellipsizedSingleLineTexts(multiLine))
+        assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMaterial3))
+        assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMaterial))
+        assertEquals(1, countUnellipsizedSingleLineTexts(offendingQualifiedMultiline))
+        assertEquals(0, countUnellipsizedSingleLineTexts(ellipsizedQualified))
+        assertEquals(0, countUnellipsizedSingleLineTexts(receiverTextCalls))
     }
 
     private fun countFixedRowsWithThreeOrMoreThemedButtons(source: String): Int = countFixedRowsWithThreeOrMoreControls(
@@ -695,6 +807,7 @@ class ReflowAndOverflowUiTest {
         val textFields: Int = 0,
         val switches: Int = 0,
         val iconButtons: Int = 0,
+        val hasWeightedContent: Boolean = false,
     ) {
         val nonIconCount: Int
             get() = buttons + chips + textFields + switches
@@ -714,6 +827,7 @@ class ReflowAndOverflowUiTest {
             textFields = textFields + other.textFields,
             switches = switches + other.switches,
             iconButtons = iconButtons + other.iconButtons,
+            hasWeightedContent = hasWeightedContent || other.hasWeightedContent,
         )
     }
 
@@ -721,7 +835,10 @@ class ReflowAndOverflowUiTest {
         if (counts.isHomogeneousButtonsOnly || counts.isHomogeneousChipsOnly) {
             return false
         }
-        return counts.nonIconCount >= 3 || counts.totalCount >= 4 || counts.iconButtons >= 4
+        return counts.nonIconCount >= 3 ||
+            counts.totalCount >= 4 ||
+            counts.iconButtons >= 4 ||
+            (counts.hasWeightedContent && counts.iconButtons >= 3)
     }
 
     private fun pickHeavierBranch(a: RowControlCounts, b: RowControlCounts): RowControlCounts {
@@ -791,7 +908,7 @@ class ReflowAndOverflowUiTest {
                             "ThemedChip", "ThemedHudChip" -> RowControlCounts(chips = 1)
                             "ThemedTextField" -> RowControlCounts(textFields = 1)
                             "ThemedSwitchRow" -> RowControlCounts(switches = 1)
-                            "ThemedIconButton" -> RowControlCounts(iconButtons = 1)
+                            "ThemedIconButton", "ThemedFilledTonalIconButton" -> RowControlCounts(iconButtons = 1)
                             else -> RowControlCounts()
                         }
                         // Skipping balanced (...) also excludes nested leadingIcon/trailingIcon lambdas
@@ -816,6 +933,9 @@ class ReflowAndOverflowUiTest {
                     if (pos < endExclusive && masked[pos] == '(') {
                         val afterArgs = skipBalanced(masked, pos, '(', ')')
                         if (afterArgs < 0 || afterArgs > endExclusive) break
+                        if (containsWordInRange(masked, pos + 1, afterArgs - 1, "weight")) {
+                            counts += RowControlCounts(hasWeightedContent = true)
+                        }
                         pos = skipWhitespace(masked, afterArgs)
                     }
                     if (pos < endExclusive && masked[pos] == '{') {
@@ -830,6 +950,14 @@ class ReflowAndOverflowUiTest {
                     } else {
                         i += matchedWrapper.length
                     }
+                }
+
+                isWordAt(masked, i, "weight") -> {
+                    val pos = skipWhitespace(masked, i + 6)
+                    if (pos < endExclusive && masked[pos] == '(') {
+                        counts += RowControlCounts(hasWeightedContent = true)
+                    }
+                    i += 6
                 }
 
                 isWordAt(masked, i, "if") -> {
@@ -1031,7 +1159,14 @@ class ReflowAndOverflowUiTest {
                         if (pos < endExclusive && masked[pos] == '{') {
                             val loopEnd = skipBalanced(masked, pos, '{', '}')
                             if (loopEnd < 0 || loopEnd > endExclusive) break
-                            if (containsAnyControlCall(masked, pos + 1, loopEnd - 1, controlNames)) {
+                            if (countControlsAcrossConditionalIfBranches(
+                                    masked = masked,
+                                    start = pos + 1,
+                                    endExclusive = loopEnd - 1,
+                                    controlNames = controlNames,
+                                    flagLoops = true,
+                                ) > 0
+                            ) {
                                 count += 3
                             }
                             i = loopEnd
@@ -1054,7 +1189,14 @@ class ReflowAndOverflowUiTest {
                     if (pos < endExclusive && masked[pos] == '{') {
                         val loopEnd = skipBalanced(masked, pos, '{', '}')
                         if (loopEnd < 0 || loopEnd > endExclusive) break
-                        if (containsAnyControlCall(masked, pos + 1, loopEnd - 1, controlNames)) {
+                        if (countControlsAcrossConditionalIfBranches(
+                                masked = masked,
+                                start = pos + 1,
+                                endExclusive = loopEnd - 1,
+                                controlNames = controlNames,
+                                flagLoops = true,
+                            ) > 0
+                        ) {
                             count += 3
                         }
                         i = loopEnd
@@ -1176,26 +1318,6 @@ class ReflowAndOverflowUiTest {
         return false
     }
 
-    private fun containsAnyControlCall(
-        masked: String,
-        start: Int,
-        endExclusive: Int,
-        controlNames: List<String>,
-    ): Boolean {
-        var i = start
-        while (i < endExclusive) {
-            val matched = controlNames.firstOrNull { isWordAt(masked, i, it) }
-            if (matched != null) {
-                val pos = skipWhitespace(masked, i + matched.length)
-                if (pos < endExclusive && masked[pos] == '(') return true
-                i += matched.length
-            } else {
-                i++
-            }
-        }
-        return false
-    }
-
     private fun countUnellipsizedSingleLineTexts(source: String): Int {
         val masked = maskCommentsAndStrings(source)
         return countUnellipsizedSingleLineTextsInRange(masked, 0, masked.length)
@@ -1213,8 +1335,10 @@ class ReflowAndOverflowUiTest {
                 var prev = i - 1
                 while (prev >= start && masked[prev].isWhitespace()) prev--
                 if (prev >= start && masked[prev] == '.') {
-                    i += 4
-                    continue
+                    if (!isComposeTextPackageQualifier(masked, prev, start)) {
+                        i += 4
+                        continue
+                    }
                 }
                 val parenPos = skipWhitespace(masked, i + 4)
                 if (parenPos < endExclusive && masked[parenPos] == '(') {
@@ -1234,6 +1358,41 @@ class ReflowAndOverflowUiTest {
             }
         }
         return violations
+    }
+
+    private fun isComposeTextPackageQualifier(
+        masked: String,
+        dotIndex: Int,
+        start: Int,
+    ): Boolean {
+        var pos = dotIndex - 1
+        var segIndex = 0
+        while (true) {
+            while (pos >= start && masked[pos].isWhitespace()) pos--
+            val segEnd = pos + 1
+            while (pos >= start && isIdentChar(masked[pos])) pos--
+            val segStart = pos + 1
+            val segLen = segEnd - segStart
+            if (segLen == 0) return false
+            val matches = when (segIndex) {
+                0 -> (segLen == 9 && masked.regionMatches(segStart, "material3", 0, 9)) ||
+                    (segLen == 8 && masked.regionMatches(segStart, "material", 0, 8))
+
+                1 -> segLen == 7 && masked.regionMatches(segStart, "compose", 0, 7)
+
+                2 -> segLen == 8 && masked.regionMatches(segStart, "androidx", 0, 8)
+
+                else -> false
+            }
+            if (!matches) return false
+            segIndex++
+            while (pos >= start && masked[pos].isWhitespace()) pos--
+            if (pos >= start && masked[pos] == '.') {
+                pos--
+            } else {
+                return segIndex == 3
+            }
+        }
     }
 
     private fun hasMaxLinesOne(
@@ -1480,6 +1639,7 @@ class ReflowAndOverflowUiTest {
             "ThemedTextField",
             "ThemedSwitchRow",
             "ThemedIconButton",
+            "ThemedFilledTonalIconButton",
         )
         val TRANSPARENT_ROW_WRAPPERS = listOf(
             "Box",

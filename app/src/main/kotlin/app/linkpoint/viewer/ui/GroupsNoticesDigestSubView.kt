@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -24,21 +25,20 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -83,7 +83,8 @@ internal fun GroupsNoticesDigestSubView(
         mergedNotices.mapNotNull { item -> item.liveNotice?.let { item.noticeId to it } }.toMap()
     }
 
-    fun requestNoticeBodySafe(noticeId: UUID) {
+    fun requestNoticeBodySafe(groupId: UUID, noticeId: UUID) {
+        if (!host.isDigestNoticeActionAllowed(groupId, noticeId)) return
         noticeLoadError = null
         loadingNoticeId = noticeId
         noticeLoadAttempt++
@@ -185,6 +186,9 @@ internal fun GroupsNoticesDigestSubView(
         effectiveUpdatedAtMs?.let { GroupNoticeSortFilter.formatTimestampMs(it, locale = defaultLocale) }
     }
 
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+
     ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_notices_digest_list"),
@@ -193,7 +197,9 @@ internal fun GroupsNoticesDigestSubView(
     ) {
         item(key = "digest_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -209,8 +215,9 @@ internal fun GroupsNoticesDigestSubView(
                         modifier = Modifier.testTag("groups_digest_title"),
                     )
                     val statusText = when {
-                        refreshState.isRefreshing -> stringResource(
-                            R.string.group_notices_digest_refresh_progress,
+                        refreshState.isRefreshing -> pluralStringResource(
+                            R.plurals.group_notices_digest_refresh_progress,
+                            refreshState.totalGroups,
                             refreshState.completedGroups,
                             refreshState.totalGroups,
                         )
@@ -269,12 +276,15 @@ internal fun GroupsNoticesDigestSubView(
 
         item(key = "digest_controls") {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = headerExtraBottomSpace),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
                     placeholder = { Text(stringResource(R.string.group_notices_search_placeholder)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
@@ -495,23 +505,18 @@ internal fun GroupsNoticesDigestSubView(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainerLow,
-                        borderColor = if (isExpanded) {
-                            cs.primary.copy(alpha = 0.65f)
-                        } else {
-                            cs.outlineVariant
-                        },
+                    ThemedCard(
+                        borderColor = if (isExpanded) cs.primary else null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("groups_digest_row_${item.noticeId}")
                             .audioClickable(role = Role.Button) {
-                                host.markDigestNoticeRead(item.noticeId)
+                                if (host.isDigestNoticeActionAllowed(item.groupId, item.noticeId)) {
+                                    host.markDigestNoticeRead(item.noticeId)
+                                }
                                 if (isExpanded) {
                                     expandedNoticeId = null
                                     if (loadingNoticeId == item.noticeId) {
@@ -523,7 +528,7 @@ internal fun GroupsNoticesDigestSubView(
                                 } else {
                                     expandedNoticeId = item.noticeId
                                     if (loadedNotice == null) {
-                                        requestNoticeBodySafe(item.noticeId)
+                                        requestNoticeBodySafe(item.groupId, item.noticeId)
                                     } else {
                                         loadingNoticeId = null
                                         if (noticeLoadError?.first == item.noticeId) {
@@ -534,9 +539,7 @@ internal fun GroupsNoticesDigestSubView(
                             },
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(LocalLinkpointDensity.current.listSpacing),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -551,7 +554,7 @@ internal fun GroupsNoticesDigestSubView(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = LocaleFormatters.isolateBidi(item.groupName.ifBlank { "—" }),
@@ -650,19 +653,22 @@ internal fun GroupsNoticesDigestSubView(
                                     host = host,
                                     exportScope = uiScope,
                                     showGroupName = true,
+                                    digestScoped = true,
                                 )
                             }
                         } else if (isLoading) {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 16.dp,
-                                label = stringResource(R.string.group_notice_loading),
-                                labelStyle = MaterialTheme.typography.bodySmall,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .linkpointPoliteStatus()
                                     .testTag("groups_digest_inline_loading_${item.noticeId}"),
-                            )
+                            ) {
+                                SkeletonDetail(
+                                    contentDescription = stringResource(R.string.group_notice_loading),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         } else if (noticeError != null) {
                             Row(
                                 modifier = Modifier
@@ -679,7 +685,7 @@ internal fun GroupsNoticesDigestSubView(
                                     modifier = Modifier.weight(1f),
                                 )
                                 ThemedButton(
-                                    onClick = { requestNoticeBodySafe(item.noticeId) },
+                                    onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)

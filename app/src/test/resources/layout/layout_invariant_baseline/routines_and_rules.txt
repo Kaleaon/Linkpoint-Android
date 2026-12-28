@@ -1,6 +1,0 @@
-routines_and_rules|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='New'
-routines_and_rules|compact_phone_360dp_shell_chrome_font_scale_2.0x|horizontal_overflow|tag='routines_rules_new_button'
-routines_and_rules|compact_phone_360dp_shell_chrome_font_scale_2.0x|min_touch_target|tag='routines_rules_new_button'
-routines_and_rules|font_scale_2.0x_360dp|collapsed_node|text='New'
-routines_and_rules|font_scale_2.0x_360dp|horizontal_overflow|tag='routines_rules_new_button'
-routines_and_rules|font_scale_2.0x_360dp|min_touch_target|tag='routines_rules_new_button'

@@ -184,7 +184,11 @@ class WaterMaterialDriver(
         waterMi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
         waterMi.setParameter("uWaveDisplacementScale", DEFAULT_WAVE_DISPLACEMENT_SCALE)
         waterMi.setParameter("uWaterCameraFollow", 0f)
-        waterLitMi?.let { initSurfaceDefaults(it) }
+        materials.registerAerialFogOnlyInstance(waterMi)
+        waterLitMi?.let { litMi ->
+            initSurfaceDefaults(litMi)
+            materials.registerAerialFogOnlyInstance(litMi)
+        }
         initWaveTableUniforms(underwaterMi)
         underwaterMi.setParameter("uTime", 0f)
         underwaterMi.setParameter("uDynamicWaves", 1f)
@@ -195,6 +199,16 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uSnellStrength", 0f)
         underwaterMi.setParameter("uMeniscusFactor", 0f)
         underwaterMi.setParameter("uSkyZenithColor", 0f, 0f, 0f)
+        underwaterMi.setParameter("uNormalMap", materials.white, materials.sampler)
+        underwaterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
+        underwaterMi.setParameter("uUseNormalMap", 0f)
+        underwaterMi.setParameter("uWaterBlend", 0f)
+        underwaterMi.setParameter("uWaveDir1", 0f, 0f)
+        underwaterMi.setParameter("uWaveDir2", 0f, 0f)
+        underwaterMi.setParameter("uNormalScaleMap", 1f, 1f, 1f)
+        underwaterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
+        underwaterMi.setParameter("uUseRefraction", 0f)
+        underwaterMi.setParameter("uRefractionDistortion", 0f)
         appliedMeniscusFactor = 0f
         // Seed active cubemap and refraction textures for instances created mid-session.
         bindEnvironmentMap(initialEnvironmentMap)
@@ -236,6 +250,11 @@ class WaterMaterialDriver(
             appliedDepth = appliedRefractionDepthMap,
         )
         if (bind.colorChanged) {
+            val uwBind = resolveUnderwaterRefractionBind(
+                requestedColor = bind.colorTexture,
+                appliedColor = appliedRefractionMap,
+                fallbackTexture = materials.white,
+            )
             if (bind.colorTexture != null) {
                 waterMi.setParameter("uRefractionMap", bind.colorTexture, materials.clampLinearSampler)
                 waterLitMi?.setParameter("uRefractionMap", bind.colorTexture, materials.clampLinearSampler)
@@ -243,9 +262,11 @@ class WaterMaterialDriver(
                 waterMi.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
                 waterLitMi?.setParameter("uRefractionMap", materials.white, materials.clampLinearSampler)
             }
+            underwaterMi.setParameter("uRefractionMap", uwBind.boundTexture, materials.clampLinearSampler)
             val useRefractionFlag = if (bind.useRefraction) 1f else 0f
             waterMi.setParameter("uUseRefraction", useRefractionFlag)
             waterLitMi?.setParameter("uUseRefraction", useRefractionFlag)
+            underwaterMi.setParameter("uUseRefraction", uwBind.useRefraction)
             appliedRefractionMap = bind.colorTexture
         }
         if (bind.depthChanged) {
@@ -399,6 +420,7 @@ class WaterMaterialDriver(
         val litMi = litMat.createInstance()
         waterLitMi = litMi
         initSurfaceDefaults(litMi)
+        materials.registerAerialFogOnlyInstance(litMi)
 
         val normalTex = appliedNormalMapTex?.takeIf { safeTextureNativeObject(it) != 0L }
         val normalTex2 = appliedNormalMap2Tex?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -474,6 +496,7 @@ class WaterMaterialDriver(
     fun detachAndDestroyLitMaterial(entity: Int): Boolean {
         val litMi = waterLitMi ?: return false
         waterLitMi = null
+        materials.unregisterAerialFogOnlyInstance(litMi)
         val decision = shadowState.updateLitMaterialAvailability(
             hasLitMaterial = false,
             isUnderwater = frameState.underwaterApplied,
@@ -647,6 +670,11 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
         underwaterMi.setParameter("uSnellStrength", params.snellStrength.coerceIn(0f, 1f))
         underwaterMi.setParameter("uSkyZenithColor", params.skyZenithR, params.skyZenithG, params.skyZenithB)
+        underwaterMi.setParameter("uWaveDir1", params.waveDir1X, params.waveDir1Y)
+        underwaterMi.setParameter("uWaveDir2", params.waveDir2X, params.waveDir2Y)
+        underwaterMi.setParameter("uNormalScaleMap", params.normalScaleMapX, params.normalScaleMapY, params.normalScaleMapZ)
+        underwaterMi.setParameter("uWaterBlend", params.waterBlend)
+        underwaterMi.setParameter("uRefractionDistortion", resolveUnderwaterRefractionDistortion(params.refractionBelow))
         underwaterMi.setParameter("uTime", params.timeSeconds)
         underwaterMi.setParameter("uDynamicWaves", if (params.dynamicWaves) 1f else 0f)
         underwaterMi.setParameter("uWaveDisplacementScale", waveDisplacementScale)
@@ -793,18 +821,21 @@ class WaterMaterialDriver(
             if (appliedNormalMap != bind.currentId || appliedNormalMapTex !== curTex) {
                 waterMi.setParameter("uNormalMap", curTex, materials.sampler)
                 waterLitMi?.setParameter("uNormalMap", curTex, materials.sampler)
+                underwaterMi.setParameter("uNormalMap", curTex, materials.sampler)
                 appliedNormalMap = bind.currentId
                 appliedNormalMapTex = curTex
             }
             if (appliedNormalMap2 != bind.nextId || appliedNormalMap2Tex !== nxtTex) {
                 waterMi.setParameter("uNormalMap2", nxtTex, materials.sampler)
                 waterLitMi?.setParameter("uNormalMap2", nxtTex, materials.sampler)
+                underwaterMi.setParameter("uNormalMap2", nxtTex, materials.sampler)
                 appliedNormalMap2 = bind.nextId
                 appliedNormalMap2Tex = nxtTex
             }
             if (!normalMapEnabled) {
                 waterMi.setParameter("uUseNormalMap", 1f)
                 waterLitMi?.setParameter("uUseNormalMap", 1f)
+                underwaterMi.setParameter("uUseNormalMap", 1f)
                 normalMapEnabled = true
             }
         } else if (normalMapEnabled) {
@@ -814,6 +845,9 @@ class WaterMaterialDriver(
             waterLitMi?.setParameter("uNormalMap", materials.white, materials.sampler)
             waterLitMi?.setParameter("uNormalMap2", materials.white, materials.sampler)
             waterLitMi?.setParameter("uUseNormalMap", 0f)
+            underwaterMi.setParameter("uNormalMap", materials.white, materials.sampler)
+            underwaterMi.setParameter("uNormalMap2", materials.white, materials.sampler)
+            underwaterMi.setParameter("uUseNormalMap", 0f)
             normalMapEnabled = false
             appliedNormalMap = null
             appliedNormalMapTex = null
@@ -832,6 +866,7 @@ class WaterMaterialDriver(
     fun rebindNormalMapSamplers() {
         if (safeMaterialNativeObject(waterMi) == 0L) return
         val litMi = waterLitMi?.takeIf { safeMaterialNativeObject(it) != 0L }
+        val uwMi = underwaterMi.takeIf { safeMaterialNativeObject(it) != 0L }
         rebindWaterNormalMapSlots(
             normalMapTex = appliedNormalMapTex,
             normalMap2Tex = appliedNormalMap2Tex,
@@ -840,10 +875,12 @@ class WaterMaterialDriver(
             bindNormalMap = { tex ->
                 waterMi.setParameter("uNormalMap", tex, materials.sampler)
                 litMi?.setParameter("uNormalMap", tex, materials.sampler)
+                uwMi?.setParameter("uNormalMap", tex, materials.sampler)
             },
             bindNormalMap2 = { tex ->
                 waterMi.setParameter("uNormalMap2", tex, materials.sampler)
                 litMi?.setParameter("uNormalMap2", tex, materials.sampler)
+                uwMi?.setParameter("uNormalMap2", tex, materials.sampler)
             },
         )
     }
@@ -855,18 +892,21 @@ class WaterMaterialDriver(
             if (appliedNormalMapTex === oldTexture) {
                 waterMi.setParameter("uNormalMap", target, materials.sampler)
                 waterLitMi?.setParameter("uNormalMap", target, materials.sampler)
+                underwaterMi.setParameter("uNormalMap", target, materials.sampler)
                 appliedNormalMapTex = replacement
                 if (replacement == null) appliedNormalMap = null
             }
             if (appliedNormalMap2Tex === oldTexture) {
                 waterMi.setParameter("uNormalMap2", target, materials.sampler)
                 waterLitMi?.setParameter("uNormalMap2", target, materials.sampler)
+                underwaterMi.setParameter("uNormalMap2", target, materials.sampler)
                 appliedNormalMap2Tex = replacement
                 if (replacement == null) appliedNormalMap2 = null
             }
             if (replacement == null && normalMapEnabled) {
                 waterMi.setParameter("uUseNormalMap", 0f)
                 waterLitMi?.setParameter("uUseNormalMap", 0f)
+                underwaterMi.setParameter("uUseNormalMap", 0f)
                 normalMapEnabled = false
             }
         }
@@ -874,6 +914,8 @@ class WaterMaterialDriver(
 
     /** Destroy `water.mat`, optional `water_lit.mat`, and `underwater.mat` material instances cleanly. */
     fun destroy() {
+        materials.unregisterAerialFogOnlyInstance(waterMi)
+        waterLitMi?.let { materials.unregisterAerialFogOnlyInstance(it) }
         engine.destroyMaterialInstance(waterMi)
         waterLitMi?.let { engine.destroyMaterialInstance(it) }
         engine.destroyMaterialInstance(underwaterMi)
@@ -1030,6 +1072,42 @@ internal class WaterShadowSwitchState(
             receiveShadows = effectiveReceiveShadows(isUnderwater),
         )
     }
+}
+
+/**
+ * Resolve the screen-space UV distortion scalar (`uRefractionDistortion`) for `underwater.mat`
+ * from EEP/prim `refractionBelow`. Non-finite or negative values clamp to `0f` and large prim
+ * values cap at `0.35f` so wave-normal refraction never pulls edge pixels across the viewport.
+ */
+internal fun resolveUnderwaterRefractionDistortion(refractionBelow: Float): Float = if (refractionBelow.isFinite()) refractionBelow.coerceIn(0f, 0.35f) else 0f
+
+internal data class UnderwaterRefractionBindResult<T : Any>(
+    val boundTexture: T,
+    val useRefraction: Float,
+    val changed: Boolean,
+)
+
+/**
+ * Pure-Kotlin helper resolving the `underwaterMi` refraction texture and `uUseRefraction` flag
+ * (`1f` when a live refraction target is bound, `0f` with [fallbackTexture] when disabled or
+ * unbound on constrained devices).
+ */
+internal fun <T : Any> resolveUnderwaterRefractionBind(
+    requestedColor: T?,
+    appliedColor: T?,
+    fallbackTexture: T,
+): UnderwaterRefractionBindResult<T> {
+    val decision = resolveRefractionTextureBind(
+        requestedColor = requestedColor,
+        appliedColor = appliedColor,
+        requestedDepth = null,
+        appliedDepth = null,
+    )
+    return UnderwaterRefractionBindResult(
+        boundTexture = decision.colorTexture ?: fallbackTexture,
+        useRefraction = if (decision.useRefraction) 1f else 0f,
+        changed = decision.colorChanged,
+    )
 }
 
 internal data class RefractionBindDecision<T : Any>(

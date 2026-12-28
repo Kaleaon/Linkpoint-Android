@@ -226,4 +226,154 @@ class ViewportGizmoControllerTest {
         assertNull(exited)
         assertNull(controller.gizmoState.value.hoveredHandle)
     }
+
+    @Test
+    fun measureModeStaysActiveWithoutSelectionAndHidesTransformHandles() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 1f),
+            ),
+        )
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.MEASURE,
+                selectedLocalIds = emptyList(),
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val measureState = controller.gizmoState.value
+        assertTrue(measureState.active)
+        assertEquals(GizmoMode.MEASURE, measureState.mode)
+        assertTrue(measureState.handles.isEmpty())
+        assertNotNull(measureState.measureState)
+
+        // Switching back to TRANSLATE with a selected prim restores transform handles.
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                selectedLocalIds = listOf(10L),
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+        val translateState = controller.gizmoState.value
+        assertTrue(translateState.active)
+        assertEquals(3, translateState.handles.size)
+        assertNull(translateState.measureState)
+    }
+
+    @Test
+    fun measureModeComputesMultiSelectClearanceSpansViaLinksetAabb() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(8.5f, 10f, 1f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 2L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(11.5f, 10f, 1f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.MEASURE,
+                selectedLocalIds = listOf(1L, 2L),
+                density = 2f,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val spans = controller.gizmoState.value.measureState?.clearanceSpans.orEmpty()
+        assertEquals(1, spans.size)
+        assertEquals(GizmoAxis.X, spans.first().axis)
+        assertEquals(2.0f, spans.first().gapMeters, 1e-3f)
+    }
+
+    @Test
+    fun measurePinDragIsReadOnlyWorksOnLockedObjectsAndSupportsSnapAndCancel() {
+        val scene = SceneStore()
+        val initialPrimPos = Vec3(10f, 10f, 1f)
+        scene.putForTest(
+            SimObject(
+                localId = 42L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = initialPrimPos,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val appliedTransforms = mutableListOf<List<GizmoBuildTransformUpdate>>()
+        val pinDrags = mutableListOf<Triple<MeasurePinId, Vec3, Boolean>>()
+        val haptics = mutableListOf<WorldGizmoHaptic>()
+        val controller = ViewportGizmoController(scene = scene, ownLocalIdProvider = { null })
+        controller.setCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, _, _ -> appliedTransforms += updates },
+                onMeasurePinDrag = { pin, point, isFinal -> pinDrags += Triple(pin, point, isFinal) },
+                onHapticEvent = { haptics += it },
+            ),
+        )
+        val startA = Vec3(9.5f, 10f, 1f)
+        val startB = Vec3(10.5f, 10f, 1f)
+        controller.configure(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.MEASURE,
+                snapEnabled = true,
+                gridSnapMeters = 0.25f,
+                isObjectLocked = true,
+                selectedLocalIds = listOf(42L),
+                density = 2f,
+                measurePointA = startA,
+                measurePointB = startB,
+            ),
+        )
+        updateDefaultFrame(controller)
+
+        val pinA = controller.gizmoState.value.measureState?.ruler?.pointA!!
+        assertTrue(
+            "Measure pin drag must succeed even on locked objects",
+            controller.onGizmoGrabDown(pinA.screenX, pinA.screenY, MotionEvent.TOOL_TYPE_FINGER),
+        )
+        assertEquals(WorldGizmoHaptic.AxisSelect, haptics.first())
+
+        controller.onGizmoGrabMove(pinA.screenX - 180f, pinA.screenY)
+        controller.onGizmoGrabUp(pinA.screenX - 200f, pinA.screenY)
+
+        assertTrue("Expected live drag updates", pinDrags.any { it.first == MeasurePinId.POINT_A && !it.third })
+        assertTrue("Expected final drag commit", pinDrags.last().first == MeasurePinId.POINT_A && pinDrags.last().third)
+        assertTrue("Snapped drag should emit SnapDetent", haptics.any { it is WorldGizmoHaptic.SnapDetent })
+        assertTrue("Measure mode must never emit prim transform updates", appliedTransforms.isEmpty())
+        assertEquals("SceneStore prim position must remain untouched", initialPrimPos, scene.get(42L)?.position)
+
+        // Re-grab and cancel should restore the pre-drag point of the second drag.
+        pinDrags.clear()
+        val updatedPinA = controller.gizmoState.value.measureState?.ruler?.pointA!!
+        assertTrue(controller.onGizmoGrabDown(updatedPinA.screenX, updatedPinA.screenY, MotionEvent.TOOL_TYPE_FINGER))
+        controller.onGizmoGrabMove(updatedPinA.screenX + 150f, updatedPinA.screenY)
+        controller.onGizmoGrabCancel()
+        assertEquals(updatedPinA.worldPoint, pinDrags.last().second)
+        assertFalse(pinDrags.last().third)
+        assertTrue(appliedTransforms.isEmpty())
+    }
 }
