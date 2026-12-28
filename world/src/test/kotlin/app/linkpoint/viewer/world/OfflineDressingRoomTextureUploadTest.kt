@@ -602,4 +602,260 @@ class OfflineDressingRoomTextureUploadTest {
         assertEquals(3, dispatcher.retryAttemptCount)
         assertFalse(pendingTrim.isPending)
     }
+
+    @Test
+    fun tierDowngradeEnforceTierCapEvictsExcessTexturesFromHighEndAndStandardToConstrained() {
+        val texBytes = 64L * 64L * 4L
+        val texData = TextureData(
+            width = 64,
+            height = 64,
+            hasAlpha = true,
+            levels = listOf(ByteArray(texBytes.toInt()) { 0x5A.toByte() }),
+        )
+
+        // Stepwise downgrade: HIGH_END (48) -> STANDARD (32) -> CONSTRAINED (16).
+        val stepwiseCache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val stepwiseController = BuildStudioTextureBudgetController(stepwiseCache)
+        val ids = List(48) { UUID.randomUUID() }
+        val decoded = LinkedHashMap<UUID, TextureData>(ids.size).apply {
+            for (id in ids) {
+                this[id] = texData
+            }
+        }
+        val uploaded = stepwiseController.commitDecodedTextures(
+            decoded = decoded,
+            deviceTier = DeviceTier.HIGH_END,
+            createTexture = { _, format -> "tex_${format.name}_${stepwiseCache.size}" },
+        )
+        assertEquals(48, uploaded)
+        assertEquals(48, stepwiseCache.size)
+        assertEquals(48, stepwiseController.residentCount)
+        assertEquals(48L * texBytes, stepwiseController.residentBytes)
+
+        val events = ArrayList<String>()
+        val evictedToStandard = stepwiseController.enforceTierCap(
+            deviceTier = DeviceTier.STANDARD,
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(16, evictedToStandard)
+        assertEquals(32, stepwiseCache.size)
+        assertEquals(32, stepwiseController.residentCount)
+        assertEquals(32L * texBytes, stepwiseController.residentBytes)
+        assertEquals("flush", events.first())
+        assertEquals(1 + 16 * 2, events.size)
+        for (i in 0 until 16) {
+            val unbind = events[1 + i * 2]
+            val destroy = events[2 + i * 2]
+            assertTrue(unbind.startsWith("unbind:"))
+            assertEquals(unbind.removePrefix("unbind:"), destroy.removePrefix("destroy:"))
+        }
+
+        val evictedToConstrained = stepwiseController.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+        )
+        assertEquals(16, evictedToConstrained)
+        assertEquals(16, stepwiseCache.size)
+        assertEquals(16, stepwiseController.residentCount)
+        assertEquals(16L * texBytes, stepwiseController.residentBytes)
+
+        // Direct downgrade: HIGH_END (48) -> CONSTRAINED (16).
+        val directCache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val directController = BuildStudioTextureBudgetController(directCache)
+        val directUploaded = directController.commitDecodedTextures(
+            decoded = decoded,
+            deviceTier = DeviceTier.HIGH_END,
+            createTexture = { _, format -> "direct_${format.name}_${directCache.size}" },
+        )
+        assertEquals(48, directUploaded)
+        val directEvicted = directController.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+        )
+        assertEquals(32, directEvicted)
+        assertEquals(16, directCache.size)
+        assertEquals(16, directController.residentCount)
+        assertEquals(16L * texBytes, directController.residentBytes)
+    }
+
+    @Test
+    fun tierDowngradeFlushTimeoutDefersEvictionWithoutUnbindingOrDestroyingTextures() {
+        val texBytes = 32L * 32L * 4L
+        val texData = TextureData(
+            width = 32,
+            height = 32,
+            hasAlpha = false,
+            levels = listOf(ByteArray(texBytes.toInt()) { 0x33.toByte() }),
+        )
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val decoded = LinkedHashMap<UUID, TextureData>(32).apply {
+            repeat(32) { this[UUID.randomUUID()] = texData }
+        }
+        assertEquals(
+            32,
+            controller.commitDecodedTextures(
+                decoded = decoded,
+                deviceTier = DeviceTier.STANDARD,
+                createTexture = { _, format -> "std_${format.name}_${cache.size}" },
+            ),
+        )
+
+        val unbound = ArrayList<String>()
+        val destroyed = ArrayList<String>()
+        val timedOutEvicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { false },
+            onBeforeDestroyTexture = { tex -> val _ = unbound.add(tex) },
+            destroyTexture = { tex -> val _ = destroyed.add(tex) },
+        )
+        assertEquals(0, timedOutEvicted)
+        assertTrue(unbound.isEmpty())
+        assertTrue(destroyed.isEmpty())
+        assertEquals(32, cache.size)
+        assertEquals(32, controller.residentCount)
+        assertEquals(32L * texBytes, controller.residentBytes)
+
+        // Subsequent retry when flush succeeds evicts down to CONSTRAINED cap (16).
+        val retryEvicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { true },
+            onBeforeDestroyTexture = { tex -> val _ = unbound.add(tex) },
+            destroyTexture = { tex -> val _ = destroyed.add(tex) },
+        )
+        assertEquals(16, retryEvicted)
+        assertEquals(16, unbound.size)
+        assertEquals(16, destroyed.size)
+        assertEquals(16, cache.size)
+        assertEquals(16, controller.residentCount)
+        assertEquals(16L * texBytes, controller.residentBytes)
+    }
+
+    @Test
+    fun trimCoordinatorWithBudgetControllerKeepsResidentCountsAndBytesSynchronizedAcrossTrimsAndGpuFlush() {
+        val texBytes = 16L * 16L * 4L
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = true,
+            levels = listOf(ByteArray(texBytes.toInt()) { 0x44.toByte() }),
+        )
+        val baseId1 = UUID.randomUUID()
+        val baseId2 = UUID.randomUUID()
+        val pbrLinearId = UUID.randomUUID()
+        val pbrDualId = UUID.randomUUID()
+
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = DressingRoomTrimCoordinator(cache, controller)
+
+        val requiredColorSpaces = mapOf(
+            baseId1 to setOf(TextureColorSpace.SRGB),
+            baseId2 to setOf(TextureColorSpace.SRGB),
+            pbrLinearId to setOf(TextureColorSpace.LINEAR),
+            pbrDualId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+        )
+        val decoded = linkedMapOf(
+            baseId1 to texData,
+            baseId2 to texData,
+            pbrLinearId to texData,
+            pbrDualId to texData,
+        )
+        val uploaded = controller.commitDecodedTextures(
+            decoded = decoded,
+            deviceTier = DeviceTier.STANDARD,
+            requiredColorSpaces = requiredColorSpaces,
+            createTexture = { _, format -> "trim_${format.name}_${cache.size}" },
+        )
+        assertEquals(5, uploaded)
+        assertEquals(5, cache.size)
+        assertEquals(5, controller.residentCount)
+        assertEquals(5L * texBytes, controller.residentBytes)
+
+        // Non-aggressive trim removes non-essential PBR textures and clears their tracked bytes.
+        val normalCompleted = coordinator.executeTrim(
+            tier = MemoryTrimTier.NORMAL,
+            nonEssentialPbrTextureIds = setOf(pbrLinearId, pbrDualId),
+            fromStoppedHandler = false,
+            isFrameCallbackScheduled = true,
+            clearDrawnScene = {},
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {},
+            reclaimRetiredMaterials = {},
+            markSceneDirty = {},
+        )
+        assertTrue(normalCompleted)
+        assertTrue(coordinator.texturesEvictedByTrim)
+        assertEquals(2, cache.size)
+        assertEquals(2, controller.residentCount)
+        assertEquals(2L * texBytes, controller.residentBytes)
+        assertNotNull(controller.colorTexture(baseId1))
+        assertNotNull(controller.colorTexture(baseId2))
+        assertNull(controller.linearTexture(pbrLinearId))
+        assertNull(controller.colorTexture(pbrDualId))
+        assertNull(controller.linearTexture(pbrDualId))
+        assertFalse(pbrLinearId in controller.attemptedTextureIds)
+        assertFalse(pbrDualId in controller.attemptedTextureIds)
+
+        // Aggressive trim evicts all remaining textures and zeroes tracked bytes.
+        val aggressiveCompleted = coordinator.executeTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            nonEssentialPbrTextureIds = emptySet(),
+            fromStoppedHandler = false,
+            isFrameCallbackScheduled = true,
+            clearDrawnScene = {},
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {},
+            reclaimRetiredMaterials = {},
+            markSceneDirty = {},
+        )
+        assertTrue(aggressiveCompleted)
+        assertEquals(0, cache.size)
+        assertEquals(0, controller.residentCount)
+        assertEquals(0L, controller.residentBytes)
+
+        // Re-upload and verify GPU cache flush also clears budget controller tracking.
+        assertEquals(
+            5,
+            controller.commitDecodedTextures(
+                decoded = decoded,
+                deviceTier = DeviceTier.STANDARD,
+                requiredColorSpaces = requiredColorSpaces,
+                createTexture = { _, format -> "reload_${format.name}_${cache.size}" },
+            ),
+        )
+        assertEquals(5, controller.residentCount)
+        assertEquals(5L * texBytes, controller.residentBytes)
+
+        val flushCompleted = coordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            cancelAssetLoad = {},
+            clearDrawnScene = {},
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {},
+            reclaimRetiredMaterials = {},
+            clearDecodedAssets = {},
+            markSceneDirty = {},
+        )
+        assertTrue(flushCompleted)
+        assertEquals(0, cache.size)
+        assertEquals(0, controller.residentCount)
+        assertEquals(0L, controller.residentBytes)
+    }
 }

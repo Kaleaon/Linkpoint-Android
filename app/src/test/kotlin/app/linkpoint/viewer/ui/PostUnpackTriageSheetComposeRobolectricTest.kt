@@ -26,6 +26,7 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSandboxController
@@ -305,7 +306,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Keep & File handoff must remain open when moveFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Move RPC timed out", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
     }
@@ -352,7 +353,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
         assertNotNull("Trash Demo handoff must remain open when trashFolder throws", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Trash RPC timed out", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_error_timeout), substring = true).assertIsDisplayed()
 
         host.dismissTryOnHandoff()
     }

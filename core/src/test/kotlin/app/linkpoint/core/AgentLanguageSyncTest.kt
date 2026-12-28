@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,6 +77,7 @@ class AgentLanguageSyncTest {
         val posts = CopyOnWriteArrayList<RecordedPost>()
         val firstPostReceived = CompletableDeferred<Unit>()
         val secondPostReceived = CompletableDeferred<Unit>()
+        val releaseFirstPost = CompletableDeferred<Unit>()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -89,7 +91,10 @@ class AgentLanguageSyncTest {
                 posts += RecordedPost(url, contentType, headers, text)
                 if (url == capUrl) {
                     val count = posts.count { it.url == capUrl }
-                    if (count == 1) firstPostReceived.complete(Unit)
+                    if (count == 1) {
+                        firstPostReceived.complete(Unit)
+                        releaseFirstPost.await()
+                    }
                     if (count >= 2) secondPostReceived.complete(Unit)
                 }
                 return when (url) {
@@ -125,7 +130,6 @@ class AgentLanguageSyncTest {
             // Post with public = true using verbatim http:// cap URL.
             session.updateAgentLanguage("ja", isPublic = true)
             withTimeout(5_000L) { firstPostReceived.await() }
-            session.agentLanguageJob?.join()
 
             val firstCall = posts.first { it.url == capUrl }
             assertEquals("application/llsd+xml", firstCall.contentType)
@@ -134,16 +138,21 @@ class AgentLanguageSyncTest {
             assertEquals("ja", firstMap?.get("language"))
             assertEquals(true, firstMap?.get("language_is_public"))
 
-            // Post with public = false.
+            // Post with public = false while the first POST is still in flight.
             session.updateAgentLanguage("pt", isPublic = false)
-            withTimeout(5_000L) { secondPostReceived.await() }
-            session.agentLanguageJob?.join()
+            assertNull("Do not race an in-flight public update", withTimeoutOrNull(500L) { secondPostReceived.await() })
+            releaseFirstPost.complete(Unit)
+            withTimeout(5_000L) {
+                secondPostReceived.await()
+                session.agentLanguageJob?.join()
+            }
 
             val secondCall = posts.last { it.url == capUrl }
             val secondMap = Llsd.parseXml(secondCall.body).asLlsdMap()
             assertEquals("pt", secondMap?.get("language"))
             assertEquals(false, secondMap?.get("language_is_public"))
         } finally {
+            releaseFirstPost.complete(Unit)
             session.logout()
             scope.cancel()
             sim.close()

@@ -1,0 +1,445 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chatFontSize
+import app.linkpoint.viewer.chatTextColors
+import app.linkpoint.viewer.data.ChatColorSource
+import app.linkpoint.viewer.data.ChatDisplayPrefs
+import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.resetChatTextColors
+import app.linkpoint.viewer.setChatFontSize
+import app.linkpoint.viewer.setChatTextColor
+import app.linkpoint.viewer.setShowChatTimestampSeconds
+import app.linkpoint.viewer.setShowChatTimestamps
+import app.linkpoint.viewer.showChatTimestampSeconds
+import app.linkpoint.viewer.showChatTimestamps
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@Composable
+internal fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
+    ChatFontSize.SMALL -> stringResource(R.string.settings_chat_font_size_small)
+    ChatFontSize.MEDIUM -> stringResource(R.string.settings_chat_font_size_medium)
+    ChatFontSize.LARGE -> stringResource(R.string.settings_chat_font_size_large)
+    ChatFontSize.HUGE -> stringResource(R.string.settings_chat_font_size_huge)
+}
+
+@Composable
+internal fun chatColorSourceLabel(source: ChatColorSource): String = when (source) {
+    ChatColorSource.OWN -> stringResource(R.string.settings_chat_text_colors_source_own)
+    ChatColorSource.OTHERS -> stringResource(R.string.settings_chat_text_colors_source_others)
+    ChatColorSource.FRIENDS -> stringResource(R.string.settings_chat_text_colors_source_friends)
+    ChatColorSource.OBJECTS -> stringResource(R.string.settings_chat_text_colors_source_objects)
+    ChatColorSource.OWNER_SAY -> stringResource(R.string.settings_chat_text_colors_source_owner_say)
+    ChatColorSource.SYSTEM -> stringResource(R.string.settings_chat_text_colors_source_system)
+    ChatColorSource.IM -> stringResource(R.string.settings_chat_text_colors_source_im)
+    ChatColorSource.GROUP -> stringResource(R.string.settings_chat_text_colors_source_group)
+}
+
+private data class ChatColorPreviewLine(
+    val source: ChatColorSource,
+    val sender: String,
+    val message: String,
+    val isPrimarySample: Boolean = false,
+)
+
+@Composable
+internal fun SettingsChatDisplaySection(
+    host: ViewerHost,
+) {
+    val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
+    val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
+    val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
+    val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
+    var expandedSource by remember { mutableStateOf<ChatColorSource?>(null) }
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val highContrast = LocalHighContrastEnabled.current
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val zoneId = ZoneId.systemDefault()
+    val previewTimestampMs = remember(zoneId) {
+        ZonedDateTime.of(2026, 1, 15, 14, 22, 8, 0, zoneId).toInstant().toEpochMilli()
+    }
+    val previewTime = remember(previewTimestampMs, showChatTimestamps, showChatTimestampSeconds, zoneId, locale) {
+        formatChatTimestamp(
+            timestampMs = previewTimestampMs,
+            showTimestamps = showChatTimestamps,
+            showSeconds = showChatTimestampSeconds,
+            zoneId = zoneId,
+            locale = locale,
+        )
+    }
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSectionTitle(stringResource(R.string.settings_chat_display_section_title))
+    Text(
+        text = stringResource(R.string.settings_chat_font_size_label),
+        style = MaterialTheme.typography.labelLarge,
+        color = cs.onSurface,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+    ) {
+        for (size in ChatFontSize.entries) {
+            ThemedChip(
+                selected = chatFontSize == size,
+                onClick = { host.setChatFontSize(size) },
+                label = { Text(chatFontSizeLabel(size)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_chat_font_size_${size.storageKey}"),
+            )
+        }
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_show_chat_timestamps_title),
+        summary = stringResource(R.string.settings_show_chat_timestamps_summary),
+        checked = showChatTimestamps,
+        onCheckedChange = { enabled -> host.setShowChatTimestamps(enabled) },
+        modifier = Modifier.testTag("settings_show_chat_timestamps_toggle"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_show_chat_timestamp_seconds_title),
+        summary = stringResource(R.string.settings_show_chat_timestamp_seconds_summary),
+        checked = showChatTimestampSeconds,
+        onCheckedChange = { enabled -> host.setShowChatTimestampSeconds(enabled) },
+        enabled = showChatTimestamps,
+        modifier = Modifier.testTag("settings_show_chat_timestamp_seconds_toggle"),
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.settings_chat_text_colors_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.primary,
+            modifier = Modifier.weight(1f),
+        )
+        ThemedButton(
+            onClick = { host.resetChatTextColors() },
+            enabled = chatTextColors.isNotEmpty(),
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_chat_text_colors_reset"),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_chat_text_colors_reset),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_chat_text_colors_card"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val swatchShape = look.swatchShape
+            ChatColorSource.entries.forEachIndexed { sourceIndex, source ->
+                if (sourceIndex > 0) {
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                }
+                val isExpanded = expandedSource == source
+                val customArgb = chatTextColors[source]
+                val rowSurface = if (isExpanded) cs.surfaceContainerHigh else cs.surfaceContainer
+                val defaultIndicatorColor = when (source) {
+                    ChatColorSource.OWN -> cs.primary
+                    ChatColorSource.OBJECTS, ChatColorSource.OWNER_SAY, ChatColorSource.SYSTEM -> cs.onSurfaceVariant
+                    else -> cs.onSurface
+                }
+                val indicatorColor = resolveContrastSafeChatTextColor(
+                    colorArgb = customArgb,
+                    surface = rowSurface,
+                    highContrast = highContrast,
+                ) ?: defaultIndicatorColor
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(rowSurface),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioClickable(
+                                role = Role.Button,
+                                sound = UiInteractionSound.SELECTION_TICK,
+                            ) {
+                                expandedSource = if (isExpanded) null else source
+                            }
+                            .padding(
+                                horizontal = density.cardPadding,
+                                vertical = density.rowVerticalPadding,
+                            )
+                            .testTag("settings_chat_color_source_${source.storageKey}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = chatColorSourceLabel(source),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isExpanded) FontWeight.Medium else FontWeight.Normal,
+                            color = if (isExpanded) cs.primary else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(swatchShape)
+                                .background(indicatorColor)
+                                .themedBorder(
+                                    color = if (isExpanded) cs.primary else cs.outlineVariant,
+                                    width = if (isExpanded) look.emphasisBorderWidth(2.dp) else 1.dp,
+                                    shape = swatchShape,
+                                )
+                                .testTag("settings_chat_color_indicator_${source.storageKey}"),
+                        )
+                    }
+                    if (isExpanded) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = density.cardPadding,
+                                    end = density.cardPadding,
+                                    bottom = density.cardPadding,
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            ThemedChip(
+                                selected = customArgb == null,
+                                onClick = { host.setChatTextColor(source, null) },
+                                label = {
+                                    Text(stringResource(R.string.settings_chat_text_colors_theme_default))
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_chat_color_preset_default_${source.storageKey}"),
+                            )
+                            ChatDisplayPrefs.PRESET_COLOR_ARGBS.forEachIndexed { idx, presetArgb ->
+                                val isPicked = customArgb == presetArgb
+                                val swatchCd = stringResource(R.string.settings_chat_text_colors_swatch_cd, idx + 1)
+                                val swatchColor = resolveContrastSafeChatTextColor(
+                                    colorArgb = presetArgb,
+                                    surface = cs.surfaceContainer,
+                                    highContrast = highContrast,
+                                ) ?: cs.onSurface
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(swatchShape)
+                                        .audioClickable(
+                                            role = Role.Button,
+                                            sound = UiInteractionSound.SELECTION_TICK,
+                                        ) {
+                                            host.setChatTextColor(source, presetArgb)
+                                        }
+                                        .semantics {
+                                            selected = isPicked
+                                            contentDescription = swatchCd
+                                        }
+                                        .testTag("settings_chat_color_preset_${source.storageKey}_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(swatchShape)
+                                            .background(swatchColor)
+                                            .then(
+                                                if (isPicked) {
+                                                    Modifier.themedBorder(
+                                                        color = cs.onSurface,
+                                                        width = look.emphasisBorderWidth(2.5.dp),
+                                                        shape = swatchShape,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isPicked) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Status.Confirm,
+                                                contentDescription = null,
+                                                tint = if (ColorContrast.isLightSurface(swatchColor)) {
+                                                    ColorContrast.BLACK
+                                                } else {
+                                                    ColorContrast.WHITE
+                                                },
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val previewLines = listOf(
+        ChatColorPreviewLine(
+            source = ChatColorSource.FRIENDS,
+            sender = stringResource(R.string.settings_chat_display_preview_sender),
+            message = stringResource(R.string.settings_chat_display_preview_message),
+            isPrimarySample = true,
+        ),
+        ChatColorPreviewLine(
+            source = ChatColorSource.OBJECTS,
+            sender = stringResource(R.string.settings_chat_display_preview_objects_sender),
+            message = stringResource(R.string.settings_chat_display_preview_objects_message),
+        ),
+        ChatColorPreviewLine(
+            source = ChatColorSource.OWNER_SAY,
+            sender = stringResource(R.string.settings_chat_display_preview_owner_say_sender),
+            message = stringResource(R.string.settings_chat_display_preview_owner_say_message),
+        ),
+        ChatColorPreviewLine(
+            source = ChatColorSource.SYSTEM,
+            sender = stringResource(R.string.settings_chat_display_preview_system_sender),
+            message = stringResource(R.string.settings_chat_display_preview_system_message),
+        ),
+    )
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_chat_display_preview"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_chat_display_preview_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            for (line in previewLines) {
+                val resolvedBodyColor = resolveContrastSafeChatTextColor(
+                    colorArgb = chatTextColors[line.source],
+                    surface = cs.surfaceContainer,
+                    highContrast = highContrast,
+                ) ?: cs.onSurface
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = line.sender,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (previewTime != null) {
+                            Text(
+                                text = "· $previewTime",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                                modifier = if (line.isPrimarySample) {
+                                    Modifier.testTag("settings_chat_display_preview_timestamp")
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        text = line.message,
+                        style = MaterialTheme.typography.bodyMedium.scaledBy(chatFontSize),
+                        color = resolvedBodyColor,
+                        modifier = Modifier.testTag(
+                            if (line.isPrimarySample) {
+                                "settings_chat_display_preview_message"
+                            } else {
+                                "settings_chat_display_preview_message_${line.source.storageKey}"
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}

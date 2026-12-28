@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
@@ -14,21 +16,28 @@ if _TOOLS_CI_DIR not in sys.path:
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
+    CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
     ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
+    STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
+    find_creative_studio_sheet_spec_usage_violations,
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
+    find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
@@ -43,11 +52,56 @@ from check_kotlin_source_invariants import (
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
+    should_enable_strict_manifest_checks,
 )
 
 
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
+    def test_branded_loader_migration_preserves_wrapper_and_secondary_contracts(self) -> None:
+        prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+        wrapper = prefix + "components/ThemedControls.kt"
+        sources = {
+            wrapper: (
+                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
+                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
+            ),
+            prefix + "InfoScreens.kt": "LinkpointLoadingState(",
+            prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
+            prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
+            prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
+            prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
+            prefix + "ErrorRecoveryComponents.kt": (
+                "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
+                "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
+            ),
+        }
+        self.assertEqual([], find_branded_loading_state_violations(sources))
+
+        variants = [
+            (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
+            (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
+            (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
+            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
+            (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
+        ]
+        for path, replacement in variants:
+            with self.subTest(path=path, replacement=replacement):
+                changed = dict(sources)
+                changed[path] = replacement
+                self.assertTrue(find_branded_loading_state_violations(changed))
+        missing = dict(sources)
+        del missing[wrapper]
+        self.assertTrue(find_branded_loading_state_violations(missing))
+
+    def test_branded_loader_raw_call_is_rejected_in_sparse_fixture(self) -> None:
+        path = UI_KOTLIN_REL_PATH.as_posix() + "/Synthetic.kt"
+        self.assertTrue(find_branded_loading_state_violations({path: "CircularProgressIndicator()"}))
+        self.assertEqual([], find_branded_loading_state_violations({path: "LinkpointLoadingState()"}))
+
     # --- Invariant 1: Raw Compose Dialog ---
 
     def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:
@@ -578,6 +632,57 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             violations, _, _ = check_repo(root)
             self.assertEqual(len(violations), 1)
             self.assertIn("stale collectAsState allowlist entry", violations[0])
+
+    def test_check_repo_rejects_collect_as_state_in_test_sources_while_ignoring_string_literals(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            test_dir = root / "app/src/test/kotlin/app/linkpoint/viewer/ui"
+            test_dir.mkdir(parents=True)
+            android_test_dir = root / "app/src/androidTest/kotlin/app/linkpoint/viewer/ui"
+            android_test_dir.mkdir(parents=True)
+
+            (test_dir / "GoodTest.kt").write_text(
+                "fun goodTest(f: StateFlow<Int>, src: String) {\n"
+                "    val a by f.collectAsStateWithLifecycle()\n"
+                '    val ok = !src.contains(".collectAsState()")\n'
+                "    // f.collectAsState() in comment\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (test_dir / "BadUnitTest.kt").write_text(
+                "fun badUnitTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (android_test_dir / "BadAndroidTest.kt").write_text(
+                "fun badAndroidTest(f: StateFlow<Int>) {\n"
+                "    val a by f.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(
+                any(
+                    "app/src/test/kotlin/app/linkpoint/viewer/ui/BadUnitTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "app/src/androidTest/kotlin/app/linkpoint/viewer/ui/BadAndroidTest.kt:2:" in v
+                    and "collectAsStateWithLifecycle()" in v
+                    for v in violations
+                )
+            )
+            self.assertFalse(any("GoodTest.kt" in v for v in violations))
 
     # --- Invariant 11: ThemedBottomSheet explicit archetype ---
 
@@ -1283,6 +1388,12 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "app/linkpoint/viewer/audio",
                 "app.linkpoint.viewer.audio",
             ),
+            (
+                "viewer-host",
+                VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+                "app/linkpoint/viewer",
+                "app.linkpoint.viewer",
+            ),
         )
         for module_name, rel_root, pkg_dir, pkg_name in module_cases:
             with self.subTest(module=module_name):
@@ -1644,8 +1755,11 @@ fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
         particle_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt"
         )
-        scene_sync_rel = (
-            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt"
+        scene_sync_frame_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt"
+        )
+        scene_sync_objects_rel = (
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt"
         )
         env_rel = (
             "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt"
@@ -1660,12 +1774,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = effectiveDrawDistanceMeters(),
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = effectiveDrawDistanceMeters(),
     )
@@ -1700,12 +1818,16 @@ fun stepParticles(dt: Float) {
     )
 }
 """,
-            scene_sync_rel: """
+            scene_sync_frame_rel: """
 fun sync() {
     gizmoController.updateFrame(
         nearPlane = CAMERA_NEAR,
         farPlane = drawDistanceMeters,
     )
+}
+""",
+            scene_sync_objects_rel: """
+fun syncPreload() {
     predictivePreloadCoordinator.scheduleAsync(
         drawDistanceMeters = drawDistanceMeters,
     )
@@ -1735,6 +1857,1812 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertTrue(any("predictivePreloadCoordinator.run" in v for v in violations))
         self.assertTrue(any("FilamentRenderPolicy.resolveViewFog" in v for v in violations))
         self.assertTrue(any("FilamentRenderPolicy.resolveAerialFog" in v for v in violations))
+
+    # --- Invariant 18: CREATIVE_STUDIO sheet LocalAdaptiveSheetSpec / allowlist ---
+
+    def test_creative_studio_sheet_rejects_unallowlisted_single_column_sheet(self) -> None:
+        sources = {
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PickerSheet.kt": (
+                "fun PickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        Text(\"Single column picker\")\n"
+                "    }\n"
+                "}\n"
+            ),
+        }
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset(),
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("PickerSheet.kt:2:", violations[0])
+        self.assertIn("LocalAdaptiveSheetSpec.current", violations[0])
+
+    def test_creative_studio_sheet_allows_spec_readers_and_explicit_allowlist_and_rejects_stale(
+        self,
+    ) -> None:
+        spec_reader = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveStudioSheet.kt"
+        allowlisted_studio = "app/src/main/kotlin/app/linkpoint/viewer/ui/AllowlistedStudioSheet.kt"
+        stale_entry = "app/src/main/kotlin/app/linkpoint/viewer/ui/ReclassifiedPickerSheet.kt"
+        sources = {
+            spec_reader: (
+                "fun AdaptiveStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {\n"
+                "        val spec = LocalAdaptiveSheetSpec.current\n"
+                "    }\n"
+                "}\n"
+            ),
+            allowlisted_studio: (
+                "fun AllowlistedStudioSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+            stale_entry: (
+                "fun ReclassifiedPickerSheet() {\n"
+                "    ThemedBottomSheet(\n"
+                "        onDismissRequest = {},\n"
+                "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+                "    ) {}\n"
+                "}\n"
+            ),
+        }
+        self.assertEqual(
+            find_creative_studio_sheet_spec_usage_violations(
+                sources,
+                allowlist=frozenset({allowlisted_studio}),
+            ),
+            [],
+        )
+        stale_violations = find_creative_studio_sheet_spec_usage_violations(
+            sources,
+            allowlist=frozenset({allowlisted_studio, spec_reader, stale_entry}),
+        )
+        self.assertEqual(len(stale_violations), 2)
+        self.assertTrue(any(spec_reader in v and "stale" in v for v in stale_violations))
+        self.assertTrue(any(stale_entry in v and "stale" in v for v in stale_violations))
+
+    def test_creative_studio_reads_are_scoped_to_each_sheet_content(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        source = (
+            "fun Unrelated() { val spec = LocalAdaptiveSheetSpec.current }\n"
+            "fun Studio() {\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "        val spec = LocalAdaptiveSheetSpec.current\n"
+            "    }\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+            "        onDismissRequest = { val spec = LocalAdaptiveSheetSpec.current }) {}\n"
+            "}\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset()
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{path}:6:", violations[0])
+        self.assertEqual(
+            find_creative_studio_sheet_spec_usage_violations(
+                {path: source}, allowlist=frozenset({path})
+            ),
+            [],
+        )
+
+    def test_creative_studio_accepts_named_content_and_rejects_deleted_allowlist(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        removed = "app/src/main/kotlin/app/linkpoint/viewer/ui/RemovedStudio.kt"
+        source = (
+            "ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,\n"
+            "    content = { val spec = LocalAdaptiveSheetSpec.current })\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset({removed})
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(removed, violations[0])
+        self.assertIn("stale", violations[0])
+
+    def test_nested_sheet_read_does_not_credit_enclosing_sheet(self) -> None:
+        path = "app/src/main/kotlin/app/linkpoint/viewer/ui/Studio.kt"
+        source = (
+            "ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) {\n"
+            "        val spec = LocalAdaptiveSheetSpec.current\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_creative_studio_sheet_spec_usage_violations(
+            {path: source}, allowlist=frozenset()
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{path}:1:", violations[0])
+
+    def test_real_repo_overlay_archetype_reclassifications_and_allowlist_pass(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        change_thumb = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", change_thumb)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", change_thumb)
+
+        roleplay_ui = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", roleplay_ui)
+        self.assertIn("LocalAdaptiveSheetSpec.current", roleplay_ui)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        routines = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
+        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        shared_media = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", shared_media)
+        self.assertIn("LocalAdaptiveSheetSpec.current", shared_media)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        area_search = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
+        self.assertIn("LocalAdaptiveSheetSpec.current", area_search)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
+
+        link_manager = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", link_manager)
+        self.assertIn("LocalAdaptiveSheetSpec.current", link_manager)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        pose_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
+
+        backup_dialog = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
+
+    # --- Invariant 20: LocalConfiguration.current.screenWidthDp / screenHeightDp ---
+
+    def test_local_config_screen_dimensions_rejected_and_comments_ignored(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    val w = LocalConfiguration.current.screenWidthDp\n"
+            "    val h = LocalConfiguration.current.screenHeightDp\n"
+            "    val windowClass = currentLinkpointWindowClass()\n"
+            "    // LocalConfiguration.current.screenWidthDp\n"
+            '    val doc = "LocalConfiguration.current.screenWidthDp"\n'
+            "}\n"
+        )
+        violations = find_local_config_screen_dimension_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:3:", violations[0])
+        self.assertIn("SampleScreen.kt:4:", violations[1])
+
+    def test_compose_stability_enforces_viewer_host_models_and_excludes_arrays(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vh_dir = root / VIEWER_HOST_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer"
+            vh_dir.mkdir(parents=True)
+            (vh_dir / "ViewerHostModels.kt").write_text(
+                "package app.linkpoint.viewer\n"
+                "data class DisconnectNotice(val message: String)\n"
+                "sealed interface CacheOperationState {\n"
+                "    data object Idle : CacheOperationState\n"
+                "}\n"
+                "data class McpUiCaptureResult(val pngBytes: ByteArray)\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "ViewerHostPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.CacheOperationState\n"
+                "import app.linkpoint.viewer.DisconnectNotice\n"
+                "import app.linkpoint.viewer.McpUiCaptureResult\n"
+                "@Composable\n"
+                "fun ViewerHostPanel(\n"
+                "    notice: DisconnectNotice,\n"
+                "    cacheState: CacheOperationState,\n"
+                "    capture: McpUiCaptureResult?,\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2, msg="\n".join(violations))
+            self.assertTrue(
+                any(
+                    "missing sealed subtype wildcard 'app.linkpoint.viewer.CacheOperationState.*'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-host model 'app.linkpoint.viewer.DisconnectNotice'"
+                    in v
+                    for v in violations
+                )
+            )
+
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n"
+                "app.linkpoint.viewer.CacheOperationState.*\n"
+                "app.linkpoint.viewer.DisconnectNotice\n",
+                encoding="utf-8",
+            )
+            violations_after, _, _ = check_repo(root)
+            self.assertEqual(violations_after, [])
+
+    def test_settings_gradle_non_compose_android_library_modules_are_registered(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        raw_settings = (repo_root / "settings.gradle.kts").read_text(encoding="utf-8")
+        masked_settings = mask_kotlin_strings_and_comments(raw_settings)
+
+        included_modules: list[str] = []
+        for raw_line, masked_line in zip(raw_settings.splitlines(), masked_settings.splitlines()):
+            if "include(" not in masked_line:
+                continue
+            for match in re.finditer(r'include\(\s*"(:[^"]+)"\s*\)', raw_line):
+                included_modules.append(match.group(1))
+
+        self.assertIn(":viewer-host", included_modules)
+
+        non_library_modules = {":app", ":wear", ":mockgrid", ":macrobenchmark"}
+        expected_android_libs: dict[str, Path] = {}
+        pure_jvm_modules: set[str] = set()
+
+        for module_name in included_modules:
+            if module_name in non_library_modules:
+                continue
+            module_dir_name = module_name.lstrip(":").replace(":", "/")
+            build_file = repo_root / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            is_android_library = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
+                    build_masked,
+                )
+            )
+            is_kotlin_jvm = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.jvm|org\.jetbrains\.kotlin\.jvm)\b",
+                    build_masked,
+                )
+            )
+            uses_compose = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+                    r"|\bcompose\s*=\s*true\b",
+                    build_masked,
+                )
+            )
+            if is_android_library and not uses_compose:
+                expected_android_libs[module_name] = kotlin_src_rel
+            elif is_kotlin_jvm:
+                pure_jvm_modules.add(module_name)
+
+        registered_paths = set(NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS)
+        registered_stability = dict(STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS)
+
+        missing_paths = sorted(
+            mod for mod, rel in expected_android_libs.items() if rel not in registered_paths
+        )
+        missing_stability = sorted(set(expected_android_libs) - set(registered_stability))
+
+        self.assertEqual(
+            missing_paths,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS: {missing_paths}"
+            ),
+        )
+        self.assertEqual(
+            missing_stability,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS: {missing_stability}"
+            ),
+        )
+        for module_name, expected_rel_path in expected_android_libs.items():
+            self.assertEqual(registered_stability[module_name], expected_rel_path)
+
+        # Pure kotlin.jvm modules (:wear-contract, :core) and non-library modules
+        # (:app, :wear, :mockgrid, :macrobenchmark) must not be added to these tuples.
+        for excluded_module in pure_jvm_modules | non_library_modules:
+            self.assertNotIn(excluded_module, registered_stability)
+            excluded_rel = Path(excluded_module.lstrip(":").replace(":", "/")) / "src/main/kotlin"
+            self.assertNotIn(excluded_rel, registered_paths)
+
+
+class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
+    """Positive & negative synthetic self-tests for promoted UI semantic token rules."""
+
+    def test_hardcoded_color_literals_and_inline_exemption(self) -> None:
+        from ui_semantic_token_invariants import find_hardcoded_color_violations
+
+        bad = (
+            "val a = Color.White\n"
+            "val b = Color.Black\n"
+            "val c = Color(0xFF123456)\n"
+            "// Color.White in comment\n"
+            'val s = "Color.Black in string"\n'
+            "val exempt = Color(0xFFABCDEF) // guardrail-allow-hardcoded-color: chart swatch\n"
+        )
+        hits = find_hardcoded_color_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 3)
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:2:", hits[1])
+        self.assertIn("Sample.kt:3:", hits[2])
+
+        # Exempt file is skipped when rel_ui matches exempt_files
+        self.assertEqual(
+            find_hardcoded_color_violations(
+                bad, "Sample.kt", exempt_files=frozenset({"logo/LinkpointLogo.kt"}), rel_ui="logo/LinkpointLogo.kt"
+            ),
+            [],
+        )
+
+    def test_unconditional_rounded_corner_shape_dp(self) -> None:
+        from ui_semantic_token_invariants import find_unconditional_rounded_corner_shape_dp_violations
+
+        bad = (
+            "val s1 = RoundedCornerShape(12.dp)\n"
+            "val s2 = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)\n"
+            "val ok = RoundedCornerShape(layout.cornerMedium)\n"
+            "// RoundedCornerShape(4.dp)\n"
+        )
+        hits = find_unconditional_rounded_corner_shape_dp_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 2)
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:2:", hits[1])
+
+    def test_themed_button_material_small_shape_override(self) -> None:
+        from ui_semantic_token_invariants import find_themed_button_material_small_shape_violations
+
+        bad = "ThemedButton(onClick = {}, shape = MaterialTheme.shapes.small) { Text(\"Go\") }\n"
+        ok = "ThemedButton(onClick = {}) { Text(\"Go\") }\n"
+        self.assertEqual(len(find_themed_button_material_small_shape_violations(bad, "Sample.kt")), 1)
+        self.assertEqual(find_themed_button_material_small_shape_violations(ok, "Sample.kt"), [])
+
+    def test_corner_large_clamp_and_percent_shape(self) -> None:
+        from ui_semantic_token_invariants import find_corner_large_clamp_and_percent_shape_violations
+
+        bad = (
+            "val r = layout.cornerLarge.coerceAtLeast(12.dp)\n"
+            "val s1 = RoundedCornerShape(50)\n"
+            "val s2 = RoundedCornerShape(percent = 50)\n"
+            "val ok = RoundedCornerShape(layout.cornerSmall)\n"
+        )
+        hits = find_corner_large_clamp_and_percent_shape_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 3)
+
+    def test_unshaped_modals_and_function_circle_shape(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_function_circle_shape_violations,
+            find_unshaped_modal_violations,
+        )
+
+        bad_modal = (
+            "AlertDialog(onDismissRequest = {}, confirmButton = {})\n"
+            "ModalBottomSheet(onDismissRequest = {}, shape = look.panelShape) {}\n"
+        )
+        hits = find_unshaped_modal_violations(bad_modal, "Modal.kt")
+        self.assertEqual(len(hits), 1)
+        self.assertIn("AlertDialog", hits[0])
+
+        fn_src = (
+            "@Composable\n"
+            "fun ThemedIconButton() {\n"
+            "    Box(modifier = Modifier.clip(CircleShape))\n"
+            "}\n"
+        )
+        fn_hits = find_function_circle_shape_violations(
+            fn_src, "components/ThemedControls.kt", ("fun ThemedIconButton(",), require_functions=True
+        )
+        self.assertEqual(len(fn_hits), 1)
+        self.assertIn("CircleShape", fn_hits[0])
+
+    def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_border_stroke_violations,
+            find_raw_divider_violations,
+            find_raw_dropdown_menu_violations,
+            find_raw_material3_control_violations,
+            find_raw_modifier_border_violations,
+            find_raw_snackbar_host_violations,
+            find_raw_surface_violations,
+        )
+
+        self.assertEqual(len(find_raw_material3_control_violations("Button(onClick = {}) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_material3_control_violations("ThemedButton(onClick = {}) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_dropdown_menu_violations("DropdownMenu(expanded = true) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_dropdown_menu_violations("ThemedDropdownMenu(expanded = true) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_snackbar_host_violations("SnackbarHost(hostState = s)\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_snackbar_host_violations("LinkpointSnackbarHost(hostState = s)\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_surface_violations("Surface(modifier = Modifier) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_surface_violations("ThemedSurface(modifier = Modifier) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_border_stroke_violations("val b = BorderStroke(1.dp, cs.outline)\n", "Screen.kt")), 1)
+        self.assertEqual(
+            len(find_raw_modifier_border_violations("Modifier.border(1.dp, cs.outline, shape)\n", "Screen.kt")), 1
+        )
+        self.assertEqual(
+            find_raw_modifier_border_violations("Modifier.border(look.controlBorder, shape)\n", "Screen.kt"), []
+        )
+        self.assertEqual(len(find_raw_divider_violations("HorizontalDivider()\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_divider_violations("ThemedHorizontalDivider()\n", "Screen.kt"), [])
+
+    def test_safe_area_insets_and_redundant_sheet_insets(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_safe_area_inset_and_redundant_sheet_inset_violations,
+        )
+
+        bad = (
+            "val m = Modifier.navigationBarsPadding()\n"
+            "ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "    Column(modifier = Modifier.imePadding()) {}\n"
+            "}\n"
+        )
+        hits = find_raw_safe_area_inset_and_redundant_sheet_inset_violations(bad, "Sheet.kt", rel_ui="Sheet.kt")
+        self.assertEqual(len(hits), 2)
+
+    def test_mid_alpha_container_fills_and_sub_floor_hud_fills(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_mid_alpha_container_fill_violations,
+            find_sub_floor_hud_surface_fill_violations,
+        )
+
+        mid_bad = (
+            "val c1 = cs.primaryContainer.copy(alpha = 0.45f)\n"
+            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified\n"
+            "val borderColor = cs.primaryContainer.copy(alpha = 0.5f)\n"
+        )
+        self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=False)), 2)
+        self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=True)), 1)
+
+        hud_bad = (
+            "val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "val h2 = cs.surface.copy(alpha = hudOverlaySurfaceAlpha)\n"
+            "val ok = cs.hudOverlaySurface(look)\n"
+        )
+        self.assertEqual(len(find_sub_floor_hud_surface_fill_violations(hud_bad, "Hud.kt")), 2)
+
+    def test_live_hud_container_alpha_violations(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_live_hud_container_alpha_violations,
+            is_live_hud_overlay_file,
+        )
+
+        self.assertTrue(is_live_hud_overlay_file("WorldHudTopOverlay.kt"))
+        self.assertFalse(is_live_hud_overlay_file("components/WorldHudHelper.kt"))
+
+        bad = (
+            "Box(modifier = Modifier.alpha(0.5f)) {}\n"
+            "Box(modifier = Modifier.alpha(1f)) {}\n"
+        )
+        hits = find_live_hud_container_alpha_violations(bad, "WorldHudTopOverlay.kt")
+        self.assertEqual(len(hits), 1)
+
+    def test_elevation_spacing_padding_and_typography_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_density_adoption_violations,
+            find_hardcoded_font_size_violations,
+            find_hardcoded_monospace_violations,
+            find_literal_spaced_by_violations,
+            find_non_zero_literal_elevation_assignment_violations,
+            find_non_zero_shadow_elevation_literal_violations,
+            find_non_zero_tonal_elevation_literal_violations,
+            find_zero_content_padding_violations,
+        )
+
+        self.assertEqual(len(find_non_zero_shadow_elevation_literal_violations("shadowElevation = 4.dp\n", "S.kt")), 1)
+        self.assertEqual(find_non_zero_shadow_elevation_literal_violations("shadowElevation = 0.dp\n", "S.kt"), [])
+        self.assertEqual(len(find_non_zero_tonal_elevation_literal_violations("tonalElevation = 2.dp\n", "S.kt")), 1)
+        self.assertEqual(len(find_non_zero_literal_elevation_assignment_violations("shadowElevation = 3.dp\n", "S.kt")), 1)
+
+        self.assertEqual(len(find_density_adoption_violations("Row(Arrangement.spacedBy(8.dp)) {}\n", "S.kt")), 1)
+        self.assertEqual(
+            find_density_adoption_violations("val d = densityTokens\nRow(Arrangement.spacedBy(d.listSpacing)) {}\n", "S.kt"),
+            [],
+        )
+        self.assertEqual(len(find_literal_spaced_by_violations("Arrangement.spacedBy(12.dp)\n", "S.kt")), 1)
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(12.dp) // guardrail-allow-literal-spacing: fixed grid\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(len(find_zero_content_padding_violations("contentPadding = PaddingValues(0.dp)\n", "S.kt")), 1)
+        self.assertEqual(
+            find_zero_content_padding_violations(
+                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(len(find_hardcoded_monospace_violations("fontFamily = FontFamily.Monospace\n", "S.kt")), 1)
+        self.assertEqual(len(find_hardcoded_font_size_violations("fontSize = 14.sp\n", "S.kt")), 1)
+        self.assertEqual(
+            find_hardcoded_font_size_violations(
+                "fontSize = 14.sp // guardrail-allow-hardcoded-font-size: badge glyph\n", "S.kt"
+            ),
+            [],
+        )
+
+    def test_lcars_and_font_weight_and_module_isolation_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            find_excessive_font_weight_violations,
+            find_lcars_isolation_import_violations,
+            find_look_resolver_raw_color_black_violations,
+            find_module_lcars_reference_violations,
+        )
+
+        lcars_src = (
+            "when (pack) {\n"
+            "    NavChrome.LCARS_SPLIT_FRAME -> {\n"
+            "        val shape = RoundedCornerShape(999.dp)\n"
+            "        Text(fontWeight = FontWeight.ExtraBold)\n"
+            "    }\n"
+            "}\n"
+        )
+        branch_lines = collect_lcars_branch_lines(lcars_src)
+        self.assertTrue(len(branch_lines) >= 2)
+        self.assertEqual(len(find_excessive_font_weight_violations(branch_lines, "Pack.kt")), 1)
+
+        self.assertEqual(len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookResolver.kt")), 1)
+        self.assertEqual(
+            len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookFloaterChromeResolver.kt")),
+            1,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True)
+            (theme_dir / "LookResolver.kt").write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            (theme_dir / "LookFloaterChromeResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookSurfaceAndBorderResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad2 = Color.Black\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "LookControlAndSegmentResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\nval bad3 = Color.Black\n",
+                encoding="utf-8",
+            )
+            theme_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertEqual(len(theme_violations), 3)
+            self.assertTrue(any("LookFloaterChromeResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookSurfaceAndBorderResolver.kt" in v for v in theme_violations))
+            self.assertTrue(any("LookControlAndSegmentResolver.kt" in v for v in theme_violations))
+        self.assertEqual(
+            len(find_lcars_isolation_import_violations("import app.linkpoint.core.Foo\n", "LcarsPrimitives.kt")), 1
+        )
+        self.assertEqual(
+            find_lcars_isolation_import_violations(
+                "import app.linkpoint.core.ViewerSession\n",
+                "ShellChromePrimitives.kt",
+                allowed_core_imports=frozenset({"app.linkpoint.core.ViewerSession"}),
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(find_module_lcars_reference_violations("val x = \"lcars\"\n// lcars in comment\n", "core/Foo.kt")), 1
+        )
+
+    def test_split_lcars_whole_file_scanning_import_isolation_and_import_line_exclusion(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+            is_dedicated_lcars_ui_file,
+        )
+
+        # Dedicated LCARS UI file classification (case-insensitive, excluding components/LcarsPrimitives.kt)
+        self.assertTrue(is_dedicated_lcars_ui_file("LcarsChromeColors.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("LcarsWorldChromeSizing.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("RootLcarsShell.kt"))
+        self.assertTrue(is_dedicated_lcars_ui_file("components/SublcarsHelper.kt"))
+        self.assertFalse(is_dedicated_lcars_ui_file("components/LcarsPrimitives.kt"))
+        self.assertFalse(is_dedicated_lcars_ui_file("WorldScreen.kt"))
+
+        # Import lines containing LCARS headers must not open a false 12-line branch window
+        import_only_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "import app.linkpoint.viewer.ui.components.LcarsElbowHeader\n"
+            "val normalHelper = RoundedCornerShape(8.dp)\n"
+        )
+        self.assertEqual(collect_lcars_branch_lines(import_only_src), [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            ui_sources = {
+                "LcarsChromeColors.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.core.Foo\n"
+                    "val badShape = RoundedCornerShape(\n"
+                    "    topStart = 12.dp,\n"
+                    "    topEnd = 999.dp,\n"
+                    ")\n"
+                    "val badWeight = FontWeight.ExtraBold\n"
+                ),
+                "LcarsWorldChromeSizing.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.viewer.world.WorldState\n"
+                    "val badGeometry = PaddingValues(12.dp)\n"
+                    "val badSpacing = TextStyle(letterSpacing = 1.5.sp)\n"
+                ),
+                "RootLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import app.linkpoint.core.Session\n"
+                    "fun topLevelHelper() {\n"
+                    "    val elbowPath = drawElbow()\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                ui_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:3:" in v and "RoundedCornerShape(999.dp)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:3:" in v and "inline RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsChromeColors.kt:7:" in v and "fontWeight above" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:3:" in v and "hardcoded LCARS geometry dp literal" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LcarsWorldChromeSizing.kt:4:" in v and "hardcoded LCARS letterSpacing .sp literal" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("RootLcarsShell.kt:2:" in v and "forbidden architecture import" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("RootLcarsShell.kt:4:" in v and "inline LCARS Canvas elbow path" in v for v in violations),
+                violations,
+            )
+
+    def test_look_token_models_color_black_and_multiline_lcars_shape_detection(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            extract_rounded_corner_shape_calls,
+        )
+
+        multiline_sample = (
+            "val s = RoundedCornerShape(\n"
+            "    topStart = 24.dp,\n"
+            "    topEnd = 999.dp,\n"
+            ")\n"
+        )
+        extracted = extract_rounded_corner_shape_calls(multiline_sample)
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0][0], 1)
+        self.assertIn("24.dp", extracted[0][2])
+        self.assertIn("999.dp", extracted[0][2])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "app/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True)
+            # LookTokenModels.kt: Color.Black must fail, LcarsChromeTokens defaults are exempt,
+            # while LCARS branch shape literals outside LcarsChromeTokens still fail.
+            (theme_dir / "LookTokenModels.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "val badBlack = Color.Black\n"
+                "data class LcarsChromeTokens(\n"
+                "    val pillShape: Shape = RoundedCornerShape(999.dp),\n"
+                "    val panelShape: Shape = RoundedCornerShape(\n"
+                "        topStart = 24.dp,\n"
+                "        topEnd = 10.dp,\n"
+                "    ),\n"
+                ") {\n"
+                "    fun helper(cap: Dp) = if (isSweepDesk) RoundedCornerShape(\n"
+                "        topStart = 24.dp,\n"
+                "    ) else RectangleShape\n"
+                "}\n"
+                "fun outsideTokens(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 12.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            # Resolver file: multiline positional/named literals & 999.dp must report opening line;
+            # 0.dp + layout token corners must have zero false positives.
+            (theme_dir / "LookSurfaceAndBorderResolver.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "fun resolveClean(card: CardStyle, layout: LayoutPack) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 0.dp,\n"
+                "        topEnd = layout.cornerMedium,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n"
+                "fun resolveBadNamed(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        topStart = 6.dp,\n"
+                "        topEnd = 999.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n"
+                "fun resolveBadPositional(card: CardStyle) = when (card) {\n"
+                "    CardStyle.CAP -> RoundedCornerShape(\n"
+                "        16.dp,\n"
+                "    )\n"
+                "    else -> RectangleShape\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("LookTokenModels.kt:2:" in v and "raw Color.Black" in v for v in violations),
+                violations,
+            )
+            # LcarsChromeTokens declarations (lines 3-13) must be exempt
+            self.assertFalse(
+                any(
+                    "LookTokenModels.kt:" in v
+                    and any(f":{ln}:" in v for ln in range(3, 14))
+                    for v in violations
+                ),
+                violations,
+            )
+            # Outside LcarsChromeTokens (line 15) must be flagged
+            self.assertTrue(
+                any("LookTokenModels.kt:15:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            # Clean 0.dp + layout token branch (line 3) must not be flagged
+            self.assertFalse(
+                any("LookSurfaceAndBorderResolver.kt:3:" in v for v in violations),
+                violations,
+            )
+            # Multiline named 6.dp + 999.dp (line 10) must report opening line 10
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:10:" in v and "RoundedCornerShape(999.dp)" in v for v in violations),
+                violations,
+            )
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:10:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+            # Multiline positional 16.dp (line 17) must report opening line 17
+            self.assertTrue(
+                any("LookSurfaceAndBorderResolver.kt:17:" in v and "inline literal RoundedCornerShape(...)" in v for v in violations),
+                violations,
+            )
+
+    def test_non_ui_module_lcars_scan_covers_viewer_data_contracts_and_wear_contract(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        manifest = UiTokenExemptionManifest(
+            schema_version=1,
+            inline_exemption_markers={},
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            docked_sheet_and_canonical_shell_files=(),
+            canonical_theme_registry_files=frozenset(),
+            shell_chrome_allowed_core_imports=frozenset(),
+            motion_tokens_allowed_world_imports=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+            pip_boy_audited_shared_files=frozenset(),
+            raw_disabled_modifier_alpha_exempt_files=frozenset(),
+            self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            tracked_live_regression_budgets={},
+        )
+
+        non_ui_module_files = (
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/SampleData.kt",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/contracts/SampleContract.kt",
+            "wear-contract/src/main/kotlin/app/linkpoint/wear/contract/SampleWearContract.kt",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_path in non_ui_module_files:
+                file_path = root / rel_path
+                file_path.parent.mkdir(parents=True, exist_ok=True)
+                file_path.write_text("package sample\n\n// lcars in comment is allowed\nval theme = \"default\"\n", encoding="utf-8")
+
+            self.assertEqual(
+                check_ui_semantic_token_invariants(root, {}, manifest, strict_manifest_checks=False),
+                [],
+            )
+
+            for rel_path in non_ui_module_files:
+                (root / rel_path).write_text("package sample\n\nval pack = \"lcars\"\n", encoding="utf-8")
+
+            violations = check_ui_semantic_token_invariants(root, {}, manifest, strict_manifest_checks=False)
+            self.assertEqual(len(violations), len(non_ui_module_files))
+            for rel_path in non_ui_module_files:
+                self.assertTrue(
+                    any(v.startswith(f"{rel_path}:3: LCARS reference in non-UI module ") for v in violations),
+                    f"Expected non-UI LCARS violation for {rel_path}, got: {violations}",
+                )
+
+    def test_adaptive_layout_font_scale_nav_chrome_borders_pipboy_and_modal_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_fixed_chunked_two_grid_violations,
+            find_fixed_height_modifier_violations,
+            find_fixed_size_text_container_violations,
+            find_low_alpha_outline_variant_border_violations,
+            find_low_alpha_semantic_border_violations,
+            find_non_exhaustive_nav_chrome_when_violations,
+            find_raw_font_scale_violations,
+            find_root_panel_surface_override_violations,
+            find_themed_button_on_container_low_alpha_text_violations,
+            find_unclamped_pipboy_low_alpha_strokes,
+            find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
+            find_viewport_overlay_violations,
+        )
+
+        self.assertEqual(len(find_fixed_height_modifier_violations("Modifier.height(48.dp)\n", "DesktopChrome.kt")), 1)
+        self.assertEqual(find_fixed_height_modifier_violations("Modifier.height(1.dp)\n", "DesktopChrome.kt"), [])
+        self.assertEqual(
+            len(find_fixed_size_text_container_violations("Box(modifier = Modifier.size(32.dp)) { Text(\"A\") }\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(len(find_raw_font_scale_violations("val fs = LocalDensity.current.fontScale\n", "S.kt")), 1)
+        self.assertEqual(
+            len(
+                find_non_exhaustive_nav_chrome_when_violations(
+                    "when (chrome) {\n    NavChrome.LCARS -> 1\n    else -> 2\n}\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_viewport_overlay_violations(
+                    "Box {}\n",
+                    "LookCompareOverlay.kt",
+                    rel_ui="LookCompareOverlay.kt",
+                    guarded_overlays=("LookCompareOverlay.kt",),
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(find_low_alpha_outline_variant_border_violations("border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(find_low_alpha_semantic_border_violations("border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f))\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "val borderColor = cs.primary.copy(alpha = 0.2f)\n",
+                    "PipBoyHud.kt",
+                    rel_ui="PipBoyHud.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_root_panel_surface_override_violations(
+                    "ThemedSurface(role = ThemedSurfaceRole.PANEL, shape = look.cardShape) {}\n",
+                    "WardrobeHygieneDrawer.kt",
+                    require_panel_role=True,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_themed_button_on_container_low_alpha_text_violations(
+                    "ThemedButton(onClick = {}) {\n    Text(\"x\", color = cs.onPrimaryContainer.copy(alpha = 0.6f))\n}\n",
+                    "S.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations(
+                    "ThemedDialog(scrollableBody = false) {\n"
+                    "    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) { item { Text(\"a\") } }\n"
+                    "    ThemedButton(onClick = {}) {}\n"
+                    "}\n",
+                    "S.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(len(find_fixed_chunked_two_grid_violations("items.chunked(2).forEach {}\n", "S.kt")), 1)
+
+    def test_studio_and_cast_regression_patterns_rejected_by_check_repo(self) -> None:
+        """Introducing patterns from CastControls/TerrainSculptStudio/MaterialEditorDialog/SwatchTray fails check_repo."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "NewStudioPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "@Composable\n"
+                "fun NewStudioPanel() {\n"
+                "    Surface(border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))) {\n"
+                "        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {\n"
+                "            HorizontalDivider()\n"
+                "        }\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertGreaterEqual(len(violations), 4)
+            self.assertTrue(any("raw Surface(" in v for v in violations))
+            self.assertTrue(any("raw BorderStroke(" in v for v in violations))
+            self.assertTrue(any("Arrangement.spacedBy" in v for v in violations))
+            self.assertTrue(any("HorizontalDivider" in v for v in violations))
+
+    def test_tracked_live_regression_budget_ratchet_behavior(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        def _minimal_manifest(budgets: dict[str, int]) -> UiTokenExemptionManifest:
+            return UiTokenExemptionManifest(
+                schema_version=1,
+                inline_exemption_markers={},
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                tracked_live_regression_budgets=budgets,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/TrackedScreen.kt"
+            src_one = "fun Tracked() {\n    Surface() {}\n}\n"
+            src_two = "fun Tracked() {\n    Surface() {}\n    Surface() {}\n}\n"
+
+            # Exact match suppresses pre-existing tracked debt
+            m_exact = _minimal_manifest({rel: 1})
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root, {"TrackedScreen.kt": src_one}, m_exact, strict_manifest_checks=False
+                ),
+                [],
+            )
+
+            # Growth fails immediately with summary + violations
+            growth = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_two}, m_exact, strict_manifest_checks=False
+            )
+            self.assertTrue(any("budget exceeded (1 -> 2)" in v for v in growth))
+
+            # Stale budget (actual < expected) fails when strict_manifest_checks=True
+            m_stale = _minimal_manifest({rel: 2})
+            stale = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_one}, m_stale, strict_manifest_checks=True
+            )
+            self.assertTrue(any("stale tracked_live_regression_budgets entry" in v for v in stale))
+
+            # Unlisted file is strictly zero-allowlist
+            unlisted = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_one, "OtherScreen.kt": src_one}, m_exact, strict_manifest_checks=False
+            )
+            self.assertEqual(len(unlisted), 1)
+            self.assertIn("OtherScreen.kt:2:", unlisted[0])
+
+    def test_repo_manifest_is_valid_and_all_listed_files_exist(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_KOTLIN_REL_PATH,
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            load_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
+        self.assertEqual(errors, [])
+        self.assertEqual(manifest.schema_version, 1)
+        for rel_path in manifest.tracked_live_regression_budgets:
+            self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
+        for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
+            self.assertTrue((repo_root / UI_KOTLIN_REL_PATH / rel_ui).is_file(), f"Missing UI file: {rel_ui}")
+
+    def test_trailing_inline_action_row_in_non_scrollable_modal_guardrail(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_trailing_inline_action_row_in_non_scrollable_modal_violations,
+        )
+
+        sample = "\n".join(
+            [
+                "@Composable",
+                "fun SampleModals() {",
+                '    ThemedDialog(title = "InlineDialogFooter", onDismissRequest = {}, scrollableBody = false) {',
+                "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {",
+                '            Text("Body")',
+                "        }",
+                "        ThemedFlowActionRow(horizontalArrangement = Arrangement.End) {",
+                '            ThemedButton(onClick = {}) { Text("Cancel") }',
+                "        }",
+                "    }",
+                '    ThemedBottomSheet(onDismissRequest = {}, title = "InlineSheetFooter", scrollableBody = false) {',
+                "        Column(modifier = Modifier.fillMaxWidth()) {",
+                "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+                '                item { Text("Item") }',
+                "            }",
+                "            Row(modifier = Modifier.fillMaxWidth()) {",
+                '                ThemedButton(onClick = {}) { Text("Apply") }',
+                "            }",
+                "        }",
+                "    }",
+                "    ThemedDialog(",
+                '        title = "SafePinnedFooter",',
+                "        onDismissRequest = {},",
+                "        scrollableBody = false,",
+                '        confirmButton = { ThemedButton(onClick = {}) { Text("Done") } },',
+                "    ) {",
+                "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {",
+                '            Text("Body")',
+                "        }",
+                "    }",
+                "    ThemedBottomSheet(",
+                "        onDismissRequest = {},",
+                '        paneTitleText = "SafePinnedSheetFooter",',
+                "        scrollableBody = false,",
+                '        footer = { Row { ThemedButton(onClick = {}) { Text("Close") } } },',
+                "    ) {",
+                "        Column(modifier = Modifier.fillMaxWidth()) {",
+                "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+                '                item { Text("Item") }',
+                "            }",
+                "        }",
+                "    }",
+                '    ThemedDialog(title = "ScrollableOuter", onDismissRequest = {}, scrollableBody = true) {',
+                "        Row(modifier = Modifier.fillMaxWidth()) {",
+                '            ThemedButton(onClick = {}) { Text("Trailing") }',
+                "        }",
+                "    }",
+                "}",
+            ]
+        )
+        violations = find_trailing_inline_action_row_in_non_scrollable_modal_violations(
+            sample,
+            "SampleModals.kt",
+        )
+        self.assertEqual(
+            violations,
+            [
+                "SampleModals.kt:7: trailing inline ThemedFlowActionRow action row containing ThemedButton inside ThemedDialog(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+                "SampleModals.kt:16: trailing inline Row action row containing ThemedButton inside ThemedBottomSheet(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+            ],
+        )
+
+    def test_promoted_zero_allowlist_corner_radius_and_fixed_width_checks(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_fixed_width_container_violations,
+            find_literal_corner_radius_violations,
+        )
+
+        corner_src = "\n".join(
+            [
+                "val ok = CornerRadius(cornerRad, cornerRad)",
+                "// CornerRadius(6.dp.toPx(), 6.dp.toPx())",
+                "* CornerRadius(4.dp.toPx(), 4.dp.toPx())",
+                "/* CornerRadius(3.dp.toPx(), 3.dp.toPx()) */",
+                "val bad = CornerRadius(6.dp.toPx(), 6.dp.toPx())",
+            ]
+        )
+        corner_hits = find_literal_corner_radius_violations(corner_src, "CanvasOverlay.kt")
+        self.assertEqual(len(corner_hits), 1)
+        self.assertIn("CanvasOverlay.kt:5:", corner_hits[0])
+
+        width_src = "\n".join(
+            [
+                "Modifier.width(48.dp)",
+                "Modifier.widthIn(min = 136.dp, max = 240.dp)",
+                "// Modifier.width(180.dp)",
+                "Modifier.width(136.dp)",
+            ]
+        )
+        width_hits = find_fixed_width_container_violations(width_src, "SampleCard.kt")
+        self.assertEqual(len(width_hits), 1)
+        self.assertIn("SampleCard.kt:4:", width_hits[0])
+
+    def test_promoted_ratcheted_spacing_and_layout_checks_and_zero_slack(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiRatchetedTokenAllowlists,
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+            find_ad_hoc_max_width_breakpoint_violations,
+            find_fixed_height_container_violations,
+            find_literal_content_padding_violations,
+            find_literal_padding_violations,
+            find_literal_spacer_violations,
+            find_unguarded_draw_round_rect_violations,
+        )
+
+        # Literal padding, contentPadding, and Spacer (including MIME "*/*" string literal resilience)
+        spacing_src = "\n".join(
+            [
+                'val mime = "*/*"',
+                "Box(Modifier.padding(12.dp)) {}",
+                "Box(Modifier.padding(8.dp)) {} // guardrail-allow-literal-padding: optical offset",
+                "Box(Modifier.padding(2.dp)) {}",
+                "ThemedButton(contentPadding = PaddingValues(8.dp)) {}",
+                "Spacer(Modifier.height(12.dp))",
+            ]
+        )
+        self.assertEqual(len(find_literal_padding_violations(spacing_src, "Sample.kt")), 1)
+        self.assertEqual(len(find_literal_content_padding_violations(spacing_src, "Sample.kt")), 1)
+        self.assertEqual(len(find_literal_spacer_violations(spacing_src, "Sample.kt")), 1)
+
+        # drawRoundRect chamfer guard
+        drr_src = "\n".join(
+            [
+                "Canvas(Modifier) {",
+                "    drawRoundRect(color = cs.primary)",
+                "    when (style) {",
+                "        HudOverlayCornerStyle.CHAMFER -> drawPath(p, cs.primary)",
+                "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = cs.secondary)",
+                "    }",
+                "}",
+            ]
+        )
+        drr_hits = find_unguarded_draw_round_rect_violations(drr_src, "Card.kt")
+        self.assertEqual(len(drr_hits), 1)
+        self.assertIn("Card.kt:2:", drr_hits[0])
+
+        # ad-hoc maxWidth breakpoint & fixed height
+        layout_src = "\n".join(
+            [
+                "if (maxWidth >= 360.dp) {}",
+                "if (maxWidth > 0.dp) {}",
+                "Modifier.height(48.dp)",
+                "Modifier.height(24.dp)",
+            ]
+        )
+        self.assertEqual(
+            len(find_ad_hoc_max_width_breakpoint_violations(layout_src, "Panel.kt", rel_ui="Panel.kt")),
+            1,
+        )
+        self.assertEqual(
+            find_ad_hoc_max_width_breakpoint_violations(layout_src, "WindowPosture.kt", rel_ui="WindowPosture.kt"),
+            [],
+        )
+        self.assertEqual(len(find_fixed_height_container_violations(layout_src, "Panel.kt")), 1)
+
+        # ad-hoc maxHeight breakpoint & raw LocalWindowInfo.current.containerSize dp breakpoint
+        from ui_semantic_token_invariants import (
+            default_ui_token_exemption_manifest,
+            find_ad_hoc_max_height_breakpoint_violations,
+            find_raw_window_container_size_breakpoint_violations,
+        )
+
+        max_height_src = "\n".join(
+            [
+                "if (maxHeight < 480.dp) {}",
+                "if (maxHeight > 0.dp) {}",
+                "// if (maxHeight < 360.dp) {}",
+            ]
+        )
+        self.assertEqual(
+            len(find_ad_hoc_max_height_breakpoint_violations(max_height_src, "Sheet.kt", rel_ui="Sheet.kt")),
+            1,
+        )
+        self.assertEqual(
+            find_ad_hoc_max_height_breakpoint_violations(
+                max_height_src, "WindowPosture.kt", rel_ui="WindowPosture.kt"
+            ),
+            [],
+        )
+
+        exempt_cs_files = default_ui_token_exemption_manifest().window_container_size_breakpoint_exempt_files
+        container_size_bad_src = "\n".join(
+            [
+                "val density = LocalDensity.current",
+                "val windowWidthDp = with(density) {",
+                "    LocalWindowInfo.current.containerSize.width.toDp()",
+                "}",
+                "val isWide = windowWidthDp >= 600.dp",
+                "val directWide = with(density) { LocalWindowInfo.current.containerSize.width.toDp() >= 840.dp }",
+                "val positiveGuard = windowWidthDp > 0.dp",
+                "// if (windowWidthDp >= 600.dp) {}",
+            ]
+        )
+        self.assertEqual(
+            len(
+                find_raw_window_container_size_breakpoint_violations(
+                    container_size_bad_src,
+                    "Banner.kt",
+                    rel_ui="Banner.kt",
+                    exempt_files=exempt_cs_files,
+                )
+            ),
+            2,
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                container_size_bad_src,
+                "components/ThemedDialog.kt",
+                rel_ui="components/ThemedDialog.kt",
+                exempt_files=exempt_cs_files,
+            ),
+            [],
+        )
+        container_size_safe_src = "\n".join(
+            [
+                "val containerSize = LocalWindowInfo.current.containerSize",
+                "val windowWidthDp = with(density) { containerSize.width.toDp() }",
+                "val windowHeightDp = with(density) { containerSize.height.toDp() }",
+                "val bounds = resolveTabletModalBounds(windowWidthDp, windowHeightDp)",
+            ]
+        )
+        self.assertEqual(
+            find_raw_window_container_size_breakpoint_violations(
+                container_size_safe_src,
+                "DialogHost.kt",
+                rel_ui="DialogHost.kt",
+                exempt_files=exempt_cs_files,
+            ),
+            [],
+        )
+
+        # Orchestrator zero-slack enforcement (exact match passes, growth fails, slack fails when strict)
+        minimal_manifest = UiTokenExemptionManifest(
+            schema_version=1,
+            inline_exemption_markers={},
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            docked_sheet_and_canonical_shell_files=(),
+            canonical_theme_registry_files=frozenset(),
+            shell_chrome_allowed_core_imports=frozenset(),
+            motion_tokens_allowed_world_imports=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+            pip_boy_audited_shared_files=frozenset(),
+            raw_disabled_modifier_alpha_exempt_files=frozenset(),
+            self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            tracked_live_regression_budgets={},
+        )
+        one_pad = "fun A() { Box(Modifier.padding(8.dp)) {} }\n"
+        two_pad = "fun A() { Box(Modifier.padding(8.dp)) {}; Box(Modifier.padding(12.dp)) {} }\n"
+        budget_one = UiRatchetedTokenAllowlists(
+            schema_version=1,
+            legacy_literal_padding_allowlist={"ScreenA.kt": 1},
+            legacy_literal_content_padding_allowlist={},
+            legacy_literal_spacer_allowlist={},
+            draw_round_rect_non_chamfer_allowlist={},
+            legacy_ad_hoc_max_width_breakpoint_allowlist={},
+            legacy_fixed_height_container_allowlist={},
+            legacy_ungated_multi_button_row_allowlist={},
+            inline_spacing_override_allowlist={},
+        )
+        budget_two = UiRatchetedTokenAllowlists(
+            schema_version=1,
+            legacy_literal_padding_allowlist={"ScreenA.kt": 2},
+            legacy_literal_content_padding_allowlist={},
+            legacy_literal_spacer_allowlist={},
+            draw_round_rect_non_chamfer_allowlist={},
+            legacy_ad_hoc_max_width_breakpoint_allowlist={},
+            legacy_fixed_height_container_allowlist={},
+            legacy_ungated_multi_button_row_allowlist={},
+            inline_spacing_override_allowlist={},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": one_pad},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=budget_one,
+                ),
+                [],
+            )
+            growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=budget_one,
+            )
+            self.assertTrue(any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth))
+            slack = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": one_pad},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=budget_two,
+            )
+            self.assertTrue(any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack))
+
+    def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
+        from ui_semantic_token_invariants import find_ungated_multi_button_row_violations
+
+        clamped_src = "\n".join(
+            [
+                "Row(modifier = Modifier.fillMaxWidth()) {",
+                "    ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) {",
+                '        Text("Confirm", maxLines = 1)',
+                "    }",
+                "    ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) {",
+                '        Text("Cancel")',
+                "    }",
+                "}",
+            ]
+        )
+        hr, leg = find_ungated_multi_button_row_violations(clamped_src, "Dialog.kt", rel_ui="Dialog.kt")
+        self.assertEqual(len(hr), 1)
+        self.assertEqual(leg, [])
+
+        legacy_src = "\n".join(
+            [
+                "Row(modifier = Modifier.fillMaxWidth()) {",
+                '    ThemedButton(onClick = {}) { Text("A") }',
+                '    ThemedButton(onClick = {}) { Text("B") }',
+                "}",
+            ]
+        )
+        hr2, leg2 = find_ungated_multi_button_row_violations(legacy_src, "Card.kt", rel_ui="Card.kt")
+        self.assertEqual(hr2, [])
+        self.assertEqual(len(leg2), 1)
+
+        gated_src = "\n".join(
+            [
+                "val isCompact = isCompactActionBarSpace(maxWidth, currentEffectiveFontScale())",
+                "if (!isCompact) {",
+                "    Row(modifier = Modifier.fillMaxWidth()) {",
+                '        ThemedButton(onClick = {}, modifier = Modifier.weight(1f)) { Text("A", maxLines = 1) }',
+                '        ThemedButton(onClick = {}) { Text("B") }',
+                "    }",
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_ungated_multi_button_row_violations(gated_src, "Gated.kt", rel_ui="Gated.kt"),
+            ([], []),
+        )
+
+    def test_inline_spacing_override_marker_budget_enforcement(self) -> None:
+        from ui_semantic_token_invariants import find_inline_spacing_override_markers
+
+        src = "\n".join(
+            [
+                "// guardrail-allow-zero-padding: edge-to-edge canvas",
+                "Box(Modifier.padding(8.dp)) {} // guardrail-allow-literal-padding: optical bezel",
+                "Spacer(Modifier.width(6.dp)) // guardrail-allow-literal-spacer: hardware gap",
+                "// guardrail-allow-hardcoded-color: unrelated marker",
+            ]
+        )
+        hits = find_inline_spacing_override_markers(src, "Screen.kt")
+        self.assertEqual(len(hits), 3)
+
+    def test_repo_ratcheted_allowlists_manifest_is_valid_and_all_files_exist(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_KOTLIN_REL_PATH,
+            UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH,
+            WIDGETS_KOTLIN_REL_PATH,
+            load_ui_ratcheted_token_allowlists,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        allowlists, errors = load_ui_ratcheted_token_allowlists(
+            repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(allowlists.schema_version, 1)
+        for mapping in (
+            allowlists.legacy_literal_padding_allowlist,
+            allowlists.legacy_literal_content_padding_allowlist,
+            allowlists.legacy_literal_spacer_allowlist,
+            allowlists.inline_spacing_override_allowlist,
+        ):
+            for key in mapping:
+                if key.startswith("widgets/"):
+                    target = repo_root / WIDGETS_KOTLIN_REL_PATH / key[len("widgets/") :]
+                else:
+                    target = repo_root / UI_KOTLIN_REL_PATH / key
+                self.assertTrue(target.is_file(), f"Missing ratcheted density file: {key}")
+        for mapping in (
+            allowlists.draw_round_rect_non_chamfer_allowlist,
+            allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
+            allowlists.legacy_fixed_height_container_allowlist,
+            allowlists.legacy_ungated_multi_button_row_allowlist,
+        ):
+            for key in mapping:
+                self.assertTrue(
+                    (repo_root / UI_KOTLIN_REL_PATH / key).is_file(),
+                    f"Missing ratcheted UI file: {key}",
+                )
+
+    def test_check_repo_scans_wear_main_and_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            (root / UI_KOTLIN_REL_PATH / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\nfun CleanScreen() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_main = root / "wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt"
+            wear_main.parent.mkdir(parents=True, exist_ok=True)
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test = root / "wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt"
+            wear_test.parent.mkdir(parents=True, exist_ok=True)
+            wear_test.write_text(
+                "package app.linkpoint.wear\nfun cleanWearTest() = Unit\n",
+                encoding="utf-8",
+            )
+
+            violations, _, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(main_count, 2)
+
+            # Obsolete Build.VERSION_CODES and forbidden collectAsState in wear/src/main/kotlin fail.
+            wear_main.write_text(
+                "package app.linkpoint.wear\n"
+                "import android.os.Build\n"
+                "fun badWear(flow: Any) {\n"
+                "    val legacy = Build.VERSION_CODES.Q\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "Build.VERSION_CODES.Q" in v for v in main_violations),
+                msg=f"Expected Build.VERSION_CODES.Q violation for wear main, got: {main_violations}",
+            )
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "collectAsState" in v for v in main_violations),
+                msg=f"Expected collectAsState violation for wear main, got: {main_violations}",
+            )
+
+            # Restore wear main and introduce forbidden collectAsState in wear/src/test/kotlin.
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test.write_text(
+                "package app.linkpoint.wear\n"
+                "fun badWearTest(flow: Any) {\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            test_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt" in v and "collectAsState" in v for v in test_violations),
+                msg=f"Expected collectAsState violation for wear test, got: {test_violations}",
+            )
+
+    def test_strict_manifest_checks_resolves_live_viewer_theme_and_skips_synthetic_tmp(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            VIEWER_THEME_KOTLIN_REL_PATH,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertTrue(should_enable_strict_manifest_checks(repo_root))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            self.assertFalse(should_enable_strict_manifest_checks(tmp_root))
+
+            (tmp_root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            manifest_src = (repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH).read_text(
+                encoding="utf-8"
+            )
+            manifest_dst = tmp_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+            manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+            manifest_dst.write_text(manifest_src, encoding="utf-8")
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertFalse(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+            look_resolver = tmp_root / VIEWER_THEME_KOTLIN_REL_PATH / "LookResolver.kt"
+            look_resolver.parent.mkdir(parents=True, exist_ok=True)
+            look_resolver.write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            self.assertTrue(should_enable_strict_manifest_checks(tmp_root))
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertTrue(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+    def test_viewer_theme_ui_directory_is_scanned_and_isolated(self) -> None:
+        from ui_semantic_token_invariants import (
+            VIEWER_THEME_UI_KOTLIN_REL_PATH,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            viewer_theme_ui = root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "components"
+            viewer_theme_ui.mkdir(parents=True, exist_ok=True)
+            (root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "ShellChromePrimitivesCore.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.core.ForbiddenCoreType\n"
+                "val ok = 1\n",
+                encoding="utf-8",
+            )
+            (viewer_theme_ui / "SampleSurface.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "fun sample() {\n"
+                "    val b = BorderStroke(1.dp, color)\n"
+                "    val m = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)\n"
+                "    drawRoundRect(color = color, cornerRadius = corner)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(root)
+            self.assertEqual(ui_count, 2)
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitivesCore.kt" in v
+                    and "ForbiddenCoreType" in v
+                    for v in violations
+                ),
+                msg=f"Expected ShellChromePrimitivesCore import isolation violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "BorderStroke" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme BorderStroke violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "literal >= 4.dp .padding" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme literal padding violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "unguarded drawRoundRect" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme unguarded drawRoundRect violation, got: {violations}",
+            )
+
+    def test_lcars_pill_and_checkbox_regexes_match_branches_and_flag_hardcoded_dp(self) -> None:
+        from ui_semantic_token_invariants import (
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        settings_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt"
+        ).read_text(encoding="utf-8")
+        settings_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            settings_lines.issuperset({376, 378, 384}),
+            msg=f"Expected LCARS_PILL_CAP/LcarsPillCap lines in SettingsThemeStyle.kt, got: {sorted(settings_lines)}",
+        )
+
+        palettes_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
+        ).read_text(encoding="utf-8")
+        palettes_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            palettes_lines.issuperset({266, 271, 283}),
+            msg=f"Expected LcarsCheckboxColors/resolveLcarsCheckboxColors lines in SkinNativeControlPalettes.kt, got: {sorted(palettes_lines)}",
+        )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("ControlStyle.LCARS_PILL -> 12.dp")
+        )
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("PresetGroupHeaderIndicator.LCARS_PILL_CAP -> 8.dp")
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            synthetic = {
+                "SampleLcarsPill.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sample(style: Style) {\n"
+                    "    when (style) {\n"
+                    "        Style.LCARS_PILL -> 12.dp\n"
+                    "        Style.LCARS_PILL_CAP -> 8.dp\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
+
+    def test_wear_semantic_token_invariants_reject_raw_colors_bare_theme_and_dp_literals(self) -> None:
+        from ui_semantic_token_invariants import find_wear_semantic_token_violations
+
+        offending = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample() {\n"
+            "    MaterialTheme {\n"
+            "        val c = Color(0xFF4CAF50)\n"
+            "        val pad = 10.dp\n"
+            "        materialScope(context = ctx, deviceConfiguration = params) {\n"
+            "            DimensionBuilders.dp(6f)\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_wear_semantic_token_violations(
+            offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 5, msg=f"Expected 5 Wear violations, got: {violations}")
+
+        clean = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample(palette: WearResolvedPalette) {\n"
+            "    LinkpointWearTheme(paletteKey = palette.paletteKey) {\n"
+            "        val pad = WearSpacingTokens.ListItemSpacing\n"
+            "        materialScope(context = ctx, deviceConfiguration = params, defaultColorScheme = wearProtoLayoutColorScheme(palette)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(clean, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":
