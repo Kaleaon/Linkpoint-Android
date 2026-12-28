@@ -33,8 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -1025,7 +1025,7 @@ class DesktopFloatersComposeRobolectricTest {
         val expectedMoveDx = ((step1.x + step2.x + step3.x) / density).roundToInt()
         val expectedMoveDy = ((step1.y + step2.y + step3.y) / density).roundToInt()
 
-        composeRule.onNodeWithTag("floater_titlebar_rapid").performTouchInput {
+        composeRule.onNodeWithTag("floater_title_rapid").performTouchInput {
             down(center)
             moveBy(step1)
             moveBy(step2)
@@ -2108,9 +2108,9 @@ class DesktopFloatersComposeRobolectricTest {
 
         val density = composeRule.density.density
 
-        // Secondary and tertiary drags on the titlebar must not move the floater.
+        // Secondary and tertiary drags on the title strip must not move the floater.
         for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
-            composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
                 moveTo(center)
                 press(button)
                 moveBy(Offset(24f * density, 16f * density))
@@ -2126,9 +2126,9 @@ class DesktopFloatersComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
         }
 
-        // Secondary and tertiary double-clicks on the titlebar must not toggle shade.
+        // Secondary and tertiary double-clicks on the title strip must not toggle shade.
         for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
-            composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
                 click(center, button)
                 advanceEventTime(50L)
                 click(center, button)
@@ -2138,7 +2138,7 @@ class DesktopFloatersComposeRobolectricTest {
         }
 
         // A secondary click between two primary clicks resets the double-click timer.
-        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+        composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
             click(center, MouseButton.Primary)
             advanceEventTime(40L)
             click(center, MouseButton.Secondary)
@@ -2149,7 +2149,7 @@ class DesktopFloatersComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
 
         // Advance past double-tap timeout before testing primary drag and double-click.
-        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+        composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
             advanceEventTime(1000L)
             moveTo(center)
             press(MouseButton.Primary)
@@ -2163,7 +2163,7 @@ class DesktopFloatersComposeRobolectricTest {
         assertTrue("Primary mouse drag must move yDp", afterPrimaryDrag.yDp > startRect.yDp)
 
         // Primary double-click toggles shade on and off.
-        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+        composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
             advanceEventTime(1000L)
             click(center, MouseButton.Primary)
             advanceEventTime(50L)
@@ -2172,7 +2172,7 @@ class DesktopFloatersComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+        composeRule.onNodeWithTag("floater_title_inventory").performMouseInput {
             advanceEventTime(1000L)
             click(center, MouseButton.Primary)
             advanceEventTime(50L)
@@ -2181,8 +2181,8 @@ class DesktopFloatersComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
 
-        // Touch drag on the titlebar still moves the floater.
-        composeRule.onNodeWithTag("floater_titlebar_inventory").performTouchInput {
+        // Touch drag on the title strip still moves the floater.
+        composeRule.onNodeWithTag("floater_title_inventory").performTouchInput {
             down(center)
             moveBy(Offset(24f * density, 16f * density))
             moveBy(Offset(32f * density, 24f * density))
@@ -2334,6 +2334,361 @@ class DesktopFloatersComposeRobolectricTest {
 
         assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
         assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
+    }
+
+    @Test
+    fun captionButtonPressAndDragCancellationDoesNotMoveFloater() {
+        closeAllCanonicalFloaters()
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 420, heightDp = 260)
+        host.floatLayoutPanel("inventory", startRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val buttonTags = listOf(
+            "floater_inventory_new_window",
+            "floater_geometry_inventory",
+            "floater_shade_inventory",
+            "floater_minimise_inventory",
+            "floater_close_inventory",
+        )
+
+        for (tag in buttonTags) {
+            composeRule.onNodeWithTag(tag).performMouseInput {
+                moveTo(center)
+                press(MouseButton.Primary)
+                moveBy(Offset(40f * density, 28f * density))
+                moveBy(Offset(40f * density, 28f * density))
+                release(MouseButton.Primary)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Primary mouse drag off $tag must not move floater",
+                startRect,
+                host.layoutState.value.panels["inventory"]!!.floatRectDp,
+            )
+            assertTrue(
+                "Primary mouse drag off $tag must not close or minimise floater",
+                host.layoutState.value.panels["inventory"]!!.open,
+            )
+            val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+
+            composeRule.onNodeWithTag(tag).performTouchInput {
+                down(center)
+                moveBy(Offset(40f * density, 28f * density))
+                moveBy(Offset(40f * density, 28f * density))
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "Touch drag off $tag must not move floater",
+                startRect,
+                host.layoutState.value.panels["inventory"]!!.floatRectDp,
+            )
+            assertTrue(
+                "Touch drag off $tag must not close or minimise floater",
+                host.layoutState.value.panels["inventory"]!!.open,
+            )
+            val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        }
+
+        // Open additional inventory windows up to the cap so titleBarExtraAction becomes disabled.
+        repeat(LpLayoutModel.MAX_INVENTORY_FLOATERS) {
+            val _ = host.openNewInventoryWindow()
+        }
+        host.focusLayoutPanel("inventory")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("floater_inventory_new_window").performMouseInput {
+            moveTo(center)
+            press(MouseButton.Primary)
+            moveBy(Offset(40f * density, 28f * density))
+            moveBy(Offset(40f * density, 28f * density))
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Primary mouse drag off disabled titleBarExtraAction must not move floater",
+            startRect,
+            host.layoutState.value.panels["inventory"]!!.floatRectDp,
+        )
+
+        composeRule.onNodeWithTag("floater_inventory_new_window").performTouchInput {
+            down(center)
+            moveBy(Offset(40f * density, 28f * density))
+            moveBy(Offset(40f * density, 28f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Touch drag off disabled titleBarExtraAction must not move floater",
+            startRect,
+            host.layoutState.value.panels["inventory"]!!.floatRectDp,
+        )
+
+        // Pressing and releasing inside a caption button still invokes onClick normally.
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("floater_shade_inventory").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+    }
+
+    @Test
+    fun macAquaTrafficLightPressAndDragCancellationDoesNotMoveFloater() {
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 360, heightDp = 240)
+        var currentRect by mutableStateOf(startRect)
+        var rectChangeCount = 0
+        var closeCount = 0
+        var minimiseCount = 0
+        var shadeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("mac_aqua"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "aqua_cancel",
+                        title = "Aqua Window",
+                        rect = currentRect,
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { updated ->
+                            currentRect = updated
+                            rectChangeCount += 1
+                        },
+                        onToggleShade = { shadeCount += 1 },
+                        onMinimise = { minimiseCount += 1 },
+                        onClose = { closeCount += 1 },
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val trafficLightTags = listOf(
+            "floater_close_aqua_cancel",
+            "floater_minimise_aqua_cancel",
+            "floater_shade_aqua_cancel",
+        )
+
+        for (tag in trafficLightTags) {
+            composeRule.onNodeWithTag(tag).performMouseInput {
+                moveTo(center)
+                press(MouseButton.Primary)
+                moveBy(Offset(40f * density, 28f * density))
+                moveBy(Offset(40f * density, 28f * density))
+                release(MouseButton.Primary)
+            }
+            composeRule.waitForIdle()
+            assertEquals("Primary mouse drag off $tag must not move floater", 0, rectChangeCount)
+            assertEquals("Primary mouse drag off $tag must not close floater", 0, closeCount)
+            assertEquals("Primary mouse drag off $tag must not minimise floater", 0, minimiseCount)
+            assertEquals("Primary mouse drag off $tag must not toggle shade", 0, shadeCount)
+
+            composeRule.onNodeWithTag(tag).performTouchInput {
+                down(center)
+                moveBy(Offset(40f * density, 28f * density))
+                moveBy(Offset(40f * density, 28f * density))
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Touch drag off $tag must not move floater", 0, rectChangeCount)
+            assertEquals("Touch drag off $tag must not close floater", 0, closeCount)
+            assertEquals("Touch drag off $tag must not minimise floater", 0, minimiseCount)
+            assertEquals("Touch drag off $tag must not toggle shade", 0, shadeCount)
+        }
+
+        // Normal click on a traffic light still invokes its action.
+        composeRule.onNodeWithTag("floater_shade_aqua_cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Normal click on Aqua shade traffic light must invoke onToggleShade", 1, shadeCount)
+        assertEquals("Normal click on Aqua shade traffic light must not move floater", 0, rectChangeCount)
+
+        // Dragging the title strip still moves the floater.
+        composeRule.onNodeWithTag("floater_title_aqua_cancel").performMouseInput {
+            moveTo(center)
+            press(MouseButton.Primary)
+            moveBy(Offset(24f * density, 16f * density))
+            moveBy(Offset(40f * density, 24f * density))
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Primary mouse drag on Aqua title strip must move floater", rectChangeCount > 0)
+        assertTrue("Aqua title strip drag must move xDp", currentRect.xDp > startRect.xDp)
+        assertTrue("Aqua title strip drag must move yDp", currentRect.yDp > startRect.yDp)
+    }
+
+    @Test
+    fun unfocusedFloaterSecondaryAndTertiaryClicksDoNotFocusOrLeakToViewport() {
+        var focusCount = 0
+        var leakedDownCount = 0
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 360, heightDp = 240)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!down.isConsumed) {
+                                        leakedDownCount += 1
+                                    }
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                }
+                            },
+                    )
+                    FloaterWindowFrame(
+                        panelId = "bg_guard",
+                        title = "Background Window",
+                        rect = startRect,
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = false,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = { focusCount += 1 },
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("floater_body_bg_guard", "floater_title_bg_guard")) {
+            for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+                composeRule.onNodeWithTag(tag).performMouseInput {
+                    click(center, button)
+                }
+                composeRule.waitForIdle()
+                assertEquals("$button click on unfocused $tag must not invoke onFocus", 0, focusCount)
+                assertEquals("$button click on unfocused $tag must not leak to viewport", 0, leakedDownCount)
+            }
+        }
+
+        // Primary mouse click on unfocused body focuses the floater without leaking.
+        composeRule.onNodeWithTag("floater_body_bg_guard").performMouseInput {
+            click(center, MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Primary mouse click on unfocused body must invoke onFocus", focusCount >= 1)
+        assertEquals("Primary mouse click on unfocused body must not leak to viewport", 0, leakedDownCount)
+
+        // Touch press on title also focuses the floater without leaking.
+        val focusCountAfterPrimary = focusCount
+        composeRule.onNodeWithTag("floater_title_bg_guard").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Touch press on title must invoke onFocus", focusCount > focusCountAfterPrimary)
+        assertEquals("Touch press on title must not leak to viewport", 0, leakedDownCount)
+    }
+
+    @Test
+    fun unfocusedFloaterSecondaryAndTertiaryClicksPreserveStackOrder() {
+        closeAllCanonicalFloaters()
+        host.floatLayoutPanel("inventory", LpRect(xDp = 120, yDp = 160, widthDp = 360, heightDp = 240))
+        host.floatLayoutPanel("friends", LpRect(xDp = 560, yDp = 160, widthDp = 360, heightDp = 240))
+        host.focusLayoutPanel("friends")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialInventoryStack = host.layoutState.value.panels["inventory"]!!.stackIndex
+        val initialFriendsStack = host.layoutState.value.panels["friends"]!!.stackIndex
+        assertTrue(
+            "friends must start focused above inventory",
+            initialFriendsStack > initialInventoryStack,
+        )
+
+        for (tag in listOf("floater_body_inventory", "floater_title_inventory")) {
+            for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+                composeRule.onNodeWithTag(tag).performMouseInput {
+                    click(center, button)
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$button click on unfocused $tag must not change inventory stackIndex",
+                    initialInventoryStack,
+                    host.layoutState.value.panels["inventory"]!!.stackIndex,
+                )
+                assertEquals(
+                    "$button click on unfocused $tag must not change friends stackIndex",
+                    initialFriendsStack,
+                    host.layoutState.value.panels["friends"]!!.stackIndex,
+                )
+            }
+        }
+
+        // Primary mouse click on the unfocused inventory body raises it above friends.
+        composeRule.onNodeWithTag("floater_body_inventory").performMouseInput {
+            click(center, MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Primary click on unfocused inventory body must raise inventory above friends",
+            host.layoutState.value.panels["inventory"]!!.stackIndex >
+                host.layoutState.value.panels["friends"]!!.stackIndex,
+        )
     }
 
     private fun captureNodeBitmap(
