@@ -3347,6 +3347,8 @@ class ViewerSession(
 
     fun updateDrawDistance(meters: Float) = updateDrawDistanceImpl(meters)
     fun setFlying(enabled: Boolean) = setFlyingImpl(enabled)
+    val isMouselookActive: Boolean get() = (controlFlags and AgentControl.MOUSELOOK) != 0L
+    fun setMouselook(active: Boolean) = setMouselookImpl(active)
     fun haltMovement() = haltMovementImpl()
 
     fun setMovement(
