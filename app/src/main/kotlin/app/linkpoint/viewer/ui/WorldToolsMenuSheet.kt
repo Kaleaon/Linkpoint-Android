@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.VisualComfortMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -302,6 +303,7 @@ internal fun WorldToolsMenuSheetContent(
     onHapticChipTap: () -> Unit,
     griefPanicShieldActive: Boolean = false,
     griefGuardIncidentCount: Int = 0,
+    visualComfortMode: VisualComfortMode = VisualComfortMode.OFF,
     onToggleGriefPanicShield: () -> Unit = {},
     liveFaceStreaming: Boolean = false,
     onToggleLiveFace: () -> Unit = {},
@@ -707,6 +709,27 @@ internal fun WorldToolsMenuSheetContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
+                        WorldToolSafetyPill(
+                            label = when (visualComfortMode) {
+                                VisualComfortMode.OFF -> stringResource(R.string.world_tools_visual_comfort)
+
+                                VisualComfortMode.COMFORT -> stringResource(
+                                    R.string.world_tools_visual_comfort_active,
+                                    stringResource(R.string.world_visual_comfort_preset_comfort),
+                                )
+
+                                VisualComfortMode.STRICT -> stringResource(
+                                    R.string.world_tools_visual_comfort_active,
+                                    stringResource(R.string.world_visual_comfort_preset_strict),
+                                )
+                            },
+                            icon = LinkpointIcons.System.PermissionsShield,
+                            isDestructive = false,
+                            onClick = { onSelectTool(ActiveWorldTool.VISUAL_COMFORT) },
+                            modifier = Modifier
+                                .stripFocusableItem()
+                                .testTag("world_visual_comfort_chip"),
+                        )
                         WorldToolSafetyPill(
                             label = stringResource(
                                 if (griefPanicShieldActive) {

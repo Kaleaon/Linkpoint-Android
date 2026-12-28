@@ -91,12 +91,17 @@ internal fun ViewerSession.rejectIncomingVoiceCallImpl(callId: String? = null): 
 }
 
 internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel: Int = 0) {
+    val _ = sendChatWithResultImpl(text, chatType, channel)
+}
+
+internal fun ViewerSession.sendChatWithResultImpl(text: String, chatType: Int = 1, channel: Int = 0): Boolean {
     requireConnected()
     val t = text.trim()
-    if (t.isEmpty()) return
+    if (t.isEmpty()) return false
     recordUserActivity()
     val outboundOptions = chatOutboundOptionsBacking
     val transformed = ChatOutboundPipeline.transformText(t, channel = channel, options = outboundOptions)
+    var sent = false
     val dispatch = { msg: String, type: Int, ch: Int ->
         RlvaChatFilter.dispatchOutgoing(
             rlva,
@@ -104,6 +109,7 @@ internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel
             type,
             ch,
             onSend = { body, effType, effCh ->
+                sent = true
                 for (chunk in ChatOutboundPipeline.splitForTransmission(body, outboundOptions, effCh)) {
                     circuit!!.send(Messages.chatFromViewer(agentId, sessionId, chunk, effType, effCh))
                 }
@@ -127,10 +133,11 @@ internal fun ViewerSession.sendChatImpl(text: String, chatType: Int = 1, channel
                     dispatch(p.message, p.chatType, p.channel)
                 }
             }
-            return
+            return sent
         }
     }
     dispatch(transformed, chatType, channel)
+    return sent
 }
 
 /**

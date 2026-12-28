@@ -467,7 +467,10 @@ class RlvaEngine(
                 }
 
                 else -> {
-                    if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS) {
+                    val normParam = param.lowercase()
+                    if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
+                        (normParam == "n" || normParam == "y" || normParam == "add" || normParam == "rem")
+                    ) {
                         applyRestriction(objectId, behaviour, option, param)
                     } else {
                         appendAuditEntry(
@@ -862,11 +865,22 @@ class RlvaEngine(
         return store.hasException(behaviour, normalizeOption(option))
     }
 
-    private fun canPerformExceptable(behaviour: String, targetId: UUID?): Boolean {
+    private fun canPerformExceptable(
+        behaviour: String,
+        targetId: UUID?,
+        directionalDenyBehaviour: String? = null,
+        compositeRestrictBehaviours: List<String> = emptyList(),
+        additionalExceptionBehaviours: List<String> = emptyList(),
+    ): Boolean {
         if (!enabled) return true
-        val targetKey = targetId?.toString()
-        if (targetKey != null && isRestrictedExact(behaviour, targetKey)) return false
-        return !isRestricted(behaviour) || (targetKey != null && hasException(behaviour, targetKey))
+        val targets = targetId?.let { listOf(it.toString()) } ?: emptyList()
+        return store.canPerformExceptable(
+            behaviour = behaviour,
+            targetKeys = targets,
+            directionalDenyBehaviour = directionalDenyBehaviour,
+            compositeRestrictBehaviours = compositeRestrictBehaviours,
+            additionalExceptionBehaviours = additionalExceptionBehaviours,
+        )
     }
 
     // ---- High-level enforcement gates ----
@@ -890,20 +904,20 @@ class RlvaEngine(
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
 
-    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp`. */
-    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && (isRestricted("accepttp") || hasException("accepttp", senderId.toString()))
+    /** True if incoming teleport lures from [senderId] should be auto-accepted via `@accepttp` / `@accepttp_sec`. */
+    fun shouldAutoAcceptTeleportLure(senderId: UUID): Boolean = enabled && store.shouldAutoAccept("accepttp", "tplure", senderId.toString())
 
     fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = canPerformExceptable("tplure", senderId) ||
         (senderId != null && shouldAutoAcceptTeleportLure(senderId))
+
+    /** True if incoming teleport requests from [senderId] should be auto-accepted via `@accepttprequest` / `@accepttprequest_sec`. */
+    fun shouldAutoAcceptTeleportRequest(senderId: UUID): Boolean = enabled && store.shouldAutoAccept("accepttprequest", "tprequest", senderId.toString())
+
+    fun canAcceptTeleportRequest(senderId: UUID? = null): Boolean = canPerformExceptable("tprequest", senderId) ||
+        (senderId != null && shouldAutoAcceptTeleportRequest(senderId))
+
     fun canSendChat(channel: Int = 0): Boolean = if (channel == 0) !isRestricted("sendchat") else canSendChannel(channel)
-    fun canSendChannel(channel: Int): Boolean {
-        if (!enabled || channel == 0) return true
-        if (!isRestricted("sendchannel")) return true
-        val ch = channel.toString()
-        return hasException("sendchannel", ch) ||
-            hasException("sendchannel_except", ch) ||
-            isRestrictedExact("sendchannel_except", ch)
-    }
+    fun canSendChannel(channel: Int): Boolean = !enabled || channel == 0 || store.canSendChannel(channel)
 
     fun canShout(): Boolean = !isRestricted("chatshout")
     fun canNormalChat(): Boolean = !isRestricted("chatnormal")
@@ -928,11 +942,11 @@ class RlvaEngine(
         return result
     }
 
-    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId)
-
-    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId)
-    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId)
-    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId)
+    fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId, directionalDenyBehaviour = "recvchatfrom")
+    fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId, directionalDenyBehaviour = "recvemotefrom")
+    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId, directionalDenyBehaviour = "sendimto")
+    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId, directionalDenyBehaviour = "recvimfrom")
+    fun canStartIm(targetId: UUID? = null): Boolean = canPerformExceptable("startim", targetId, directionalDenyBehaviour = "startimto")
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
@@ -940,6 +954,8 @@ class RlvaEngine(
     fun canShowNames(): Boolean = !isRestricted("shownames")
     fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
     fun canShowLocation(): Boolean = !isRestricted("showloc")
+    fun canShowNearby(): Boolean = !isRestricted("shownearby")
+    fun canSetGroup(): Boolean = !isRestricted("setgroup")
 
     /**
      * True if in-world object `llSetText` hovertext may be displayed.
@@ -977,8 +993,9 @@ class RlvaEngine(
      * exempted recipient.
      */
     fun canShareWithAnyResident(): Boolean {
-        if (!isRestricted("share")) return true
-        return store.hasUuidException("share")
+        if (!enabled) return true
+        if (canShare(null)) return true
+        return store.uuidExceptionTargets("share").any { canShare(it) }
     }
 
     /**
@@ -996,20 +1013,16 @@ class RlvaEngine(
      * `@touchhud:<uuid>=n` targets [hudObjectId], or while `@touchhud=n` / `@touchall=n`
      * is active without a matching `@touchhud:<uuid>=add` exception.
      */
-    fun canTouchHud(hudObjectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canShowHud()) return false
-        if (!canTouchThis(hudObjectId)) return false
-        val hudKey = hudObjectId?.toString()
-        if (hudKey != null && isRestrictedExact("touchhud", hudKey)) return false
-        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
-        return hudKey != null && hasException("touchhud", hudKey)
-    }
+    fun canTouchHud(hudObjectId: UUID? = null): Boolean = !enabled || (
+        canShowHud() &&
+            canTouchThis(hudObjectId) &&
+            canPerformExceptable("touchhud", hudObjectId, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
      * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
      * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
-     * targeting either prim before evaluating global `@touchhud=n` / `@touchall=n` locks and
+     * targeting either prim before evaluating `@touchhud` / `@touchall` (and `*_sec`) locks and
      * `@touchhud:<uuid>=add` exceptions.
      */
     fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
@@ -1018,13 +1031,11 @@ class RlvaEngine(
         val hasDistinctRoot = rootId != null && rootId != childId
         if (!canTouchThis(childId)) return false
         if (hasDistinctRoot && !canTouchThis(rootId)) return false
-        val childKey = childId?.toString()
-        val rootKey = if (hasDistinctRoot) rootId.toString() else null
-        if (childKey != null && isRestrictedExact("touchhud", childKey)) return false
-        if (rootKey != null && isRestrictedExact("touchhud", rootKey)) return false
-        if (!isRestricted("touchhud") && !isRestricted("touchall")) return true
-        return (childKey != null && hasException("touchhud", childKey)) ||
-            (rootKey != null && hasException("touchhud", rootKey))
+        val targets = buildList(2) {
+            childId?.let { add(it.toString()) }
+            if (hasDistinctRoot) add(rootId.toString())
+        }
+        return store.canPerformExceptable("touchhud", targets, compositeRestrictBehaviours = listOf("touchall"))
     }
 
     /**
@@ -1037,71 +1048,61 @@ class RlvaEngine(
 
     /**
      * True if the user may touch an in-world (non-attachment) object identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`, honoring explicit
-     * `@touchworld:<uuid>=add` exceptions.
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n` (and `*_sec`), honoring
+     * explicit `@touchworld:<uuid>=add` exceptions.
      */
-    fun canTouchWorld(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchworld") && !isRestricted("touchall")) return true
-        return objectId != null && hasException("touchworld", objectId.toString())
-    }
+    fun canTouchWorld(objectId: UUID? = null): Boolean = !enabled || (
+        canTouchThis(objectId) &&
+            canPerformExceptable("touchworld", objectId, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
-     * True if touching attachments is globally permitted (`@touchattach=n` and `@touchall=n` inactive).
+     * True if touching attachments is globally permitted (`@touchattach` and `@touchall` inactive).
      */
-    fun canTouchAttach(): Boolean {
-        if (!enabled) return true
-        return !isRestricted("touchattach") && !isRestricted("touchall")
-    }
+    fun canTouchAttach(): Boolean = canPerformExceptable("touchattach", null, compositeRestrictBehaviours = listOf("touchall"))
 
     /**
      * True if the user may touch a self-worn (non-HUD) attachment identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachself=n`,
-     * honoring `@touchattachself:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachself=n`
+     * (and `*_sec`), honoring `@touchattachself:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachSelf(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchattachself") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
-        return objectId != null && (
-            hasException("touchattachself", objectId.toString()) ||
-                hasException("touchattach", objectId.toString())
+    fun canTouchAttachSelf(objectId: UUID? = null): Boolean = !enabled || (
+        canTouchThis(objectId) &&
+            canPerformExceptable(
+                behaviour = "touchattachself",
+                targetId = objectId,
+                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+                additionalExceptionBehaviours = listOf("touchattach"),
             )
-    }
+        )
 
     /**
      * True if the user may touch an attachment worn by another avatar identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachother=n`,
-     * honoring `@touchattachother:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachother=n`
+     * (and `*_sec`), honoring `@touchattachother:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachOther(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (!canTouchThis(objectId)) return false
-        if (!isRestricted("touchattachother") && !isRestricted("touchattach") && !isRestricted("touchall")) return true
-        return objectId != null && (
-            hasException("touchattachother", objectId.toString()) ||
-                hasException("touchattach", objectId.toString())
+    fun canTouchAttachOther(objectId: UUID? = null): Boolean = !enabled || (
+        canTouchThis(objectId) &&
+            canPerformExceptable(
+                behaviour = "touchattachother",
+                targetId = objectId,
+                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+                additionalExceptionBehaviours = listOf("touchattach"),
             )
-    }
+        )
 
-    /** True if global object editing is permitted (`@edit=n` inactive). */
-    fun canEdit(): Boolean {
-        if (!enabled) return true
-        return !isRestricted("edit")
-    }
+    /** True if global object editing is permitted (`@edit=n` and `@edit_sec=n` inactive). */
+    fun canEdit(): Boolean = canPerformExceptable("edit", null)
 
     /**
      * True if the user may edit the object identified by [objectId].
-     * Enforces per-object `@editobj:<uuid>=n` and global `@edit=n`, honoring explicit
+     * Enforces per-object `@editobj:<uuid>=n` and `@edit` / `@edit_sec`, honoring explicit
      * `@edit:<uuid>=add` exceptions.
      */
-    fun canEditObject(objectId: UUID? = null): Boolean {
-        if (!enabled) return true
-        if (objectId != null && isRestricted("editobj", objectId.toString())) return false
-        if (!isRestricted("edit")) return true
-        return objectId != null && hasException("edit", objectId.toString())
-    }
+    fun canEditObject(objectId: UUID? = null): Boolean = !enabled || (
+        (objectId == null || !isRestricted("editobj", objectId.toString())) &&
+            canPerformExceptable("edit", objectId)
+        )
 
     /** True if [objectId] holds a bare `@detach=n` self-lock while RLVa is enabled. */
     fun isObjectDetachLocked(objectId: UUID): Boolean = enabled && store.hasRestrictionKeyForObject(objectId, "detach")

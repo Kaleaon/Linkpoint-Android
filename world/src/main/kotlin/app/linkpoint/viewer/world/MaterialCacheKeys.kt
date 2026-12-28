@@ -88,7 +88,7 @@ internal data class UnlitMaterialKey(
             stripTint: Boolean = false,
             instancedTint: Boolean = stripTint,
         ): UnlitMaterialKey {
-            val resolvedEmissive = pbr?.let(LitMaterial::resolveLitEmissive)
+            val resolvedEmissive = pbr?.let { LitMaterial.resolveLitEmissive(it) }
             return UnlitMaterialKey(
                 blend = blend && !masked,
                 masked = masked,
