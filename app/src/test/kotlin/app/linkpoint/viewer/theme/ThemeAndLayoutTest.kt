@@ -3829,7 +3829,8 @@ class ThemeAndLayoutTest {
             }
         }
 
-        // Every palette paired with M3_EXPRESSIVE keeps M3_EXPRESSIVE's DesktopAdaptation
+        // Every palette paired with M3_EXPRESSIVE keeps M3_EXPRESSIVE's pack-owned geometry/headers/borders
+        // while merging soft blurred palette shadows (or daylight fallbacks on light palettes)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, m3)
             val extra = buildLinkpointExtraColors(palette, m3, cs)
@@ -3841,15 +3842,120 @@ class ThemeAndLayoutTest {
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
             assertEquals(
-                "Palette ${palette.key} must not hijack M3_EXPRESSIVE desktopAdaptation",
-                m3.desktopAdaptation,
-                look.desktopAdaptation,
+                "Palette ${palette.key} must not hijack M3_EXPRESSIVE windowChrome geometry/headers/borders",
+                m3.desktopAdaptation.windowChrome.copy(shadow = look.desktopAdaptation.windowChrome.shadow),
+                look.desktopAdaptation.windowChrome,
+            )
+            assertEquals(
+                "Palette ${palette.key} must not hijack M3_EXPRESSIVE menuBar geometry/textTransform",
+                m3.desktopAdaptation.menuBar.copy(dropdownShadow = look.desktopAdaptation.menuBar.dropdownShadow),
+                look.desktopAdaptation.menuBar,
+            )
+            assertEquals(
+                "Palette ${palette.key} must not hijack M3_EXPRESSIVE taskbar",
+                m3.desktopAdaptation.taskbar,
+                look.desktopAdaptation.taskbar,
+            )
+            assertEquals(
+                "Palette ${palette.key} must not hijack M3_EXPRESSIVE cameraHud geometry",
+                m3.desktopAdaptation.cameraHud.copy(shadow = look.desktopAdaptation.cameraHud.shadow),
+                look.desktopAdaptation.cameraHud,
+            )
+            assertEquals(
+                "Palette ${palette.key} must not hijack M3_EXPRESSIVE sweep",
+                m3.desktopAdaptation.sweep,
+                look.desktopAdaptation.sweep,
+            )
+            assertTrue(
+                "Palette ${palette.key} must keep blurred window shadow on M3_EXPRESSIVE",
+                look.desktopAdaptation.windowChrome.shadow.enabled &&
+                    look.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp,
+            )
+            assertTrue(
+                "Palette ${palette.key} must keep blurred dropdown shadow on M3_EXPRESSIVE",
+                look.desktopAdaptation.menuBar.dropdownShadow.enabled &&
+                    look.desktopAdaptation.menuBar.dropdownShadow.blurRadius > 0.dp,
+            )
+            assertTrue(
+                "Palette ${palette.key} must keep blurred cameraHud shadow on M3_EXPRESSIVE",
+                look.desktopAdaptation.cameraHud.shadow.enabled &&
+                    look.desktopAdaptation.cameraHud.shadow.blurRadius > 0.dp,
             )
             val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
             assertFalse("Palette ${palette.key} must not enable sweep desk on M3_EXPRESSIVE", chrome.isSweepDesk)
             assertEquals(cs.surfaceContainerHigh, chrome.windowSurface)
             assertNull("Palette ${palette.key} must keep M3_EXPRESSIVE floater borderless", chrome.border)
             assertEquals(0.dp, chrome.actionButtonBorderWidth)
+        }
+
+        // Light Material Design 3 adopts daylight shadows; dark Material Design 3 keeps dark shadows
+        val m3LightPalette = Palettes.byKey("material_design")
+        val m3LightCs = buildLinkpointColorScheme(m3LightPalette, m3)
+        val m3LightExtra = buildLinkpointExtraColors(m3LightPalette, m3, m3LightCs)
+        val m3LightLook = LookResolver.resolve(
+            layout = m3,
+            colorScheme = m3LightCs,
+            extra = m3LightExtra,
+            paletteEffects = m3LightPalette.effects,
+            paletteDesktopAdaptation = m3LightPalette.desktopAdaptation,
+        )
+        assertEquals(Color(0x33000000), m3LightLook.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x2E000000), m3LightLook.desktopAdaptation.menuBar.dropdownShadow.color)
+        val m3LightActive = m3LightLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        val m3LightInactive = m3LightLook.resolveFloaterChrome(isActive = false, isShaded = false)
+        assertEquals(Color(0x33000000), m3LightActive.shadow.color)
+        assertTrue(
+            "Inactive M3 light floater shadow must be softer than active",
+            m3LightInactive.shadow.color.alpha < m3LightActive.shadow.color.alpha,
+        )
+
+        val m3LightHighContrast = LookResolver.resolve(
+            layout = m3,
+            colorScheme = m3LightCs,
+            extra = m3LightExtra,
+            paletteEffects = m3LightPalette.effects,
+            paletteDesktopAdaptation = m3LightPalette.desktopAdaptation,
+            highContrast = true,
+        )
+        val m3HighContrastChrome = m3LightHighContrast.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertEquals(2.dp, m3HighContrastChrome.borderWidth)
+        assertNotNull("High-contrast mode must restore border on M3_EXPRESSIVE", m3HighContrastChrome.border)
+
+        val m3DarkPalette = Palettes.byKey("material_design_dark")
+        val m3DarkCs = buildLinkpointColorScheme(m3DarkPalette, m3)
+        val m3DarkExtra = buildLinkpointExtraColors(m3DarkPalette, m3, m3DarkCs)
+        val m3DarkLook = LookResolver.resolve(
+            layout = m3,
+            colorScheme = m3DarkCs,
+            extra = m3DarkExtra,
+            paletteEffects = m3DarkPalette.effects,
+            paletteDesktopAdaptation = m3DarkPalette.desktopAdaptation,
+        )
+        assertEquals(Color(0x80000000), m3DarkLook.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x66000000), m3DarkLook.desktopAdaptation.menuBar.dropdownShadow.color)
+
+        // Light foreign palettes without soft blurred shadows fall back to daylight shadows
+        for (foreignLightKey in listOf("bauhaus", "win95_classic")) {
+            val foreignPalette = Palettes.byKey(foreignLightKey)
+            val foreignCs = buildLinkpointColorScheme(foreignPalette, m3)
+            val foreignExtra = buildLinkpointExtraColors(foreignPalette, m3, foreignCs)
+            val foreignLook = LookResolver.resolve(
+                layout = m3,
+                colorScheme = foreignCs,
+                extra = foreignExtra,
+                paletteEffects = foreignPalette.effects,
+                paletteDesktopAdaptation = foreignPalette.desktopAdaptation,
+            )
+            assertEquals(
+                "M3_EXPRESSIVE + $foreignLightKey must use daylight fallback window shadow",
+                Color(0x33000000),
+                foreignLook.desktopAdaptation.windowChrome.shadow.color,
+            )
+            assertTrue(
+                "M3_EXPRESSIVE + $foreignLightKey window shadow must remain blurred",
+                foreignLook.desktopAdaptation.windowChrome.shadow.enabled &&
+                    foreignLook.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp,
+            )
         }
     }
 
@@ -4171,11 +4277,57 @@ class ThemeAndLayoutTest {
                     paletteDesktopAdaptation = palette.desktopAdaptation,
                 )
                 val tag = "${pack.key} × ${palette.key}"
-                assertEquals(
-                    "$tag must resolve invariant pack-owned DesktopAdaptation",
-                    pack.desktopAdaptation,
-                    resolved.desktopAdaptation,
-                )
+                val mergesElevatedDefaultShadows =
+                    pack.shadowPolicy == ShadowPolicy.ELEVATED &&
+                        pack.key != LayoutPacks.CYBERPUNK.key &&
+                        (
+                            pack.desktopAdaptation.windowChrome.shadow == DesktopAdaptation.DEFAULT.windowChrome.shadow ||
+                                pack.desktopAdaptation.menuBar.dropdownShadow == DesktopAdaptation.DEFAULT.menuBar.dropdownShadow ||
+                                pack.desktopAdaptation.cameraHud.shadow == DesktopAdaptation.DEFAULT.cameraHud.shadow
+                            )
+                if (mergesElevatedDefaultShadows) {
+                    assertEquals(
+                        "$tag must preserve pack-owned windowChrome geometry/headers/borders",
+                        pack.desktopAdaptation.windowChrome.copy(shadow = resolved.desktopAdaptation.windowChrome.shadow),
+                        resolved.desktopAdaptation.windowChrome,
+                    )
+                    assertEquals(
+                        "$tag must preserve pack-owned menuBar geometry/textTransform",
+                        pack.desktopAdaptation.menuBar.copy(dropdownShadow = resolved.desktopAdaptation.menuBar.dropdownShadow),
+                        resolved.desktopAdaptation.menuBar,
+                    )
+                    assertEquals(
+                        "$tag must preserve pack-owned taskbar",
+                        pack.desktopAdaptation.taskbar,
+                        resolved.desktopAdaptation.taskbar,
+                    )
+                    assertEquals(
+                        "$tag must preserve pack-owned cameraHud geometry",
+                        pack.desktopAdaptation.cameraHud.copy(shadow = resolved.desktopAdaptation.cameraHud.shadow),
+                        resolved.desktopAdaptation.cameraHud,
+                    )
+                    assertEquals(
+                        "$tag must preserve pack-owned sweep",
+                        pack.desktopAdaptation.sweep,
+                        resolved.desktopAdaptation.sweep,
+                    )
+                    assertTrue(
+                        "$tag must keep blurred window shadow enabled",
+                        resolved.desktopAdaptation.windowChrome.shadow.enabled &&
+                            resolved.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp,
+                    )
+                    assertTrue(
+                        "$tag must keep blurred dropdown shadow enabled",
+                        resolved.desktopAdaptation.menuBar.dropdownShadow.enabled &&
+                            resolved.desktopAdaptation.menuBar.dropdownShadow.blurRadius > 0.dp,
+                    )
+                } else {
+                    assertEquals(
+                        "$tag must resolve invariant pack-owned DesktopAdaptation",
+                        pack.desktopAdaptation,
+                        resolved.desktopAdaptation,
+                    )
+                }
 
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
                 val inactiveChrome = resolved.resolveFloaterChrome(isActive = false, isShaded = false)

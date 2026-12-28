@@ -65,6 +65,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopAdaptation
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -3419,7 +3421,35 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 val look = requireNotNull(capturedLook)
                 val chrome = requireNotNull(capturedChrome)
                 val tag = "${layout.key} × $paletteKey"
-                assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                val mergesElevatedDefaultShadows =
+                    layout.shadowPolicy == ShadowPolicy.ELEVATED &&
+                        layout.desktopAdaptation.windowChrome.shadow == DesktopAdaptation.DEFAULT.windowChrome.shadow
+                if (mergesElevatedDefaultShadows) {
+                    assertEquals(
+                        "$tag must keep pack-owned windowChrome geometry/headers/borders",
+                        layout.desktopAdaptation.windowChrome.copy(shadow = look.desktopAdaptation.windowChrome.shadow),
+                        look.desktopAdaptation.windowChrome,
+                    )
+                    assertEquals(
+                        "$tag must keep pack-owned menuBar geometry",
+                        layout.desktopAdaptation.menuBar.copy(dropdownShadow = look.desktopAdaptation.menuBar.dropdownShadow),
+                        look.desktopAdaptation.menuBar,
+                    )
+                    assertEquals("$tag must keep pack-owned taskbar", layout.desktopAdaptation.taskbar, look.desktopAdaptation.taskbar)
+                    assertEquals(
+                        "$tag must keep pack-owned cameraHud geometry",
+                        layout.desktopAdaptation.cameraHud.copy(shadow = look.desktopAdaptation.cameraHud.shadow),
+                        look.desktopAdaptation.cameraHud,
+                    )
+                    assertEquals("$tag must keep pack-owned sweep", layout.desktopAdaptation.sweep, look.desktopAdaptation.sweep)
+                    assertTrue(
+                        "$tag must keep blurred window shadow enabled",
+                        look.desktopAdaptation.windowChrome.shadow.enabled &&
+                            look.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp,
+                    )
+                } else {
+                    assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                }
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
                 val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
