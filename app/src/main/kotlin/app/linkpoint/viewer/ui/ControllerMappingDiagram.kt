@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -720,7 +719,6 @@ private fun ShoulderButtonHotspot(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performHaptic = rememberHapticPerformer()
     val boundLabel = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
     val localizedStatePulled = ControllerMappingAccessibility.quantizePercent10(analogPull)
         .takeIf { it > 0 }
@@ -747,6 +745,15 @@ private fun ShoulderButtonHotspot(
         else -> cs.outlineVariant
     }
 
+    val localizedFullName = stringResource(spec.fullNameRes)
+    val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+    val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
+    val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+    val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+    val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+    val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+    val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
+
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
@@ -754,44 +761,29 @@ private fun ShoulderButtonHotspot(
             .audioSelectable(
                 selected = selected,
                 role = Role.Button,
-            ) {
-                performHaptic(HapticEffect.CHIP_TAP)
-                onClick()
-            }
-            .let { mod ->
-                val localizedFullName = stringResource(spec.fullNameRes)
-                val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
-                val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
-                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
-                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
-                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
-                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
-                mod.clearAndSetSemantics {
-                    role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
-                        spec,
-                        boundAction,
-                        localizedFullName,
-                        localizedShortAction,
-                        localizedFullAction,
-                    )
-                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                        pressed = pressed,
-                        selected = selected,
-                        isBound = isBound,
-                        analogPull = analogPull,
-                        localizedSelected = localizedStateSelected,
-                        localizedPressed = localizedStatePressed,
-                        localizedPulled = localizedStatePulled,
-                        localizedBound = localizedStateBound,
-                        localizedUnbound = localizedStateUnbound,
-                    )
-                    onClick(label = mapActionLabel) {
-                        onClick()
-                        true
-                    }
-                }
+                onClickLabel = mapActionLabel,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                    spec,
+                    boundAction,
+                    localizedFullName,
+                    localizedShortAction,
+                    localizedFullAction,
+                )
+                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                    pressed = pressed,
+                    selected = selected,
+                    isBound = isBound,
+                    analogPull = analogPull,
+                    localizedSelected = localizedStateSelected,
+                    localizedPressed = localizedStatePressed,
+                    localizedPulled = localizedStatePulled,
+                    localizedBound = localizedStateBound,
+                    localizedUnbound = localizedStateUnbound,
+                )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
         shape = MaterialTheme.shapes.medium,
@@ -817,7 +809,8 @@ private fun ShoulderButtonHotspot(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .clearAndSetSemantics {},
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
@@ -992,7 +985,6 @@ private fun PadNodeButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performHaptic = rememberHapticPerformer()
     val isBound = boundAction != null
     val shortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
 
@@ -1025,6 +1017,15 @@ private fun PadNodeButton(
         else -> cs.outlineVariant
     }
 
+    val localizedFullName = stringResource(spec.fullNameRes)
+    val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
+    val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
+    val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
+    val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
+    val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
+    val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
+    val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
+
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
@@ -1032,42 +1033,27 @@ private fun PadNodeButton(
             .audioSelectable(
                 selected = selected,
                 role = Role.Button,
-            ) {
-                performHaptic(HapticEffect.CHIP_TAP)
-                onClick()
-            }
-            .let { mod ->
-                val localizedFullName = stringResource(spec.fullNameRes)
-                val localizedShortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
-                val localizedFullAction = boundAction?.let { stringResource(it.labelRes) }
-                val mapActionLabel = stringResource(R.string.settings_controller_map_button_action, localizedFullName)
-                val localizedStateSelected = stringResource(R.string.settings_language_selected_cd)
-                val localizedStatePressed = stringResource(R.string.settings_controller_mapping_state_pressed)
-                val localizedStateBound = stringResource(R.string.settings_controls_binding_bound)
-                val localizedStateUnbound = stringResource(R.string.settings_controller_mapping_unbound)
-                mod.clearAndSetSemantics {
-                    role = Role.Button
-                    contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
-                        spec,
-                        boundAction,
-                        localizedFullName,
-                        localizedShortAction,
-                        localizedFullAction,
-                    )
-                    stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
-                        pressed = pressed,
-                        selected = selected,
-                        isBound = isBound,
-                        localizedSelected = localizedStateSelected,
-                        localizedPressed = localizedStatePressed,
-                        localizedBound = localizedStateBound,
-                        localizedUnbound = localizedStateUnbound,
-                    )
-                    onClick(label = mapActionLabel) {
-                        onClick()
-                        true
-                    }
-                }
+                onClickLabel = mapActionLabel,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = ControllerMappingAccessibility.hotspotContentDescription(
+                    spec,
+                    boundAction,
+                    localizedFullName,
+                    localizedShortAction,
+                    localizedFullAction,
+                )
+                stateDescription = ControllerMappingAccessibility.hotspotStateDescription(
+                    pressed = pressed,
+                    selected = selected,
+                    isBound = isBound,
+                    localizedSelected = localizedStateSelected,
+                    localizedPressed = localizedStatePressed,
+                    localizedBound = localizedStateBound,
+                    localizedUnbound = localizedStateUnbound,
+                )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
         shape = MaterialTheme.shapes.medium,
@@ -1075,7 +1061,9 @@ private fun PadNodeButton(
         border = LocalLinkpointLook.current.borderStroke(color = borderColor, width = if (selected || pressed) 2.dp else 1.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

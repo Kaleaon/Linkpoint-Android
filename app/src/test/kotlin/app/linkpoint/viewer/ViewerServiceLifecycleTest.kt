@@ -2230,7 +2230,7 @@ class ViewerServiceLifecycleTest {
 
     @Test
     fun `ViewerService and ViewerHost sources uphold START_NOT_STICKY, reconnect continuity, and guarded starts`() {
-        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerService")
         val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
         assertFalse("ViewerService must never return START_STICKY", serviceSrc.contains("return START_STICKY"))
@@ -2245,7 +2245,8 @@ class ViewerServiceLifecycleTest {
         assertTrue(hostSrc.contains("ViewerService.syncMediaAndVoice("))
         assertTrue(hostSrc.contains("fun syncForegroundService("))
         // Ensure scheduleAutoReconnect does not call startForegroundService directly.
-        val reconnectFn = hostSrc.substringAfter("private fun scheduleAutoReconnect()").substringBefore("private fun startGroupNoticeChatLogging()")
+        val reconnectSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "scheduleAutoReconnect")
+        val reconnectFn = reconnectSrc.substringAfter("internal fun ViewerHost.scheduleAutoReconnect()")
         assertFalse(
             "scheduleAutoReconnect must not call startForegroundService directly",
             reconnectFn.contains("startForegroundService("),

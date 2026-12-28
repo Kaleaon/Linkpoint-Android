@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -156,6 +157,7 @@ fun BomLayerManagerTab(
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTargetSlot by remember { mutableStateOf<WearableType?>(null) }
     var pickerCategory by remember { mutableStateOf(LayerManagerCategory.ALL) }
+    var pendingClearSlot by remember { mutableStateOf<WearableSlotStack?>(null) }
 
     LaunchedEffect(host.session) {
         host.session.notices.collect { notice ->
@@ -385,8 +387,9 @@ fun BomLayerManagerTab(
                             statusIsError = false
                             val _ = runCatching { host.session.rebakeAvatarTextures() }
                                 .onFailure {
+                                    if (it is CancellationException) throw it
                                     statusIsError = true
-                                    status = it.message ?: context.getString(R.string.bom_layer_error_rebake_unavailable)
+                                    status = it.toUserFacingError(context, fallbackResId = R.string.bom_layer_error_rebake_unavailable)
                                 }
                         },
                         modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
@@ -620,23 +623,13 @@ fun BomLayerManagerTab(
                         stack = stack,
                         actionsEnabled = canMutateOutfit,
                         onAddLayer = { openPicker(slot = stack.wearableType) },
-                        onClearSlot = {
-                            val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
-                                .getOrElse {
-                                    OutfitActionResult.Failed(
-                                        it.message ?: context.getString(R.string.bom_layer_error_clear_slot, context.getString(stack.wearableType.labelRes())),
-                                    )
-                                }
-                            statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                                context.getString(R.string.bom_layer_status_cleared_slot, context.getString(stack.wearableType.labelRes()))
-                            }
-                        },
+                        onClearSlot = { pendingClearSlot = stack },
                         onMoveLayer = { itemId, delta ->
                             val result = runCatching { host.session.moveWearableLayerResult(itemId, delta) }
                                 .getOrElse {
+                                    if (it is CancellationException) throw it
                                     OutfitActionResult.Failed(
-                                        it.message ?: context.getString(R.string.bom_layer_error_reorder),
+                                        it.toUserFacingError(context, fallbackResId = R.string.bom_layer_error_reorder),
                                     )
                                 }
                             statusIsError = !result.isSuccess
@@ -647,8 +640,15 @@ fun BomLayerManagerTab(
                         onRemoveLayer = { layer ->
                             val result = runCatching { host.session.takeOffWearableItemResult(layer.itemId) }
                                 .getOrElse {
+                                    if (it is CancellationException) throw it
                                     OutfitActionResult.Failed(
-                                        it.message ?: context.getString(R.string.bom_layer_error_remove, context.getString(stack.wearableType.labelRes())),
+                                        it.toUserFacingError(
+                                            context,
+                                            fallbackMessage = context.getString(
+                                                R.string.bom_layer_error_remove,
+                                                context.getString(stack.wearableType.labelRes()),
+                                            ),
+                                        ),
                                     )
                                 }
                             statusIsError = !result.isSuccess
@@ -728,8 +728,12 @@ fun BomLayerManagerTab(
                                     else -> return@AttachmentSummaryRow
                                 }
                             }.getOrElse {
+                                if (it is CancellationException) throw it
                                 OutfitActionResult.Failed(
-                                    it.message ?: context.getString(R.string.bom_layer_error_detach, att.name),
+                                    it.toUserFacingError(
+                                        context,
+                                        fallbackMessage = context.getString(R.string.bom_layer_error_detach, att.name),
+                                    ),
                                 )
                             }
                             statusIsError = !result.isSuccess
@@ -756,8 +760,12 @@ fun BomLayerManagerTab(
                 val result = runCatching {
                     host.session.wearItemResult(item, replace = replaceSlot)
                 }.getOrElse {
+                    if (it is CancellationException) throw it
                     OutfitActionResult.Failed(
-                        it.message ?: context.getString(R.string.bom_layer_error_equip, item.name),
+                        it.toUserFacingError(
+                            context,
+                            fallbackMessage = context.getString(R.string.bom_layer_error_equip, item.name),
+                        ),
                     )
                 }
                 statusIsError = !result.isSuccess
@@ -805,6 +813,43 @@ fun BomLayerManagerTab(
                 val _ = host.promoteLocalTextureToUpload(id)
             },
             onDismiss = { sketchpadTargetSlot = null },
+        )
+    }
+
+    pendingClearSlot?.let { slotStack ->
+        val slotLabel = stringResource(slotStack.wearableType.labelRes())
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.bom_layer_clear_slot_confirm_title, slotLabel),
+            message = pluralStringResource(
+                R.plurals.bom_layer_clear_slot_confirm_message,
+                slotStack.layers.size,
+                slotStack.layers.size,
+                slotLabel,
+            ),
+            confirmLabel = stringResource(R.string.bom_layer_clear_slot_confirm_action),
+            confirmTestTag = "bom_clear_slot_confirm",
+            dismissTestTag = "bom_clear_slot_dismiss",
+            onConfirm = {
+                pendingClearSlot = null
+                val result = runCatching { host.session.takeOffWearableResult(slotStack.wearableType) }
+                    .getOrElse {
+                        if (it is CancellationException) throw it
+                        OutfitActionResult.Failed(
+                            it.toUserFacingError(
+                                context,
+                                fallbackMessage = context.getString(
+                                    R.string.bom_layer_error_clear_slot,
+                                    context.getString(slotStack.wearableType.labelRes()),
+                                ),
+                            ),
+                        )
+                    }
+                statusIsError = !result.isSuccess
+                status = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                    context.getString(R.string.bom_layer_status_cleared_slot, context.getString(slotStack.wearableType.labelRes()))
+                }
+            },
+            onDismiss = { pendingClearSlot = null },
         )
     }
 }

@@ -57,6 +57,19 @@ fun shouldMountWorldViewport(
 }
 
 /**
+ * Resolves the initial root [NavDestination] for `Main` startup based on [initialSplitMode].
+ * Desktop Floaters sessions start on [NavDestination.WORLD] so [DesktopFloatersHost] mounts
+ * immediately after login; all other modes preserve the existing [NavDestination.CHAT] startup.
+ */
+fun resolveInitialDestination(
+    initialSplitMode: SplitCockpitMode,
+): NavDestination = if (initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
+    NavDestination.WORLD
+} else {
+    NavDestination.CHAT
+}
+
+/**
  * Determines whether `Root` should mount [DesktopFloatersHost] for the World destination.
  * Intentionally remains true while Zen mode is active so [DesktopFloatersHost] stays mounted
  * and preserves its `rememberSaveable` floater state across Zen toggles.

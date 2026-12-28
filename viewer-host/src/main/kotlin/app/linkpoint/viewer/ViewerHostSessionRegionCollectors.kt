@@ -4,9 +4,17 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.AvatarPrefetchHooks
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.mcp.AutomationConditionType
+import app.linkpoint.core.mcp.AutomationContextSnapshot
+import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -14,6 +22,7 @@ import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.autoAcceptFriendTp
@@ -51,18 +60,24 @@ import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -99,6 +114,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
                 syncUserProtectedFoldersFromPrefs()
+                uiSounds.preloadConfiguredSounds()
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()
@@ -536,7 +552,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     scope.launch {
         val networkTransportFlow = networkMonitor.networkTransport
             ?: MutableStateFlow(NetworkTransport.NONE)
-        val deviceContextFlow = kotlinx.coroutines.flow.combine(
+        val deviceContextFlow = combine(
             bluetoothAudioMonitor.state,
             networkMonitor.isOnline,
             networkMonitor.isMetered,
@@ -549,82 +565,47 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 isMetered -> NetworkTransport.CELLULAR
                 else -> NetworkTransport.WIFI
             }
-            btState to effectiveTransport
+            AutomationDeviceInputs(
+                bluetoothAudioConnected = btState.connected,
+                bluetoothAudioDeviceLabel = btState.deviceLabel,
+                networkTransport = effectiveTransport,
+            )
         }
         val localClockFlow = kotlinx.coroutines.flow.flow {
             while (true) {
                 val now = java.time.ZonedDateTime.now()
                 emit((now.hour * 60 + now.minute) to now.dayOfWeek.value)
                 val delayMs = ((60 - now.second) * 1_000L - (now.nano / 1_000_000L)).coerceAtLeast(1_000L)
-                kotlinx.coroutines.delay(delayMs)
+                delay(delayMs)
             }
         }.distinctUntilChanged()
-        val socialContextFlow = kotlinx.coroutines.flow.combine(
-            session.nearby,
-            session.friends,
-            contactSetState,
-            localClockFlow,
-        ) { nearbyAvatars, friendsList, contactSets, (minuteOfDay, dayOfWeek) ->
-            Triple(nearbyAvatars to friendsList, contactSets, minuteOfDay to dayOfWeek)
-        }
-        val sessionContextFlow = kotlinx.coroutines.flow.combine(
+        val sessionInputsFlow = combine(
             session.region,
             session.parcel,
             displayPowerMonitor.telemetry,
             appInForeground,
             activeGridCacheKey,
         ) { region, parcel, telemetry, inForeground, gridScope ->
-            buildAutomationContextSnapshot(
-                regionName = region?.name,
-                regionHandle = region?.handle,
-                regionAccess = region?.access,
-                parcelLocalId = parcel?.localId,
-                parcelName = parcel?.name,
+            AutomationSessionInputs(
+                region = region,
+                parcel = parcel,
                 powerState = telemetry.powerState,
                 appInForeground = inForeground,
                 gridScope = gridScope,
             )
         }
-        kotlinx.coroutines.flow.combine(
-            sessionContextFlow,
-            socialContextFlow,
-            deviceContextFlow,
-            carModeMonitor.state,
-        ) { base, (socialPair, contactSets, clockPair), (btState, transport), carModeState ->
-            val (nearbyAvatars, friendsList) = socialPair
-            val (minuteOfDay, dayOfWeek) = clockPair
-            val enriched = buildAutomationContextSnapshot(
-                regionName = base.regionName,
-                regionHandle = base.regionHandle,
-                regionAccess = null,
-                parcelLocalId = base.parcelLocalId,
-                parcelName = base.parcelName,
-                appInForeground = base.appInForeground,
-                gridScope = base.gridScope,
-                nearbyAvatars = nearbyAvatars,
-                friends = friendsList,
-                contactSetState = contactSets,
-                localMinuteOfDay = minuteOfDay,
-                localDayOfWeek = dayOfWeek,
-            )
-            base.copy(
-                bluetoothAudioConnected = btState.connected,
-                bluetoothAudioDeviceLabel = btState.deviceLabel,
-                networkTransport = transport,
-                carModeActive = carModeState.active,
-                nearbyAvatarCount = enriched.nearbyAvatarCount,
-                nearbyFriendIds = enriched.nearbyFriendIds,
-                nearbyFriendNames = enriched.nearbyFriendNames,
-                onlineFriendIds = enriched.onlineFriendIds,
-                onlineFriendNames = enriched.onlineFriendNames,
-                nearbyContactSetIds = enriched.nearbyContactSetIds,
-                onlineContactSetIds = enriched.onlineContactSetIds,
-                nearbyContactSetMemberIds = enriched.nearbyContactSetMemberIds,
-                onlineContactSetMemberIds = enriched.onlineContactSetMemberIds,
-                localMinuteOfDay = enriched.localMinuteOfDay,
-                localDayOfWeek = enriched.localDayOfWeek,
-            )
-        }.collect { snapshot ->
+        buildAutomationContextFlow(
+            rulesFlow = automationRules,
+            killSwitchFlow = mcpPolicy.killSwitchEngaged,
+            sessionInputsFlow = sessionInputsFlow,
+            deviceInputsFlow = deviceContextFlow,
+            carModeActiveFlow = carModeMonitor.state.map { it.active }.distinctUntilChanged(),
+            nearbyFlow = session.nearby,
+            friendsFlow = session.friends,
+            contactSetStateFlow = contactSetState,
+            localClockFlow = localClockFlow,
+            onBaselineReset = { automationRuleEngine.resetBaseline() },
+        ).collect { snapshot ->
             automationRuleEngine.onContextChanged(snapshot)
         }
     }
@@ -852,6 +833,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val accountKey = connectedScope.accountKey
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
+                    scriptEditorDrafts.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
@@ -902,8 +884,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
-                    if (session.state.value == ConnectionState.DISCONNECTED) {
-                        invalidateSessionPersistenceScope()
+                    val closingPersistenceScope = if (session.state.value == ConnectionState.DISCONNECTED) {
+                        captureAndInvalidateSessionPersistenceScope()
+                    } else {
+                        null
                     }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
@@ -949,8 +933,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     )
                     val drainedQueuedIds = if (!willAutoReconnect) {
                         if (seenNonDisconnectedState && !userInitiatedLogout) {
-                            val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
-                            prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            closingPersistenceScope?.accountKey?.let { closedAccountKey ->
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(closedAccountKey, logoffEpochSec)
+                            }
                         }
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()
@@ -1233,6 +1219,184 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled && !aoRuntime.value.yieldedToHudAo) {
                 evaluateAoNow()
             }
+        }
+    }
+}
+
+/**
+ * Reactive subscription demand derived from active [AutomationRule]s and the MCP emergency kill switch.
+ *
+ * Keeps automation collectors suspended when [active] is `false`, and only subscribes to the
+ * minute-boundary clock or social/radar flows when enabled rules actually inspect them.
+ */
+data class AutomationDemand(
+    val active: Boolean,
+    val needsClock: Boolean,
+    val needsSocial: Boolean,
+) {
+    companion object {
+        val INACTIVE = AutomationDemand(active = false, needsClock = false, needsSocial = false)
+    }
+}
+
+fun deriveAutomationDemand(
+    rules: List<AutomationRule>,
+    killSwitchEngaged: Boolean,
+): AutomationDemand {
+    if (killSwitchEngaged) return AutomationDemand.INACTIVE
+    var anyEnabled = false
+    var needsClock = false
+    var needsSocial = false
+    for (rule in rules) {
+        if (!rule.enabled) continue
+        anyEnabled = true
+        if (rule.triggerType == AutomationTriggerType.SCHEDULE_WINDOW_START ||
+            rule.conditions.any { it.type == AutomationConditionType.LOCAL_SCHEDULE }
+        ) {
+            needsClock = true
+        }
+        if (rule.triggerType.requiresSocialContext() ||
+            rule.conditions.any { it.type.requiresSocialContext() }
+        ) {
+            needsSocial = true
+        }
+        if (needsClock && needsSocial) break
+    }
+    if (!anyEnabled) return AutomationDemand.INACTIVE
+    return AutomationDemand(
+        active = true,
+        needsClock = needsClock,
+        needsSocial = needsSocial,
+    )
+}
+
+private fun AutomationTriggerType.requiresSocialContext(): Boolean = when (this) {
+    AutomationTriggerType.CROWD_COUNT_HIGH,
+    AutomationTriggerType.CROWD_COUNT_LOW,
+    AutomationTriggerType.FRIEND_NEARBY,
+    AutomationTriggerType.FRIEND_ONLINE,
+    -> true
+
+    else -> false
+}
+
+private fun AutomationConditionType.requiresSocialContext(): Boolean = when (this) {
+    AutomationConditionType.CROWD_AT_LEAST,
+    AutomationConditionType.CROWD_AT_MOST,
+    AutomationConditionType.FRIEND_NEARBY,
+    AutomationConditionType.FRIEND_ONLINE,
+    -> true
+
+    else -> false
+}
+
+data class AutomationSessionInputs(
+    val region: RegionInfo? = null,
+    val parcel: ParcelInfo? = null,
+    val powerState: DevicePowerState = DevicePowerState(),
+    val appInForeground: Boolean = true,
+    val gridScope: String? = null,
+)
+
+data class AutomationDeviceInputs(
+    val bluetoothAudioConnected: Boolean = false,
+    val bluetoothAudioDeviceLabel: String? = null,
+    val networkTransport: NetworkTransport = NetworkTransport.NONE,
+)
+
+data class AutomationSocialInputs(
+    val nearbyAvatars: List<NearbyAvatar> = emptyList(),
+    val friends: List<Friend> = emptyList(),
+    val contactSetState: ContactSetState = ContactSetState.EMPTY,
+) {
+    companion object {
+        val EMPTY = AutomationSocialInputs()
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+fun buildAutomationContextFlow(
+    rulesFlow: Flow<List<AutomationRule>>,
+    killSwitchFlow: Flow<Boolean>,
+    sessionInputsFlow: Flow<AutomationSessionInputs>,
+    deviceInputsFlow: Flow<AutomationDeviceInputs>,
+    carModeActiveFlow: Flow<Boolean>,
+    nearbyFlow: Flow<List<NearbyAvatar>>,
+    friendsFlow: Flow<List<Friend>>,
+    contactSetStateFlow: Flow<ContactSetState>,
+    localClockFlow: Flow<Pair<Int?, Int?>>,
+    onBaselineReset: () -> Unit,
+    snapshotBuilder: (
+        AutomationSessionInputs,
+        AutomationDeviceInputs,
+        Boolean,
+        AutomationSocialInputs,
+        Pair<Int?, Int?>,
+    ) -> AutomationContextSnapshot = { sessionInputs, deviceInputs, carModeActive, socialInputs, clockPair ->
+        buildAutomationContextSnapshot(
+            regionName = sessionInputs.region?.name,
+            regionHandle = sessionInputs.region?.handle,
+            regionAccess = sessionInputs.region?.access,
+            parcelLocalId = sessionInputs.parcel?.localId,
+            parcelName = sessionInputs.parcel?.name,
+            powerState = sessionInputs.powerState,
+            appInForeground = sessionInputs.appInForeground,
+            gridScope = sessionInputs.gridScope,
+            bluetoothAudioConnected = deviceInputs.bluetoothAudioConnected,
+            bluetoothAudioDeviceLabel = deviceInputs.bluetoothAudioDeviceLabel,
+            networkTransport = deviceInputs.networkTransport,
+            carModeActive = carModeActive,
+            nearbyAvatars = socialInputs.nearbyAvatars,
+            friends = socialInputs.friends,
+            contactSetState = socialInputs.contactSetState,
+            localMinuteOfDay = clockPair.first,
+            localDayOfWeek = clockPair.second,
+        )
+    },
+): Flow<AutomationContextSnapshot> {
+    var previousDemand: AutomationDemand? = null
+    return combine(rulesFlow, killSwitchFlow) { rules, killSwitch ->
+        deriveAutomationDemand(rules = rules, killSwitchEngaged = killSwitch)
+    }.distinctUntilChanged().flatMapLatest { demand ->
+        val prev = previousDemand
+        previousDemand = demand
+        if (!demand.active) {
+            if (prev?.active == true) {
+                onBaselineReset()
+            }
+            return@flatMapLatest emptyFlow()
+        }
+        val shouldResetBaseline = prev == null ||
+            !prev.active ||
+            (!prev.needsSocial && demand.needsSocial) ||
+            (!prev.needsClock && demand.needsClock)
+        if (shouldResetBaseline) {
+            onBaselineReset()
+        }
+        val socialFlow = if (demand.needsSocial) {
+            combine(nearbyFlow, friendsFlow, contactSetStateFlow) { nearby, friends, contactSets ->
+                AutomationSocialInputs(
+                    nearbyAvatars = nearby,
+                    friends = friends,
+                    contactSetState = contactSets,
+                )
+            }
+        } else {
+            flowOf(AutomationSocialInputs.EMPTY)
+        }
+        val clockFlow = if (demand.needsClock) {
+            localClockFlow
+        } else {
+            flowOf(null to null)
+        }
+        combine(
+            sessionInputsFlow,
+            deviceInputsFlow,
+            carModeActiveFlow,
+            socialFlow,
+            clockFlow,
+        ) { sessionInputs, deviceInputs, carModeActive, socialInputs, clockPair ->
+            snapshotBuilder(sessionInputs, deviceInputs, carModeActive, socialInputs, clockPair)
         }
     }
 }

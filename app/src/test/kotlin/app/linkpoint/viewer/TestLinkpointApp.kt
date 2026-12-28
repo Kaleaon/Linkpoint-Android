@@ -1,10 +1,14 @@
 package app.linkpoint.viewer
 
+import android.content.Context
 import app.linkpoint.core.DeviceHardwareProfile
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.TestResetRegistry
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.ui.BuildStudioRecentSwatchSession
@@ -51,6 +55,20 @@ class TestLinkpointApp : LinkpointApp() {
 
     private val testOutboxKey: SecretKey by lazy {
         KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    }
+
+    private val testSecretsKey: SecretKey by lazy {
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    }
+
+    override fun createPrefs(tierDefaults: DeviceTierDefaults): Prefs {
+        val sp = getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        val secrets = SecretStore(sp, alias = "test_linkpoint_secrets") { testSecretsKey }
+        return Prefs(
+            context = this,
+            deviceTierDefaults = tierDefaults,
+            secrets = secrets,
+        )
     }
 
     override fun onHostCreated(host: ViewerHost) {

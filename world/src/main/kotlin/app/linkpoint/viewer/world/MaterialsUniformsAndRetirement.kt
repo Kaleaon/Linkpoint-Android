@@ -70,11 +70,15 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
+
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
@@ -110,9 +114,11 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
@@ -420,89 +426,6 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             coreLitMaterialGeneration = nextGeneration
         },
     )
-}
-
-internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String>) {
-    if (RenderTierPolicy.MATERIAL_AURORA_SKY in disabledNames) {
-        auroraSky?.let { retiredMaterials.add(it) }
-        auroraSky = null
-    }
-    if (RenderTierPolicy.MATERIAL_GOD_RAYS in disabledNames) {
-        godRays?.let { retiredMaterials.add(it) }
-        godRays = null
-    }
-    if (RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in disabledNames) {
-        probeGgxPrefilter?.let { retiredMaterials.add(it) }
-        probeGgxPrefilter = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_MIRROR in disabledNames) {
-        primMirror?.let { retiredMaterials.add(it) }
-        primMirror = null
-    }
-    if (RenderTierPolicy.MATERIAL_WATER_LIT in disabledNames) {
-        waterLit?.let { retiredMaterials.add(it) }
-        waterLit = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
-        primBlend2Pass?.let { retiredMaterials.add(it) }
-        primBlend2Pass = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
-        primLitBlend?.let { retiredMaterials.add(it) }
-        primLitBlend = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
-        primLitBlend2Pass?.let { retiredMaterials.add(it) }
-        primLitBlend2Pass = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbr }
-        primLitExt?.let { retiredMaterials.add(it) }
-        primLitExt = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
-        primLitExtMask?.let { retiredMaterials.add(it) }
-        primLitExtMask = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
-        primLitExtBlend?.let { retiredMaterials.add(it) }
-        primLitExtBlend = null
-        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
-        val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbe?.let { retiredMaterials.add(it) }
-        primLitExtProbe = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK in disabledNames) {
-        val _ = litMaskedInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeMask?.let { retiredMaterials.add(it) }
-        primLitExtProbeMask = null
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND in disabledNames) {
-        val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
-        primLitExtProbeBlend?.let { retiredMaterials.add(it) }
-        primLitExtProbeBlend = null
-    }
-    for (instancedName in resolveDisabledInstancedTintMaterialNames(disabledNames)) {
-        retireInstancedTintMaterial(instancedName)
-    }
-    if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
-        primLitRefract?.let { retiredMaterials.add(it) }
-        primLitRefract = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
-        avatarSkinSss?.let { retiredMaterials.add(it) }
-        avatarSkinSss = null
-    }
-    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in disabledNames) {
-        avatarSkinSssMask?.let { retiredMaterials.add(it) }
-        avatarSkinSssMask = null
-    }
 }
 
 internal fun Materials.retireMirrorInstance(mirrorLocalId: Long, mi: MaterialInstance) {
@@ -998,17 +921,26 @@ internal fun Materials.applyCachedLitGlobals(
     if (includeFog && underwaterCausticsStateCache.strength > 0f) {
         applyUnderwaterCausticsParams(mi)
     }
-    if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
+    val bucketDiffuseSh = if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
         applyLocalBoxProbeToInstance(
             mi,
             localBoxProbeBuckets.currentTexture(localProbeId),
             localBoxProbeBuckets.currentUniforms(localProbeId),
         )
-    } else if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
-        applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        localBoxProbeBuckets.currentDiffuseSh(localProbeId)
+    } else {
+        if (localProbeId == 0L && localBoxProbeState.hasBoundProbe) {
+            applyLocalBoxProbeToInstance(mi, localBoxProbeState.currentTexture, localBoxProbeState.currentUniforms)
+        }
+        null
     }
-    if (iblDiffuseShState.ready) {
-        applyIblDiffuseShToInstance(mi)
+    val initialDiffuseSh = IblDiffuseShBindingLogic.resolveInitialDiffuseSh(
+        localProbeId = localProbeId,
+        bucketDiffuseSh = bucketDiffuseSh,
+        globalState = iblDiffuseShState,
+    )
+    if (initialDiffuseSh != null) {
+        applyIblDiffuseShToInstance(mi, initialDiffuseSh)
     }
 }
 
@@ -1480,6 +1412,7 @@ internal fun Materials.applyLocalBoxProbeToInstance(
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
     delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
+    diffuseSh12: FloatArray? = null,
 ) {
     val caps = localBoxProbeCapsFor(mi.material)
     LocalBoxProbeBindingLogic.applyBoxProbeParams(
@@ -1493,6 +1426,12 @@ internal fun Materials.applyLocalBoxProbeToInstance(
         setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
         setCubemap = { name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
     )
+    if (delta.writeDiffuseSh) {
+        val coeffs = diffuseSh12 ?: if (iblDiffuseShState.ready) iblDiffuseShState.coeffs else null
+        if (coeffs != null) {
+            applyIblDiffuseShToInstance(mi, coeffs)
+        }
+    }
 }
 
 internal fun Materials.bindLocalBoxProbeImpl(
@@ -1521,6 +1460,7 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
     probeLocalId: Long,
     probeTexture: Texture?,
     uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1538,8 +1478,17 @@ internal fun Materials.bindLocalBoxProbeBucketImpl(
         probeLocalId = probeLocalId,
         texture = validTex,
         uniforms = uniforms,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
@@ -1559,6 +1508,7 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
     maxMipLevel: Float,
     iblIntensity: Float,
     weight: Float,
+    diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
     if (usesLowTierLitMaterials && !localBoxProbeCapsFor(primLit).hasBoxProbeParams && primLitBlend == null && primLitBlend2Pass == null) {
@@ -1588,12 +1538,22 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
         maxMipLevel = maxMipLevel,
         iblIntensity = iblIntensity,
         weight = weight,
+        diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
-        applyToInstance = { mi, tex, uni, delta -> applyLocalBoxProbeToInstance(mi, tex, uni, delta) },
+        applyToInstance = { mi, tex, uni, delta ->
+            applyLocalBoxProbeToInstance(
+                mi = mi,
+                probeTexture = tex,
+                uniforms = uni,
+                delta = delta,
+                diffuseSh12 = localBoxProbeBuckets.currentDiffuseSh(probeLocalId),
+            )
+        },
     )
 }
 
 internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
+    val hadDiffuseSh = localBoxProbeState.hasBoundDiffuseSh || localBoxProbeBuckets.hasAnyBoundDiffuseSh()
     val _ = localBoxProbeState.clear()
     localBoxProbeBuckets.clearStates()
     val _ = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
@@ -1619,6 +1579,11 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (hadDiffuseSh && iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1642,6 +1607,11 @@ internal fun Materials.unbindLocalBoxProbeIfRetiringImpl(retiringTextures: Colle
         capsFor = { localBoxProbeCapsFor(it.material) },
         setFloat = { mi, name, value -> mi.setParameter(name, value) },
         setCubemap = { mi, name, tex -> mi.setParameter(name, tex, cubemapClampSampler) },
+        onRestoreDiffuseSh = { mi ->
+            if (iblDiffuseShState.ready) {
+                applyIblDiffuseShToInstance(mi)
+            }
+        },
     )
 }
 
@@ -1825,17 +1795,19 @@ internal fun Materials.reamblitImpl(grey: Float, lightDir: FloatArray, weight: F
 }
 
 internal fun Materials.rebindIblDiffuseShImpl(sh12: FloatArray) {
-    if (!iblDiffuseShState.updateIfChanged(sh12)) return
-    forEachActiveLitPrimInstance { mi ->
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
-    for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
+    val _ = IblDiffuseShBindingLogic.broadcastGlobalDiffuseSh(
+        sh12 = sh12,
+        globalState = iblDiffuseShState,
+        forEachActiveLitPrim = { action -> forEachActiveLitPrimInstance(action) },
+        forEachMirror = { action ->
+            for (mi in mirrorInstances.values) {
+                action(mi)
+            }
+        },
+        isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+        hasPerProbeDiffuseSh = { mi -> localBoxProbeBuckets.hasBoundDiffuseShForInstance(mi) },
+        applyGlobalToInstance = { mi -> applyIblDiffuseShToInstance(mi) },
+    )
 }
 
 internal fun Materials.createAvatarSilhouetteInstanceImpl(
@@ -1943,9 +1915,11 @@ internal fun Materials.destroyImpl() {
     primLitExt?.let { optionalAndRetired.add(it) }
     primLitExtMask?.let { optionalAndRetired.add(it) }
     primLitExtBlend?.let { optionalAndRetired.add(it) }
+    primLitExtBlend2Pass?.let { optionalAndRetired.add(it) }
     primLitExtProbe?.let { optionalAndRetired.add(it) }
     primLitExtProbeMask?.let { optionalAndRetired.add(it) }
     primLitExtProbeBlend?.let { optionalAndRetired.add(it) }
+    primLitExtProbeBlend2Pass?.let { optionalAndRetired.add(it) }
     beacon?.let { optionalAndRetired.add(it) }
     auroraSky?.let { optionalAndRetired.add(it) }
     godRays?.let { optionalAndRetired.add(it) }
@@ -1977,9 +1951,11 @@ internal fun Materials.destroyImpl() {
     primLitExt = null
     primLitExtMask = null
     primLitExtBlend = null
+    primLitExtBlend2Pass = null
     primLitExtProbe = null
     primLitExtProbeMask = null
     primLitExtProbeBlend = null
+    primLitExtProbeBlend2Pass = null
     beacon = null
     auroraSky = null
     godRays = null

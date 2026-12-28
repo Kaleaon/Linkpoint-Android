@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.ParcelBudgetSeverity
@@ -26,6 +27,8 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.hudRecessedOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -35,9 +38,13 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipFrostedGlassAlpha
 import app.linkpoint.viewer.ui.components.hudChipUsesShaderBackdrop
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedIconButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.components.resolveHudIconButtonTokens
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedIconButtonBorder
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2196,5 +2203,167 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.0001f,
             )
         }
+    }
+
+    @Test
+    fun frostedHudIconButtonBorderForwardingPreservesWcagAaContrastAcrossAllPalettesAndFrostedPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                // Default callers omitting frostedBorderColor preserve cs.outlineVariant and resolveFrostedInsetBorder.
+                assertEquals(
+                    cs.outlineVariant,
+                    resolveFrostedIconButtonBorderColor(Color.Unspecified, cs),
+                )
+                assertEquals(
+                    resolveFrostedInsetBorder(look = look, colorScheme = cs),
+                    resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = Color.Unspecified,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                    ),
+                )
+
+                val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = extra.isLight)
+                val nestedEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+
+                for (active in listOf(false, true)) {
+                    val tokens = resolveHudIconButtonTokens(
+                        active = active,
+                        accent = cs.primary,
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        recessed = false,
+                    )
+                    val tag = "${palette.key}/${pack.key}(active=$active)"
+                    if (tokens.drawExplicitBorder) {
+                        failures += "$tag: frosted non-recessed HUD icon button must keep drawExplicitBorder=false"
+                    }
+                    val rawBorder = resolveFrostedIconButtonBorderColor(tokens.borderColor, cs)
+                    if (rawBorder != tokens.borderColor) {
+                        failures += "$tag: expected forwarded tokens.borderColor ($tokens.borderColor), got $rawBorder"
+                    }
+
+                    // 1. Standalone frosted glass rim contrast against full liquid glass composite envelope.
+                    val standaloneSpec = resolveFrostedControlSurface(
+                        baseContainer = tokens.containerColor,
+                        alpha = 0.80f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        rawBorderColor = rawBorder,
+                        look = look,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                    )
+                    val standaloneMinRatio = standaloneSpec.compositeEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(standaloneSpec.rimBorderColor, bg)
+                    }
+                    if (standaloneMinRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "$tag standalone rim contrast ${"%.2f".format(standaloneMinRatio)}:1 < 3.0:1"
+                    }
+
+                    // 2. Nested frosted inset border contrast against nested frosted inset composite envelope.
+                    val nestedStroke = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = tokens.borderColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                        insetColor = insetFill,
+                    )
+                    val nestedBrush = nestedStroke.brush as? SolidColor
+                    if (nestedBrush == null) {
+                        failures += "$tag nested border brush is not SolidColor"
+                    } else {
+                        val nestedMinRatio = nestedEnvelope.minOf { bg ->
+                            ColorContrast.contrastRatio(nestedBrush.value, bg)
+                        }
+                        if (nestedMinRatio < look.chromeFloor - epsilon) {
+                            failures += "$tag nested rim contrast ${"%.2f".format(nestedMinRatio)}:1 < ${look.chromeFloor}:1"
+                        }
+                    }
+                }
+
+                // 3. Extreme bright and dark frostedBorderColor overrides still clamp to >= 3.0:1 chrome contrast.
+                for ((overrideName, overrideColor) in listOf("white" to Color.White, "black" to Color.Black)) {
+                    val extremeStandalone = resolveFrostedControlSurface(
+                        baseContainer = cs.primaryContainer,
+                        alpha = 0.80f,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        rawBorderColor = resolveFrostedIconButtonBorderColor(overrideColor, cs),
+                        look = look,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                    )
+                    val standaloneMin = extremeStandalone.compositeEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(extremeStandalone.rimBorderColor, bg)
+                    }
+                    if (standaloneMin < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "${palette.key}/${pack.key} ($overrideName override) standalone rim ${"%.2f".format(standaloneMin)}:1 < 3.0:1"
+                    }
+                    val extremeNested = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = overrideColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = extra.isLight,
+                        insetColor = insetFill,
+                    ).brush as SolidColor
+                    val nestedMin = nestedEnvelope.minOf { bg ->
+                        ColorContrast.contrastRatio(extremeNested.value, bg)
+                    }
+                    if (nestedMin < look.chromeFloor - epsilon) {
+                        failures += "${palette.key}/${pack.key} ($overrideName override) nested rim ${"%.2f".format(nestedMin)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+
+                // 4. Explicit border rendering stays intact when recessed=true or glassEnabled=false.
+                val recessedTokens = resolveHudIconButtonTokens(
+                    active = true,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                if (!recessedTokens.drawExplicitBorder) {
+                    failures += "${palette.key}/${pack.key}: recessed=true must preserve drawExplicitBorder=true"
+                }
+                val glassOffTokens = resolveHudIconButtonTokens(
+                    active = true,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    recessed = false,
+                )
+                if (!glassOffTokens.drawExplicitBorder) {
+                    failures += "${palette.key}/${pack.key}: glassEnabled=false must preserve drawExplicitBorder=true"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted HUD icon button border forwarding contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

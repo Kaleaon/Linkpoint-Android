@@ -289,6 +289,19 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
                 }
             }
             if (!outfitsChanged) {
+                for (category in current.outfitCategoryFolders) {
+                    val fid = category.folder.id
+                    if ((fid in current.loadedOutfitCategoryFolderIds) != (fid in effective.loaded)) {
+                        outfitsChanged = true
+                        break
+                    }
+                    if (category.folder.typeDefault == -1 && effective.isWearableOutfitFolder(category.folder)) {
+                        outfitsChanged = true
+                        break
+                    }
+                }
+            }
+            if (!outfitsChanged) {
                 for (starter in current.starterOutfitFolders) {
                     val fid = starter.folder.id
                     val prevItems = current.starterOutfitFolderItems[fid].orEmpty()
@@ -339,11 +352,10 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
         val activeBaseOutfitId = effective.activeBaseOutfitFolderId(cofId)
         val activeOutfitTitle =
             activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
-        val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
-            current.savedOutfitFolders
-        } else {
-            myOutfitsId?.let { effective.children(it) }.orEmpty()
-        }
+        val outfitsTree = effective.collectPersonalOutfitsTree(myOutfitsId)
+        val savedOutfitFolders = outfitsTree.wearableOutfitFolders
+        val outfitCategoryFolders = outfitsTree.categoryFolders
+        val outfitFolderRelativePaths = outfitsTree.relativePathsByFolderId
         val (starterOutfitsRootId, starterOutfitFolders) = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
             current.starterOutfitsRootId to current.starterOutfitFolders
         } else {
@@ -365,6 +377,17 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
                 for (folder in savedOutfitFolders) {
                     if (folder.id in effective.loaded) {
                         val _ = add(folder.id)
+                    }
+                }
+            }
+        }
+        val loadedOutfitCategoryFolderIds = if (outfitCategoryFolders.isEmpty()) {
+            emptySet()
+        } else {
+            LinkedHashSet<UUID>(outfitCategoryFolders.size).apply {
+                for (category in outfitCategoryFolders) {
+                    if (category.folder.id in effective.loaded) {
+                        val _ = add(category.folder.id)
                     }
                 }
             }
@@ -410,10 +433,13 @@ internal fun ViewerSession.publishDerivedOutfitsSnapshot() {
             activeOutfitTitle = activeOutfitTitle,
             cofItems = cofItems,
             savedOutfitFolders = savedOutfitFolders,
+            outfitCategoryFolders = outfitCategoryFolders,
+            outfitFolderRelativePaths = outfitFolderRelativePaths,
             outfitFolderItems = outfitFolderItems,
             cofLoaded = cofId != null && cofId in effective.loaded,
             myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
             loadedOutfitFolderIds = loadedOutfitFolderIds,
+            loadedOutfitCategoryFolderIds = loadedOutfitCategoryFolderIds,
             linkTargetRevision = nextLinkTargetRevision,
             starterOutfitsRootId = starterOutfitsRootId,
             starterOutfitFolders = starterOutfitFolders,

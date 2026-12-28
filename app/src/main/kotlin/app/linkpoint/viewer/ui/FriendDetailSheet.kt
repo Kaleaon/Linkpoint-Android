@@ -76,6 +76,12 @@ internal fun FriendDetailSheetContent(
     var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showSharePassSheet by remember(friend.id) { mutableStateOf(false) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    LaunchedEffect(isConnected) {
+        if (isConnected && (friendShareFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
+            friendShareFeedback = AsyncActionFeedback.Idle
+        }
+    }
     val copiedLinkMsg = stringResource(R.string.qr_copied_notice)
     val sharePassLabel = stringResource(R.string.qr_action_share_pass)
     val launchFriendQrScanner = rememberQrScannerLauncher(
@@ -445,7 +451,13 @@ internal fun FriendDetailSheetContent(
                 friend = friend,
                 enabled = isConnected,
                 onToggleRight = { updatedMask ->
-                    val _ = runConnectedSessionAction(host.session) {
+                    val _ = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = {
+                            friendShareFeedback = AsyncActionFeedback.Error(it)
+                        },
+                    ) {
                         host.session.grantFriendRights(friend.id, updatedMask)
                     }
                 },

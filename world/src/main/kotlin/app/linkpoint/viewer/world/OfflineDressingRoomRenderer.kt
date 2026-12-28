@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -644,6 +645,7 @@ data class OfflineAttachmentFaceDecision(
     val effectivePbr: ResolvedPbr? = null,
     val emissiveMask: Boolean = false,
     val legacyNormalUv: Boolean = false,
+    val useBomSkinSubsurface: Boolean = false,
 ) {
     val isHidden: Boolean
         get() = shader == WorldRenderOptimization.FilamentFaceShader.HIDDEN
@@ -850,6 +852,7 @@ fun resolveOfflineAttachmentFace(
     bakedSlotTextures: Map<Int, UUID> = emptyMap(),
     legacyMaterial: LegacyMaterial? = null,
     allowLitRefraction: Boolean = false,
+    isRigged: Boolean = false,
 ): OfflineAttachmentFaceDecision {
     val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
         null
@@ -931,7 +934,23 @@ fun resolveOfflineAttachmentFace(
         avatarObjectTextures = avatarObjectTextures,
         localBomOverride = localBomOverride,
     )
-    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr()
+    val effectivePbr = resolveEffectiveFacePbr(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        isBom = resolvedBase.isBom,
+        isGpuSkinned = isRigged,
+        hud = false,
+        shininess = faceApp.shininess,
+    )
+    val useBomSkinSubsurface = isNonPbrBomSkinFace(
+        isBom = resolvedBase.isBom,
+        bomSlot = resolvedBase.bomSlot,
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+        fullbright = faceApp.fullbright,
+        shininess = faceApp.shininess,
+    )
     val emissiveMask = resolveDiffuseAlphaEmissiveMask(
         pbr = pbr,
         legacyMaterial = legacyMaterial,
@@ -954,10 +973,34 @@ fun resolveOfflineAttachmentFace(
         effectivePbr = effectivePbr,
         emissiveMask = emissiveMask,
         legacyNormalUv = legacyNormalUv,
+        useBomSkinSubsurface = useBomSkinSubsurface,
     )
 }
 
 private const val CLASSIC_ALPHA_MASK_CUTOFF = 0.5f
+
+private val DRESSING_ROOM_AVATAR_SKIN_SSS_MATERIAL_NAMES = listOf(
+    RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+    RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+)
+
+/**
+ * Returns the ordered list of optional avatar skin subsurface materials (`avatar_skin_sss`,
+ * `avatar_skin_sss_mask`) that are enabled for [deviceTier], supported when [allowLit] is
+ * `true`, and not yet in [loadedMaterialNames].
+ */
+internal fun selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+    deviceTier: DeviceTier,
+    allowLit: Boolean = true,
+    loadedMaterialNames: Set<String> = emptySet(),
+): List<String> {
+    if (!allowLit) return emptyList()
+    val policy = RenderTierPolicy.forTier(deviceTier)
+    if (!policy.allowAvatarSkinSubsurface) return emptyList()
+    return DRESSING_ROOM_AVATAR_SKIN_SSS_MATERIAL_NAMES.filter { name ->
+        name !in loadedMaterialNames && policy.isMaterialEnabled(name)
+    }
+}
 
 /**
  * Viewport-facing contract implemented by [OfflineDressingRoomRenderer] so
@@ -1148,6 +1191,7 @@ class OfflineDressingRoomRenderer(
     private var decodedAssetsVersion: Long = 0L
     private var decodedTextureMetadata: Map<UUID, TextureData> = emptyMap()
     private var loadJob: Job? = null
+    private var avatarSkinSssMaterialsJob: Job? = null
 
     private fun setDecodedAssets(assets: OfflineDecodedOutfitAssets?) {
         decodedAssets = assets
@@ -1217,7 +1261,53 @@ class OfflineDressingRoomRenderer(
             }
         }
         startOfflineAssetLoad()
+        scheduleAvatarSkinSubsurfaceMaterialAttachment()
     }
+
+    private fun scheduleAvatarSkinSubsurfaceMaterialAttachment() {
+        if (destroyed) return
+        val mats = materials ?: return
+        val loaded = buildSet {
+            if (mats.isAvatarSkinSssReady) {
+                val _ = add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)
+            }
+            if (mats.isAvatarSkinSssMaskReady) {
+                val _ = add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)
+            }
+        }
+        val missing = selectDressingRoomAvatarSkinSubsurfaceMaterialNames(
+            deviceTier = deviceTier,
+            allowLit = litMaterialSupported,
+            loadedMaterialNames = loaded,
+        )
+        if (missing.isEmpty()) return
+        avatarSkinSssMaterialsJob?.cancel()
+        val targetApi = activeFilamentApi.toMaterialTargetApi()
+        avatarSkinSssMaterialsJob = loadScope.launch {
+            for (name in missing) {
+                val payload = MobileMaterialCompiler.prepareOptionalMaterialPayload(
+                    context = context,
+                    name = name,
+                    targetApi = targetApi,
+                )
+                withContext(Dispatchers.Main) {
+                    if (destroyed) return@withContext
+                    val currentMats = materials ?: return@withContext
+                    if (currentMats.attachOptionalMaterial(name, payload)) {
+                        frameScheduler.markSceneDirty()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isAvatarSkinSubsurfaceAllowed(
+        mats: Materials,
+        masked: Boolean,
+    ): Boolean = WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        materialReady = if (masked) mats.isAvatarSkinSssMaskReady else mats.isAvatarSkinSssReady,
+    )
 
     private fun startOfflineAssetLoad() {
         loadJob?.cancel()
@@ -1356,6 +1446,14 @@ class OfflineDressingRoomRenderer(
         if (evictedTextures > 0 || coreLitSwapped) {
             reclaimUnusedRetiredMaterials()
         }
+        val previousSubsurfaceAllowed = RenderTierPolicy.forTier(previousTier).allowAvatarSkinSubsurface && litMaterialSupported
+        val nextSubsurfaceAllowed = RenderTierPolicy.forTier(nextTier).allowAvatarSkinSubsurface && litMaterialSupported
+        if (!nextSubsurfaceAllowed) {
+            avatarSkinSssMaterialsJob?.cancel()
+            avatarSkinSssMaterialsJob = null
+        } else {
+            scheduleAvatarSkinSubsurfaceMaterialAttachment()
+        }
         val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
             DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
             DressingRoomTextureBudget.forDeviceTier(previousTier).maxDecodedBytes
@@ -1363,7 +1461,7 @@ class OfflineDressingRoomRenderer(
             textureBudgetController.clearUnresidentAttempts()
         }
         frameScheduler.markViewQualityDirty()
-        if (evictedTextures > 0 || coreLitSwapped) {
+        if (evictedTextures > 0 || coreLitSwapped || previousSubsurfaceAllowed != nextSubsurfaceAllowed) {
             frameScheduler.markSceneDirty()
         }
         if (upgraded && swapChainCoordinator.windowSwapChain != null && loadJob?.isActive != true) {
@@ -2131,6 +2229,7 @@ class OfflineDressingRoomRenderer(
                     legacyMaterial = legacyMat,
                     allowLitRefraction = renderProfile.screenSpaceRefractionEnabled &&
                         mats.primLitRefract != null,
+                    isRigged = isRigged,
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)
@@ -2169,25 +2268,47 @@ class OfflineDressingRoomRenderer(
                     }
 
                     WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                        mats.faceLitMasked(
-                            app = faceApp,
-                            texture = baseTex,
-                            pbr = effectivePbr,
-                            khr = baseKhr,
-                            normalTexture = normalTex,
-                            normalKhr = normalKhr,
-                            mrTexture = mrTex,
-                            mrKhr = mrKhr,
-                            emissiveTexture = emissiveTex,
-                            emissiveKhr = emissiveKhr,
-                            cutoff = decision.resolvedAlpha.alphaCutoff,
-                            emissiveMask = emissiveMask,
-                            legacyNormalUv = legacyNormalUv,
-                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
-                            occlusionTexture = occlusionTex,
-                            occlusionKhr = occlusionKhr,
-                        )
+                        if (decision.useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(mats, masked = true)) {
+                            mats.faceAvatarSkinSubsurfaceMasked(
+                                app = faceApp,
+                                texture = baseTex,
+                                pbr = effectivePbr,
+                                khr = baseKhr,
+                                normalTexture = normalTex,
+                                normalKhr = normalKhr,
+                                mrTexture = mrTex,
+                                mrKhr = mrKhr,
+                                emissiveTexture = emissiveTex,
+                                emissiveKhr = emissiveKhr,
+                                cutoff = decision.resolvedAlpha.alphaCutoff,
+                                emissiveMask = emissiveMask,
+                                legacyNormalUv = legacyNormalUv,
+                                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                                occlusionTexture = occlusionTex,
+                                occlusionKhr = occlusionKhr,
+                            )
+                        } else {
+                            mats.faceLitMasked(
+                                app = faceApp,
+                                texture = baseTex,
+                                pbr = effectivePbr,
+                                khr = baseKhr,
+                                normalTexture = normalTex,
+                                normalKhr = normalKhr,
+                                mrTexture = mrTex,
+                                mrKhr = mrKhr,
+                                emissiveTexture = emissiveTex,
+                                emissiveKhr = emissiveKhr,
+                                cutoff = decision.resolvedAlpha.alphaCutoff,
+                                emissiveMask = emissiveMask,
+                                legacyNormalUv = legacyNormalUv,
+                                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                                occlusionTexture = occlusionTex,
+                                occlusionKhr = occlusionKhr,
+                            )
+                        }
 
                     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
                         mats.faceLitBlend(
@@ -2230,24 +2351,45 @@ class OfflineDressingRoomRenderer(
                         )
 
                     WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
-                        mats.faceLit(
-                            app = faceApp,
-                            texture = baseTex,
-                            pbr = effectivePbr,
-                            khr = baseKhr,
-                            normalTexture = normalTex,
-                            normalKhr = normalKhr,
-                            mrTexture = mrTex,
-                            mrKhr = mrKhr,
-                            emissiveTexture = emissiveTex,
-                            emissiveKhr = emissiveKhr,
-                            emissiveMask = emissiveMask,
-                            legacyNormalUv = legacyNormalUv,
-                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
-                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
-                            occlusionTexture = occlusionTex,
-                            occlusionKhr = occlusionKhr,
-                        )
+                        if (decision.useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(mats, masked = false)) {
+                            mats.faceAvatarSkinSubsurface(
+                                app = faceApp,
+                                texture = baseTex,
+                                pbr = effectivePbr,
+                                khr = baseKhr,
+                                normalTexture = normalTex,
+                                normalKhr = normalKhr,
+                                mrTexture = mrTex,
+                                mrKhr = mrKhr,
+                                emissiveTexture = emissiveTex,
+                                emissiveKhr = emissiveKhr,
+                                emissiveMask = emissiveMask,
+                                legacyNormalUv = legacyNormalUv,
+                                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                                occlusionTexture = occlusionTex,
+                                occlusionKhr = occlusionKhr,
+                            )
+                        } else {
+                            mats.faceLit(
+                                app = faceApp,
+                                texture = baseTex,
+                                pbr = effectivePbr,
+                                khr = baseKhr,
+                                normalTexture = normalTex,
+                                normalKhr = normalKhr,
+                                mrTexture = mrTex,
+                                mrKhr = mrKhr,
+                                emissiveTexture = emissiveTex,
+                                emissiveKhr = emissiveKhr,
+                                emissiveMask = emissiveMask,
+                                legacyNormalUv = legacyNormalUv,
+                                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                                occlusionTexture = occlusionTex,
+                                occlusionKhr = occlusionKhr,
+                            )
+                        }
 
                     WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                         mats.face(
@@ -2375,6 +2517,8 @@ class OfflineDressingRoomRenderer(
         surfaceFrameRateApplier.reset()
         loadJob?.cancel()
         loadJob = null
+        avatarSkinSssMaterialsJob?.cancel()
+        avatarSkinSssMaterialsJob = null
         loadScope.cancel()
         stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)

@@ -11,7 +11,6 @@ import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupLandAccountingController
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
@@ -60,9 +59,7 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.LovenseConfig
-import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
-import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.LslBridgeConfig
 import app.linkpoint.core.tools.LslBridgeStatusSnapshot
@@ -166,6 +163,7 @@ class ViewerSession(
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
     internal val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
     internal val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
+    initialLocalMeshMaxTotalBytes: Long? = null,
 ) {
     @Volatile
     var deviceTier: DeviceTier = deviceTier
@@ -307,9 +305,7 @@ class ViewerSession(
         get() = chatOutboundOptionsBacking
 
     /** Updates the live outbound chat pipeline toggles used by [sendChat], [sendInstantMessage], [sendGroupChat], and [sendConferenceChat]. */
-    fun updateChatOutboundOptions(options: ChatOutboundOptions) {
-        chatOutboundOptionsBacking = options
-    }
+    fun updateChatOutboundOptions(options: ChatOutboundOptions) = updateChatOutboundOptionsImpl(options)
 
     @Volatile
     internal var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
@@ -417,9 +413,7 @@ class ViewerSession(
     fun hydrateRecentPeople(entries: List<RecentPerson>) = hydrateRecentPeopleImpl(entries)
 
     /** Clears all tracked recent residents from in-memory session state. */
-    fun clearRecentPeople() {
-        _recentPeople.value = recentPeopleTracker.clear()
-    }
+    fun clearRecentPeople() = clearRecentPeopleImpl()
     val region: StateFlow<RegionInfo?> = _region
 
     /** Active region restart countdown state derived from simulator `AlertMessage` notifications. */
@@ -511,9 +505,7 @@ class ViewerSession(
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
 
     /** Clears the in-memory parsed landmark asset cache. */
-    fun clearLandmarkAssetCache() {
-        landmarkAssetCache.clear()
-    }
+    fun clearLandmarkAssetCache() = clearLandmarkAssetCacheImpl()
 
     /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
     val allLandmarks: StateFlow<List<InventoryItem>> = _allLandmarks
@@ -523,23 +515,16 @@ class ViewerSession(
 
     /** Scoped inventory projection for the Outfits screen, updated only when outfit-relevant inventory changes. */
     val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+    val favoriteWearables: StateFlow<List<FavoriteWearableEntry>> = _favoriteWearables.asStateFlow()
+    val favoriteWearableSubfolders: StateFlow<List<InventoryFolder>> = _favoriteWearableSubfolders.asStateFlow()
+    val favoriteWearablesSnapshot: StateFlow<FavoriteWearablesSnapshot> = _favoriteWearablesSnapshot.asStateFlow()
 
     /** Scoped inventory projection for Places and Teleport UI, updated only when landmark-relevant inventory changes. */
     val placesInventorySnapshot: StateFlow<PlacesInventorySnapshot> = _placesInventorySnapshot.asStateFlow()
 
     fun setFavoriteLandmarkOrder(order: List<UUID>) = setFavoriteLandmarkOrderImpl(order)
     init {
-        scope.launch(Dispatchers.Unconfined) {
-            _inventory.collect {
-                // Updates originating from updateInventoryState() publish derived landmarks
-                // and outfits snapshots immediately after releasing inventoryLock so lock hold
-                // time never includes extraction or downstream StateFlow emission.
-                if (!Thread.holdsLock(inventoryLock)) {
-                    publishDerivedLandmarks()
-                    publishDerivedOutfitsSnapshot()
-                }
-            }
-        }
+        startDerivedInventoryObserver()
     }
 
     /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
@@ -577,35 +562,7 @@ class ViewerSession(
     /** True while a session-scoped appearance save (shape, in-place wearable, or copy) is actively running. */
     val appearanceSaveActive: StateFlow<Boolean> = _appearanceSaveActive.asStateFlow()
 
-    val appearanceBakeCoordinator: AppearanceBakeCoordinator = AppearanceBakeCoordinator(
-        http = http,
-        scope = scope,
-        cofVersionProvider = { currentOutfitFolderId()?.let { _inventory.value.folders[it]?.version } },
-        refreshCof = {
-            val cofId = currentOutfitFolderId() ?: return@AppearanceBakeCoordinator null
-            fetchInventoryFolder(cofId, force = true)
-            _inventory.value.folders[cofId]?.version
-        },
-        sendLegacyAppearance = { isRebake -> scheduleLegacyBake(isRebake, emptySet()) },
-        isConnected = { _state.value == ConnectionState.CONNECTED && circuit != null },
-        debounceMs = appearanceBakeDebounceMs,
-        retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
-        onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
-        fallbackSsaCapUrl = {
-            val centralBakeVersion = (_gridCapabilityProfile.value.simulatorFeatures["CentralBakeVersion"] as? Number)?.toInt()
-            if (centralBakeVersion == 0) null else _capabilities.value["UpdateAvatarAppearance"]
-        },
-        onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
-            scheduleLegacyBake(isRebake, forcedRebakeIndices)
-        },
-        onBakeState = { state ->
-            if (!hasActiveAppearanceSaveOrLegacyBake()) {
-                _appearanceSyncState.value = state
-            }
-        },
-        awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
-        onCancelLegacyBake = { legacyBakeTracker.clearAndTakeJob()?.cancel() },
-    )
+    val appearanceBakeCoordinator: AppearanceBakeCoordinator = createAppearanceBakeCoordinator()
 
     val groups: StateFlow<List<GroupInfo>> = _groups
 
@@ -671,19 +628,13 @@ class ViewerSession(
     ): Map<UUID, List<OverheadChatUtterance>> = activeOverheadChatUtterancesImpl(nowMs, maxAgeMs, includeObjects)
 
     /** Marks all script debug entries (or entries for [objectId]) as read. */
-    fun markScriptDebugRead(objectId: UUID? = null) {
-        _scriptDebugState.value = scriptDebugStore.markRead(objectId)
-    }
+    fun markScriptDebugRead(objectId: UUID? = null) = markScriptDebugReadImpl(objectId)
 
     /** Clears all script debug entries for [objectId]. */
-    fun clearScriptDebugObject(objectId: UUID) {
-        _scriptDebugState.value = scriptDebugStore.clearObject(objectId)
-    }
+    fun clearScriptDebugObject(objectId: UUID) = clearScriptDebugObjectImpl(objectId)
 
     /** Clears all script debug entries across the current session. */
-    fun clearAllScriptDebug() {
-        _scriptDebugState.value = scriptDebugStore.clearAll()
-    }
+    fun clearAllScriptDebug() = clearAllScriptDebugImpl()
 
     /** Bounded, region-scoped transcript and command history for the Region Debug Console (`SimConsoleAsync` / `SimConsole`). */
     val regionDebugConsoleState: StateFlow<RegionDebugConsoleState> = _regionDebugConsoleState
@@ -698,9 +649,7 @@ class ViewerSession(
     suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = sendRegionDebugConsoleCommandInternal(command)
 
     /** Clears the Region Debug Console transcript while preserving command history and region context. */
-    fun clearRegionDebugConsole() {
-        _regionDebugConsoleState.value = regionDebugConsoleStore.clearTranscript()
-    }
+    fun clearRegionDebugConsole() = clearRegionDebugConsoleImpl()
 
     /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
     val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
@@ -729,23 +678,7 @@ class ViewerSession(
     val scriptControls: StateFlow<ScriptControlState> = _scriptControls
 
     /** Coordinates Avatar Health recovery actions (stop animations, revoke permissions, refresh attachments, rebake). */
-    val avatarHealthCoordinator: AvatarHealthCoordinator by lazy {
-        AvatarHealthCoordinator(
-            scene = scene,
-            isConnected = { _state.value == ConnectionState.CONNECTED && circuit != null },
-            agentIdProvider = { agentId },
-            sessionIdProvider = { sessionId },
-            scriptControlsProvider = { _scriptControls.value },
-            sendPacket = { packet -> circuit?.send(packet) },
-            sendAnimations = ::sendAnimations,
-            releaseScriptControls = ::releaseScriptControls,
-            rebakeAvatarTextures = ::rebakeAvatarTextures,
-            syncWornAttachments = attachmentStateReconciler::syncWornAttachmentIds,
-            logSystem = ::system,
-            followCamObjectIdsProvider = ::activeFollowCamObjectIds,
-            clearFollowCam = ::clearFollowCamState,
-        )
-    }
+    val avatarHealthCoordinator: AvatarHealthCoordinator by lazy { createAvatarHealthCoordinator() }
 
     /** Recent simulator `MeanCollisionAlert` (Low 136) bump/push/object collision events, bounded by [MAX_MEAN_COLLISIONS]. */
     val meanCollisions: StateFlow<List<MeanCollisionEvent>> = _meanCollisions
@@ -757,27 +690,7 @@ class ViewerSession(
     val liveNotifications: SharedFlow<NotificationRecord> = _liveNotifications.asSharedFlow()
 
     /** Count of unread notifications in [notifications], always atomically consistent with [notifications]. */
-    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-    val unreadNotificationCount: StateFlow<Int> = object : StateFlow<Int> {
-        override val value: Int
-            get() = _notifications.value.count { it.status == NotificationStatus.UNREAD }
-
-        override val replayCache: List<Int>
-            get() = listOf(value)
-
-        override suspend fun collect(collector: FlowCollector<Int>): Nothing {
-            var initialized = false
-            var last = 0
-            _notifications.collect { list ->
-                val count = list.count { it.status == NotificationStatus.UNREAD }
-                if (!initialized || count != last) {
-                    initialized = true
-                    last = count
-                    collector.emit(count)
-                }
-            }
-        }
-    }
+    val unreadNotificationCount: StateFlow<Int> = createUnreadNotificationCountFlow()
 
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean> = _doNotDisturb
@@ -821,6 +734,9 @@ class ViewerSession(
     /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
     val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
 
+    /** Animation UUIDs started locally by Linkpoint (AO, pose stand, typing, gestures, inventory). */
+    fun locallyStartedAnimations(): Set<UUID> = localAnimationTracker.snapshot()
+
     /**
      * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
      * may have been reset (same-region teleports, region transitions, or session animation resets).
@@ -863,6 +779,11 @@ class ViewerSession(
 
     /** Advisory flag from the current parcel's `ParcelFlags.ALLOW_FLY` bit (`true` when unknown or allowed). */
     val parcelAllowsFly: StateFlow<Boolean> = _parcelAllowsFly
+    val avatarHealth: StateFlow<Float> = _avatarHealth
+    val parcelAllowsDamage: StateFlow<Boolean> = _parcelAllowsDamage
+    val combatLog: StateFlow<List<CombatLogEntry>> = _combatLog
+    val healthDrops: SharedFlow<HealthDropEvent> = _healthDrops.asSharedFlow()
+    val regionCombatSettings: StateFlow<RegionCombatSettings> = _regionCombatSettings
 
     /** Live avatar locomotion snapshot (Walk/Run/Fly/Hover/Sit/Crouch/Turn) used by the client-side AO. */
     val locomotion: StateFlow<AoLocomotionState> = _locomotion
@@ -877,9 +798,7 @@ class ViewerSession(
     val vipFriendIds: StateFlow<Set<UUID>> = _vipFriendIds.asStateFlow()
 
     /** Updates the active set of starred/VIP friend UUIDs for presence auto-reply exemptions. */
-    fun setVipFriendIds(ids: Set<UUID>) {
-        _vipFriendIds.value = ids.toSet()
-    }
+    fun setVipFriendIds(ids: Set<UUID>) = setVipFriendIdsImpl(ids)
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
@@ -897,80 +816,42 @@ class ViewerSession(
      * Opt-in Lovense Standard API bridge — disabled by default; when disabled, OwnerSay
      * payloads are ordinary object chat and no local network traffic occurs.
      */
-    val lovense: LovenseEngine = LovenseEngine(
-        client = LovenseStandardApiClient(http),
-        scope = scope,
-        clock = clock,
-        onEffect = { effect ->
-            if (effect is LovenseEffect.ReplyOnChannel) {
-                circuit?.send(Messages.chatFromViewer(agentId, sessionId, effect.message, 1, effect.channel))
-            }
-        },
-    )
+    val lovense: LovenseEngine = createLovenseEngine()
 
     /** Reactive Lovense bridge status for Settings/HUD. */
     val lovenseStatus: StateFlow<LovenseStatusSnapshot> = lovense.status
 
-    fun configureLovense(config: LovenseConfig) {
-        lovense.updateConfig(config)
-    }
+    fun configureLovense(config: LovenseConfig) = configureLovenseImpl(config)
 
     /**
      * Firestorm-compatible LSL Client Bridge controller for Flight Assist (up to 4096m) and
      * anti-push MoveLock over the deterministic negative bridge channel (never channel 0).
      */
-    val lslBridge: LslClientBridgeController = LslClientBridgeController(
-        scope = scope,
-        clock = clock,
-        initialConfig = LslBridgeConfig(enabled = false),
-        onSendCommand = { channel, message ->
-            if (channel < 0 && _state.value == ConnectionState.CONNECTED) {
-                val id = snapshotSessionIdentity() ?: return@LslClientBridgeController
-                circuit?.send(Messages.chatFromViewer(id.agentId, id.sessionId, message, ChatType.NORMAL, channel))
-            }
-        },
-    )
+    val lslBridge: LslClientBridgeController = createLslBridgeController()
 
     /** Reactive LSL Client Bridge status for World HUD and Settings. */
     val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> = lslBridge.status
 
-    fun configureLslBridge(config: LslBridgeConfig) {
-        lslBridge.updateConfig(config)
-    }
+    fun configureLslBridge(config: LslBridgeConfig) = configureLslBridgeImpl(config)
 
-    fun setLslBridgeFlightAssist(enabled: Boolean) {
-        lslBridge.setFlightAssistEnabled(enabled)
-    }
+    fun setLslBridgeFlightAssist(enabled: Boolean) = setLslBridgeFlightAssistImpl(enabled)
 
-    fun setLslBridgeMoveLock(enabled: Boolean) {
-        lslBridge.setMoveLockEnabled(enabled)
-    }
+    fun setLslBridgeMoveLock(enabled: Boolean) = setLslBridgeMoveLockImpl(enabled)
 
-    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
-        lslBridge.setMoveLockAutoRelease(enabled)
-    }
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) = setLslBridgeMoveLockAutoReleaseImpl(enabled)
 
     fun reconnectLslBridge(): Boolean = lslBridge.probeBridge()
 
     fun setRlvaEnabled(enabled: Boolean) = setRlvaEnabledImpl(enabled)
-    fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
-        rlva.ownerVerificationMode = mode
-    }
+    fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) = setRlvaOwnerVerificationModeImpl(mode)
 
-    fun setRlvaTrustedOwners(owners: Set<UUID>) {
-        rlva.setTrustedOwners(owners)
-    }
+    fun setRlvaTrustedOwners(owners: Set<UUID>) = setRlvaTrustedOwnersImpl(owners)
 
-    fun setRlvaTrustPolicy(policy: RlvaTrustPolicy) {
-        rlva.trustPolicy = policy
-    }
+    fun setRlvaTrustPolicy(policy: RlvaTrustPolicy) = setRlvaTrustPolicyImpl(policy)
 
     fun releaseRlvaObject(objectId: UUID) = releaseRlvaObjectImpl(objectId)
 
-    fun clearRlvaAuditLog() {
-        rlva.clearAuditLog()
-        _rlvaAuditLog.value = emptyList()
-    }
+    fun clearRlvaAuditLog() = clearRlvaAuditLogImpl()
 
     fun recordRlvaRejectedOwnerCommand(
         objectId: UUID,
@@ -1101,12 +982,7 @@ class ViewerSession(
     val fixedSkyAssetId: StateFlow<UUID?> = _fixedSkyAssetId
 
     /** Cached EEP Settings asset (`AssetType = 56`) fetcher backed by `ViewerAsset` (`?settings_id=<uuid>`). */
-    val settingsAssets: SettingsAssetFetcher = SettingsAssetFetcher(
-        http = http,
-        scope = scope,
-        capability = { _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } },
-        diskCache = assetDiskCache,
-    )
+    val settingsAssets: SettingsAssetFetcher = createSettingsAssetFetcher()
 
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null) = setFixedEnvironmentImpl(sky, water, sourceAssetId)
     fun clearFixedEnvironment() = clearFixedEnvironmentImpl()
@@ -1154,20 +1030,7 @@ class ViewerSession(
     val groupSessionStartSettledCount: StateFlow<Long> = _groupSessionStartSettledCount
 
     init {
-        scope.launch(Dispatchers.IO) {
-            combine(
-                _favoriteLandmarks,
-                _inventory.map { inv ->
-                    val favId = favoritesFolderId(inv)
-                    favId != null && favId in inv.loaded
-                }.distinctUntilChanged(),
-                _capabilities.map { it["ViewerAsset"].orEmpty() }.distinctUntilChanged(),
-            ) { landmarks, favoritesLoaded, viewerAssetCap ->
-                Triple(landmarks, favoritesLoaded, viewerAssetCap)
-            }.collect { (landmarks, favoritesLoaded, viewerAssetCap) ->
-                scheduleFavoriteLandmarksResolution(landmarks, favoritesLoaded, viewerAssetCap)
-            }
-        }
+        startFavoriteLandmarksResolver()
     }
 
     /** Per-grid capability URLs, SimulatorFeatures, server limits, and platform-separated feature flags. */
@@ -1181,14 +1044,7 @@ class ViewerSession(
      * `voice.joinLocal()` / `voice.leave()`; until an engine is installed,
      * joins fail cleanly. No WebRTC native code lives in this core (U-32).
      */
-    val voice: app.linkpoint.core.voice.VoiceController =
-        app.linkpoint.core.voice.VoiceController(
-            http = http,
-            scope = scope,
-            capabilities = { _capabilities.value },
-            isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
-            powerProfile = powerProfile,
-        )
+    val voice: app.linkpoint.core.voice.VoiceController = createVoiceController()
 
     /** Display label of the active multiagent voice call, or null when on spatial voice or idle. */
     val activeVoiceChannelLabel: StateFlow<String?> = _activeVoiceChannelLabel
@@ -1200,18 +1056,7 @@ class ViewerSession(
     val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?>
         get() = voice.incomingCall
 
-    data class ChatSessionRequestResult(
-        val ok: Boolean,
-        val body: Map<String, Any?>? = null,
-        val voiceChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = null,
-        val httpCode: Int? = null,
-        val errorDetail: String? = null,
-    ) {
-        fun toSignalingFailure(): app.linkpoint.core.voice.VoiceFailure.SignalingError = app.linkpoint.core.voice.VoiceFailure.SignalingError(
-            httpCode = httpCode,
-            detail = errorDetail,
-        )
-    }
+    typealias ChatSessionRequestResult = app.linkpoint.core.ChatSessionRequestResult
 
     /** The voice-processing settings (U-62): echo / AGC / noise-suppression level the engine applies. */
     val voiceProcessingSettings: StateFlow<app.linkpoint.core.voice.VoiceProcessingSettings> get() = _voiceProcessingSettings
@@ -1311,15 +1156,12 @@ class ViewerSession(
     val scene = SceneStore(selfIdProvider = { agentIdBacking })
 
     /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
-    val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
-        deviceTier = deviceTier,
-        onEvictedFaces = ::restoreLocalTextureFaces,
-        externalTextureExists = { id -> studioLocalAssets?.contains(id) == true },
-        onEvictedPbrFaces = ::restoreLocalPbrFaces,
-        onClearedBomSlots = { scene.notifyAppearanceRevision() },
-    )
+    val localTextures = createLocalTextureRegistry()
 
-    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(deviceTier) { restoreLocalMeshObjects(it) }
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(
+        deviceTier = deviceTier,
+        maxTotalBytesCap = initialLocalMeshMaxTotalBytes,
+    ) { restoreLocalMeshObjects(it) }
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -1402,9 +1244,7 @@ class ViewerSession(
      * simulator briefly, and escalates cleanly to disconnect (so full login auto-reconnect
      * acquires a fresh circuit and seed capability) if the simulator dropped our circuit.
      */
-    suspend fun probeOrReconnectAfterHandover() {
-        requestTransportRecovery(TransportRecoveryTrigger.HANDOVER)
-    }
+    suspend fun probeOrReconnectAfterHandover() = probeOrReconnectAfterHandoverImpl()
 
     /**
      * Submits a transport recovery request to the single-owner [TransportRecoveryCoordinator].
@@ -1412,9 +1252,7 @@ class ViewerSession(
      * session-owned coroutine worker so cancelling a caller (e.g. a debounced network handover
      * or Doze-exit probe) never strands the session in [ConnectionState.RECONNECTING].
      */
-    suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) {
-        submitTransportRecovery(trigger = trigger, targetCircuit = null)
-    }
+    suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) = requestTransportRecoveryImpl(trigger)
 
     /** Unknown GenericStreamingMessage methods seen so far, each recorded once. */
     val unknownStreamingMethodsSeen: Set<Int> get() = unknownStreamingMethods.toSet()
@@ -1431,9 +1269,7 @@ class ViewerSession(
     fun findFriendOnMap(friendId: UUID) = findFriendOnMapImpl(friendId)
 
     /** Clear any active friend beacon / tracking state on the world map. */
-    fun clearTrackedFriendLocation() {
-        _trackedFriendLocation.value = null
-    }
+    fun clearTrackedFriendLocation() = clearTrackedFriendLocationImpl()
 
     fun requestFriendLocations(candidateIds: Collection<UUID>): Int = requestFriendLocationsImpl(candidateIds)
 
@@ -1599,9 +1435,7 @@ class ViewerSession(
     )
 
     /** Directory people search (resident picker). */
-    fun searchPeople(query: String) {
-        searchDirectory(GridSearchTab.PEOPLE, query)
-    }
+    fun searchPeople(query: String) = searchPeopleImpl(query)
 
     fun clearGridSearch() = directorySearchHandler.clearGridSearch()
 
@@ -1747,12 +1581,15 @@ class ViewerSession(
     fun pinLandmarkToFavorites(itemId: UUID) = pinLandmarkToFavoritesImpl(itemId)
     suspend fun unpinLandmarkFromFavoritesAsync(itemId: UUID): Boolean = unpinLandmarkFromFavoritesAsyncImpl(itemId)
     fun unpinLandmarkFromFavorites(itemId: UUID) = unpinLandmarkFromFavoritesImpl(itemId)
+    suspend fun ensureFavoriteWearablesLoadedAsync(): UUID? = ensureFavoriteWearablesLoadedAsyncImpl()
+    suspend fun addFavoriteWearableAsync(itemId: UUID, subfolderId: UUID? = null): UUID = addFavoriteWearableAsyncImpl(itemId, subfolderId)
+    suspend fun removeFavoriteWearableAsync(itemIdOrLinkId: UUID): Boolean = removeFavoriteWearableAsyncImpl(itemIdOrLinkId)
+    suspend fun createFavoriteWearablesSubfolderAsync(name: String): UUID = createFavoriteWearablesSubfolderAsyncImpl(name)
     fun defaultFolderForAssetType(assetType: Int): UUID = defaultFolderForAssetTypeImpl(assetType)
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID = createInventoryFolderAsyncImpl(parentId, name, folderType)
     fun createInventoryFolder(parentId: UUID, name: String): UUID = createInventoryFolderImpl(parentId, name)
     suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = renameInventoryFolderAsyncImpl(folderId, newName)
-    fun renameInventoryFolder(folderId: UUID, newName: String) = renameInventoryFolderImpl(folderId, newName)
 
     /** True when the current grid exposes AISv3 (`InventoryAPIv3`) and category thumbnail PATCHes are enabled. */
     val isAisThumbnailSupported: Boolean
@@ -1769,19 +1606,14 @@ class ViewerSession(
         itemId: UUID,
         thumbnailId: UUID?,
     ): Boolean = updateInventoryItemThumbnailAsyncImpl(itemId, thumbnailId)
-    suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) {
-        val _ = moveInventoryFolderInternal(folderId, newParentId, allowTrash = false)
-    }
+    suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) = moveInventoryFolderAsyncImpl(folderId, newParentId)
 
     fun moveInventoryFolder(folderId: UUID, newParentId: UUID) = moveInventoryFolderImpl(folderId, newParentId)
     suspend fun trashInventoryFolderAsync(folderId: UUID) = trashInventoryFolderAsyncImpl(folderId)
-    suspend fun removeInventoryFolderAsync(folderId: UUID) {
-        val _ = removeInventoryFolderInternal(folderId, reconcileCofLinks = true)
-    }
+    suspend fun removeInventoryFolderAsync(folderId: UUID) = removeInventoryFolderAsyncImpl(folderId)
 
     fun removeInventoryFolder(folderId: UUID) = removeInventoryFolderImpl(folderId)
     suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) = renameInventoryItemAsyncImpl(itemId, newName)
-    fun renameInventoryItem(itemId: UUID, newName: String) = renameInventoryItemImpl(itemId, newName)
     suspend fun updateInventoryItemPropertiesAsync(
         itemId: UUID,
         update: InventoryItemPropertiesUpdate,
@@ -1793,9 +1625,7 @@ class ViewerSession(
         recipientId: UUID,
         recipientName: String = "",
     ): UUID = shareInventoryFolderAsyncImpl(folderId, recipientId, recipientName)
-    suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
-        moveInventoryItemInternal(itemId, newFolderId, newName, allowTrash = false)
-    }
+    suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") = moveInventoryItemAsyncImpl(itemId, newFolderId, newName)
 
     fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String = "") = moveInventoryItemImpl(itemId, newFolderId, newName)
     suspend fun copyInventoryItemAsync(itemId: UUID, targetFolderId: UUID, newName: String = ""): UUID = copyInventoryItemAsyncImpl(itemId, targetFolderId, newName)
@@ -1899,15 +1729,9 @@ class ViewerSession(
      * Rejects links, trashed items, no-transfer items, and invalid/self recipients.
      * If [item] is no-copy (`!item.canCopy`), removes it from local [inventory] state immediately.
      */
-    fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) {
-        shareInventoryItem(item.id, toAgentId).let {}
-    }
+    fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) = giveInventoryItemImpl(item, toAgentId)
 
-    suspend fun purgeInventoryFolderAsync(folderId: UUID) {
-        purgeInventoryFolderInternal(folderId, WornItemBlockedAction.EMPTY)
-    }
-
-    fun purgeInventoryFolder(folderId: UUID) = purgeInventoryFolderImpl(folderId)
+    suspend fun purgeInventoryFolderAsync(folderId: UUID) = purgeInventoryFolderAsyncImpl(folderId)
 
     /**
      * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) by raw [assetId] through the region's
@@ -1970,36 +1794,13 @@ class ViewerSession(
     suspend fun awaitWearablesSynced(timeoutMs: Long = DEFAULT_WEARABLES_SYNC_TIMEOUT_MS): Boolean = awaitWearablesSyncedImpl(timeoutMs)
 
     /** Side-effect-free result of evaluating RLVa touch eligibility and reachability. */
-    data class RlvaTouchReach(
-        val allowed: Boolean,
-        val maxDistanceMeters: Float? = null,
-        val avatarDistanceMeters: Float? = null,
-        val exemptAsHudOrSelfAttachment: Boolean = false,
-        val blockReason: RlvaTouchBlockReason = if (allowed) {
-            RlvaTouchBlockReason.NONE
-        } else if (maxDistanceMeters != null) {
-            RlvaTouchBlockReason.DISTANCE_EXCEEDED
-        } else {
-            RlvaTouchBlockReason.TOUCH_RESTRICTED
-        },
-    ) {
-        val blockedByRlva: Boolean get() = !allowed
-    }
+    typealias RlvaTouchReach = app.linkpoint.core.RlvaTouchReach
 
     /** Side-effect-free check for whether RLVa permits editing the target object. */
     fun canEditObjectByRlva(localId: Long? = null, objectId: UUID? = null, rlvaEnabled: Boolean = rlva.enabled): Boolean = worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed
 
     /** Side-effect-free result of evaluating RLVa sit eligibility and reachability (`@sit=n`, `@sittp`, `@unsit=n`). */
-    data class RlvaSitReach(
-        val allowed: Boolean,
-        val blockedBySitRestriction: Boolean = false,
-        val blockedByDistance: Boolean = false,
-        val blockedByUnsitRestriction: Boolean = false,
-        val maxDistanceMeters: Float? = null,
-        val avatarDistanceMeters: Float? = null,
-    ) {
-        val blockedByRlva: Boolean get() = !allowed
-    }
+    typealias RlvaSitReach = app.linkpoint.core.RlvaSitReach
 
     fun queryRlvaSitReach(
         targetId: UUID?,
@@ -2177,7 +1978,6 @@ class ViewerSession(
     fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     fun takeOffOrDetachItemResult(item: InventoryItem): OutfitActionResult = takeOffOrDetachItemResultImpl(item)
-    suspend fun takeOffWearableItemAsync(itemId: UUID): Boolean = takeOffWearableItemAsyncImpl(itemId)
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
@@ -2272,10 +2072,7 @@ class ViewerSession(
      * Slot-scoped appearance draft invalidation event emitted when individual wearable slots are
      * worn, taken off, or partially updated without a full outfit replacement or session reset.
      */
-    data class AppearanceSlotInvalidation(
-        val slots: Set<WearableType>,
-        val itemIds: Set<UUID> = emptySet(),
-    )
+    typealias AppearanceSlotInvalidation = app.linkpoint.core.AppearanceSlotInvalidation
 
     /**
      * Monotonically incremented whenever a full outfit replacement or session lifecycle reset
@@ -2293,9 +2090,7 @@ class ViewerSession(
     fun setDirtyAppearanceLayers(layers: Set<Pair<WearableType, UUID?>>) = setDirtyAppearanceLayersImpl(layers)
 
     /** Synchronize the active dirty wearable slots from the Appearance Editor draft controller. */
-    fun setDirtyAppearanceSlots(slots: Set<WearableType>) {
-        setDirtyAppearanceLayers(slots.mapTo(LinkedHashSet()) { it to null })
-    }
+    fun setDirtyAppearanceSlots(slots: Set<WearableType>) = setDirtyAppearanceSlotsImpl(slots)
 
     fun setAppearanceEditingDirty(dirty: Boolean) = setAppearanceEditingDirtyImpl(dirty)
     fun wornShapeInventoryItem(state: InventoryState = _inventory.value): InventoryItem? = wornShapeInventoryItemImpl(state)
@@ -2312,7 +2107,6 @@ class ViewerSession(
     fun wornShapeItem(): InventoryItem? = findLoadedWornItem(WearableType.SHAPE)
 
     fun canModifyWornShape(): Boolean = canModifyWornShapeImpl()
-    suspend fun fetchWornShapeAsset(): LLWearable? = fetchWornShapeAssetImpl()
     suspend fun saveWornShapeAs(
         name: String,
         visualParams: ByteArray,
@@ -3068,9 +2862,7 @@ class ViewerSession(
      * Immediately publish any coalesced World Map state (`mapBlocks`, `mapItems`).
      * Invoked automatically on the coalescing window; also callable from deterministic unit tests.
      */
-    fun flushPendingMapState() {
-        flushPendingMapState(fromScheduledJob = false)
-    }
+    fun flushPendingMapState() = flushPendingMapStateImpl()
 
     fun saveClassified(
         name: String,
@@ -3136,6 +2928,8 @@ class ViewerSession(
         disableCollisions: Boolean,
         disablePhysics: Boolean,
     ) = setRegionDebugImpl(disableScripts, disableCollisions, disablePhysics)
+    suspend fun requestRegionCombatSettings() = requestRegionCombatSettingsInternal()
+    suspend fun updateRegionCombatSettings(settings: RegionCombatSettings): Boolean = updateRegionCombatSettingsInternal(settings)
 
     /** True when the connected simulator advertised the `ModifyRegion` capability for PBR terrain materials. */
     val hasModifyRegionCapability: Boolean
@@ -3192,26 +2986,18 @@ class ViewerSession(
     ) = returnEstateObjectsInternal(targetId, scriptedOnly, othersLandOnly, allEstateRegions)
 
     /** Kick a resident from the estate via `kickuser`. */
-    fun kickEstateUser(targetId: UUID) {
-        sendEstateOwnerMessage("kickuser", listOf(targetId.toString()))
-    }
+    fun kickEstateUser(targetId: UUID) = kickEstateUserImpl(targetId)
 
     /** Teleport a single resident home via `teleporthomeuser`. */
-    fun teleportHomeUser(targetId: UUID) {
-        sendEstateOwnerMessage("teleporthomeuser", listOf(agentId.toString(), targetId.toString()))
-    }
+    fun teleportHomeUser(targetId: UUID) = teleportHomeUserImpl(targetId)
 
     /** Teleport all residents in the estate home via `teleporthomeallusers`. */
-    fun teleportHomeAllUsers() {
-        sendEstateOwnerMessage("teleporthomeallusers", listOf(agentId.toString()))
-    }
+    fun teleportHomeAllUsers() = teleportHomeAllUsersImpl()
 
     fun changeEstateCovenant(assetId: UUID) = changeEstateCovenantImpl(assetId)
 
     /** Send an estate-wide instant message to residents across all regions in the estate. */
-    fun sendEstateMessage(senderName: String, message: String) {
-        sendEstateOwnerMessage("instantmessage", listOf(senderName, message))
-    }
+    fun sendEstateMessage(senderName: String, message: String) = sendEstateMessageImpl(senderName, message)
 
     suspend fun updateEstateInfo(
         estateName: String,
@@ -3225,9 +3011,6 @@ class ViewerSession(
 
     /** Queries `AgentState` to update `can_modify_navmesh` permission. */
     suspend fun fetchPathfindingAgentState(): Boolean = pathfindingHandler.fetchAgentState()
-
-    /** Queries `NavMeshGenerationStatus` for the current region. */
-    suspend fun fetchPathfindingNavMeshStatus(): NavMeshStatus? = pathfindingHandler.fetchNavMeshStatus()
 
     /** Requests a region navmesh rebuild (`POST NavMeshGenerationStatus` with `command: "rebuild"`). */
     suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> = pathfindingHandler.requestRebakeNavMesh()
@@ -3311,9 +3094,7 @@ class ViewerSession(
     fun markGroupNoticesRead(groupId: UUID? = null) = markGroupNoticesReadImpl(groupId)
 
     /** Recomputes reactive unread chat counters (e.g. after per-group mute rules change). */
-    fun refreshChatUnreadState() {
-        recomputeChatUnreadState()
-    }
+    fun refreshChatUnreadState() = refreshChatUnreadStateImpl()
 
     fun startGroupSession(groupId: UUID) = startGroupSessionImpl(groupId)
     fun sendGroupChat(groupId: UUID, text: String) = sendGroupChatImpl(groupId, text)
@@ -3340,10 +3121,7 @@ class ViewerSession(
     ): List<InventoryItem> = fetchInventoryItemsImpl(itemIds, forceRefresh)
 
     /** Summary of folders loaded and explicitly rejected in a `FetchInventoryDescendents2` batch fetch. */
-    data class InventoryBatchFetchResult(
-        val loadedIds: Set<UUID> = emptySet(),
-        val badFolderIds: Set<UUID> = emptySet(),
-    )
+    typealias InventoryBatchFetchResult = app.linkpoint.core.InventoryBatchFetchResult
 
     suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false) = fetchInventoryFolderImpl(folderId, force)
 
@@ -3469,14 +3247,10 @@ class ViewerSession(
     fun requestGroupNames(ids: Collection<UUID>) = requestGroupNamesImpl(ids)
 
     /** Request display/legacy names for a batch of avatar UUIDs (nil UUIDs skipped). */
-    fun requestAvatarNames(ids: Collection<UUID>) {
-        ensureNamesRequested(ids.toList())
-    }
+    fun requestAvatarNames(ids: Collection<UUID>) = requestAvatarNamesImpl(ids)
 
     /** Request group names for a batch of group UUIDs via `UUIDGroupNameRequest` without blocking. */
-    fun requestGroupNamesForUi(ids: Collection<UUID>) {
-        requestGroupNames(ids.toList())
-    }
+    fun requestGroupNamesForUi(ids: Collection<UUID>) = requestGroupNamesForUiImpl(ids)
 
     /**
      * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for the nearest
@@ -3504,9 +3278,7 @@ class ViewerSession(
      * name lookups. Invoked automatically on the coalescing window and on session logout;
      * also callable from deterministic unit tests.
      */
-    fun flushPendingObjectMetadata() {
-        flushPendingObjectMetadata(fromScheduledJob = false)
-    }
+    fun flushPendingObjectMetadata() = flushPendingObjectMetadataImpl()
 
     fun flushPendingGroupRosters() = flushPendingGroupRostersImpl()
     fun refreshBalance() = refreshBalanceImpl()
@@ -3664,16 +3436,7 @@ class ViewerSession(
         const val MAX_OBJECT_DETACH_BATCH = 255
 
         /** Split [localIds] into non-empty chunks of at most [maxPerPacket] IDs for `Messages.objectDetach`. */
-        fun chunkObjectDetachIds(
-            localIds: List<Long>,
-            maxPerPacket: Int = MAX_OBJECT_DETACH_BATCH,
-        ): List<List<Long>> {
-            require(maxPerPacket in 1..MAX_OBJECT_DETACH_BATCH) {
-                "maxPerPacket must be in 1..$MAX_OBJECT_DETACH_BATCH"
-            }
-            if (localIds.isEmpty()) return emptyList()
-            return localIds.chunked(maxPerPacket)
-        }
+        fun chunkObjectDetachIds(localIds: List<Long>, maxPerPacket: Int = MAX_OBJECT_DETACH_BATCH): List<List<Long>> = chunkObjectDetachIdsImpl(localIds, maxPerPacket)
 
         /**
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
@@ -3693,18 +3456,7 @@ class ViewerSession(
         fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks()
 
         /** Sort region search matches: exact match first, prefix match second, then alphabetical. */
-        fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {
-            val q = query.trim()
-            return blocks.sortedWith(
-                compareBy<MapBlockInfo>(
-                    { !it.name.equals(q, ignoreCase = true) },
-                    { !it.name.startsWith(q, ignoreCase = true) },
-                    { it.name.lowercase() },
-                    { it.x },
-                    { it.y },
-                ),
-            )
-        }
+        fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> = sortRegionSearchResultsImpl(blocks, query)
         const val MAX_RESOLVED_LURES = 64
         const val MAX_FRIEND_LOCATION_CACHE_ENTRIES = 256
         const val FRIEND_LOCATION_STALE_TTL_MS = 30_000L
@@ -3728,14 +3480,7 @@ class ViewerSession(
      * the root and child circuits; background-paused and Pocket Mode profiles remain pinned to
      * [Messages.BACKGROUND_THROTTLE].
      */
-    fun setMaxBandwidthKbps(kbps: Int) {
-        val clamped = kbps.coerceIn(Messages.MIN_MAX_BANDWIDTH_KBPS, Messages.MAX_MAX_BANDWIDTH_KBPS)
-        if (_maxBandwidthKbps.value == clamped) return
-        _maxBandwidthKbps.value = clamped
-        if (!tearingDown && _state.value == ConnectionState.CONNECTED && _powerProfile.value == BackgroundPowerProfile.FOREGROUND) {
-            sendActiveThrottleToAllCircuits()
-        }
-    }
+    fun setMaxBandwidthKbps(kbps: Int) = setMaxBandwidthKbpsImpl(kbps)
 
     fun setForeground(inForeground: Boolean) = setForegroundImpl(inForeground)
 

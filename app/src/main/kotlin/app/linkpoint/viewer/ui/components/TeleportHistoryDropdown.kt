@@ -275,6 +275,7 @@ fun SearchableTeleportHistoryDropdown(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag(searchTag),
+                            accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),

@@ -193,6 +193,33 @@ class ThemedModalChromeContractTest {
                     tokens.subtitleBackgroundRef,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+                val headerSubtitleBg = when {
+                    tokens.panelStyle.headerBackground == Color.Transparent -> tokens.opaqueSurfaceRef
+
+                    tokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        tokens.panelStyle.headerBackground,
+                        tokens.opaqueSurfaceRef,
+                    )
+
+                    else -> tokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag headerSubtitle vs headerSubtitleBg",
+                    tokens.panelStyle.headerSubtitleColor,
+                    headerSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                if (tokens.panelStyle.headerBackground != Color.Transparent &&
+                    tokens.panelStyle.headerBackground.alpha >= 1f &&
+                    tokens.panelStyle.headerBackground != headerSubtitleBg
+                ) {
+                    assertMinContrast(
+                        "$tag headerSubtitle vs headerBackground",
+                        tokens.panelStyle.headerSubtitleColor,
+                        tokens.panelStyle.headerBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
                 assertMinContrast(
                     "$tag destructiveContent vs destructiveContainer",
                     tokens.destructiveContent,
@@ -346,6 +373,22 @@ class ThemedModalChromeContractTest {
                 assertMinContrast("$tag opaque contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                val opaqueHeaderSubtitleBg = when {
+                    opaqueTokens.panelStyle.headerBackground == Color.Transparent -> opaqueTokens.opaqueSurfaceRef
+
+                    opaqueTokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        opaqueTokens.panelStyle.headerBackground,
+                        opaqueTokens.opaqueSurfaceRef,
+                    )
+
+                    else -> opaqueTokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag opaque headerSubtitleColor vs headerSubtitleBg",
+                    opaqueTokens.panelStyle.headerSubtitleColor,
+                    opaqueHeaderSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
                 assertMinContrast("$tag opaque dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag opaque dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
@@ -782,7 +825,10 @@ class ThemedModalChromeContractTest {
     )
 
     private val coreThemeChromeAllowlist = setOf(
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",

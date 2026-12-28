@@ -144,6 +144,7 @@ internal fun resolveGlesSunShadowPrograms(
     batterySaverEnabled: Boolean,
     sunCascadeReduction: Int = 0,
     gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): GlesSunShadowPrograms {
     if (!shouldRenderGlesSunShadowMap(
@@ -152,6 +153,7 @@ internal fun resolveGlesSunShadowPrograms(
             batterySaverEnabled = batterySaverEnabled,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
             deviceTier = deviceTier,
         )
     ) {

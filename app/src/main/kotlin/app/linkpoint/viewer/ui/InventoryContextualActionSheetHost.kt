@@ -61,8 +61,10 @@ internal fun InventoryContextualActionSheetHost(
                 hasPersistedLastLogoff = hasPersistedLastLogoff,
                 sortSystemFoldersToTop = sortSystemFoldersToTop,
                 alwaysSortFoldersByName = alwaysSortFoldersByName,
+                emptyFolderVisibility = emptyFolderVisibility,
                 onToggleSortSystemFoldersToTop = { checked -> sortSystemFoldersToTop = checked },
                 onToggleAlwaysSortFoldersByName = { checked -> alwaysSortFoldersByName = checked },
+                onSelectEmptyFolderVisibility = { visibility -> emptyFolderVisibility = visibility },
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
@@ -219,6 +221,29 @@ internal fun InventoryContextualActionSheetHost(
                     } else {
                         host.session.pinLandmarkToFavorites(item.id)
                         outfitNotice = ctx.getString(R.string.inventory_landmark_pinned_notice, item.name)
+                    }
+                },
+                onToggleWearableFavorite = { item, currentlyFavorited ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        uiScope.launch {
+                            try {
+                                if (currentlyFavorited) {
+                                    val _ = host.session.removeFavoriteWearableAsync(item.id)
+                                    outfitNotice = ctx.getString(R.string.inventory_favorite_wearable_removed_notice, item.name)
+                                } else {
+                                    val _ = host.session.addFavoriteWearableAsync(item.id)
+                                    outfitNotice = ctx.getString(R.string.inventory_favorite_wearable_added_notice, item.name)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                outfitNotice = e.message?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.inventory_favorite_wearable_failed)
+                            }
+                        }
                     }
                 },
                 onPrimaryReadNotecard = { item ->
