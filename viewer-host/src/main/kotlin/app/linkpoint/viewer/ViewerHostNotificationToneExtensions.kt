@@ -2,10 +2,23 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
+import app.linkpoint.viewer.data.lindenSalesMinThreshold
 import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notifyLindenSales
 import app.linkpoint.viewer.data.setDndOverrideLostChannelIds
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+
+fun ViewerHost.setNotifyLindenSales(on: Boolean) {
+    prefs.notifyLindenSales = on
+    notifyLindenSales.value = on
+}
+
+fun ViewerHost.setLindenSalesMinThreshold(threshold: Int) {
+    val normalized = threshold.coerceAtLeast(0)
+    prefs.lindenSalesMinThreshold = normalized
+    lindenSalesMinThreshold.value = normalized
+}
 
 internal fun ViewerHost.queryVersionedChannelCanBypassDndImpl(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(
     context = app,

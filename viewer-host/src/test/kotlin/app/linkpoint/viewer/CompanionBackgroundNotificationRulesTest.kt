@@ -75,6 +75,7 @@ class CompanionBackgroundNotificationRulesTest {
             groupMuteRulesLoader = { _, _ -> emptyMap() },
             clock = { nowMs },
         )
+        val notifyLindenSales = MutableStateFlow(true)
         val manager = BackgroundNotificationManager(
             session = primarySession,
             scope = backgroundScope,
@@ -84,6 +85,7 @@ class CompanionBackgroundNotificationRulesTest {
             notifyLocalChat = MutableStateFlow(false),
             notifyInventoryOffers = notifyInventoryOffers,
             notifyWorldAlerts = notifyWorldAlerts,
+            notifyLindenSales = notifyLindenSales,
             poster = poster,
             clock = { nowMs },
             companionFilterPolicy = policy,
@@ -107,9 +109,9 @@ class CompanionBackgroundNotificationRulesTest {
         )
         assertEquals(1, poster.postEvents.size)
         val receivedSnapshot = poster.postEvents[0].first
-        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, receivedSnapshot.baseChannel)
-        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, receivedSnapshot.deliveryChannel)
-        assertEquals("[Aria.Trader] Inventory Offers", receivedSnapshot.title)
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, receivedSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.LINDEN_SALES, receivedSnapshot.deliveryChannel)
+        assertEquals("[Aria.Trader] L\$ Sales & Tips", receivedSnapshot.title)
         assertEquals("L\$1500 received from Marcus.Vane — Wing Pack", receivedSnapshot.latestLine)
 
         manager.onCompanionPaymentNotice(
@@ -166,7 +168,7 @@ class CompanionBackgroundNotificationRulesTest {
         assertEquals("L\$250 paid to Vendor.Bot — Confirmed order", confirmedSnapshot.latestLine)
 
         companionSession.setDoNotDisturb(false)
-        notifyInventoryOffers.value = false
+        notifyLindenSales.value = false
         notifyWorldAlerts.value = true
         manager.onCompanionPaymentNotice(
             accountScope = scopeAria,
@@ -325,6 +327,7 @@ class CompanionBackgroundNotificationRulesTest {
         val esStrings = BackgroundNotificationStrings(
             fallbackResident = "Residente",
             inventoryOffersTitle = "Ofertas de inventario",
+            lindenSalesTitle = "Ventas y propinas de L\$",
             paymentReceived = { amount, counterparty -> "$amount recibidos de $counterparty" },
             paymentReceivedWithDetail = { amount, counterparty, detail -> "$amount recibidos de $counterparty — $detail" },
             paymentPaid = { amount, counterparty -> "$amount pagados a $counterparty" },
@@ -367,7 +370,7 @@ class CompanionBackgroundNotificationRulesTest {
 
         assertEquals(1, poster.postEvents.size)
         val snapshot = poster.postEvents[0].first
-        assertEquals("[Aria.Trader] Ofertas de inventario", snapshot.title)
+        assertEquals("[Aria.Trader] Ventas y propinas de L\$", snapshot.title)
         assertEquals("L\$1200 recibidos de Residente — VIP Pack", snapshot.latestLine)
         assertFalse("Secret.Buyer" in snapshot.latestLine)
 

@@ -176,14 +176,18 @@ class PhototoolsTabsAndCaptureBarComposeTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
 
-        // Switch to ENVIRONMENT, scroll to bottom (weather chips), and trigger 360° Pano without scrolling back.
+        // Switch to ENVIRONMENT, expand Dynamic Weather accordion, scroll to bottom (weather chips), and trigger 360° Pano without scrolling back.
         val _ = composeRule.onNodeWithTag("phototools_tab_environment").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_env_weather").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_weather_clear").performScrollTo()
         val _ = composeRule.onNodeWithTag("phototools_capture_360").assertIsDisplayed().performClick()
 
-        // Switch to LOOK, scroll to bottom (SSR switch), and trigger Upload to SL without scrolling back.
+        // Switch to LOOK, expand Quality Overrides accordion, scroll to bottom (SSR switch), and trigger Upload to SL without scrolling back.
         val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_quality").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_ssr_switch").performScrollTo()
         val _ = composeRule.onNodeWithTag("phototools_upload_sl").assertIsDisplayed().performClick()
@@ -230,6 +234,10 @@ class PhototoolsTabsAndCaptureBarComposeTest {
             .assertIsDisplayed()
 
         val _ = composeRule.onNodeWithTag("phototools_tab_environment")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_env_weather")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
@@ -337,6 +345,11 @@ class PhototoolsTabsAndCaptureBarComposeTest {
         }
 
         val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+
+        // Expand Studio Portrait & Backdrop and Quality Overrides accordions.
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_studio").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_quality").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Studio Portrait & Backdrop section groups heading, Isolate Self switch, and backdrop chips together.
@@ -729,6 +742,10 @@ class PhototoolsTabsAndCaptureBarComposeTest {
                 }
             }
 
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("phototools_accordion_capture_format")
+                .performScrollTo()
+                .performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("phototools_show_hud_switch")
                 .performScrollTo()

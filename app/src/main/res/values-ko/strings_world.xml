@@ -1,5 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_canvas_cd">대화형 2D 아바타 신체 부위 맵</string>
+    <string name="alpha_body_map_channel_eyes">눈 알파</string>
+    <string name="alpha_body_map_channel_hair">머리카락 알파</string>
+    <string name="alpha_body_map_channel_head">머리 알파</string>
+    <string name="alpha_body_map_channel_lower">하체 알파</string>
+    <string name="alpha_body_map_channel_upper">상체 알파</string>
+    <string name="alpha_body_map_close_cd">알파 바디 맵 닫기</string>
+    <string name="alpha_body_map_confirm_title">알파 마스크 저장 및 착용</string>
+    <string name="alpha_body_map_confirm_upload_action">업로드 및 착용</string>
+    <string name="alpha_body_map_default_name">사용자 지정 알파 마스크</string>
+    <string name="alpha_body_map_disconnected_hint">알파 마스크를 업로드하고 착용하려면 그리드에 연결하세요.</string>
+    <string name="alpha_body_map_mirror_lr">좌우 대칭</string>
+    <string name="alpha_body_map_no_channels">숨긴 부위 없음</string>
+    <string name="alpha_body_map_preset_clear_all">모두 지우기</string>
+    <string name="alpha_body_map_preset_hide_arms">팔 숨기기</string>
+    <string name="alpha_body_map_preset_hide_feet">발 숨기기</string>
+    <string name="alpha_body_map_preset_hide_legs">다리 숨기기</string>
+    <string name="alpha_body_map_preset_hide_torso">몸통 숨기기</string>
+    <string name="alpha_body_map_preview_active">아바타에 실시간 미리보기 적용 중</string>
+    <string name="alpha_body_map_preview_idle">부위를 탭하여 알파 마스크 미리보기</string>
+    <string name="alpha_body_map_preview_updating">실시간 미리보기 업데이트 중…</string>
+    <string name="alpha_body_map_redo_cd">다시 실행</string>
+    <string name="alpha_body_map_reset">초기화</string>
+    <string name="alpha_body_map_save_mode_new_copy">새 알파로 저장 및 착용</string>
+    <string name="alpha_body_map_save_mode_overwrite">착용 중인 알파 덮어쓰기 (%1$s)</string>
+    <plurals name="alpha_body_map_save_wear_channels">
+        <item quantity="other">알파 저장 및 착용 (%1$d개 채널)</item>
+    </plurals>
+    <string name="alpha_body_map_save_wear_empty">알파 저장 및 착용</string>
+    <string name="alpha_body_map_saved_status">\"%1$s\" 저장 및 착용 완료</string>
+    <string name="alpha_body_map_title">알파 바디 맵</string>
+    <string name="alpha_body_map_undo_cd">실행 취소</string>
+    <string name="alpha_body_map_upload_channels_label">업로드 채널: %1$s</string>
+    <string name="alpha_body_map_upload_cost_loading">업로드 비용 확인 중…</string>
+    <string name="alpha_body_map_upload_cost_summary">업로드 비용: L$%1$d (%2$s)</string>
+    <string name="alpha_body_map_uploading_status">알파 마스크 업로드 중…</string>
+    <string name="alpha_body_map_view_back">뒷면</string>
+    <string name="alpha_body_map_view_front">앞면</string>
+    <string name="alpha_body_map_wearable_name_label">알파 웨어러블 이름</string>
     <string name="automation_add_step_button">루틴에 단계 추가</string>
     <string name="automation_add_step_section_title">단계 추가</string>
     <string name="automation_back_cd">뒤로</string>
@@ -206,6 +245,7 @@
     <string name="block_keypad_hide_onscreen_pad">화면 키패드 숨기기</string>
     <string name="block_keypad_next_axis">다음 축</string>
     <string name="block_keypad_show_onscreen_pad">화면 키패드 표시</string>
+    <string name="bom_layer_alpha_body_map">알파 바디 맵</string>
     <string name="bom_layer_channel_clear_local_preview">미리보기 지우기</string>
     <string name="bom_layer_channel_local_preview_active">로컬 미리보기 활성 (L$0, 클라이언트 전용)</string>
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
@@ -1043,6 +1083,10 @@
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">복사 불가 항목: %1$d. 객체에서 제거되어 인벤토리로 이동됩니다.</string>
+    <string name="unpack_move_confirm_cancelled">항목이 전송되기 전에 개봉이 중단되었습니다.</string>
+    <string name="unpack_move_confirm_cta">항목 이동</string>
+    <string name="unpack_move_confirm_title">복사 불가 항목을 이동할까요?</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동하고 상자를 인벤토리로 반환했습니다.</item>
     </plurals>
@@ -2237,6 +2281,16 @@
     <string name="world_build_studio_offset_v">오프셋 V</string>
     <string name="world_build_studio_opacity">불투명도</string>
     <string name="world_build_studio_open_full_perms">풀 퍼시 탭 열기</string>
+    <string name="world_build_studio_outliner_clear_search_cd">검색 지우기</string>
+    <string name="world_build_studio_outliner_delink_cd">%1$s 연결 해제</string>
+    <string name="world_build_studio_outliner_delink_confirm_message">이 링크셋에서 %1$s의 연결을 해제할까요?</string>
+    <string name="world_build_studio_outliner_delink_confirm_title">하위 프림 연결 해제?</string>
+    <string name="world_build_studio_outliner_empty_filtered">일치하는 파트가 없습니다</string>
+    <string name="world_build_studio_outliner_focus_cd">%1$s에 카메라 초점 맞추기</string>
+    <string name="world_build_studio_outliner_group_collapse_cd">링크셋 %1$s 접기</string>
+    <string name="world_build_studio_outliner_group_expand_cd">링크셋 %1$s 펼치기</string>
+    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d 프림</string>
+    <string name="world_build_studio_outliner_search_placeholder">이름 또는 #으로 %1$d개 파트 필터링</string>
     <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
     <string name="world_build_studio_paste_face">면 붙여넣기</string>
@@ -2341,10 +2395,10 @@
     </plurals>
     <string name="world_build_studio_preflight_fix_all_confirm_title">수정 가능한 항목 권한을 업데이트할까요?</string>
     <plurals name="world_build_studio_preflight_fix_all_status">
-        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한을 업데이트했습니다</item>
+        <item quantity="other">%2$s의 항목 %1$d개에 대한 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</item>
     </plurals>
     <string name="world_build_studio_preflight_fix_item">수정</string>
-    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한을 업데이트했습니다</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s의 다음 소유자 권한 변경을 요청했습니다. 콘텐츠를 새로 고친 후 확인하세요.</string>
     <string name="world_build_studio_preflight_item_leak_tag">복사+양도 누출</string>
     <string name="world_build_studio_preflight_item_mismatch_tag">프리셋 불일치</string>
     <string name="world_build_studio_preflight_item_read_only_tag">읽기 전용</string>
@@ -3085,6 +3139,7 @@
     <plurals name="world_grief_guard_detail_teleport_lure_flood">
         <item quantity="other">초대 %1$s건/%2$s</item>
     </plurals>
+    <string name="world_grief_guard_detail_visual_strobe">%1$s Hz 깜빡임</string>
     <string name="world_grief_guard_detail_window_seconds">%1$s초</string>
     <string name="world_grief_guard_incidents_empty">이 세션에서 자동 격리된 항목이 없습니다.</string>
     <string name="world_grief_guard_incidents_header">감지된 사건 (%1$d)</string>
@@ -3103,6 +3158,7 @@
     <string name="world_grief_guard_reason_script_dialog_flood">스크립트 대화상자 도배</string>
     <string name="world_grief_guard_reason_sound_spam">사운드 스팸</string>
     <string name="world_grief_guard_reason_teleport_lure_flood">텔레포트 초대 도배</string>
+    <string name="world_grief_guard_reason_visual_strobe">시각 스트로브</string>
     <string name="world_grief_guard_status_permanent">영구 차단됨</string>
     <string name="world_grief_guard_status_restored">복원됨 (세션 예외)</string>
     <string name="world_grief_guard_status_temporary">임시 격리됨</string>
@@ -3404,6 +3460,7 @@
     <string name="world_local_mesh_unnamed_attachment">부착물 #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">프림 #%1$s</string>
     <string name="world_local_mesh_upload_action">업로드</string>
+    <string name="world_lsl_console_title">스크립트 및 LSL 콘솔</string>
     <string name="world_lsl_preproc_button">전처리기</string>
     <string name="world_lsl_preproc_chip_lazy_lists">지연 리스트</string>
     <string name="world_lsl_preproc_chip_optimizer">최적화기</string>
@@ -4651,6 +4708,7 @@
     <string name="world_rlva_location_locked_message">활성 RLVa 세션으로 인해 현재 지역 위치 정보가 숨겨져 있습니다.</string>
     <string name="world_rlva_location_locked_title">위치 숨겨짐</string>
     <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
+    <string name="world_rlva_texture_view_locked_message">활성 RLVa 세션으로 인해 현재 텍스처 미리보기가 제한되어 있습니다.</string>
     <string name="world_rlva_world_map_locked_message">활성 RLVa 세션으로 인해 현재 월드 맵 접근이 제한되어 있습니다.</string>
     <string name="world_rlva_world_map_locked_title">월드 맵</string>
     <string name="world_screen_banner_focused_on">%1$s에 초점 맞춤</string>
@@ -4675,16 +4733,54 @@
     <string name="world_script_debug_action_mute">음소거</string>
     <string name="world_script_debug_all_tab">전체 (%1$d)</string>
     <string name="world_script_debug_badge_cd">%1$s 스크립트 오류 (%2$d)</string>
+    <string name="world_script_debug_channel_dialog_apply">적용</string>
+    <string name="world_script_debug_channel_dialog_cancel">취소</string>
+    <string name="world_script_debug_channel_dialog_hint">부호 있는 32비트 정수 (예: 99 또는 -420)</string>
+    <string name="world_script_debug_channel_dialog_title">LSL 채널 설정</string>
+    <string name="world_script_debug_channel_pill">채널 %1$d</string>
+    <string name="world_script_debug_channel_pill_cd">LSL 채널 편집 (%1$d)</string>
+    <string name="world_script_debug_chat_type_cd">채팅 범위: %1$s</string>
+    <string name="world_script_debug_chat_type_say">말하기</string>
+    <string name="world_script_debug_chat_type_shout">외치기</string>
+    <string name="world_script_debug_chat_type_whisper">속삭이기</string>
     <string name="world_script_debug_clear_on_close">닫을 때 지우기</string>
+    <string name="world_script_debug_command_input_cd">LSL 채널 명령 입력</string>
+    <string name="world_script_debug_command_placeholder">채널 %1$d 명령...</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
     <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
     <string name="world_script_debug_empty_body">LSL 런타임 오류 및 DEBUG_CHANNEL 경고가 로컬 채팅 대신 여기에 표시됩니다.</string>
+    <string name="world_script_debug_empty_filtered_body">선택한 필터와 일치하는 메시지가 없습니다.</string>
     <string name="world_script_debug_empty_title">스크립트 오류 없음</string>
+    <string name="world_script_debug_filter_all">전체</string>
+    <string name="world_script_debug_filter_errors">오류</string>
+    <string name="world_script_debug_filter_objects">오브젝트</string>
+    <string name="world_script_debug_filter_owner_say">소유자 메시지</string>
+    <string name="world_script_debug_filter_sent">보냄</string>
+    <string name="world_script_debug_history_next_cd">다음 채널 명령</string>
+    <string name="world_script_debug_history_prev_cd">이전 채널 명령</string>
     <string name="world_script_debug_hud_chip">스크립트 디버그</string>
     <string name="world_script_debug_hud_chip_cd">스크립트 디버그 (%1$d)</string>
+    <plurals name="world_script_debug_line_count">
+        <item quantity="other">%1$d줄</item>
+    </plurals>
+    <string name="world_script_debug_macro_delete_action">매크로 삭제</string>
+    <string name="world_script_debug_macro_deleted_feedback">매크로가 삭제되었습니다</string>
+    <string name="world_script_debug_macro_dialog_title">LSL 매크로 저장</string>
+    <string name="world_script_debug_macro_label_hint">레이블 (선택 사항)</string>
+    <string name="world_script_debug_macro_payload_hint">명령 내용</string>
+    <string name="world_script_debug_macro_save">+ 저장</string>
+    <string name="world_script_debug_macro_save_cd">LSL 명령 매크로 저장</string>
+    <string name="world_script_debug_macro_save_confirm">저장</string>
+    <string name="world_script_debug_macro_send_action">매크로 전송</string>
     <string name="world_script_debug_mirror_local_chat">로컬 채팅에도 미러링</string>
+    <string name="world_script_debug_mirror_object_chat">오브젝트 채팅을 로컬 채팅에 표시</string>
     <string name="world_script_debug_out_of_scene_hint">오브젝트가 활성 장면에 없습니다</string>
+    <string name="world_script_debug_outbound_prefix">나 -&gt; /%1$d</string>
+    <string name="world_script_debug_send_cd">채널 명령 전송</string>
+    <string name="world_script_debug_tag_error">[오류]</string>
+    <string name="world_script_debug_tag_object">[오브젝트]</string>
+    <string name="world_script_debug_tag_owner_say">[소유자]</string>
     <string name="world_script_debug_title">스크립트 디버그</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d바이트</item>
@@ -5039,6 +5135,8 @@
     <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_tools_teleports">텔레포트</string>
     <string name="world_tools_terrain_sculpt">지형 조각</string>
+    <string name="world_tools_visual_comfort">시각 보호</string>
+    <string name="world_tools_visual_comfort_active">시각 보호 · %1$s</string>
     <string name="world_tools_world_map">월드맵</string>
     <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>
@@ -5118,6 +5216,24 @@
     <string name="world_video_error_storage_record">비디오를 녹화할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_video_error_storage_save_replay">리플레이를 저장할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_viewport_3d_cd">3D 월드 뷰포트</string>
+    <string name="world_visual_comfort_auto_quarantine_summary">3 Hz 초과 깜빡임 오브젝트 자동 격리</string>
+    <string name="world_visual_comfort_auto_quarantine_title">스트로브 자동 격리</string>
+    <string name="world_visual_comfort_glare_ceiling_summary">OLED에서 HDR 발광 눈부심 완화</string>
+    <string name="world_visual_comfort_glare_ceiling_title">눈부심 및 블룸 상한</string>
+    <string name="world_visual_comfort_open_quarantine_tray">격리함 열기</string>
+    <string name="world_visual_comfort_open_quarantine_tray_count">격리함 열기 (%1$d)</string>
+    <string name="world_visual_comfort_panic_shield">패닉 실드</string>
+    <string name="world_visual_comfort_panic_shield_on">패닉 실드 켜짐</string>
+    <string name="world_visual_comfort_preset_comfort">편안함</string>
+    <string name="world_visual_comfort_preset_off">끄기</string>
+    <string name="world_visual_comfort_preset_strict">엄격함</string>
+    <string name="world_visual_comfort_smooth_sky_summary">급격한 하늘 변화와 폭풍 번개 완화</string>
+    <string name="world_visual_comfort_smooth_sky_title">부드러운 하늘 및 번개</string>
+    <string name="world_visual_comfort_strobe_cap_strict_summary">깜빡이는 이산 텍스처 정지</string>
+    <string name="world_visual_comfort_strobe_cap_summary">깜빡이는 텍스처를 2 Hz로 제한</string>
+    <string name="world_visual_comfort_strobe_cap_title">스트로브 속도 제한</string>
+    <string name="world_visual_comfort_subtitle">3D 깜빡임, HDR 눈부심 및 급격한 하늘 밝기 변화를 완화합니다</string>
+    <string name="world_visual_comfort_title">시각 보호 실드</string>
     <string name="world_wireframe_mode_summary">메시와 프림의 삼각형 모서리 그리기</string>
     <string name="world_wireframe_mode_title">와이어프레임 모드</string>
     <string name="world_world_action_beacon">베라콘</string>

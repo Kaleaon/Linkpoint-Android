@@ -276,11 +276,13 @@ internal class WorldRendererParticleDelegate(
                     }
                     if (d.appliedMr[i] == textureId) {
                         d.appliedMr[i] = null
+                        d.appliedOrmPacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
                     if (d.appliedOcclusion[i] == textureId) {
                         d.appliedOcclusion[i] = null
+                        d.appliedOrmPacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }

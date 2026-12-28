@@ -222,6 +222,14 @@ internal val LocalShellCompactHeightPolicy = compositionLocalOf {
 }
 
 /**
+ * Shared rendered navigation chrome mode for the active shell.
+ *
+ * Defaults to [RenderedNavChromeMode.COMPACT_BAR] and is provided by [LinkpointRoot] from
+ * [resolveRenderedNavChromeMode] so shell chrome and `MoreScreen` recovery stay aligned.
+ */
+internal val LocalRenderedNavChromeMode = compositionLocalOf { RenderedNavChromeMode.COMPACT_BAR }
+
+/**
  * Indicates whether the current composable subtree is hosted inside a docked [AdaptiveSplitCockpitPane].
  *
  * Defaults to `false` for full-screen shell destinations and is set to `true` inside
@@ -1142,21 +1150,19 @@ internal fun resolveShellCompactHeightPolicy(
 }
 
 /**
- * Resolves whether the Polished bottom-dock shell should lift [MoreScreen] subscreen
- * navigation into its top app bar instead of letting [MoreScreen] render an inline header.
+ * Resolves whether the active shell should lift [MoreScreen] and nested subscreen
+ * navigation into its top app bar instead of letting subscreens render stacked inline headers.
  *
  * When [ShellCompactHeightPolicy.mergeHeaderIntoRail] is true (wide compact-height viewports
  * such as landscape phones), the shell omits its top bar in favor of compact rail actions, so
- * shell hosting must be disabled to keep the inline More back button, title, and return chip
- * visible.
+ * shell hosting must be disabled to keep inline back controls visible.
  */
 internal fun shouldHostMoreHeaderInShell(
-    effectiveNavChrome: NavChrome,
+    @Suppress("UNUSED_PARAMETER") effectiveNavChrome: NavChrome,
     isDesktopShellActive: Boolean,
     zenMode: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
-): Boolean = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
-    !isDesktopShellActive &&
+): Boolean = !isDesktopShellActive &&
     !zenMode &&
     !compactPolicy.mergeHeaderIntoRail
 
@@ -1204,16 +1210,56 @@ internal fun rememberShouldCollapseShellHeader(
 )
 
 /**
- * Active More subscreen header metadata lifted into shells that host subscreen navigation
- * inside their top app bar (such as [PolishedGlassShell]).
+ * Active More or nested subscreen header metadata lifted into the outer shell top bar
+ * so every shell renders at most one header bar across all navigation depths.
  */
 @Immutable
 internal data class ShellSubscreenHeader(
     val title: String,
     val onBack: () -> Unit,
+    val subtitle: String? = null,
+    val backContentDescription: String? = null,
+    val backButtonTestTag: String = "more_back_button",
     val returnToTabLabel: String? = null,
     val onReturnToTab: (() -> Unit)? = null,
+    val extraActions: (@Composable () -> Unit)? = null,
 )
+
+/**
+ * Stack-backed controller allowing More subscreens and nested detail screens
+ * (`GroupsScreen` detail/roles, `InventoryScreen` subfolder/search, `BomLayerManagerTab`)
+ * to register their active title and back action with the single outer shell top bar.
+ */
+internal class ShellSubscreenHeaderController {
+    private val entries = androidx.compose.runtime.mutableStateListOf<Pair<Any, ShellSubscreenHeader>>()
+
+    val activeHeader: ShellSubscreenHeader?
+        get() = entries.lastOrNull()?.second
+
+    fun set(key: Any, header: ShellSubscreenHeader?) {
+        val index = entries.indexOfFirst { it.first == key }
+        if (header == null) {
+            if (index >= 0) {
+                val _ = entries.removeAt(index)
+            }
+        } else if (index >= 0) {
+            entries[index] = key to header
+        } else {
+            val _ = entries.add(key to header)
+        }
+    }
+
+    fun clear() {
+        entries.clear()
+    }
+}
+
+/**
+ * Stack-backed subscreen header controller provided by [Main] to all Linkpoint shells
+ * whenever the outer shell top bar is visible.
+ */
+internal val LocalShellSubscreenHeaderController =
+    compositionLocalOf<ShellSubscreenHeaderController?> { null }
 
 /**
  * Callback provided by shells that host active [MoreScreen] subscreen navigation in their
@@ -1259,6 +1305,7 @@ internal data class ShellChromeState(
         splitMode != SplitCockpitMode.NONE && splitMode != SplitCockpitMode.DESKTOP_FLOATERS,
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
+    val renderedNavChromeMode: RenderedNavChromeMode? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

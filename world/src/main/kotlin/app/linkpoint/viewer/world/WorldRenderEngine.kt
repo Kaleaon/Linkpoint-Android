@@ -355,6 +355,30 @@ interface WorldRenderEngine :
         timeoutMs: Long = 3_000L,
     ): HdrLinearFrame? = null
 
+    /**
+     * True when this renderer supports on-demand offscreen high-resolution Filament snapshot
+     * rendering (`RenderTarget` + `Renderer.readPixels`). Returns `false` on GLES fallback.
+     */
+    fun isOffscreenSnapshotEligible(): Boolean = false
+
+    /**
+     * Maximum safe offscreen snapshot edge dimension in pixels clamped by GPU texture limits and
+     * device memory ceiling (`0` when unsupported).
+     */
+    fun resolveMaxOffscreenSnapshotDimensionPx(): Int = 0
+
+    /**
+     * Render one on-demand offscreen snapshot at `[width] x [height]` matching the main world
+     * view's camera, EEP environment, color grading, tone mapping, anti-aliasing, and Phototools
+     * post-processing settings. Returns `null` when unsupported, cancelled, or allocation fails.
+     */
+    suspend fun captureOffscreenSnapshotBitmap(
+        width: Int,
+        height: Int,
+        preferredColorSpace: android.graphics.ColorSpace? = null,
+        timeoutMs: Long = 5_000L,
+    ): android.graphics.Bitmap? = null
+
     val supportsViewportVideoRecording: Boolean
         get() = false
     val videoRecordingState: StateFlow<VideoRecordingSnapshot>
@@ -419,6 +443,7 @@ interface WorldRenderEngine :
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
     fun setGriefPanicShieldActive(active: Boolean) = Unit
+    fun setVisualComfortSettings(settings: app.linkpoint.core.scene.VisualComfortSettings) = Unit
     fun setSafeArrivalOverrideActive(active: Boolean) = Unit
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?

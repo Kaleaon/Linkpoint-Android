@@ -42,6 +42,7 @@ class UnreadNotificationStore(
         replyPeerId: UUID? = null,
         replySessionId: UUID? = null,
         countAsUnread: Boolean = true,
+        overwriteReplyTarget: Boolean = false,
     ): UnreadConversationSnapshot? {
         val cleanLine = lineText.trim().take(MAX_LINE_LENGTH)
         if (cleanLine.isEmpty()) return null
@@ -68,8 +69,13 @@ class UnreadNotificationStore(
         convo.deepLink = deepLink
         convo.baseChannel = baseChannel
         convo.deliveryChannel = deliveryChannel
-        if (replyPeerId != null) convo.replyPeerId = replyPeerId
-        if (replySessionId != null) convo.replySessionId = replySessionId
+        if (overwriteReplyTarget) {
+            convo.replyPeerId = replyPeerId
+            convo.replySessionId = replySessionId
+        } else {
+            if (replyPeerId != null) convo.replyPeerId = replyPeerId
+            if (replySessionId != null) convo.replySessionId = replySessionId
+        }
         if (countAsUnread) {
             convo.totalUnreadCount += 1
         } else {
@@ -330,6 +336,8 @@ class UnreadNotificationStore(
                 BackgroundNotificationChannel.EVENT_REMINDERS,
                 -> NotificationDestination.WORLD_ALERTS
 
+                BackgroundNotificationChannel.LINDEN_SALES -> NotificationDestination.TRANSACTIONS
+
                 BackgroundNotificationChannel.PRIVATE_IM,
                 BackgroundNotificationChannel.VIP_FRIEND_IM,
                 -> NotificationDestination.PRIVATE_IM
@@ -419,6 +427,7 @@ class UnreadNotificationStore(
         BackgroundNotificationChannel.KEYWORD_ALERTS -> 7
         BackgroundNotificationChannel.VIP_FRIEND_IM -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
+        BackgroundNotificationChannel.LINDEN_SALES -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
         BackgroundNotificationChannel.PRIVATE_IM -> 3
         BackgroundNotificationChannel.GROUP_CHAT -> 2

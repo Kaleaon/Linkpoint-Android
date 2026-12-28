@@ -28,6 +28,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
+import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -354,6 +355,18 @@ class WorldRenderer(
 
     internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
         splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val ormRepackPackCache: OrmRepackCache
+        get() = sharedPool.ormRepackPackCache
+    internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
+    internal val ormRepackGpuCache: FilamentOrmRepackCache
+        by ormRepackGpuCacheLazy
+
+    internal fun ormRepackGpuBytes(): Long = if (ormRepackGpuCacheLazy.isInitialized()) {
+        ormRepackGpuCache.estimatedGpuBytes
     } else {
         0L
     }
@@ -1299,6 +1312,8 @@ class WorldRenderer(
 
     internal val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
     internal val inFlightHdrResources = HdrCaptureResourceTracker<HdrCaptureGpuResources>()
+    internal val pendingHiResSnapshotCapture = AtomicReference<PendingHiResSnapshotRequest?>(null)
+    internal val inFlightOffscreenSnapshotResources = HdrCaptureResourceTracker<OffscreenSnapshotGpuResources>()
     internal var cachedRgba16fRenderable: Boolean? = null
 
     /** True when the live viewport color grading is currently outputting Display P3. */
@@ -1313,6 +1328,22 @@ class WorldRenderer(
         maxEdgePx: Int,
         timeoutMs: Long,
     ): HdrLinearFrame? = hudDelegate.captureHdrLinearFrame(maxEdgePx, timeoutMs)
+
+    override fun isOffscreenSnapshotEligible(): Boolean = hudDelegate.isOffscreenSnapshotEligible()
+
+    override fun resolveMaxOffscreenSnapshotDimensionPx(): Int = hudDelegate.resolveMaxOffscreenSnapshotDimensionPx()
+
+    override suspend fun captureOffscreenSnapshotBitmap(
+        width: Int,
+        height: Int,
+        preferredColorSpace: android.graphics.ColorSpace?,
+        timeoutMs: Long,
+    ): android.graphics.Bitmap? = hudDelegate.captureOffscreenSnapshotBitmap(
+        width = width,
+        height = height,
+        preferredColorSpace = preferredColorSpace,
+        timeoutMs = timeoutMs,
+    )
 
     internal val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -1485,6 +1516,8 @@ class WorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     internal var lastSyncedMouselook: Boolean = false
+    internal var rlvaMaxAvatarDistanceMeters: Float? = null
+    internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
 
     @Volatile internal var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
     internal var lastA11yTargetsSyncNs: Long = 0L

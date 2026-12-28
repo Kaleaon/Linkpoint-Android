@@ -27,7 +27,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -191,6 +195,67 @@ class TabletRailNonOverflowContractRobolectricTest {
             "Tablet 1024x768 non-overflow contract violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun pipBoyTabletRelocatesTelemetryWithoutLosingDestinationsOrLiveStatus() {
+        val pack = packFor(NavChrome.PIP_BOY)
+        val app = testApp()
+        var scale by mutableStateOf(1f)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, scale)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(pack = pack, selected = selected, onSelect = { selected = it }),
+                        ) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        val balanceDescription = app.getString(R.string.shell_pipboy_telemetry_cell_cd, "L$", "1,250")
+        for (fontScale in listOf(1f, 1.5f)) {
+            composeRule.runOnUiThread {
+                scale = fontScale
+                selected = NavDestination.WORLD
+            }
+            composeRule.waitForIdle()
+            val rail = composeRule.onNodeWithTag("shell_pipboy_rail").getUnclippedBoundsInRoot()
+            val scrollRanges = collectVerticalScrollMaxValues()
+            assertTrue("Pip-Boy rail must expose a measured zero scroll range at $fontScale: $scrollRanges", scrollRanges.isNotEmpty() && scrollRanges.all { it == 0f })
+            composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+            for (dest in NavDestination.ALL_ITEMS) {
+                val tab = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertIsDisplayed()
+                val bounds = tab.getUnclippedBoundsInRoot()
+                assertTrue("Pip-Boy ${dest.name} must retain its 48dp target at $fontScale", bounds.height >= 48.dp && bounds.width >= 48.dp)
+                assertTrue("Pip-Boy ${dest.name} must fit in rail at $fontScale", bounds.top >= rail.top && bounds.bottom <= rail.bottom)
+            }
+            val toggle = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertIsDisplayed()
+            assertTrue(toggle.getUnclippedBoundsInRoot().height >= 48.dp)
+            val _ = toggle.performClick()
+            val telemetry = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+            val inTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val _ = composeRule.onNode(inTelemetry and hasContentDescription(balanceDescription)).assertIsDisplayed()
+            val _ = toggle.performClick()
+            telemetry.assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
+            composeRule.runOnIdle { assertEquals(NavDestination.CHAT, selected) }
+            val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+            val _ = composeRule.onNode(inTelemetry and hasContentDescription(balanceDescription)).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun pipBoyRailTelemetryPlacementUsesActualAvailableHeightAndFontScale() {
+        assertTrue(shouldRelocatePipBoyRailTelemetry(748.dp, 4.dp, 1.dp, 1f))
+        assertTrue(shouldRelocatePipBoyRailTelemetry(748.dp, 4.dp, 1.dp, 1.5f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(400.dp, 4.dp, 1.dp, 1f))
+        assertTrue(!shouldRelocatePipBoyRailTelemetry(1000.dp, 4.dp, 1.dp, 1f))
     }
 
     @Test
@@ -1567,5 +1632,247 @@ class TabletRailNonOverflowContractRobolectricTest {
                 lastTabBounds.bottom <= railBounds.bottom + 0.5.dp,
             )
         }
+    }
+
+    @Test
+    fun cyberpunkAndRuleAndRail_compressedItemsDoNotClipLabelsAcrossFontScales10To20() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val targetChromes = listOf(NavChrome.CYBERPUNK, NavChrome.LEFT_RAIL)
+        val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
+
+        var activeChrome by mutableStateOf(targetChromes.first())
+        var activeFontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = true,
+                                isCompactHeight = false,
+                                viewportWidthDp = 1024.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = mutableListOf<String>()
+        for (chrome in targetChromes) {
+            for (scale in fontScales) {
+                composeRule.runOnUiThread {
+                    activeChrome = chrome
+                    activeFontScale = scale
+                }
+                composeRule.waitForIdle()
+
+                val fitMetrics = composeRule
+                    .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .first()
+                    .config[ShellRailFitMetricsKey]
+                val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+
+                if (maxScrollPx > 2f && !fitMetrics.requiresScroll) {
+                    violations += "$chrome @ ${scale}x: silent vertical overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                }
+
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val tabBounds = composeRule
+                        .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                        .getUnclippedBoundsInRoot()
+                    if (tabBounds.height < 47.5.dp) {
+                        violations += "$chrome @ ${scale}x (${dest.name}): tab height ${tabBounds.height} < 48.dp"
+                    }
+                    val labelTag = "nav_tab_label_${dest.testTagKey}"
+                    val labelNodes = composeRule
+                        .onAllNodesWithTag(labelTag, useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                    if (labelNodes.isNotEmpty() && !fitMetrics.requiresScroll) {
+                        val labelBounds = composeRule
+                            .onNodeWithTag(labelTag, useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                        if (labelBounds.bottom > tabBounds.bottom + 1.dp || labelBounds.top < tabBounds.top - 1.dp) {
+                            violations += "$chrome @ ${scale}x (${dest.name}): label bounds [$labelBounds] clipped outside tab [$tabBounds]"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk/RuleAndRail font-scale 1.0x-2.0x rail contract violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun stargateAndWinamp_enlargedFontScalesBudgetHeadersWithoutSilentOverflowOrClipping() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val targetChromes = listOf(NavChrome.STARGATE_COMMAND, NavChrome.WINAMP_CLASSIC)
+        val fontScales = listOf(1.0f, 1.3f, 1.5f, 2.0f)
+
+        var activeChrome by mutableStateOf(targetChromes.first())
+        var activeFontScale by mutableStateOf(1.0f)
+        var compactHeight by mutableStateOf(false)
+        var viewportHeight by mutableStateOf(768.dp)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val pack = packFor(activeChrome)
+            val palette = Palettes.ALL.firstOrNull { it.key == pack.key } ?: Palettes.ALL.first()
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = palette, layout = pack) {
+                    Box(Modifier.size(width = 1024.dp, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                pack = pack,
+                                isWide = true,
+                                isCompactHeight = compactHeight,
+                                viewportWidthDp = 1024.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = mutableListOf<String>()
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        for (chrome in targetChromes) {
+            val railTag = if (chrome == NavChrome.STARGATE_COMMAND) "shell_stargate_rail" else "shell_winamp_rail"
+            for ((height, compact) in listOf(768.dp to false, 560.dp to true)) {
+                for (scale in fontScales) {
+                    composeRule.runOnUiThread {
+                        activeChrome = chrome
+                        viewportHeight = height
+                        compactHeight = compact
+                        activeFontScale = scale
+                    }
+                    composeRule.waitForIdle()
+
+                    val fitMetrics = composeRule
+                        .onAllNodes(SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                        .first()
+                        .config[ShellRailFitMetricsKey]
+                    val maxScrollPx = collectVerticalScrollMaxValues().maxOrNull() ?: 0f
+
+                    if (maxScrollPx > 2f && !fitMetrics.requiresScroll) {
+                        violations += "$chrome ($height, compact=$compact @ ${scale}x): silent overflow (maxScroll=${maxScrollPx}px while requiresScroll=false)"
+                    }
+
+                    if (!fitMetrics.requiresScroll) {
+                        val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
+                        val lastTabBounds = composeRule
+                            .onNodeWithTag("nav_tab_${lastDest.testTagKey}")
+                            .getUnclippedBoundsInRoot()
+                        if (lastTabBounds.bottom > railBounds.bottom + 1.dp) {
+                            violations += "$chrome ($height, compact=$compact @ ${scale}x): bottom destination clipped (${lastTabBounds.bottom} > ${railBounds.bottom})"
+                        }
+                    } else if (maxScrollPx > 4f) {
+                        if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isEmpty()) {
+                            violations += "$chrome ($height, compact=$compact @ ${scale}x): requiresScroll=true with maxScroll=${maxScrollPx}px but missing bottom overflow chevron"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Stargate/Winamp font-scale 1.0x-2.0x header budget violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun adaptiveM3NavigationRail_preservesMergedHeaderAtTopOnInitialCompositionAndScrollsOnSelectionChange() {
+        val host = testApp().host
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val m3Pack = packFor(NavChrome.M3_EXPRESSIVE)
+        val initialSelected = NavDestination.ALL_ITEMS[NavDestination.ALL_ITEMS.size - 2]
+        var selected by mutableStateOf(initialSelected)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = m3Pack) {
+                Box(Modifier.size(width = 1024.dp, height = 430.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.M3_EXPRESSIVE,
+                        state = makeState(
+                            pack = m3Pack,
+                            isWide = true,
+                            isCompactHeight = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialScroll = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+        assertEquals(
+            "AdaptiveM3NavigationRail must stay at scroll=0 on initial composition so the merged header stays visible",
+            0f,
+            initialScroll,
+            0.5f,
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_m3_expressive_rail").getUnclippedBoundsInRoot()
+        val headerBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header top (${headerBounds.top}) must remain inside rail top (${railBounds.top}) on initial composition",
+            headerBounds.top >= railBounds.top - 1.dp,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertDoesNotExist()
+
+        // Selecting a different off-screen destination later must scroll it into view.
+        composeRule.runOnUiThread {
+            selected = NavDestination.MORE
+        }
+        composeRule.waitForIdle()
+
+        val scrolledAfterSelection = composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .first()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+        assertTrue(
+            "AdaptiveM3NavigationRail must scroll newly selected off-screen tab into view on subsequent selection change, got scroll=$scrolledAfterSelection",
+            scrolledAfterSelection > 0f,
+        )
     }
 }

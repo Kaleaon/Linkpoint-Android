@@ -655,6 +655,8 @@
     <string name="notif_channel_inventory_offers_name">عروض المخزون</string>
     <string name="notif_channel_keyword_alerts_desc">تنبيهات عالية الأولوية عند ظهور الكلمات المفتاحية المخصصة في قنوات الدردشة المراقبة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_keyword_alerts_name">تنبيهات الكلمات المفتاحية</string>
+    <string name="notif_channel_linden_sales_desc">مبيعات وإكراميات ومدفوعات &#x2066;L$&#x2069; الواردة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_linden_sales_name">مبيعات وإكراميات &#x2066;L$&#x2069;</string>
     <string name="notif_channel_local_chat_desc">رسائل الدردشة المحلية القريبة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_local_chat_name">الدردشة المحلية</string>
     <string name="notif_channel_private_im_desc">الرسائل الفورية المباشرة ورسائل الكائنات المبرمجة أثناء عمل Linkpoint في الخلفية</string>
@@ -2073,6 +2075,9 @@
     <string name="social_rlva_desc_tploc">حظر الانتقال عبر الموقع</string>
     <string name="social_rlva_desc_tplure">حظر دعوات الانتقال</string>
     <string name="social_rlva_desc_unsit">منع الوقوف</string>
+    <string name="social_rlva_desc_viewnote">حظر قراءة الملاحظات أو تعديلها</string>
+    <string name="social_rlva_desc_viewscript">حظر عرض النصوص البرمجية أو تعديلها</string>
+    <string name="social_rlva_desc_viewtexture">حظر معاينة الخامات</string>
     <string name="social_rlva_disable">تعطيل RLVa</string>
     <string name="social_rlva_emergency_clear_all">مسح طارئ لجميع القيود</string>
     <string name="social_rlva_flag_always_run_locked">الجري الدائم مقفل</string>
@@ -2090,6 +2095,8 @@
     <string name="social_rlva_flag_sprint_locked">العدو مقفل</string>
     <string name="social_rlva_flag_tp_lures_blocked">طُعم الانتقال محظور</string>
     <string name="social_rlva_flag_unsit_locked">الوقوف مقفل</string>
+    <string name="social_rlva_flag_viewnote_locked">الملاحظات مقفلة</string>
+    <string name="social_rlva_flag_viewscript_locked">النصوص البرمجية مقفلة</string>
     <string name="social_rlva_flag_vision_sphere">كرة الرؤية</string>
     <string name="social_rlva_flag_world_map_locked">خريطة العالم مقفلة</string>
     <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
@@ -2203,6 +2210,7 @@
     <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
     <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">فتح الإعدادات</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
@@ -2335,6 +2343,8 @@
     <string name="social_world_chat_range_cd">نطاق الدردشة: %1$s. انقر مرتين للتبديل.</string>
     <string name="social_world_chat_range_channel_cd">نطاق الدردشة: %1$s، %2$s. انقر مرتين للتبديل.</string>
     <string name="social_world_chat_send_local_cd">إرسال دردشة محلية</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">أي مبلغ</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">الحد الأدنى لتنبيه &#x2066;L$&#x2069;</string>
     <string name="system_dialog_close">إغلاق</string>
     <string name="system_dialog_group_invited_by">دُعيت من قِبل شركة %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">مقفلة بفرض قيود فعلية على RLVa@tplure.</string>

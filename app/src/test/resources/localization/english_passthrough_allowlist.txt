@@ -30,6 +30,8 @@ string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
+string:attach_picker_filter_hud
+string:attach_picker_point_occupied_multiple
 string:automation_trigger_network_wifi
 string:blacklist_summary_counts
 string:calendar_duration_minutes_chip
@@ -89,6 +91,7 @@ string:offline_hub_journal_slurl_label
 string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
+string:outfits_hud_anchor_stacked
 string:performance_deck_linden_amount
 string:performance_deck_supporter_meta
 string:planet_readout_position
@@ -330,6 +333,7 @@ string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:settings_outfits_appearance_shape_category_torso
+string:outfits_slot_region_torso
 plurals:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_manual_general
@@ -350,7 +354,6 @@ string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
 string:tab_chat
-string:tab_inventory_rail
 string:world_build_studio_media_controls_mini
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_rot_x
@@ -534,8 +537,6 @@ string:social_profile_extras_web
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:world_action_sheet_hit_face_uv_st
 string:world_build_studio_face_indexed
 string:world_build_studio_media_controls_mini
@@ -785,8 +786,6 @@ string:social_people_message
 string:social_people_message
 string:social_recent_filter_chat
 string:social_recent_filter_chat
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_transactions
 string:tab_transactions
 string:upload_kind_animation_folder
@@ -1220,8 +1219,6 @@ string:tab_chat
 string:tab_chat
 string:tab_chat
 string:tab_chat_compact
-string:tab_inventory_rail
-string:tab_inventory_rail
 string:tab_outfits
 string:tab_outfits
 string:world_action_render_override_auto
@@ -1455,6 +1452,7 @@ string:dest_grid_console_severity_info
 string:shell_desktop_menu_file
 string:split_detail_label_area
 [values-it]
+string:outfits_slot_region_torso
 string:settings_estate_admin_terrain_corner_ne
 string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_offset_u
@@ -1565,7 +1563,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on
@@ -1605,7 +1602,6 @@ string:social_recent_source_im
 string:social_voice_ns_max
 string:social_voice_pill_mixer
 string:tab_chat
-string:tab_inventory_rail
 string:world_action_render_override_auto
 string:world_always_run_state_off
 string:world_always_run_state_on

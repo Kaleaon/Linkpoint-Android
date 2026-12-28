@@ -579,6 +579,8 @@ class Prefs(
         const val KEY_CHAT_AI_DIGEST_ENABLED = "chat_ai_digest_enabled"
         const val KEY_POSE_STAND_AUTO_STAND = "pose_stand_auto_stand"
         const val KEY_POSE_STAND_SELECTED_STANCE = "pose_stand_selected_stance"
+        const val KEY_UNIFIED_VISUAL_PRESETS = app.linkpoint.viewer.UnifiedVisualPreset.PREFS_KEY
+        const val KEY_PHOTOTOOLS_SKY_STATE = app.linkpoint.viewer.UnifiedVisualPreset.ACTIVE_SKY_STATE_PREFS_KEY
         const val KEY_CHAT_AI_SMART_REPLY_ENABLED = "chat_ai_smart_reply_enabled"
         const val KEY_CHAT_AI_SMART_REPLY_AUTO_SEND = "chat_ai_smart_reply_auto_send"
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
@@ -631,6 +633,7 @@ class Prefs(
         internal const val KEY_AUTOMATION_RULES_LEGACY = "automation_rules_v1"
         const val KEY_AUTOMATION_RULES = KEY_AUTOMATION_RULES_LEGACY
         const val KEY_AUTOMATION_RULES_V2_PREFIX = "automation_rules_v2_"
+        const val KEY_PARCEL_VENUE_PROFILES_V1_PREFIX = "parcel_venue_profiles_v1_"
         const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
@@ -639,8 +642,12 @@ class Prefs(
         const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT = "script_debug_mirror_local_chat"
+        internal const val KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT = "script_debug_mirror_object_chat"
         internal const val KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE = "script_debug_clear_on_close"
+        internal const val KEY_SCRIPT_DEBUG_LSL_MACROS = "script_debug_lsl_macros"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
+        internal const val KEY_NOTIFY_LINDEN_SALES = "notify_linden_sales"
+        internal const val KEY_LINDEN_SALES_MIN_THRESHOLD = "linden_sales_min_threshold"
         internal const val KEY_ANTI_SPAM_ENABLED = "anti_spam_enabled"
         internal const val KEY_ANTI_SPAM_EVENT_THRESHOLD = "anti_spam_event_threshold"
         internal const val KEY_ANTI_SPAM_WINDOW_SECONDS = "anti_spam_window_seconds"
@@ -1309,6 +1316,11 @@ class Prefs(
         get() = sp.getBoolean("show_favorites_bar", true)
         set(v) = editPrefs { putBoolean("show_favorites_bar", v) }
 
+    /** Explicit opt-in to also show the Favorites bar on the Chat destination (default off). */
+    var showFavoritesBarOnChat: Boolean
+        get() = sp.getBoolean("show_favorites_bar_on_chat", false)
+        set(v) = editPrefs { putBoolean("show_favorites_bar_on_chat", v) }
+
     /** Selected 3D rendering backend (`filament` or `opengl_es`; default `filament`). */
     var renderEngineBackendKey: String
         get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
@@ -1828,6 +1840,26 @@ class Prefs(
 
     fun saveSavedLookPresets(presets: List<app.linkpoint.core.scene.SavedLookPreset>) {
         savedLookPresetsJson = app.linkpoint.core.scene.CinematicLookCodec.encodePresets(presets)
+    }
+
+    var unifiedVisualPresetsJson: String
+        get() = sp.getString(KEY_UNIFIED_VISUAL_PRESETS, "") ?: ""
+        set(v) = editPrefs { putString(KEY_UNIFIED_VISUAL_PRESETS, v) }
+
+    var phototoolsSkyStateJson: String
+        get() = sp.getString(KEY_PHOTOTOOLS_SKY_STATE, "") ?: ""
+        set(v) = editPrefs { putString(KEY_PHOTOTOOLS_SKY_STATE, v) }
+
+    fun loadUnifiedVisualPresets(): List<app.linkpoint.viewer.UnifiedVisualPreset> = app.linkpoint.viewer.UnifiedVisualPresetCodec.decode(unifiedVisualPresetsJson)
+
+    fun saveUnifiedVisualPresets(presets: List<app.linkpoint.viewer.UnifiedVisualPreset>) {
+        unifiedVisualPresetsJson = app.linkpoint.viewer.UnifiedVisualPresetCodec.encode(presets)
+    }
+
+    fun loadPhototoolsSkyState(): app.linkpoint.viewer.PhototoolsSkyState = app.linkpoint.viewer.PhototoolsSkyStateCodec.decode(phototoolsSkyStateJson)
+
+    fun savePhototoolsSkyState(state: app.linkpoint.viewer.PhototoolsSkyState) {
+        phototoolsSkyStateJson = app.linkpoint.viewer.PhototoolsSkyStateCodec.encode(state)
     }
 
     /** Per-grid persisted recent teleport history for the searchable dropdown picker. */

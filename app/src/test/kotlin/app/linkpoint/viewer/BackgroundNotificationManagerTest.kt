@@ -176,9 +176,9 @@ class BackgroundNotificationManagerTest {
     private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
-    fun `channel definitions expose ten distinct channels separate from connection`() {
+    fun `channel definitions expose eleven distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(10, channels.size)
+        assertEquals(11, channels.size)
         assertEquals(
             setOf(
                 "private_im",
@@ -186,6 +186,7 @@ class BackgroundNotificationManagerTest {
                 "group_chat",
                 "local_chat",
                 "inventory_offers",
+                "linden_sales",
                 "world_alerts",
                 "radar_alerts",
                 "keyword_alerts",
@@ -195,8 +196,8 @@ class BackgroundNotificationManagerTest {
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(10, channels.map { it.displayName }.toSet().size)
-        assertEquals(10, channels.map { it.description }.toSet().size)
+        assertEquals(11, channels.map { it.displayName }.toSet().size)
+        assertEquals(11, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
         assertEquals(
@@ -682,6 +683,7 @@ class BackgroundNotificationManagerTest {
                 "group_chat",
                 "local_chat",
                 "inventory_offers",
+                "linden_sales",
                 "world_alerts",
                 "radar_alerts",
                 "keyword_alerts",
@@ -1104,6 +1106,7 @@ class BackgroundNotificationManagerTest {
                 "create:group_chat_v1:default",
                 "create:local_chat_v1:default",
                 "create:inventory_offers_v1:default",
+                "create:linden_sales_v1:default",
                 "create:world_alerts_v1:default",
                 "create:radar_alerts_v1:default",
                 "create:keyword_alerts_v1:default",

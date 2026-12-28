@@ -15,6 +15,7 @@ data class ParsedMatParameter(
 
 data class ParsedMatFile(
     val name: String,
+    val featureLevel: Int = 1,
     val shadingModel: String = "lit",
     val quality: String = "default",
     val reflections: String = "default",
@@ -195,6 +196,7 @@ object MatFileParser {
 
         return ParsedMatFile(
             name = scalars["name"] ?: "unnamed",
+            featureLevel = scalars["featureLevel"]?.toIntOrNull() ?: 1,
             shadingModel = scalars["shadingModel"] ?: "lit",
             quality = scalars["quality"] ?: "default",
             reflections = scalars["reflections"] ?: "default",

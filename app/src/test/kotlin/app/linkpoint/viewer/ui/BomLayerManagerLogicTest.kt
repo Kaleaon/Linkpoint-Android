@@ -466,6 +466,8 @@ class BomLayerManagerLogicTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
         )

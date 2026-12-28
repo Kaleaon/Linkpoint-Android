@@ -777,4 +777,175 @@ class LayoutInvariantCheckerRobolectricTest {
             recorded.none { it.second == "tag='portrait_primary_pane'" },
         )
     }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun collectViolationsForStandaloneRootUsesPhysicalAsymmetricHingeBoundsPx() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("standalone_book_root"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 160.dp, y = 40.dp)
+                        .size(width = 100.dp, height = 120.dp)
+                        .testTag("asymmetric_hinge_crossing_card"),
+                ) {
+                    Text("Crosses off-center hinge")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val asymmetricHingePx = HingeBoundsPx(
+            left = (190f * density).toInt(),
+            top = 0,
+            right = (210f * density).toInt(),
+            bottom = (900f * density).toInt(),
+        )
+        val violationsWithPhysicalHinge = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+            composeRule = composeRule,
+            screenId = "standalone_hinge_test",
+            screenDisplayName = "Standalone Hinge Test",
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_asymmetric",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                hingeBoundsPx = asymmetricHingePx,
+            ),
+            rootTag = "standalone_book_root",
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when card crosses physical asymmetric BOOK hinge [190..210]dp, got: $violationsWithPhysicalHinge",
+            violationsWithPhysicalHinge.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='asymmetric_hinge_crossing_card'" &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge")
+            },
+        )
+
+        val violationsWithCenteredFallback = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+            composeRule = composeRule,
+            screenId = "standalone_hinge_test",
+            screenDisplayName = "Standalone Hinge Test",
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_centered",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                hingeBoundsPx = null,
+            ),
+            rootTag = "standalone_book_root",
+        )
+        assertTrue(
+            "Expected card at x=[160..260]dp to clear default centered 24dp BOOK hinge [288..312]dp, got: $violationsWithCenteredFallback",
+            violationsWithCenteredFallback.none { it.detail.contains("intersects vertical hinge") },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyBookHingeInvariantsChecksImeVisibleHeightAndCollapsedSidePane() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}book_ime_test"),
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .width(290.dp)
+                            .height(750.dp)
+                            .testTag("non_world_split_primary_pane"),
+                    ) {
+                        Text("Primary", modifier = Modifier.testTag("book_ime_primary_root"))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(20.dp)
+                            .height(600.dp)
+                            .testTag("posture_hinge_spacer"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(290.dp)
+                            .height(750.dp)
+                            .testTag("non_world_split_secondary_pane"),
+                    ) {
+                        Text("Secondary")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "book_ime_test",
+            displayName = "BOOK IME Test",
+            tier = "core",
+            composableName = "BookImeTest",
+            primaryRootTag = "book_ime_primary_root",
+            splitDestination = NavDestination.CHAT,
+            content = {},
+        )
+
+        val imeViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_ime",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = false,
+                sidePaneVisible = true,
+                imeBottomDp = 280f,
+            ),
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING on BOOK primary pane extending past 620dp IME visible height, got: $imeViolations",
+            imeViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='non_world_split_primary_pane'" &&
+                    it.detail.contains("BOOK primary pane overflows visible height")
+            },
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING on BOOK secondary pane extending past 620dp IME visible height, got: $imeViolations",
+            imeViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='non_world_split_secondary_pane'" &&
+                    it.detail.contains("BOOK secondary pane overflows visible height")
+            },
+        )
+
+        val collapsedViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_collapsed_unexpected_secondary",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = false,
+                sidePaneVisible = false,
+            ),
+        )
+        assertTrue(
+            "Expected STRUCTURAL violation when collapsed BOOK posture still renders secondary pane, got: $collapsedViolations",
+            collapsedViolations.any {
+                it.rule == LayoutInvariantRule.STRUCTURAL &&
+                    it.nodeDescriptor == "tag='non_world_split_secondary_pane'" &&
+                    it.detail.contains("collapsed BOOK posture unexpectedly rendered")
+            },
+        )
+    }
 }

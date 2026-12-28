@@ -306,6 +306,8 @@ object InventoryActionLogic {
             ?.let(OutfitActionFeedback::Text)
             ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_NOT_WORN))
 
+        is OutfitActionResult.AttachmentLimitReached -> OutfitActionFeedback.Text(result.toUserMessage())
+
         is OutfitActionResult.Failed -> result.reason.takeIf { it.isNotBlank() }
             ?.let(OutfitActionFeedback::Text)
             ?: OutfitActionFeedback.Resource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))

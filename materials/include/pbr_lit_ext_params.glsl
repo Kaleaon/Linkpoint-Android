@@ -75,14 +75,20 @@
         // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+//!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
+//!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
+//!endif
 //!ifndef PBR_LIT_EXT_LOCAL_PROBE
 //!ifndef PBR_LIT_EXT_PROJECTOR
+//!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
+//!endif
+//!endif
+//!ifdef PBR_LIT_EXT_HAS_ANISOTROPY_MAP
         { type : float,  name : uUseAnisotropyMap },
         { type : float4, name : uKhrAnisotropyXform },
         { type : float,  name : uKhrAnisotropyRotation },
-        // Sampler 9/9: KHR_materials_anisotropy map (stays within Filament FL1 9-sampler cap)
+        // Sampler 9/9 on FL1 (or alongside uLocalProbeMap + uProjMap on FL2): KHR_materials_anisotropy map
         { type : sampler2d, name : uAnisotropyMap },
-//!endif
 //!endif
 //!ifdef PBR_LIT_EXT_LOCAL_PROBE
         // Oriented box reflection probe parallax (replaces uAnisotropyMap to stay within 9 FL1 samplers):

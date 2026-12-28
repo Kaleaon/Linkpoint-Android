@@ -501,7 +501,7 @@ fun WorldChatBar(
     }
 
     if (!chatScreenVisible) {
-        pendingDownloadPrompt?.let { prompt ->
+        pendingDownloadPrompt?.takeIf { it.contentKey == null }?.let { prompt ->
             ModelDownloadConfirmationDialog(
                 prompt = prompt,
                 onConfirm = { host.chatTranslationController.confirmPendingModelDownload(allowMetered = true) },

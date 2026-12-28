@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.resolveAppLocaleCatalogFile
@@ -43,6 +44,14 @@ class ShellErgonomicsAndA11yContractTest {
     }
 
     private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+
+    private fun uiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+
+    private fun designPackSources(): String = listOf(
+        "PipBoyConsoleShell",
+        "StargateCommandShell",
+        "LiquidGlassShell",
+    ).joinToString("\n", transform = ::uiSymbolSource)
 
     private fun shellChromeSources(): String = listOf(
         "ShellChromePrimitives.kt",
@@ -619,7 +628,7 @@ class ShellErgonomicsAndA11yContractTest {
         val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
-        val designPackSrc = uiFile("DesignPackShells.kt")
+        val designPackSrc = designPackSources()
         val classicSrc = uiFile("ClassicAppShells.kt")
 
         // Main derives live chat unread counts from session.chatUnreadState and passes ShellChromeState with layout & look tokens to all 21 shells.
@@ -707,8 +716,8 @@ class ShellErgonomicsAndA11yContractTest {
             }
             val usesSharpBevelChrome = sig == "internal fun Win95ClassicShell("
             assertTrue(
-                "$sig must apply look.panelBorder, layout.borderWidth, or bevel3DFrame on chrome frames",
-                "panelBorder" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
+                "$sig must apply look.panelBorder, look.controlBorderWidth, layout.borderWidth, or bevel3DFrame on chrome frames",
+                "panelBorder" in body || "controlBorderWidth" in body || "borderWidth" in body || (usesSharpBevelChrome && "bevel3DFrame" in body),
             )
             assertTrue(
                 "$sig must apply look.cardElevation or look.shadowPolicy on chrome frames",
@@ -812,7 +821,7 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun splitCockpitReopenHeaderVoiceAndShellChromeContractsHold() {
         val rootSrc = rootShellSources()
-        val designPackSrc = uiFile("DesignPackShells.kt")
+        val designPackSrc = designPackSources()
         val classicSrc = uiFile("ClassicAppShells.kt")
 
         // 1. Split cockpit reopen button uses themed ThemedHudChip with 48dp touch target, not FilledTonalIconButton.
@@ -828,14 +837,13 @@ class ShellErgonomicsAndA11yContractTest {
             reopenBlock.contains("minWidth = 48.dp, minHeight = 48.dp"),
         )
 
-        // 2. HeaderActionIcons exposes global voice status button and overflow entry backed by host.session.voice.
+        // 2. HeaderActionIcons exposes unified global Sound button backed by host.session.voice & audioSettings.
         val headerActionsSrc = uiFile("RootHeaderActions.kt")
         val headerFn = sliceFunction(headerActionsSrc, "internal fun HeaderActionIcons(")
         assertTrue("HeaderActionIcons must read host.session.voice", headerFn.contains("host.session.voice"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_button", headerFn.contains("topbar_voice_status_button"))
-        assertTrue("HeaderActionIcons must expose topbar_voice_status_menu_item", headerFn.contains("topbar_voice_status_menu_item"))
-        assertTrue("HeaderActionIcons must open VoiceControlsSheet", headerFn.contains("VoiceControlsSheet("))
-        assertTrue("HeaderActionIcons must gate voice status on host != null", headerFn.contains("if (host != null)"))
+        assertTrue("HeaderActionIcons must expose topbar_sound_button", headerFn.contains("topbar_sound_button"))
+        assertTrue("HeaderActionIcons must open UnifiedSoundSheetDialog", headerFn.contains("UnifiedSoundSheetDialog("))
+        assertTrue("HeaderActionIcons must gate sound control on host != null", headerFn.contains("if (host != null)"))
 
         // 3. PipBoyConsoleShell hides the bottom telemetry bar on wide rail layouts and docks telemetry into the left rail.
         val pipBoyBody = sliceFunction(designPackSrc, "internal fun PipBoyConsoleShell(")
@@ -884,7 +892,7 @@ class ShellErgonomicsAndA11yContractTest {
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
-        val designPackSrc = uiFile("DesignPackShells.kt")
+        val designPackSrc = designPackSources()
         val classicSrc = uiFile("ClassicAppShells.kt")
         val audioBarSrc = uiFile("components/ParcelAudioBar.kt")
 
@@ -1377,6 +1385,8 @@ class ShellErgonomicsAndA11yContractTest {
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
             "DesignPackShells.kt",
+            "PipBoyConsoleShell.kt",
+            "StargateCommandShell.kt",
         )
         val shellDeclRegex = Regex("""(?:private|internal)\s+fun\s+(\w+Shell)\s*\(""")
         val auditedShells = mutableListOf<String>()

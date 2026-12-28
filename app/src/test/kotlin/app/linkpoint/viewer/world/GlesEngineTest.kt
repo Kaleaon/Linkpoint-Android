@@ -580,9 +580,11 @@ class GlesEngineTest {
         val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
-            "GlesWorldRenderer must require all faces rigged for direct GPU skinning",
-            "val allFacesRigged = faces.all { it.isRigged }" in glesRenderer,
+            "GlesWorldRenderer must delegate decoded mesh skinning to the bounded planner",
+            glesRenderer.contains("planGlesRiggedMeshSkinning("),
         )
+        // Mixed-face / all-rigged GPU skinning and compaction rules are verified behaviorally
+        // in GlesBoneUboAndMeshCompactionTest.
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
             glesRenderer.contains("AvatarBodyMesh.FACE_TO_BAKED_SLOT"),

@@ -592,6 +592,8 @@
     <string name="notif_channel_inventory_offers_name">Ofertas de inventário</string>
     <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridade quando palavras-chave personalizadas aparecem nos canais de chat monitorados em segundo plano</string>
     <string name="notif_channel_keyword_alerts_name">Alertas de palavras-chave</string>
+    <string name="notif_channel_linden_sales_desc">Vendas, gorjetas e pagamentos em L$ recebidos enquanto o Linkpoint está em segundo plano</string>
+    <string name="notif_channel_linden_sales_name">Vendas e gorjetas em L$</string>
     <string name="notif_channel_local_chat_desc">Mensagens próximas de chat local enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Mensagens instantâneas diretas e de objetos com script enquanto o Linkpoint está em segundo plano</string>
@@ -1860,6 +1862,9 @@
     <string name="social_rlva_desc_tploc">Bloquear teleportes por local</string>
     <string name="social_rlva_desc_tplure">Bloquear convites de teleporte</string>
     <string name="social_rlva_desc_unsit">Impedir levantar</string>
+    <string name="social_rlva_desc_viewnote">Bloquear a leitura ou edição de notas</string>
+    <string name="social_rlva_desc_viewscript">Bloquear a visualização ou edição de scripts</string>
+    <string name="social_rlva_desc_viewtexture">Bloquear prévia de texturas</string>
     <string name="social_rlva_disable">Desativar RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergência: limpar todas as restrições</string>
     <string name="social_rlva_flag_always_run_locked">Correr sempre bloqueado</string>
@@ -1877,6 +1882,8 @@
     <string name="social_rlva_flag_sprint_locked">Corrida rápida bloqueada</string>
     <string name="social_rlva_flag_tp_lures_blocked">Iscas de TP bloqueadas</string>
     <string name="social_rlva_flag_unsit_locked">Levantar bloqueado</string>
+    <string name="social_rlva_flag_viewnote_locked">Notas bloqueadas</string>
+    <string name="social_rlva_flag_viewscript_locked">Scripts bloqueados</string>
     <string name="social_rlva_flag_vision_sphere">Esfera de visão</string>
     <string name="social_rlva_flag_world_map_locked">Mapa-múndi bloqueado</string>
     <string name="social_rlva_guard_cam_max">Câmera ≤ %1$s</string>
@@ -1990,6 +1997,7 @@
     <string name="social_voice_captions_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma offline.</string>
     <string name="social_voice_captions_model_download_metered">Downloads apenas por Wi-Fi estão ativados em uma conexão medida.</string>
     <string name="social_voice_captions_model_download_title">Pacote offline necessário (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="social_voice_captions_open_settings_action">Abrir configurações</string>
     <string name="social_voice_captions_save_action">Salvar transcrição</string>
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>
     <string name="social_voice_captions_save_failed">Não foi possível salvar a transcrição</string>
@@ -2113,6 +2121,8 @@
     <string name="social_world_chat_range_cd">Alcance do chat: %1$s. Toque duas vezes para alternar.</string>
     <string name="social_world_chat_range_channel_cd">Alcance do chat: %1$s, %2$s. Toque duas vezes para alternar.</string>
     <string name="social_world_chat_send_local_cd">Enviar chat local</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Qualquer</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Limite mínimo de alerta em L$</string>
     <string name="system_dialog_close">FECHADO</string>
     <string name="system_dialog_group_invited_by">Convidado por %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Bloqueado por restrição ativa de RLVa @tplure.</string>

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -60,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -225,6 +229,7 @@ internal fun DesktopFloatersHost(
     panelContentOverride: (@Composable (String) -> Unit)? = null,
     onDesktopFloaterFocusChanged: ((Boolean) -> Unit)? = null,
     onDesktopModalOverlayOpenChanged: ((Boolean) -> Unit)? = null,
+    floaterFocusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
@@ -281,6 +286,7 @@ internal fun DesktopFloatersHost(
     }
     val topVisibleFloaterId = visibleFloaters.lastOrNull()?.first?.id
     var lastTopVisibleFloaterId by remember(host) { mutableStateOf(topVisibleFloaterId) }
+    var lastHandledFloaterFocusRequestNonce by remember(host) { mutableIntStateOf(floaterFocusRequestNonce) }
     val currentVisibleFloaterIds by rememberUpdatedState(visibleFloaterIds)
     val anyFloaterFocused = !layoutState.zen && (
         focusedFloaterIds.any { (id, focused) -> focused && id in visibleFloaterIds } ||
@@ -439,12 +445,6 @@ internal fun DesktopFloatersHost(
                                     shaded = isShaded,
                                     headerHeightDp = shadedHeaderHeightDp,
                                 )
-                                val defaultRect = resolveDesktopFloaterRect(
-                                    panelId = panelId,
-                                    panelState = panelState.copy(floatRectDp = null),
-                                    viewport = liveViewport,
-                                    packKey = layoutState.packKey,
-                                )
                                 val isTopFocused = panelId == topVisibleFloaterId
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
@@ -487,7 +487,7 @@ internal fun DesktopFloatersHost(
                                     onRectChange = { updatedRect ->
                                         host.floatLayoutPanel(panelId, updatedRect, headerHeightDp = shadedHeaderHeightDp)
                                     },
-                                    onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
+                                    onResetRect = { host.resetLayoutPanelFloatRect(panelId) },
                                     onTransientRectChange = { updatedRect ->
                                         host.floatLayoutPanel(
                                             panelId = panelId,
@@ -570,47 +570,58 @@ internal fun DesktopFloatersHost(
                         }
                     }
                 }
+            }
+        }
 
-                LaunchedEffect(visibleFloaterIds, topVisibleFloaterId, layoutState.zen, hasModalOverlay) {
-                    val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
-                    for (staleId in staleIds) {
-                        val _ = focusedFloaterIds.remove(staleId)
+        LaunchedEffect(
+            visibleFloaterIds,
+            topVisibleFloaterId,
+            layoutState.zen,
+            hasModalOverlay,
+            floaterFocusRequestNonce,
+        ) {
+            val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
+            for (staleId in staleIds) {
+                val _ = focusedFloaterIds.remove(staleId)
+            }
+            val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
+            for (staleId in staleRequesterIds) {
+                val _ = floaterFocusRequesters.remove(staleId)
+            }
+            if (layoutState.zen) {
+                minimisedTrayFocused = false
+            }
+            val previousTopVisibleFloaterId = lastTopVisibleFloaterId
+            lastTopVisibleFloaterId = topVisibleFloaterId
+            val focusRequestedByNonce = floaterFocusRequestNonce != lastHandledFloaterFocusRequestNonce
+            lastHandledFloaterFocusRequestNonce = floaterFocusRequestNonce
+            val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
+            if (departedFocusedId != null) {
+                lastFocusedFloaterId = null
+                if (!layoutState.zen && !hasModalOverlay) {
+                    if (topVisibleFloaterId != null) {
+                        host.focusLayoutPanel(topVisibleFloaterId)
+                        val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
+                            .onFailure { if (it is CancellationException) throw it }
+                    } else {
+                        focusManager.clearFocus(force = true)
+                        currentOnReturnFocusToViewport?.invoke()
                     }
-                    val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
-                    for (staleId in staleRequesterIds) {
-                        val _ = floaterFocusRequesters.remove(staleId)
-                    }
-                    if (layoutState.zen) {
-                        minimisedTrayFocused = false
-                    }
-                    val previousTopVisibleFloaterId = lastTopVisibleFloaterId
-                    lastTopVisibleFloaterId = topVisibleFloaterId
-                    val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
-                    if (departedFocusedId != null) {
-                        lastFocusedFloaterId = null
-                        if (!layoutState.zen && !hasModalOverlay) {
-                            if (topVisibleFloaterId != null) {
-                                host.focusLayoutPanel(topVisibleFloaterId)
-                                val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
-                                    .onFailure { if (it is CancellationException) throw it }
-                            } else {
-                                focusManager.clearFocus(force = true)
-                                currentOnReturnFocusToViewport?.invoke()
-                            }
-                        } else if (layoutState.zen && !hasModalOverlay) {
-                            focusManager.clearFocus(force = true)
-                            currentOnReturnFocusToViewport?.invoke()
-                        }
-                    } else if (
-                        !layoutState.zen &&
-                        !hasModalOverlay &&
-                        topVisibleFloaterId != null &&
-                        topVisibleFloaterId != previousTopVisibleFloaterId &&
+                } else if (layoutState.zen && !hasModalOverlay) {
+                    focusManager.clearFocus(force = true)
+                    currentOnReturnFocusToViewport?.invoke()
+                }
+            } else if (!layoutState.zen && !hasModalOverlay) {
+                if (topVisibleFloaterId != null) {
+                    if ((focusRequestedByNonce || topVisibleFloaterId != previousTopVisibleFloaterId) &&
                         focusedFloaterIds[topVisibleFloaterId] != true
                     ) {
                         val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
                             .onFailure { if (it is CancellationException) throw it }
                     }
+                } else if (focusRequestedByNonce) {
+                    focusManager.clearFocus(force = true)
+                    currentOnReturnFocusToViewport?.invoke()
                 }
             }
         }
@@ -619,10 +630,9 @@ internal fun DesktopFloatersHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(remainingSafeAreaInsets)
-                    .padding(shellOverlayInsets)
+                    .worldHudOverlayInsetPadding(shellOverlayInsets)
                     .consumeWindowInsets(shellOverlayWindowInsets)
-                    .consumeWindowInsets(safeAreaInsets)
+                    .consumeWindowInsets(WindowInsets.safeDrawing)
                     .testTag("desktop_camera_hud_overlay"),
             ) {
                 desktopCameraHudOverlay()
@@ -800,6 +810,59 @@ internal fun resolveDesktopFloaterContentTarget(panelId: String): DesktopFloater
     }
 }
 
+/**
+ * Maps directly hosted multi-view [DesktopFloaterContentTarget]s to their canonical
+ * [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] key.
+ *
+ * Excludes [DesktopFloaterContentTarget.FRIENDS] (`PeopleHubScreen` owns its hub bar),
+ * [DesktopFloaterContentTarget.INVENTORY] (`InventoryScreen` uses `showInlineTabs = true` for
+ * multi-window isolation), [DesktopFloaterContentTarget.SETTINGS] (hosted conditionally on root
+ * `SettingsScreen` inside [DesktopSettingsFloaterRouter]), and targets without sub-views
+ * ([DesktopFloaterContentTarget.VOICE], [DesktopFloaterContentTarget.MORE_FALLBACK]).
+ */
+internal fun resolveDesktopFloaterSubViewKey(target: DesktopFloaterContentTarget): String? = when (target) {
+    DesktopFloaterContentTarget.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
+
+    DesktopFloaterContentTarget.GROUPS -> ScreenSubViewRegistry.SCREEN_GROUPS
+
+    DesktopFloaterContentTarget.NOTICES -> ScreenSubViewRegistry.SCREEN_NOTICES
+
+    DesktopFloaterContentTarget.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
+
+    DesktopFloaterContentTarget.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    DesktopFloaterContentTarget.TELEPORT -> ScreenSubViewRegistry.SCREEN_TELEPORT
+
+    DesktopFloaterContentTarget.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
+
+    DesktopFloaterContentTarget.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
+
+    DesktopFloaterContentTarget.PROFILE -> ScreenSubViewRegistry.SCREEN_PROFILE
+
+    DesktopFloaterContentTarget.OBJECTS -> ScreenSubViewRegistry.SCREEN_OBJECTS
+
+    DesktopFloaterContentTarget.SEARCH -> ScreenSubViewRegistry.SCREEN_SEARCH
+
+    DesktopFloaterContentTarget.TRANSACTIONS -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
+
+    DesktopFloaterContentTarget.MUTE_LIST -> ScreenSubViewRegistry.SCREEN_MUTE_LIST
+
+    DesktopFloaterContentTarget.CACHE -> ScreenSubViewRegistry.SCREEN_CACHE
+
+    DesktopFloaterContentTarget.DIAGNOSTICS -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
+
+    DesktopFloaterContentTarget.OFFLINE_GRID -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
+
+    DesktopFloaterContentTarget.GRID_CONSOLE -> ScreenSubViewRegistry.SCREEN_GRID_CONSOLE
+
+    DesktopFloaterContentTarget.FRIENDS,
+    DesktopFloaterContentTarget.INVENTORY,
+    DesktopFloaterContentTarget.SETTINGS,
+    DesktopFloaterContentTarget.VOICE,
+    DesktopFloaterContentTarget.MORE_FALLBACK,
+    -> null
+}
+
 @Composable
 internal fun DesktopFloaterPanelContent(
     host: ViewerHost,
@@ -822,7 +885,26 @@ internal fun DesktopFloaterPanelContent(
         LocalInventoryHostContext provides inventoryHostContext,
     ) {
         val target = resolveDesktopFloaterContentTarget(panelId)
-        DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+        val subViewKey = resolveDesktopFloaterSubViewKey(target)
+        if (subViewKey != null) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = subViewKey,
+                    hideOnLcars = false,
+                )
+                ThemedHorizontalDivider()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+                }
+            }
+        } else {
+            DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
+        }
     }
 }
 

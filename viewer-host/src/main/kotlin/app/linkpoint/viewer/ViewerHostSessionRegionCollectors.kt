@@ -227,6 +227,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     voiceLiveCaptions.startObserving(scope, session.voice)
     session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
     session.setRlvaEnabled(prefs.rlvaEnabled)
+    session.rlva.debugSettingBridge = ViewerHostRlvaDebugSettingBridge(this)
     session.configureLovense(lovenseConfig.value)
     session.configureLslBridge(lslBridgeConfig.value)
     session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
@@ -610,6 +611,24 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             automationRuleEngine.onContextChanged(snapshot)
         }
     }
+    scope.launch {
+        combine(
+            session.region,
+            session.parcel,
+            activeGridCacheKey,
+            session.state,
+        ) { region, parcel, gridScope, connectionState ->
+            ParcelVenueLocation(
+                gridScope = gridScope,
+                regionHandle = region?.handle,
+                regionName = region?.name.orEmpty(),
+                parcel = parcel,
+                isConnected = connectionState != ConnectionState.DISCONNECTED,
+            )
+        }.distinctUntilChanged().collect { location ->
+            parcelVenueProfileController.onLocationChanged(location)
+        }
+    }
     hapticsController.attachObservers(scope, session, displayPowerMonitor)
     danceDeckController.attachObservers(scope, session)
     scope.launch {
@@ -841,6 +860,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                     parcelAudio.bindAccountScope(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
@@ -939,11 +959,14 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                                 prefs.setLastLogoffEpochSec(closedAccountKey, logoffEpochSec)
                             }
                         }
-                        val drained = if (userInitiatedLogout) {
-                            outboundChatQueue.clear()
-                            emptyList()
-                        } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                            outboundChatQueue.drainAllIf { session.state.value == ConnectionState.DISCONNECTED }.map { it.clientId }
+                        // A reconnect can begin after the earlier supersession check.
+                        // Check again under the queue lock, so newly queued chat is not
+                        // removed by a delayed terminal-disconnect handler.
+                        val drained = if (userInitiatedLogout || seenNonDisconnectedState) {
+                            val terminalEntries = outboundChatQueue.drainAllIf {
+                                session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()
+                            }
+                            if (userInitiatedLogout) emptyList() else terminalEntries.map { it.clientId }
                         } else {
                             emptyList()
                         }
@@ -1016,16 +1039,22 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         }
                         if (wasUserInitiatedLogout) {
                             if (seenNonDisconnectedState) {
-                                clearSessionTransientStateBridge(userInitiated = false)
-                            } else {
+                                if (session.state.value == ConnectionState.DISCONNECTED) {
+                                    clearSessionTransientStateBridge(userInitiated = false, clearOutboundChat = false)
+                                }
+                            } else if (session.state.value == ConnectionState.DISCONNECTED) {
                                 clearSessionNotifications()
                             }
                         } else {
                             backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                if (seenNonDisconnectedState) {
-                                    clearSessionTransientStateBridge(userInitiated = false)
-                                } else {
-                                    clearSessionNotifications()
+                                // The terminal queue drain already ran; don't clear chat
+                                // again during slower notification/account cleanup.
+                                if (session.state.value == ConnectionState.DISCONNECTED) {
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientStateBridge(userInitiated = false, clearOutboundChat = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }

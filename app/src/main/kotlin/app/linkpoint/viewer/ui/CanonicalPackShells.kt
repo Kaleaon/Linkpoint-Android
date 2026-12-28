@@ -973,7 +973,7 @@ internal fun CyberpunkShell(
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
-                baseItemHeight = CYBERPUNK_RAIL_BASE_ITEM_HEIGHT * effectiveFontScale,
+                baseItemHeight = CYBERPUNK_RAIL_BASE_ITEM_HEIGHT,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
@@ -981,7 +981,11 @@ internal fun CyberpunkShell(
                 overflowFadeColor = cs.surfaceContainerLowest,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
-                val allowCompressedLabelWrap = effectiveFontScale > 1f
+                val compressedVerticalPadding = LocalLinkpointDensity.current.microSpacing * 2
+                val allowCompressedLabelWrap = canWrapCompressedLabel(
+                    iconHeight = 16.dp,
+                    verticalPadding = compressedVerticalPadding,
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

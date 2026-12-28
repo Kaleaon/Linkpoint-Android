@@ -647,6 +647,8 @@ class GlesWorldRenderer(
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
+    internal var rlvaMaxAvatarDistanceMeters: Float? = null
+    internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
     internal var lastSyncNanos = 0L
     internal var lastEnvSyncNanos = 0L
     internal var lastInteriorSyncNanos = 0L
@@ -1144,7 +1146,12 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(width, height)
+        surfaceScaleState.onSurfaceChanged(
+            width = width,
+            height = height,
+            layoutWidth = attachedSurface?.width ?: 0,
+            layoutHeight = attachedSurface?.height ?: 0,
+        )
         applySurfaceScaleIfNeeded(holder)
         viewportWidth = width.coerceAtLeast(1)
         viewportHeight = height.coerceAtLeast(1)

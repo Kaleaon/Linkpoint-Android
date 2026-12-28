@@ -138,6 +138,7 @@ data class FormFactorMatrixConfig(
     val displayCutoutStartDp: Float = 0f,
     val displayCutoutEndDp: Float = 0f,
     val checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
+    val hingeBoundsPx: HingeBoundsPx? = null,
 ) {
     val activeTopInsetDp: Float
         get() = maxOf(statusBarTopDp, displayCutoutTopDp)
@@ -534,7 +535,7 @@ object CatalogScreenRegistry {
     val BY_ID: Map<String, CatalogScreenEntry> = ENTRIES.associateBy { it.id }
 
     /**
-     * All 21 Android-only screens (`androidUnmodeledScreens` in `canonical-screen-catalog.json`):
+     * All 23 Android-only screens (`androidUnmodeledScreens` in `screen-catalog.json`):
      * 14 [MoreScreen] routes outside the 23 canonical screens plus 7 standalone UI screens.
      */
     val EXTENDED_ENTRIES: List<CatalogScreenEntry> = listOf(
@@ -1620,13 +1621,30 @@ object CatalogScreenRegistry {
         val viewportWidthPx = with(effectiveDensity) { config.viewportWidthDp.dp.roundToPx() }
         val viewportHeightPx = with(effectiveDensity) { config.viewportHeightDp.dp.roundToPx() }
         val hingeThicknessPx = with(effectiveDensity) { 20.dp.roundToPx() }
-        val posture = remember(config.postureKind, viewportWidthPx, viewportHeightPx, hingeThicknessPx) {
-            buildPostureState(
-                kind = config.postureKind,
-                viewportWidthPx = viewportWidthPx,
-                viewportHeightPx = viewportHeightPx,
-                hingeThicknessPx = hingeThicknessPx,
-            )
+        val posture = remember(
+            config.postureKind,
+            config.hingeBoundsPx,
+            viewportWidthPx,
+            viewportHeightPx,
+            hingeThicknessPx,
+        ) {
+            val customHingeBounds = config.hingeBoundsPx
+            if (customHingeBounds != null &&
+                (config.postureKind == DevicePostureKind.BOOK || config.postureKind == DevicePostureKind.TABLETOP)
+            ) {
+                WindowPostureState(
+                    kind = config.postureKind,
+                    hingeBoundsPx = customHingeBounds,
+                    isSeparating = true,
+                )
+            } else {
+                buildPostureState(
+                    kind = config.postureKind,
+                    viewportWidthPx = viewportWidthPx,
+                    viewportHeightPx = viewportHeightPx,
+                    hingeThicknessPx = hingeThicknessPx,
+                )
+            }
         }
 
         val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, posture) {
@@ -1729,7 +1747,10 @@ object CatalogScreenRegistry {
                     val wrapWithShellChrome = config.useShellChrome && entry.id != "login" && entry.id != "planet"
                     val useWorldSplitHost = isWorldEntry &&
                         activeSplitMode != SplitCockpitMode.NONE &&
-                        (activeSplitMode != SplitCockpitMode.TABLETOP || config.sidePaneVisible)
+                        (
+                            (activeSplitMode != SplitCockpitMode.TABLETOP && activeSplitMode != SplitCockpitMode.BOOK) ||
+                                config.sidePaneVisible
+                            )
 
                     val screenBody: @Composable () -> Unit = {
                         when {
@@ -1820,7 +1841,10 @@ object CatalogScreenRegistry {
                                             paneMode = PersistentSidePaneMode.BOTH,
                                             onCyclePaneMode = {},
                                             onSelectPaneMode = {},
-                                            sidePaneVisible = if (activeSplitMode == SplitCockpitMode.TABLETOP) {
+                                            sidePaneVisible = if (
+                                                activeSplitMode == SplitCockpitMode.TABLETOP ||
+                                                activeSplitMode == SplitCockpitMode.BOOK
+                                            ) {
                                                 config.sidePaneVisible
                                             } else {
                                                 true
@@ -1841,7 +1865,10 @@ object CatalogScreenRegistry {
                                         paneMode = PersistentSidePaneMode.BOTH,
                                         onCyclePaneMode = {},
                                         onSelectPaneMode = {},
-                                        sidePaneVisible = if (activeSplitMode == SplitCockpitMode.TABLETOP) {
+                                        sidePaneVisible = if (
+                                            activeSplitMode == SplitCockpitMode.TABLETOP ||
+                                            activeSplitMode == SplitCockpitMode.BOOK
+                                        ) {
                                             config.sidePaneVisible
                                         } else {
                                             true

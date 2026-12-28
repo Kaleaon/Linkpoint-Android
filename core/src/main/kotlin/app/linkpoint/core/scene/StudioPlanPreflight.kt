@@ -1,0 +1,385 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelGroupPowers
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PrimforgeProject
+import java.util.UUID
+
+/** Categories of `.pfs` prim properties that SL/OpenSim wire messages or the target region cannot apply. */
+enum class StudioPlanCompatibilityWarningKind {
+    HOVER_TEXT,
+    PARTICLES,
+    TEXTURE_ANIMATION,
+    SCULPT_ASSET,
+    STAGED_CONTENTS,
+    MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY,
+    MISSING_RENDER_MATERIALS_CAPABILITY,
+    MISSING_OBJECT_MEDIA_CAPABILITY,
+}
+
+/** Deterministic preflight compatibility warning for one non-wire-editable `.pfs` property class. */
+data class StudioPlanCompatibilityWarning(
+    val kind: StudioPlanCompatibilityWarningKind,
+    val affectedPrimCount: Int,
+    val affectedPrimNames: List<String>,
+)
+
+/** Deterministic preflight compatibility summary computed before rezzing a [PrimforgeProject]. */
+data class StudioPlanCompatibilitySummary(
+    val warnings: List<StudioPlanCompatibilityWarning> = emptyList(),
+) {
+    val hasWarnings: Boolean get() = warnings.isNotEmpty()
+}
+
+/**
+ * Compute a deterministic preflight compatibility summary identifying `.pfs` prim properties
+ * that Second Life or OpenSimulator wire messages cannot apply directly without LSL scripts
+ * (hover text, particle systems, texture animations), dedicated uploads (sculpts, staged task
+ * inventory), or region capabilities that the target simulator does not advertise.
+ */
+fun evaluateProjectCompatibility(
+    project: PrimforgeProject,
+    hasModifyMaterialParamsCapability: Boolean = true,
+    hasRenderMaterialsCapability: Boolean = true,
+    hasObjectMediaCapability: Boolean = true,
+): StudioPlanCompatibilitySummary {
+    val hoverTextPrims = ArrayList<String>()
+    val particlePrims = ArrayList<String>()
+    val textureAnimPrims = ArrayList<String>()
+    val sculptPrims = ArrayList<String>()
+    val stagedContentsPrims = ArrayList<String>()
+    val missingPbrCapPrims = ArrayList<String>()
+    val missingLegacyMatCapPrims = ArrayList<String>()
+    val missingMediaCapPrims = ArrayList<String>()
+
+    for (prim in project.prims) {
+        val label = prim.name.ifBlank { "Prim #${prim.localId}" }
+        if (!prim.text.isNullOrBlank()) {
+            val _ = hoverTextPrims.add(label)
+        }
+        if (prim.particles != null) {
+            val _ = particlePrims.add(label)
+        }
+        if (prim.textureAnim != null) {
+            val _ = textureAnimPrims.add(label)
+        }
+        if (prim.sculpt != null) {
+            val _ = sculptPrims.add(label)
+        }
+        if (prim.taskInventory.isNotEmpty()) {
+            val _ = stagedContentsPrims.add(label)
+        }
+        if (!hasModifyMaterialParamsCapability &&
+            (prim.faceMaterialOverrides.isNotEmpty() || prim.materialIds.any { it != Llsd.NIL_UUID })
+        ) {
+            val _ = missingPbrCapPrims.add(label)
+        }
+        if (!hasRenderMaterialsCapability && prim.faceLegacyMaterials.isNotEmpty()) {
+            val _ = missingLegacyMatCapPrims.add(label)
+        }
+        if (!hasObjectMediaCapability && prim.mediaEntries.any { it != null }) {
+            val _ = missingMediaCapPrims.add(label)
+        }
+    }
+
+    val warnings = ArrayList<StudioPlanCompatibilityWarning>()
+    if (hoverTextPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.HOVER_TEXT,
+            affectedPrimCount = hoverTextPrims.size,
+            affectedPrimNames = hoverTextPrims,
+        )
+    }
+    if (particlePrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.PARTICLES,
+            affectedPrimCount = particlePrims.size,
+            affectedPrimNames = particlePrims,
+        )
+    }
+    if (textureAnimPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.TEXTURE_ANIMATION,
+            affectedPrimCount = textureAnimPrims.size,
+            affectedPrimNames = textureAnimPrims,
+        )
+    }
+    if (sculptPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.SCULPT_ASSET,
+            affectedPrimCount = sculptPrims.size,
+            affectedPrimNames = sculptPrims,
+        )
+    }
+    if (stagedContentsPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.STAGED_CONTENTS,
+            affectedPrimCount = stagedContentsPrims.size,
+            affectedPrimNames = stagedContentsPrims,
+        )
+    }
+    if (missingPbrCapPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY,
+            affectedPrimCount = missingPbrCapPrims.size,
+            affectedPrimNames = missingPbrCapPrims,
+        )
+    }
+    if (missingLegacyMatCapPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY,
+            affectedPrimCount = missingLegacyMatCapPrims.size,
+            affectedPrimNames = missingLegacyMatCapPrims,
+        )
+    }
+    if (missingMediaCapPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.MISSING_OBJECT_MEDIA_CAPABILITY,
+            affectedPrimCount = missingMediaCapPrims.size,
+            affectedPrimNames = missingMediaCapPrims,
+        )
+    }
+    return StudioPlanCompatibilitySummary(warnings = warnings)
+}
+
+/** Reasons why a `.pfs` studio plan cannot be rezzed in the current parcel right now. */
+sealed interface StudioPlanPreflightBlocker {
+    data object NotConnected : StudioPlanPreflightBlocker
+
+    /**
+     * No rez anchor could be resolved (no explicit override, no persisted manifest
+     * anchor, and no live agent position). Rez fails closed instead of fabricating
+     * a region-centre anchor, which is wrong on non-256m regions and silently
+     * rezzes away from the user.
+     */
+    data object AnchorUnavailable : StudioPlanPreflightBlocker
+    data object RlvaRezRestricted : StudioPlanPreflightBlocker
+    data object RlvaEditRestricted : StudioPlanPreflightBlocker
+    data object EmptyPlan : StudioPlanPreflightBlocker
+    data object ParcelUnavailable : StudioPlanPreflightBlocker
+    data object ParcelCreateDenied : StudioPlanPreflightBlocker
+    data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
+    data class LinksetLimitExceeded(
+        val primCount: Int,
+        val maxPrims: Int = LinksetRules.MAX_LINKSET_PRIMS,
+    ) : StudioPlanPreflightBlocker
+    data class LinksetDistanceExceeded(
+        val maxDistanceMeters: Float,
+        val maxAllowedMeters: Float = LinksetRules.MAX_LINK_DISTANCE_METERS,
+    ) : StudioPlanPreflightBlocker
+    data class InPlaceUpdateApprovalRequired(val updateCount: Int) : StudioPlanPreflightBlocker
+}
+
+/** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */
+data class StudioPlanPreflightResult(
+    val parcelName: String?,
+    val canCreateObjects: Boolean,
+    val remainingPrims: Int?,
+    val requiredPrims: Int,
+    val blockers: List<StudioPlanPreflightBlocker>,
+    val compatibility: StudioPlanCompatibilitySummary = StudioPlanCompatibilitySummary(),
+    val advisoryLandImpact: AdvisoryLandImpactEstimate = AdvisoryLandImpactEstimate.EMPTY,
+    val offlineBudgetEvaluation: ParcelBudgetEvaluation? = null,
+) {
+    val canRez: Boolean get() = blockers.isEmpty()
+
+    /** True when connected remaining parcel capacity is known and advisory estimated Land Impact exceeds it. */
+    val exceedsConnectedRemainingCapacity: Boolean
+        get() = remainingPrims != null && advisoryLandImpact.landImpact > remainingPrims
+
+    /** True when either connected remaining capacity or the optional offline target budget is exceeded. */
+    val hasAdvisoryLandImpactWarning: Boolean
+        get() = exceedsConnectedRemainingCapacity || offlineBudgetEvaluation?.isOverBudget == true
+}
+
+/**
+ * Evaluate whether [project] can be rezzed or reconciled in [parcel] under standard Second Life /
+ * OpenSim parcel creation permissions (`ParcelFlags.CREATE_OBJECTS`,
+ * `ParcelFlags.CREATE_GROUP_OBJECTS`, direct parcel ownership, and
+ * `ParcelGroupPowers.LAND_ALLOW_CREATE`) plus remaining prim capacity (`maxPrims - totalPrims`),
+ * and attach parametric advisory Land Impact and optional offline target parcel budget evaluation.
+ * Group-based creation permissions require the matching parcel group to be active (`activeGroupId`)
+ * because `ObjectAdd` sends only the active group tag.
+ *
+ * When reconciling an existing build, pass [requiredNewPrims] so capacity is checked against
+ * only newly-rezzed prims rather than already-live prims being updated in place.
+ */
+fun evaluateStudioProjectPreflight(
+    connectionState: ConnectionState,
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    activeGroupId: UUID?,
+    groups: List<GroupInfo>,
+    rlvaAllowsRez: Boolean,
+    project: PrimforgeProject,
+    requiredNewPrims: Int = project.prims.size,
+    isGodlike: Boolean = false,
+    targetParcelBudget: Int? = null,
+    anchorAvailable: Boolean = true,
+    hasModifyMaterialParamsCapability: Boolean = true,
+    hasRenderMaterialsCapability: Boolean = true,
+    hasObjectMediaCapability: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
+): StudioPlanPreflightResult {
+    val blockers = ArrayList<StudioPlanPreflightBlocker>()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val compatibility = evaluateProjectCompatibility(
+        project = project,
+        hasModifyMaterialParamsCapability = if (isConnected) hasModifyMaterialParamsCapability else true,
+        hasRenderMaterialsCapability = if (isConnected) hasRenderMaterialsCapability else true,
+        hasObjectMediaCapability = if (isConnected) hasObjectMediaCapability else true,
+    )
+    val requiredPrims = requiredNewPrims.coerceAtLeast(0)
+    val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(project)
+    val offlineBudgetEvaluation = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpact,
+        targetBudget = targetParcelBudget,
+    )
+
+    if (connectionState != ConnectionState.CONNECTED) {
+        blockers += StudioPlanPreflightBlocker.NotConnected
+    }
+    if (!rlvaAllowsRez) {
+        blockers += StudioPlanPreflightBlocker.RlvaRezRestricted
+    }
+    if (!rlvaAllowsEdit) {
+        blockers += StudioPlanPreflightBlocker.RlvaEditRestricted
+    }
+    if (!anchorAvailable) {
+        blockers += StudioPlanPreflightBlocker.AnchorUnavailable
+    }
+    if (project.prims.isEmpty()) {
+        blockers += StudioPlanPreflightBlocker.EmptyPlan
+    } else if (project.prims.size >= 2) {
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
+        for (prim in project.prims) {
+            primsByLocalId[prim.localId] = prim
+        }
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
+        for (members in linksetsByRoot.values) {
+            if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
+                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = members.size, maxPrims = LinksetRules.MAX_LINKSET_PRIMS)
+                // Count blocker is sufficient; skip O(n^2) pairwise span check on oversized imported groups.
+                continue
+            }
+            if (members.size >= 2) {
+                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(members = members, primsByLocalId = primsByLocalId)
+                if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
+                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(maxDistanceMeters = spanMeters, maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS)
+                }
+            }
+        }
+    }
+
+    if (parcel == null || parcel.localId < 0) {
+        blockers += StudioPlanPreflightBlocker.ParcelUnavailable
+        return StudioPlanPreflightResult(
+            parcelName = null,
+            canCreateObjects = false,
+            remainingPrims = null,
+            requiredPrims = requiredPrims,
+            blockers = blockers,
+            compatibility = compatibility,
+            advisoryLandImpact = advisoryLandImpact,
+            offlineBudgetEvaluation = offlineBudgetEvaluation,
+        )
+    }
+
+    val canCreate = canCreateObjectsOnParcel(
+        parcel = parcel,
+        selfId = selfId,
+        activeGroupId = activeGroupId,
+        groups = groups,
+        isGodlike = isGodlike,
+    )
+    if (!canCreate && requiredPrims > 0) {
+        blockers += StudioPlanPreflightBlocker.ParcelCreateDenied
+    }
+
+    val remainingPrims = if (parcel.maxPrims != null && parcel.totalPrims != null) {
+        (parcel.maxPrims - parcel.totalPrims).coerceAtLeast(0)
+    } else {
+        null
+    }
+    if (remainingPrims != null && requiredPrims > remainingPrims) {
+        blockers += StudioPlanPreflightBlocker.InsufficientPrimCapacity(
+            required = requiredPrims,
+            available = remainingPrims,
+        )
+    }
+
+    return StudioPlanPreflightResult(
+        parcelName = parcel.name.takeIf { it.isNotBlank() },
+        canCreateObjects = canCreate,
+        remainingPrims = remainingPrims,
+        requiredPrims = requiredPrims,
+        blockers = blockers,
+        compatibility = compatibility,
+        advisoryLandImpact = advisoryLandImpact,
+        offlineBudgetEvaluation = offlineBudgetEvaluation,
+    )
+}
+
+/** Legacy [StudioPlan] overload delegating to [evaluateStudioProjectPreflight]. */
+fun evaluateStudioPlanPreflight(
+    connectionState: ConnectionState,
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    activeGroupId: UUID?,
+    groups: List<GroupInfo>,
+    rlvaAllowsRez: Boolean,
+    plan: StudioPlan,
+    isGodlike: Boolean = false,
+    targetParcelBudget: Int? = null,
+    anchorAvailable: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
+): StudioPlanPreflightResult = evaluateStudioProjectPreflight(
+    connectionState = connectionState,
+    parcel = parcel,
+    selfId = selfId,
+    activeGroupId = activeGroupId,
+    groups = groups,
+    rlvaAllowsRez = rlvaAllowsRez,
+    project = plan.toPrimforgeProject(),
+    requiredNewPrims = plan.prims.size,
+    isGodlike = isGodlike,
+    targetParcelBudget = targetParcelBudget,
+    anchorAvailable = anchorAvailable,
+    rlvaAllowsEdit = rlvaAllowsEdit,
+)
+
+private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
+
+private fun canCreateObjectsOnParcel(
+    parcel: ParcelInfo,
+    selfId: UUID?,
+    activeGroupId: UUID?,
+    groups: List<GroupInfo>,
+    isGodlike: Boolean,
+): Boolean {
+    if (isGodlike) return true
+    if (selfId.isNonNil() && !parcel.isGroupOwned && parcel.ownerId == selfId) return true
+    if ((parcel.parcelFlags and ParcelFlags.CREATE_OBJECTS) != 0L) return true
+    if ((parcel.parcelFlags and ParcelFlags.CREATE_GROUP_OBJECTS) != 0L) {
+        val parcelGroup = parcel.groupId?.takeIf { it.isNonNil() }
+            ?: parcel.ownerId?.takeIf { parcel.isGroupOwned && it.isNonNil() }
+        if (parcelGroup != null && parcelGroup == activeGroupId) {
+            return true
+        }
+    }
+    if (parcel.isGroupOwned) {
+        val ownerGroup = parcel.ownerId
+        if (ownerGroup.isNonNil() && ownerGroup == activeGroupId) {
+            val owningGroup = groups.firstOrNull { it.id == ownerGroup }
+            if (owningGroup != null && (owningGroup.powers and ParcelGroupPowers.LAND_ALLOW_CREATE) != 0L) {
+                return true
+            }
+        }
+    }
+    return false
+}

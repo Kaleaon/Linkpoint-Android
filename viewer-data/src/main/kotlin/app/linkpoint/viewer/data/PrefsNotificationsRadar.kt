@@ -41,15 +41,35 @@ var Prefs.scriptDebugMirrorToLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
 
+/** Duplicate incoming non-debug object chat (`llOwnerSay`, `llSay`, etc.) into local chat as well as the Script & LSL Console. */
+var Prefs.scriptDebugMirrorObjectChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT, v) }
+
 /** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
 var Prefs.scriptDebugClearOnClose: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
 
+/** Persistent one-tap LSL channel command macros shown in the Script & LSL Console. */
+var Prefs.lslChannelMacros: List<LslChannelMacro>
+    get() = LslChannelMacro.decodeJson(sp.getString(Prefs.KEY_SCRIPT_DEBUG_LSL_MACROS, null))
+    set(v) = editPrefs { putString(Prefs.KEY_SCRIPT_DEBUG_LSL_MACROS, LslChannelMacro.encodeJson(v)) }
+
 /** Post notifications for incoming inventory offers while backgrounded. */
 var Prefs.notifyInventoryOffers: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, v) }
+
+/** Post notifications on the dedicated L$ Sales & Tips channel for incoming L$ payments while backgrounded. */
+var Prefs.notifyLindenSales: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, v) }
+
+/** Minimum L$ amount required to post an incoming L$ Sales & Tips background notification (`0` = all sales). */
+var Prefs.lindenSalesMinThreshold: Int
+    get() = sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, 0).coerceAtLeast(0)
+    set(v) = editPrefs { putInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, v.coerceAtLeast(0)) }
 
 /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
 var Prefs.notifyWorldAlerts: Boolean

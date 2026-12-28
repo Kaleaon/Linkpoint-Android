@@ -18,7 +18,9 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportMessages
@@ -38,6 +42,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -384,6 +389,15 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
                 host.openSettingsTargetKey.value = panelKey
             }
             composeRule.waitForIdle()
+            if (panelKey == SETTINGS_GRAPHICS_PANEL_KEY && buttonTag == "settings_avatar_render_settings_button") {
+                composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                    .performScrollToNode(hasTestTag("settings_graphics_tab_mesh_avatars"))
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars", useUnmergedTree = true)
+                    .performScrollTo()
+                    .performClick()
+                composeRule.waitForIdle()
+            }
             composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
                 .performScrollToNode(hasTestTag(buttonTag))
             composeRule.waitForIdle()
@@ -438,17 +452,23 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             }
 
             openSettingsFloater(packKey)
+            val _ = composeRule.onNodeWithTag("subview_tab_settings_prefs", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("subview_tab_settings_cache", useUnmergedTree = true).assertIsDisplayed()
 
             for ((panelKey, buttonTag, subscreenTag) in inlineRoutes) {
                 clickSettingsButton(panelKey, buttonTag)
                 val _ = composeRule.onNodeWithTag(subscreenTag, useUnmergedTree = true).assertIsDisplayed()
                 val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertIsDisplayed()
                 val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).assertIsDisplayed()
+                composeRule.onNodeWithTag("subview_tab_settings_prefs", useUnmergedTree = true).assertDoesNotExist()
+                composeRule.onNodeWithTag("subview_tab_settings_cache", useUnmergedTree = true).assertDoesNotExist()
 
                 composeRule.onNodeWithTag("desktop_settings_subscreen_back", useUnmergedTree = true).performClick()
                 composeRule.waitForIdle()
                 val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
                 composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("subview_tab_settings_prefs", useUnmergedTree = true).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("subview_tab_settings_cache", useUnmergedTree = true).assertIsDisplayed()
             }
 
             // Enter Developer Settings and verify nested inline routes + dedicated desktop floaters.
@@ -503,6 +523,161 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             openSettingsFloater(packKey)
             composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun settingsFloaterDeepLinkResetsSingleLevelNestedAndMinimizedSubscreensAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                key(activePackKey) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun openSettingsFloater(packKey: String) {
+            val settingsState = requireNotNull(host.layoutState.value.panels["settings"])
+            val resolvedRect = resolveDesktopFloaterRect(
+                panelId = "settings",
+                panelState = settingsState.copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("settings", resolvedRect)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_floater_settings").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_screen_root").assertIsDisplayed()
+        }
+
+        fun clickSettingsButton(panelKey: String, buttonTag: String) {
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = panelKey
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_prefs_section", useUnmergedTree = true)
+                .performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        fun clickDeveloperButton(buttonTag: String) {
+            composeRule.onNode(
+                hasScrollAction() and hasAnyAncestor(hasTestTag("desktop_settings_subscreen_developer_settings")),
+                useUnmergedTree = true,
+            ).performScrollToNode(hasTestTag(buttonTag))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(buttonTag, useUnmergedTree = true)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+        }
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            openSettingsFloater(packKey)
+
+            // Deep linking while on a single-level subscreen must reset to root, display the target section, and clear the key.
+            clickSettingsButton(SETTINGS_CONTROLS_PANEL_KEY, "settings_open_controls")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_controls", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_controls", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Single-level subscreen deep link must clear host.openSettingsTargetKey after root SettingsScreen consumes it",
+                host.openSettingsTargetKey.value,
+            )
+
+            // Deep linking from a nested multi-level subscreen (DEVELOPER_SETTINGS -> DEBUG_SETTINGS) must pop the entire stack in one step.
+            clickSettingsButton(SETTINGS_DIAGNOSTICS_PANEL_KEY, "settings_open_developer_settings")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            clickDeveloperButton("dev_settings_open_debug_settings_button")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_debug_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_debug_settings", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Nested subscreen deep link must clear host.openSettingsTargetKey after root SettingsScreen consumes it",
+                host.openSettingsTargetKey.value,
+            )
+
+            // Minimizing while on a subscreen preserves it when restored without a deep link, and resets to root when restored with a deep link.
+            clickSettingsButton(SETTINGS_DIAGNOSTICS_PANEL_KEY, "settings_open_developer_settings")
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.runOnIdle {
+                host.minimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                host.unminimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                host.minimiseLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
+                host.floatLayoutPanel("settings")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("settings_screen_root", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_header", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_settings_subscreen_developer_settings", useUnmergedTree = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag(SETTINGS_MATURITY_PANEL_KEY, useUnmergedTree = true).assertIsDisplayed()
+            assertNull(
+                "[$packKey] Restoring a minimized settings floater with a deep link must clear host.openSettingsTargetKey",
+                host.openSettingsTargetKey.value,
+            )
 
             composeRule.runOnIdle {
                 host.closeLayoutPanel("settings")
@@ -724,6 +899,336 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
     }
 
+    @Test
+    fun allEighteenMultiViewFloatersRenderSubViewBarsAndSwitchTabsAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(18, SUBVIEW_HOSTED_PANEL_SPECS.size)
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            for ((panelId, screenKey) in SUBVIEW_HOSTED_PANEL_SPECS) {
+                val entries = host.subViews.entriesFor(screenKey)
+                assertTrue(
+                    "[$packKey/$panelId] Expected at least 2 sub-view entries for $screenKey",
+                    entries.size >= 2,
+                )
+                val firstEntry = entries[0]
+                val secondEntry = entries[1]
+                val firstTag = subViewTabTestTag(screenKey, firstEntry.id)
+                val secondTag = subViewTabTestTag(screenKey, secondEntry.id)
+
+                val panelState = requireNotNull(host.layoutState.value.panels[panelId])
+                val resolvedRect = resolveDesktopFloaterRect(
+                    panelId = panelId,
+                    panelState = panelState.copy(floatRectDp = null),
+                    viewport = viewport,
+                    packKey = packKey,
+                )
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    host.floatLayoutPanel(panelId, resolvedRect)
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag(firstTag, useUnmergedTree = true).assertIsDisplayed()
+                val secondNode = composeRule.onAllNodesWithTag(secondTag, useUnmergedTree = true).onLast()
+                if (composeRule.onAllNodes(hasTestTag(secondTag) and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                ) {
+                    val _ = secondNode.performScrollTo()
+                }
+                val _ = secondNode.assertIsDisplayed().performClick()
+                composeRule.waitForIdle()
+
+                assertEquals(
+                    "[$packKey/$panelId] Clicking $secondTag must update host.subViews for $screenKey",
+                    secondEntry.id,
+                    host.subViews.activeSubView(screenKey),
+                )
+
+                val canClose = LpLayoutModel.def(panelId)?.canClose == true
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    if (canClose) {
+                        host.closeLayoutPanel(panelId)
+                    } else {
+                        host.minimiseLayoutPanel(panelId)
+                    }
+                }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun friendsAndInventoryFloatersDoNotRenderDuplicateSubViewBarsAcrossChromePacks() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val rootFolderId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        val invField = host.session.javaClass.getDeclaredField("_inventory").apply { isAccessible = true }
+        (invField.get(host.session) as MutableStateFlow<InventoryState>).value = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(
+                    id = rootFolderId,
+                    parentId = null,
+                    name = "My Inventory",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+            loaded = setOf(rootFolderId),
+        )
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            // Friends floater mounts PeopleHubScreen with its own hub bar and a single Friends filter strip.
+            val friendsRect = resolveDesktopFloaterRect(
+                panelId = "friends",
+                panelState = requireNotNull(host.layoutState.value.panels["friends"]).copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("friends", friendsRect)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
+            assertEquals(
+                "[$packKey] PeopleHubScreen must render exactly one Friends hub tab",
+                1,
+                composeRule.onAllNodesWithTag("people_hub_tab_friends", useUnmergedTree = true).fetchSemanticsNodes().size,
+            )
+            assertEquals(
+                "[$packKey] Friends floater must not duplicate people_tab_all via generic SubViewBarHost",
+                1,
+                composeRule.onAllNodesWithTag("people_tab_all", useUnmergedTree = true).fetchSemanticsNodes().size,
+            )
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("friends")
+            }
+            composeRule.waitForIdle()
+
+            // Inventory floater mounts InventoryScreen with showInlineTabs = true and no duplicate SubViewBarHost bar.
+            val inventoryRect = resolveDesktopFloaterRect(
+                panelId = "inventory",
+                panelState = requireNotNull(host.layoutState.value.panels["inventory"]).copy(floatRectDp = null),
+                viewport = viewport,
+                packKey = packKey,
+            )
+            composeRule.runOnIdle {
+                host.floatLayoutPanel("inventory", inventoryRect)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+            assertEquals(
+                "[$packKey] Inventory floater must render exactly one inline tab strip",
+                1,
+                composeRule.onAllNodesWithTag("inventory_inline_tabs", useUnmergedTree = true).fetchSemanticsNodes().size,
+            )
+            assertEquals(
+                "[$packKey] Inventory floater must not mount a duplicate SubViewBarHost inventory_tab_all",
+                0,
+                composeRule.onAllNodesWithTag("inventory_tab_all", useUnmergedTree = true).fetchSemanticsNodes().size,
+            )
+
+            composeRule.runOnIdle {
+                host.closeLayoutPanel("inventory")
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun narrowHighTabCountFloatersScrollAndActivateTabsWithoutClipping() {
+        var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
+
+        composeRule.setContent {
+            key(activePackKey) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("ink"),
+                        layout = LayoutPacks.byKey(activePackKey),
+                    ) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("real_panels_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val narrowCases = listOf(
+            "parcel" to ScreenSubViewRegistry.SCREEN_PARCEL,
+            "search" to ScreenSubViewRegistry.SCREEN_SEARCH,
+            "outfits" to ScreenSubViewRegistry.SCREEN_OUTFITS,
+            "offline_grid" to ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
+        )
+        val narrowRect = LpRect(xDp = 40, yDp = 40, widthDp = 240, heightDp = 360)
+
+        for (packKey in CHROME_PACK_KEYS) {
+            if (activePackKey != packKey) {
+                composeRule.runOnIdle {
+                    activePackKey = packKey
+                }
+                composeRule.waitForIdle()
+            }
+
+            for ((panelId, screenKey) in narrowCases) {
+                val entries = host.subViews.entriesFor(screenKey)
+                val firstEntry = entries.first()
+                val lastEntry = entries.last()
+                val firstTag = subViewTabTestTag(screenKey, firstEntry.id)
+                val lastTag = subViewTabTestTag(screenKey, lastEntry.id)
+
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    host.floatLayoutPanel(panelId, narrowRect)
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
+                val firstBounds = composeRule.onNodeWithTag(firstTag, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "[$packKey/$panelId] First tab $firstTag must have positive unclipped width",
+                    firstBounds.width.value > 0f,
+                )
+                assertTrue(
+                    "[$packKey/$panelId] First tab $firstTag must have positive unclipped height",
+                    firstBounds.height.value > 0f,
+                )
+
+                val lastNode = composeRule.onAllNodesWithTag(lastTag, useUnmergedTree = true).onLast()
+                if (composeRule.onAllNodes(hasTestTag(lastTag) and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                ) {
+                    val _ = lastNode.performScrollTo()
+                }
+                val _ = lastNode.assertIsDisplayed()
+                val lastBounds = lastNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "[$packKey/$panelId] Last tab $lastTag must have positive unclipped width after scroll",
+                    lastBounds.width.value > 0f,
+                )
+                assertTrue(
+                    "[$packKey/$panelId] Last tab $lastTag must have positive unclipped height after scroll",
+                    lastBounds.height.value > 0f,
+                )
+                val _ = lastNode.performClick()
+                composeRule.waitForIdle()
+
+                assertEquals(
+                    "[$packKey/$panelId] Clicking scrolled last tab $lastTag in narrow floater must select ${lastEntry.id}",
+                    lastEntry.id,
+                    host.subViews.activeSubView(screenKey),
+                )
+
+                composeRule.runOnIdle {
+                    host.subViews.select(screenKey, firstEntry.id)
+                    host.closeLayoutPanel(panelId)
+                }
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    private fun subViewTabTestTag(screenKey: String, entryId: String): String = when (screenKey) {
+        ScreenSubViewRegistry.SCREEN_CHAT -> when (entryId) {
+            "local" -> "chat_tab_local"
+            "im" -> "chat_tab_messages"
+            else -> "chat_tab_groups"
+        }
+
+        ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_$entryId"
+
+        ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entryId) {
+            "outfits" -> "outfits_tab_outfits"
+            "saved" -> "outfits_tab_saved"
+            "starters" -> "outfits_tab_starters"
+            else -> "outfits_tab_appearance"
+        }
+
+        else -> "subview_tab_${screenKey.lowercase()}_$entryId"
+    }
+
     private fun countDescendants(node: SemanticsNode): Int {
         var count = 0
         for (child in node.children) {
@@ -780,6 +1285,27 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
             "offline_grid",
             "grid_console",
             "voice",
+        )
+
+        val SUBVIEW_HOSTED_PANEL_SPECS: List<Pair<String, String>> = listOf(
+            "chat" to ScreenSubViewRegistry.SCREEN_CHAT,
+            "groups" to ScreenSubViewRegistry.SCREEN_GROUPS,
+            "notices" to ScreenSubViewRegistry.SCREEN_NOTICES,
+            "radar" to ScreenSubViewRegistry.SCREEN_RADAR,
+            "map" to ScreenSubViewRegistry.SCREEN_MAP,
+            "teleport" to ScreenSubViewRegistry.SCREEN_TELEPORT,
+            "parcel" to ScreenSubViewRegistry.SCREEN_PARCEL,
+            "outfits" to ScreenSubViewRegistry.SCREEN_OUTFITS,
+            "profile" to ScreenSubViewRegistry.SCREEN_PROFILE,
+            "objects" to ScreenSubViewRegistry.SCREEN_OBJECTS,
+            "search" to ScreenSubViewRegistry.SCREEN_SEARCH,
+            "transactions" to ScreenSubViewRegistry.SCREEN_TRANSACTIONS,
+            "mute_list" to ScreenSubViewRegistry.SCREEN_MUTE_LIST,
+            "settings" to ScreenSubViewRegistry.SCREEN_SETTINGS,
+            "cache" to ScreenSubViewRegistry.SCREEN_CACHE,
+            "diagnostics" to ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
+            "offline_grid" to ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
+            "grid_console" to ScreenSubViewRegistry.SCREEN_GRID_CONSOLE,
         )
 
         val CHROME_PACK_KEYS: List<String> = listOf(

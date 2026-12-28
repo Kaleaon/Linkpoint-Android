@@ -220,6 +220,9 @@ object RenderBackendProbe {
     private var cachedGpuRendererFingerprint: String? = null
 
     @Volatile
+    private var cachedGpuMaxTextureSize: Int = 0
+
+    @Volatile
     var gpuRendererEglProbeOverrideForTests: (() -> String)? = null
 
     /** Packed Vulkan 1.1.0 version (`VK_MAKE_VERSION(1, 1, 0)`). */
@@ -455,7 +458,31 @@ object RenderBackendProbe {
         synchronized(gpuProbeLock) {
             cachedGpuRenderer = null
             cachedGpuRendererFingerprint = null
+            cachedGpuMaxTextureSize = 0
             gpuRendererEglProbeOverrideForTests = null
+        }
+    }
+
+    /**
+     * Return the cached GPU `GL_MAX_TEXTURE_SIZE` reported by OpenGL ES (`0` when unprobed or
+     * unavailable). When [allowEglProbe] is `true` and no value has been cached yet, performs a
+     * one-shot offscreen EGL probe without altering any caller-bound EGL context.
+     */
+    fun probeGpuMaxTextureSize(allowEglProbe: Boolean = false): Int {
+        val cached = cachedGpuMaxTextureSize
+        if (cached > 0 || !allowEglProbe) return cached
+        synchronized(gpuProbeLock) {
+            if (cachedGpuMaxTextureSize > 0) return cachedGpuMaxTextureSize
+            val _ = probeGpuRendererViaEgl()
+            return cachedGpuMaxTextureSize
+        }
+    }
+
+    private fun recordCurrentContextMaxTextureSize() {
+        val tmp = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, tmp, 0)
+        if (tmp[0] > 0) {
+            cachedGpuMaxTextureSize = tmp[0]
         }
     }
 
@@ -468,6 +495,7 @@ object RenderBackendProbe {
     private fun probeGpuRendererViaEgl(): String = runCatching {
         val existingContext = EGL14.eglGetCurrentContext()
         if (existingContext != null && existingContext != EGL14.EGL_NO_CONTEXT) {
+            recordCurrentContextMaxTextureSize()
             return@runCatching GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty()
         }
 
@@ -535,6 +563,7 @@ object RenderBackendProbe {
                 return@runCatching ""
             }
 
+            recordCurrentContextMaxTextureSize()
             GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty()
         } finally {
             val unbound = EGL14.eglMakeCurrent(

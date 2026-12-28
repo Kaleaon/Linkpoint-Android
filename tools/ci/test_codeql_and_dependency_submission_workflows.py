@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import subprocess
+import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -71,8 +74,33 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertIs(concurrency.get("cancel-in-progress"), True)
 
         jobs = wf.get("jobs") or {}
-        self.assertEqual(list(jobs.keys()), ["analyze"])
+        self.assertEqual(list(jobs.keys()), ["check-default-setup", "analyze"])
+
+        precheck = jobs["check-default-setup"]
+        precheck_if = str(precheck.get("if") or "")
+        self.assertIn("!github.event.pull_request.draft", precheck_if)
+        self.assertEqual(precheck.get("permissions"), {"actions": "read"})
+        self.assertLessEqual(int(precheck.get("timeout-minutes") or 0), 10)
+        precheck_steps = precheck.get("steps") or []
+        self.assertEqual(len(precheck_steps), 1)
+        precheck_step = precheck_steps[0]
+        self.assertEqual(
+            (precheck_step.get("env") or {}).get("GH_TOKEN"),
+            "${{ github.token }}",
+        )
+        precheck_run = str(precheck_step.get("run") or "")
+        self.assertNotIn("${{", precheck_run)
+        self.assertIn("actions/workflows", precheck_run)
+        self.assertIn("dynamic/github-code-scanning/codeql", precheck_run)
+        self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", precheck_run)
+
         analyze = jobs["analyze"]
+        analyze_needs = analyze.get("needs")
+        if isinstance(analyze_needs, str):
+            analyze_needs_list = [analyze_needs]
+        else:
+            analyze_needs_list = list(analyze_needs or [])
+        self.assertIn("check-default-setup", analyze_needs_list)
         job_if = str(analyze.get("if") or "")
         self.assertIn("!github.event.pull_request.draft", job_if)
         self.assertEqual(
@@ -95,6 +123,99 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
                 and (step.get("with") or {}).get("cache") == "gradle",
                 "codeql.yml must not enable setup-java Gradle caching",
             )
+
+    def test_codeql_precheck_script_behavior_against_default_setup_states(self) -> None:
+        wf = _load_yaml(CODEQL_WF)
+        precheck_run = str(wf["jobs"]["check-default-setup"]["steps"][0]["run"])
+
+        def _run_precheck(pages: list[dict]) -> tuple[subprocess.CompletedProcess[str], str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                payload_path = tmp_path / "workflows.json"
+                payload_path.write_text(json.dumps(pages), encoding="utf-8")
+                summary_path = tmp_path / "summary.md"
+
+                fake_gh = tmp_path / "gh"
+                fake_gh.write_text(
+                    "#!/usr/bin/env bash\n"
+                    "set -euo pipefail\n"
+                    f"cat {json.dumps(str(payload_path))}\n",
+                    encoding="utf-8",
+                )
+                fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
+
+                env = os.environ.copy()
+                env["PATH"] = f"{tmp_path}:{env.get('PATH', '')}"
+                env["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+                env["GITHUB_STEP_SUMMARY"] = str(summary_path)
+                proc = subprocess.run(
+                    ["bash", "-c", precheck_run],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                summary = summary_path.read_text(encoding="utf-8") if summary_path.exists() else ""
+                return proc, summary
+
+        # Active dynamic/github-code-scanning/codeql on page 2 -> fail fast with remediation steps.
+        active_proc, active_summary = _run_precheck(
+            [
+                {
+                    "total_count": 2,
+                    "workflows": [
+                        {"id": 1, "path": ".github/workflows/ci.yml", "state": "active"}
+                    ],
+                },
+                {
+                    "total_count": 2,
+                    "workflows": [
+                        {
+                            "id": 469392646,
+                            "path": "dynamic/github-code-scanning/codeql",
+                            "state": "active",
+                        }
+                    ],
+                },
+            ]
+        )
+        self.assertEqual(active_proc.returncode, 1)
+        self.assertIn("::error::", active_proc.stdout)
+        self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", active_proc.stdout)
+        self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", active_summary)
+        self.assertIn("code-scanning/default-setup", active_summary)
+
+        # Disabled dynamic/github-code-scanning/codeql -> passes so analyze matrix runs.
+        disabled_proc, disabled_summary = _run_precheck(
+            [
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {
+                            "id": 469392646,
+                            "path": "dynamic/github-code-scanning/codeql",
+                            "state": "disabled_manually",
+                        }
+                    ],
+                }
+            ]
+        )
+        self.assertEqual(disabled_proc.returncode, 0, msg=disabled_proc.stderr)
+        self.assertEqual(disabled_summary, "")
+
+        # Not found -> passes so analyze matrix runs.
+        missing_proc, missing_summary = _run_precheck(
+            [
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {"id": 1, "path": ".github/workflows/codeql.yml", "state": "active"}
+                    ],
+                }
+            ]
+        )
+        self.assertEqual(missing_proc.returncode, 0, msg=missing_proc.stderr)
+        self.assertEqual(missing_summary, "")
 
     def test_dependency_submission_workflow_triggers_concurrency_permissions_and_cache_safety(
         self,

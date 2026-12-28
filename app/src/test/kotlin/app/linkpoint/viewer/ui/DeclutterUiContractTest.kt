@@ -60,7 +60,7 @@ class DeclutterUiContractTest {
             world.contains(Regex("""else if \(showRenderStats\)[\s\S]*?world_render_stats_overlay""")),
         )
         assertTrue("World Tools drawer must expose Stats show/hide toggle chip", world.contains("world_stats_toggle_chip") && world.contains("setShowRenderStats"))
-        assertTrue("World Tools teleports chip must open PlacesDrawer on History tab", world.contains("world_teleports_chip") && world.contains("host.openPlacesDrawer(PlacesTab.HISTORY)"))
+        assertTrue("World Tools places chip must open unified PlacesDrawer", world.contains("world_places_chip") && world.contains("ActiveWorldTool.PLACES"))
         assertTrue("World Tools drawer must expose PiP toggle chip", world.contains("world_pip_chip") && world.contains("setPictureInPictureEnabled"))
         val graphics = loadPackage("app", "app.linkpoint.viewer.ui")
         assertFalse("PiP toggle lives in World Tools, not Graphics settings", graphics.contains("settings_pip_mode_toggle"))
@@ -171,5 +171,17 @@ class DeclutterUiContractTest {
             more.contains("R.string.more_section_system_and_account") && shellStrings.contains("System and Account"),
         )
         assertTrue("More tab must keep per-item test tags", more.contains("more_item_\${"))
+        assertTrue(
+            "World and Assets section must default to expanded",
+            defaultMoreSectionExpanded(MoreSection.WORLD_AND_ASSETS),
+        )
+        assertTrue(
+            "Social and Grid section must default to expanded",
+            defaultMoreSectionExpanded(MoreSection.SOCIAL_AND_GRID),
+        )
+        assertFalse(
+            "System and Account section must default to collapsed",
+            defaultMoreSectionExpanded(MoreSection.SYSTEM_AND_ACCOUNT),
+        )
     }
 }

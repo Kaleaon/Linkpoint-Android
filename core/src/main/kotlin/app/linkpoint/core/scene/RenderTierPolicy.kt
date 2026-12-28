@@ -328,15 +328,19 @@ data class RenderTierPolicy(
         MATERIAL_PRIM_LIT_EXT_MASK,
         MATERIAL_PRIM_LIT_EXT_PROBE,
         MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+        MATERIAL_PRIM_LIT_EXT_FL2,
+        MATERIAL_PRIM_LIT_EXT_FL2_MASK,
         -> tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_LIT_EXT_BLEND,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+        MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
         -> allowLitBlend && tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
         -> allowLitBlend && allowTwoPassBlend && tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
@@ -530,6 +534,10 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_LIT_EXT_PROJ_MASK: String = "prim_lit_ext_proj_mask"
         const val MATERIAL_PRIM_LIT_EXT_PROJ_BLEND: String = "prim_lit_ext_proj_blend"
         const val MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS: String = "prim_lit_ext_proj_blend_2pass"
+        const val MATERIAL_PRIM_LIT_EXT_FL2: String = "prim_lit_ext_fl2"
+        const val MATERIAL_PRIM_LIT_EXT_FL2_MASK: String = "prim_lit_ext_fl2_mask"
+        const val MATERIAL_PRIM_LIT_EXT_FL2_BLEND: String = "prim_lit_ext_fl2_blend"
+        const val MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS: String = "prim_lit_ext_fl2_blend_2pass"
         const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
         const val MATERIAL_AVATAR_SKIN_SSS: String = "avatar_skin_sss"
         const val MATERIAL_AVATAR_SKIN_SSS_MASK: String = "avatar_skin_sss_mask"
@@ -538,7 +546,8 @@ data class RenderTierPolicy(
             name == MATERIAL_PRIM_LIT_BLEND_2PASS ||
             name == MATERIAL_PRIM_LIT_EXT_BLEND_2PASS ||
             name == MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS ||
-            name == MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS
+            name == MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS ||
+            name == MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS
 
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,

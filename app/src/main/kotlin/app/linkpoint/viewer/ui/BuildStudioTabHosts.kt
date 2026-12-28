@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -10,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryItem
@@ -21,11 +20,13 @@ import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BuildShapeClipboard
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -108,7 +109,7 @@ internal fun BuildStudioAssetDisplayNameEffect(
 }
 
 @Composable
-internal fun rememberScopedLinksetMembers(
+private fun rememberScopedLinksetMembers(
     session: ViewerSession,
     liveSelectedObject: SimObject?,
 ): List<SimObject> {
@@ -145,21 +146,98 @@ internal fun rememberScopedLinksetMembers(
 
 @Composable
 internal fun BuildStudioEditLinkedBarHost(
+    host: ViewerHost,
     session: ViewerSession,
+    backend: BuildMutationBackend,
     liveSelectedObject: SimObject,
+    isConnected: Boolean,
+    rlvaAllowsEdit: Boolean,
     editLinkedEnabled: Boolean,
     onToggleEditLinked: (Boolean) -> Unit,
     onSelectObject: (SimObject) -> Unit,
+    onFocusCamera: (CameraFocusTarget) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
 ) {
     val linksetMembers = rememberScopedLinksetMembers(session, liveSelectedObject)
     if (linksetMembers.size >= 2) {
+        val resources = LocalContext.current.resources
+        val propsMap by session.objectProperties.collectAsStateWithLifecycle()
+        val knownNames by session.knownNames.collectAsStateWithLifecycle()
+        val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
+        val rootLocalId = linksetMembers.first().localId
+        var outlinerExpanded by remember(rootLocalId) { mutableStateOf(false) }
+
+        val outlinerParts = remember(linksetMembers, propsMap, knownNames, knownGroupNames) {
+            buildLiveOutlinerParts(
+                members = linksetMembers,
+                propsMap = propsMap,
+                propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+                knownNames = knownNames,
+                knownGroupNames = knownGroupNames,
+            )
+        }
+        val activePartName = outlinerParts
+            .firstOrNull { it.localId == liveSelectedObject.localId }
+            ?.name
+            ?: "#${liveSelectedObject.localId}"
+        val requestPartProperties = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = rootLocalId,
+        )
+
         BuildStudioEditLinkedBar(
             liveSelectedObject = liveSelectedObject,
             linksetMembers = linksetMembers,
             editLinkedEnabled = editLinkedEnabled,
             onToggleEditLinked = onToggleEditLinked,
             onSelectObject = onSelectObject,
-        )
+            activePartName = activePartName,
+            outlinerExpanded = outlinerExpanded,
+            onToggleOutlinerExpanded = { outlinerExpanded = !outlinerExpanded },
+        ) {
+            BuildStudioLinksetOutliner(
+                outlinerKey = rootLocalId,
+                parts = outlinerParts,
+                selectedLocalIds = setOf(liveSelectedObject.localId),
+                canDelink = isConnected && rlvaAllowsEdit,
+                onSelectPart = { part ->
+                    val action = resolveOutlinerSelectionAction(
+                        part = part,
+                        editLinkedEnabled = editLinkedEnabled,
+                        multiSelectEnabled = false,
+                    )
+                    if (action.enableEditLinked) {
+                        onToggleEditLinked(true)
+                    }
+                    val targetObj = linksetMembers.firstOrNull { it.localId == action.targetLocalId }
+                    if (targetObj != null) {
+                        onSelectObject(targetObj)
+                    }
+                },
+                onFocusPart = { part ->
+                    val targetObj = linksetMembers.firstOrNull { it.localId == part.localId }
+                    if (targetObj != null) {
+                        val worldPos = session.scene.worldTransform(targetObj)?.first ?: targetObj.position
+                        onFocusCamera(
+                            CameraFocusTarget(
+                                fallbackPosition = worldPos,
+                                localId = targetObj.localId,
+                                fullId = part.fullId,
+                                displayName = part.name,
+                            ),
+                        )
+                    }
+                },
+                onDelinkPart = { part ->
+                    if (backend.delinkObjects(listOf(part.localId)) { onStatus(it, true) }) {
+                        onStatus(resources.getString(R.string.world_build_studio_status_delink_requested), false)
+                    }
+                },
+                onRequestVisiblePartProperties = requestPartProperties,
+                host = host,
+            )
+        }
     }
 }
 
@@ -439,6 +517,8 @@ internal fun BuildStudioContentsTabHost(
     inspectInfo: ObjectInspectInfo?,
     isConnected: Boolean,
     rlvaAllowsEdit: Boolean,
+    rlvaAllowsViewNote: Boolean,
+    rlvaAllowsViewScript: Boolean,
     copyingContents: Boolean,
     copyWearFeedback: AsyncActionFeedback,
     onClearCopyWearError: () -> Unit,
@@ -478,6 +558,8 @@ internal fun BuildStudioContentsTabHost(
         scriptStatusMap = scriptStatusMap,
         host = host,
         rlvaAllowsEdit = rlvaAllowsEdit,
+        rlvaAllowsViewNote = rlvaAllowsViewNote,
+        rlvaAllowsViewScript = rlvaAllowsViewScript,
         copyingContents = copyingContents,
         copyWearFeedback = copyWearFeedback,
         onClearCopyWearError = onClearCopyWearError,
@@ -606,6 +688,3 @@ internal fun BuildStudioScopedBulkContentPermissionsHost(
         onStatus = onStatus,
     )
 }
-
-internal val BuildStudioPasteIcon
-    get() = Icons.Filled.ContentPaste

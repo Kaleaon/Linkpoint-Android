@@ -88,7 +88,7 @@ import java.util.UUID
 
 /**
  * The four canonical overlay archetypes defined in `linkpoint-design/docs/screen-catalog.json`
- * and mirrored in `app/src/test/resources/canonical-overlay-catalog.json`.
+ * and mirrored in `app/src/test/resources/screen-catalog.json`.
  */
 enum class OverlayArchetype(
     val catalogId: String,
@@ -102,7 +102,7 @@ enum class OverlayArchetype(
 
 /**
  * Canonical catalog overlay entry mapping one of the 22 `androidOverlays` in
- * `canonical-overlay-catalog.json` (or the shared `ThemedCommerceConfirmationDialog` shell) to its
+ * `screen-catalog.json` (or the shared `ThemedCommerceConfirmationDialog` shell) to its
  * archetype, source file, deterministic fixture setup, root tag, and composable renderer.
  */
 data class CatalogOverlayEntry(
@@ -866,7 +866,7 @@ object OverlayFixtureFactory {
 
 /**
  * Central overlay registry mirroring [CatalogScreenRegistry] for:
- * - All 22 canonical overlays in `canonical-overlay-catalog.json` ([CATALOG_ENTRIES])
+ * - All 22 canonical overlays in `screen-catalog.json` ([CATALOG_ENTRIES])
  * - The shared [ThemedCommerceConfirmationDialog] shell ([COMMERCE_CONFIRMATION_SHELL_ENTRY])
  * - All 91 concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`
  *   ([CONCRETE_ENTRIES])
@@ -927,7 +927,7 @@ object OverlayRegistry {
     )
 
     /**
-     * All 22 canonical overlays from `canonical-overlay-catalog.json` (synced from
+     * All 22 canonical overlays from `screen-catalog.json` (synced from
      * `linkpoint-design/docs/screen-catalog.json`).
      */
     val CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(

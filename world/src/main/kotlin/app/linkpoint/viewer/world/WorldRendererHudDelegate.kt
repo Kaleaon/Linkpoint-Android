@@ -1,11 +1,17 @@
 package app.linkpoint.viewer.world
 
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
+import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import com.google.android.filament.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
@@ -238,6 +244,317 @@ internal class WorldRendererHudDelegate(
                     } else if (!teardownAbandoned) {
                         hdrView?.let { val _ = runCatching { engine.destroyView(it) } }
                         hdrTarget?.let { val _ = runCatching { engine.destroyRenderTarget(it) } }
+                        colorTex?.let { textureDestroyer.enqueue(it) }
+                        depthTex?.let { textureDestroyer.enqueue(it) }
+                    }
+                    request.finish(null)
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns true when this Filament renderer can execute an on-demand offscreen high-resolution
+     * `RenderTarget` snapshot pass.
+     */
+    fun isOffscreenSnapshotEligible(): Boolean = with(host) {
+        OffscreenHiResSnapshotPolicy.isRenderStateEligible(
+            started = started,
+            destroyed = destroyed,
+            teardownAbandoned = teardownAbandoned,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            cubemapCaptureActive = cubemapPoseOverride != null,
+            externalDisplayOnlyMode = externalDisplayOnlyMode,
+            externalViewportWidth = externalViewportWidth,
+            externalViewportHeight = externalViewportHeight,
+            isSoftwareGlRenderer = isSoftwareGlRenderer,
+        )
+    }
+
+    /**
+     * Resolve the maximum safe offscreen snapshot edge dimension in pixels from the GPU's
+     * `GL_MAX_TEXTURE_SIZE` and this device's RAM/tier ceiling.
+     */
+    fun resolveMaxOffscreenSnapshotDimensionPx(): Int = with(host) {
+        OffscreenHiResSnapshotPolicy.resolveMaxOffscreenDimensionPx(
+            gpuMaxTextureSizePx = RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false),
+            deviceTier = deviceTier,
+            totalPhysicalRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+        )
+    }
+
+    /**
+     * Queue a one-shot offscreen Filament render pass at `[width] x [height]` on the next frame
+     * and asynchronously read back RGBA8 pixels off the Android UI thread via `Renderer.readPixels`.
+     *
+     * Releases all temporary GPU textures, `RenderTarget`, `View`, `Camera`, and native readback
+     * buffers immediately after readback finishes (or on cancellation/error). Returns `null` when
+     * ineligible, timed out, or allocation fails so callers fall back cleanly to `PixelCopy`.
+     */
+    suspend fun captureOffscreenSnapshotBitmap(
+        width: Int,
+        height: Int,
+        preferredColorSpace: ColorSpace? = null,
+        timeoutMs: Long = 5_000L,
+    ): Bitmap? {
+        with(host) {
+            if (!isOffscreenSnapshotEligible()) return null
+            val maxDim = resolveMaxOffscreenSnapshotDimensionPx()
+            val (clampedW, clampedH, _) = OffscreenHiResSnapshotPolicy.clampDimensionsPreservingAspect(
+                requestedWidth = width,
+                requestedHeight = height,
+                maxDimensionPx = maxDim,
+            )
+            if (clampedW <= 0 || clampedH <= 0) return null
+            return withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine<Bitmap?> { cont ->
+                    val request = PendingHiResSnapshotRequest(
+                        width = clampedW,
+                        height = clampedH,
+                        preferredColorSpace = preferredColorSpace,
+                        onComplete = { bitmap ->
+                            if (cont.isActive) {
+                                cont.resume(bitmap) { _, _, _ ->
+                                    if (bitmap != null && !bitmap.isRecycled) {
+                                        bitmap.recycle()
+                                    }
+                                }
+                            } else if (bitmap != null && !bitmap.isRecycled) {
+                                bitmap.recycle()
+                            }
+                        },
+                    )
+                    val previous = pendingHiResSnapshotCapture.getAndSet(request)
+                    if (previous != null) {
+                        previous.cancelled.set(true)
+                        previous.finish(null)
+                    }
+                    cont.invokeOnCancellation {
+                        request.cancelled.set(true)
+                        val _ = pendingHiResSnapshotCapture.compareAndSet(request, null)
+                    }
+                }
+            }
+        }
+    }
+
+    fun executeOffscreenHiResSnapshotPass(
+        request: PendingHiResSnapshotRequest,
+    ) {
+        with(host) {
+            if (
+                request.cancelled.get() ||
+                destroyed ||
+                teardownAbandoned ||
+                !isOffscreenSnapshotEligible()
+            ) {
+                request.finish(null)
+                return
+            }
+            val maxDim = resolveMaxOffscreenSnapshotDimensionPx()
+            val (capW, capH, _) = OffscreenHiResSnapshotPolicy.clampDimensionsPreservingAspect(
+                requestedWidth = request.width,
+                requestedHeight = request.height,
+                maxDimensionPx = maxDim,
+            )
+            if (capW <= 0 || capH <= 0) {
+                request.finish(null)
+                return
+            }
+
+            var colorTex: Texture? = null
+            var depthTex: Texture? = null
+            var target: RenderTarget? = null
+            var offscreenView: View? = null
+            var offscreenCameraEntity = 0
+            var resources: OffscreenSnapshotGpuResources? = null
+            var submitted = false
+
+            try {
+                val builtColor = Texture.Builder()
+                    .width(capW)
+                    .height(capH)
+                    .levels(1)
+                    .sampler(Texture.Sampler.SAMPLER_2D)
+                    .format(Texture.InternalFormat.RGBA8)
+                    .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.BLIT_SRC)
+                    .build(engine)
+                colorTex = builtColor
+                val builtDepth = Texture.Builder()
+                    .width(capW)
+                    .height(capH)
+                    .levels(1)
+                    .sampler(Texture.Sampler.SAMPLER_2D)
+                    .format(Texture.InternalFormat.DEPTH24)
+                    .usage(Texture.Usage.DEPTH_ATTACHMENT)
+                    .build(engine)
+                depthTex = builtDepth
+                val builtTarget = RenderTarget.Builder()
+                    .texture(RenderTarget.AttachmentPoint.COLOR0, builtColor)
+                    .texture(RenderTarget.AttachmentPoint.DEPTH, builtDepth)
+                    .build(engine)
+                target = builtTarget
+
+                offscreenCameraEntity = EntityManager.get().create()
+                val offscreenCamera = engine.createCamera(offscreenCameraEntity)
+                val modelMatrix = DoubleArray(16)
+                val _ = host.camera.getModelMatrix(modelMatrix)
+                offscreenCamera.setModelMatrix(modelMatrix)
+                offscreenCamera.setExposure(
+                    host.camera.aperture,
+                    host.camera.shutterSpeed,
+                    host.camera.sensitivity,
+                )
+                val customProjection = arCoreCustomProjection
+                if (arCoreSessionActive && customProjection != null) {
+                    offscreenCamera.setCustomProjection(
+                        customProjection,
+                        CAMERA_NEAR.toDouble(),
+                        CAMERA_FAR.toDouble(),
+                    )
+                } else {
+                    offscreenCamera.setProjection(
+                        fovDegrees.toDouble(),
+                        capW.toDouble() / capH.toDouble(),
+                        CAMERA_NEAR.toDouble(),
+                        CAMERA_FAR.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                }
+
+                val builtView = engine.createView().apply {
+                    scene = host.scene
+                    camera = offscreenCamera
+                    renderTarget = builtTarget
+                    viewport = Viewport(0, 0, capW, capH)
+                    setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
+                    setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
+                    setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+                    setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, screenOverlayLayerEnabled)
+                    isPostProcessingEnabled = view.isPostProcessingEnabled
+                    isShadowingEnabled = view.isShadowingEnabled
+                    shadowType = view.shadowType
+                    softShadowOptions = view.softShadowOptions
+                    fogOptions = view.fogOptions
+                    bloomOptions = view.bloomOptions
+                    depthOfFieldOptions = view.depthOfFieldOptions
+                    vignetteOptions = view.vignetteOptions
+                    colorGrading = view.colorGrading
+                    dithering = view.dithering
+                    blendMode = if (arCoreSessionActive) View.BlendMode.TRANSLUCENT else view.blendMode
+                    renderQuality = view.renderQuality
+                    isScreenSpaceRefractionEnabled = view.isScreenSpaceRefractionEnabled
+                    // Single-frame offscreen render has no prior temporal history; disable TAA and
+                    // keep FXAA/MSAA anti-aliasing active for sharp edges.
+                    temporalAntiAliasingOptions = View.TemporalAntiAliasingOptions().apply {
+                        enabled = false
+                    }
+                    antiAliasing = if (view.antiAliasing == View.AntiAliasing.NONE && view.temporalAntiAliasingOptions.enabled) {
+                        View.AntiAliasing.FXAA
+                    } else {
+                        view.antiAliasing
+                    }
+                    multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions
+                    ambientOcclusionOptions = view.ambientOcclusionOptions
+                    screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions
+                    guardBandOptions = view.guardBandOptions
+                    dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+                        enabled = false
+                    }
+                }
+                offscreenView = builtView
+
+                val gpuResources = OffscreenSnapshotGpuResources(
+                    colorTexture = builtColor,
+                    depthTexture = builtDepth,
+                    renderTarget = builtTarget,
+                    offscreenView = builtView,
+                    cameraEntity = offscreenCameraEntity,
+                )
+                resources = gpuResources
+
+                val byteCountLong = capW.toLong() * capH.toLong() * 4L
+                if (byteCountLong <= 0L || byteCountLong > Int.MAX_VALUE.toLong()) {
+                    return
+                }
+                val byteCount = byteCountLong.toInt()
+                val allocatedBuffer = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
+                var directBuffer: ByteBuffer? = allocatedBuffer
+
+                if (arCoreSessionActive) {
+                    arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+                }
+                renderer.render(builtView)
+
+                inFlightOffscreenSnapshotResources.track(gpuResources)
+                val backgroundExecutor = Dispatchers.Default.asExecutor()
+                renderer.readRenderTargetPixels(
+                    renderTarget = builtTarget,
+                    xOffset = 0,
+                    yOffset = 0,
+                    width = capW,
+                    height = capH,
+                    buffer = allocatedBuffer,
+                    format = Texture.Format.RGBA,
+                    type = Texture.Type.UBYTE,
+                    callbackExecutor = backgroundExecutor,
+                ) {
+                    finishOffscreenSnapshotReadbackCallback(
+                        cancelled = request.cancelled.get(),
+                        destroyed = destroyed,
+                        teardownAbandoned = { teardownAbandoned },
+                        hasBuffer = directBuffer != null,
+                        decodeBitmap = {
+                            val buf = directBuffer ?: return@finishOffscreenSnapshotReadbackCallback null
+                            val copy = ByteArray(byteCount)
+                            buf.rewind()
+                            buf.get(copy)
+                            OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+                                rgbaBytes = copy,
+                                width = capW,
+                                height = capH,
+                                preferredColorSpace = request.preferredColorSpace,
+                                isBottomUp = true,
+                            )
+                        },
+                        finishRequest = request::finish,
+                        clearBuffer = { directBuffer = null },
+                        tracker = inFlightOffscreenSnapshotResources,
+                        handle = gpuResources,
+                        scheduleNativeCleanup = { cleanup ->
+                            val _ = mainHandler.post(cleanup)
+                        },
+                        releaseNative = { it.release(engine, textureDestroyer) },
+                    )
+                }
+                submitted = true
+            } catch (_: Throwable) {
+                request.finish(null)
+            } finally {
+                if (!submitted) {
+                    val res = resources
+                    if (res != null) {
+                        inFlightOffscreenSnapshotResources.finishHandle(res, teardownAbandoned) {
+                            it.release(engine, textureDestroyer)
+                        }
+                    } else if (!teardownAbandoned) {
+                        offscreenView?.let { v ->
+                            val _ = runCatching {
+                                v.colorGrading = null
+                                v.scene = null
+                                v.camera = null
+                                v.renderTarget = null
+                                engine.destroyView(v)
+                            }
+                        }
+                        target?.let { val _ = runCatching { engine.destroyRenderTarget(it) } }
+                        if (offscreenCameraEntity != 0) {
+                            val _ = runCatching { engine.destroyCameraComponent(offscreenCameraEntity) }
+                            val _ = runCatching { EntityManager.get().destroy(offscreenCameraEntity) }
+                        }
                         colorTex?.let { textureDestroyer.enqueue(it) }
                         depthTex?.let { textureDestroyer.enqueue(it) }
                     }
