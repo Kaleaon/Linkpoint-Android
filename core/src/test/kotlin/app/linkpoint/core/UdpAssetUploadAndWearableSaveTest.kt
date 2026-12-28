@@ -24,7 +24,6 @@ import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -262,7 +261,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
     @Test
     fun uploaderHandlesMultiPacketXferWithRetransmissionAndBigPackets() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sent = CopyOnWriteArrayList<Outgoing>()
         val sentSignal = TestSignal()
         val uploader = UdpAssetUploader(
@@ -384,7 +383,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
     @Test
     fun uploaderCorrelatesConcurrentUploadsByDerivedAssetIdOutOfOrder() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sent = CopyOnWriteArrayList<Outgoing>()
         val sentSignal = TestSignal()
         val uploader = UdpAssetUploader(
@@ -424,7 +423,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveWearableInPlaceStreamsLargeWearableOverXferAndBindsConfirmedTransaction(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -546,7 +545,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun abortXferRejectionAndTimeoutFailWithoutMutatingInventoryOrSendingUpdateInventoryItem() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -652,7 +651,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun canSaveWearableInPlaceRespectsConnectionWornPresencePermissionsAndRlvaWithoutCaps() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -701,7 +700,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveAndSyncShapeOnNonSsaGridPersistsAssetBeforeAgentSetAppearanceForBothModes(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val newCapItemId = UUID.fromString("dddddddd-0000-4000-8000-000000000001")
             val newCapAssetId = UUID.fromString("dddddddd-0000-4000-8000-000000000002")
             var newFileUploaded = false
@@ -1010,7 +1009,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedModifiableShapeAndClothingHydratesViaFetchInventory2AndPreservesOriginalMetadata(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000004")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000002")
@@ -1254,7 +1253,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedModifiableClothingHydratesViaAisV3WhenFetchInventory2Absent(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000005")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000003")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000003")
@@ -1375,7 +1374,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedNoModifyShapeAndClothingFailsWithoutUploadingOrSendingUpdateInventoryItem(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000006")
             val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000004")
             val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
@@ -1526,7 +1525,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun saveUnloadedWearableWithoutFetchCapabilitiesFailsCleanlyAndPromptsSaveAsNewOrCopy(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(
                 http = buildNonSsaHttp(),
                 scope = scope,
@@ -1577,7 +1576,7 @@ class UdpAssetUploadAndWearableSaveTest {
     @Test
     fun uploadWearableAssetFailsOnUnconfirmedTimeoutAndSucceedsOnMatchingRefetchFallback(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             var currentServerAssetId = oldShapeAssetId
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))

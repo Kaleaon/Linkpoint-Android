@@ -15,9 +15,6 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -181,7 +178,7 @@ class PersonalSystemFolderLookupTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -385,7 +382,7 @@ class PersonalSystemFolderLookupTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val lr = LoginResult(
@@ -512,7 +509,7 @@ class PersonalSystemFolderLookupTest {
                 maxResponseBytes: Int,
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             // Disconnected state: buyObjectAsync returns Disconnected without throwing

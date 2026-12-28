@@ -3,6 +3,7 @@ package app.linkpoint.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -165,7 +166,7 @@ class RegionHandoffCoordinatorTest {
                 val _ = uncaught.add(throwable)
             }
         }
-        val scope = liveIoTestScope() + exceptionHandler
+        val scope = CoroutineScope(liveIoTestScope().coroutineContext + exceptionHandler)
         try {
             val coordinator = RegionHandoffCoordinator()
             coordinator.recordActiveDestination(targetA)

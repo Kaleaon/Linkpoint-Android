@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -46,6 +47,17 @@ import app.linkpoint.viewer.ui.components.themedBorder
 
 internal const val WORLD_MAP_TILE_HEADER_MIN_SIZE_PX = 64f
 internal const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
+
+/**
+ * Minimum tile size for a badge at [fontScale]. Tile overlays are fixed-size
+ * cartographic labels: the pill text grows with font scale while the tile
+ * does not, so at large type the ONLINE pill ellipsized inside a 112px tile
+ * (Roborazzi invariants, CI 52281630659: map/radar at fontScale 2.0x).
+ * Scaling the declutter threshold with font scale keeps the badge only on
+ * tiles large enough to render it whole; the tile's content description
+ * still carries name/status/rating for assistive tech at every zoom.
+ */
+internal fun worldMapTileBadgeMinSizePx(baseMinSizePx: Float, fontScale: Float): Float = baseMinSizePx * fontScale.coerceIn(1f, 2.5f)
 
 internal data class WorldMapTileStatusPillBorder(
     val color: Color,
@@ -158,7 +170,11 @@ internal fun BoxScope.WorldMapTileBadges(
     val microSpacing = LocalLinkpointDensity.current.microSpacing
     val scrimColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look)
 
-    if (tileSizePx >= WORLD_MAP_TILE_HEADER_MIN_SIZE_PX && cleanName != null) {
+    val fontScale = currentEffectiveFontScale()
+    if (
+        tileSizePx >= worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, fontScale) &&
+        cleanName != null
+    ) {
         val statusLabel = stringResource(
             if (isOnline) {
                 R.string.world_map_sim_status_online
@@ -234,7 +250,10 @@ internal fun BoxScope.WorldMapTileBadges(
         }
     }
 
-    if (tileSizePx >= WORLD_MAP_TILE_METADATA_MIN_SIZE_PX && isOnline) {
+    if (
+        tileSizePx >= worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_METADATA_MIN_SIZE_PX, fontScale) &&
+        isOnline
+    ) {
         val ratingLabel = when (ratingKind) {
             RegionRatingKind.GENERAL,
             RegionRatingKind.MODERATE,

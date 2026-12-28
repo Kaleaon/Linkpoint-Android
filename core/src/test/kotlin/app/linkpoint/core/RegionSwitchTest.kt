@@ -125,7 +125,7 @@ class RegionSwitchTest {
             FakeSim("Elsewhere", 2000, 2001).use { target ->
                 origin.knownRegions += Triple("Elsewhere", 2000, 2001)
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -183,7 +183,7 @@ class RegionSwitchTest {
     @Test fun teleportToUnknownRegionThrowsAndStaysPut() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -212,7 +212,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -287,7 +287,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Beach", 3000, 3001).use { beach ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -333,7 +333,7 @@ class RegionSwitchTest {
     @Test fun decliningALureSendsNothingAndDropsTheOffer() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -356,7 +356,7 @@ class RegionSwitchTest {
         FakeSim("Away", 1000, 1001).use { away ->
             FakeSim("Home", 500, 501).use { home ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -390,7 +390,7 @@ class RegionSwitchTest {
     @Test fun teleportFailureIsReportedAndTheSessionStaysInThePlace() = runBlocking {
         FakeSim("Origin").use { origin ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val s =
                 ViewerSession(
                     caps.http(),
@@ -486,7 +486,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -528,7 +528,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -554,7 +554,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs =
                     java.util.concurrent.atomic
                         .AtomicLong(10_000L)
@@ -601,7 +601,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 east.greetsOnUseCircuitCode = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs =
                     java.util.concurrent.atomic
                         .AtomicLong(10_000L)
@@ -646,7 +646,7 @@ class RegionSwitchTest {
     @Test fun aTeleportRightAfterArrivingWaitsOutTheGracePeriod() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             val caps = Caps()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val nowMs =
                 java.util.concurrent.atomic
                     .AtomicLong(10_000L)
@@ -684,7 +684,7 @@ class RegionSwitchTest {
                 // the first arrival is dropped, as OpenSim does into a region with a stale presence
                 home.ignoreFirstClients = 1
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -759,7 +759,7 @@ class RegionSwitchTest {
             FakeSim("Home", 500, 501).use { home ->
                 home.ignoreFirstClients = 2 // both arrivals are dropped
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s =
                     ViewerSession(
                         caps.http(),
@@ -805,7 +805,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -873,7 +873,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -958,7 +958,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1049,7 +1049,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1129,7 +1129,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,
@@ -1182,7 +1182,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1251,7 +1251,7 @@ class RegionSwitchTest {
             FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
                 unresponsive.silent = true
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1278,7 +1278,7 @@ class RegionSwitchTest {
                     nowMs.set(19_900L)
                     val wakesBeforeHandoff = s.presenceInactivityMonitorWakeCount.value
 
-                    val handoffJob = launch(Dispatchers.Default) {
+                    val handoffJob = launch(liveIoTestDispatcher()) {
                         s.enterSimulator(
                             ip = "127.0.0.1",
                             port = unresponsive.socket.localPort,
@@ -1324,7 +1324,7 @@ class RegionSwitchTest {
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { destination ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(10_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1387,7 +1387,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1638,7 +1638,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1719,7 +1719,7 @@ class RegionSwitchTest {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val nowMs = AtomicLong(1_000L)
                 val s = ViewerSession(
                     caps.http(),
@@ -1812,7 +1812,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -1896,7 +1896,7 @@ class RegionSwitchTest {
             FakeSim("East", 1001, 1001).use { east ->
                 FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -2092,7 +2092,7 @@ class RegionSwitchTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val recovery = app.linkpoint.core.net.ErrorRecoveryManager(
                     app.linkpoint.core.net.BasicNetworkMonitor(initialOnline = true),
                     scope,
@@ -2169,7 +2169,7 @@ class RegionSwitchTest {
                     // RegionB ignores handshake packets so the first crossing stays in-flight.
                     regionB.ignoreFirstClients = 10
                     val caps = Caps()
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val scope = liveIoTestScope()
                     val s = ViewerSession(
                         caps.http(),
                         scope,
@@ -2214,7 +2214,7 @@ class RegionSwitchTest {
                 // Drop the first arrival so the first CrossedRegion attempt times out.
                 east.ignoreFirstClients = 1
                 val caps = Caps()
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val s = ViewerSession(
                     caps.http(),
                     scope,

@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -135,7 +136,11 @@ internal fun VoiceMicrophoneInputCard(
                     .padding(density.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
-                // Top row: Input Level label + Start/Stop Mic Check toggle button
+                // Top row: Input Level label + Start/Stop Mic Check toggle button.
+                // At large font scales the unweighted button's intrinsic width
+                // would starve the weighted label to 0dp, so cap it at half
+                // the row and let its own label wrap instead.
+                val capMicCheckButton = currentEffectiveFontScale() >= 1.5f
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -179,6 +184,13 @@ internal fun VoiceMicrophoneInputCard(
                             color = if (checkActive) cs.primary else cs.outlineVariant,
                         ),
                         modifier = Modifier
+                            .then(
+                                if (capMicCheckButton) {
+                                    Modifier.weight(1f, fill = false)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("voice_mic_check_toggle"),
                     ) {
