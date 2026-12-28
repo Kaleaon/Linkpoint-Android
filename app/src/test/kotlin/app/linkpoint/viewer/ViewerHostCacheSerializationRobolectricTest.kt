@@ -22,7 +22,6 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
-import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
