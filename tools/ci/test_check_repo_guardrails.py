@@ -7787,6 +7787,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "    if: github.ref == 'refs/heads/main'\n",
                 "",
             ),
+            (
+                "dependency-submission.yml",
+                "submit-gradle-dependencies",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "sync-branches.yml",
+                "sync-branches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
         )
         for wf_name, job_id, target, replacement in unguarded_cases:
             with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
