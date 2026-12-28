@@ -636,8 +636,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">تتطلب مرفقات إشعارات المجموعة صلاحيتي النسخ والنقل.</string>
     <string name="notecard_attach_copy_transfer_required">يتطلب العنصر صلاحيتي النسخ والنقل لتضمينه.</string>
     <string name="transactions_30d_inflow">إيرادات 30 يومًا</string>
+    <string name="transactions_30d_net">صافي 30 يوماً</string>
     <string name="transactions_30d_outflow">مصروفات 30 يومًا</string>
     <string name="transactions_7d_inflow">إيرادات 7 أيام</string>
+    <string name="transactions_7d_net">صافي 7 أيام</string>
     <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
     <string name="transactions_action_profile">الملف الشخصي</string>
     <string name="transactions_action_view_profile">عرض الملف الشخصي</string>
@@ -660,6 +662,7 @@
     <string name="transactions_clear_history_done">تم مسح سجل &#x2066;L$&#x2069; المحلي.</string>
     <string name="transactions_clear_history_message">سيؤدي هذا إلى حذف إيصالات &#x2066;L$&#x2069; المحلية المحفوظة للحساب النشط على هذا الجهاز نهائيًا.</string>
     <string name="transactions_clear_history_title">مسح سجل &#x2066;L$&#x2069;؟</string>
+    <string name="transactions_copy_summary_button">نسخ الملخص</string>
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (&#x2066;+L$ %1$d&#x2069; إضافي)</string>
     <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069; اليوم</string>
     <string name="transactions_daily_budget_title">الميزانية اليومية &#x2066;L$&#x2069;</string>
@@ -701,10 +704,22 @@
     <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (&#x2066;L$&#x2069;، 0 = إيقاف)</string>
     <string name="transactions_guardrails_title">ضوابط إنفاق &#x2066;L$&#x2069;</string>
     <string name="transactions_hero_approx_usd_format">≈ %1$s دولار أمريكي (تقديريًا، ~%2$s &#x2066;L$/USD&#x2069;)</string>
+    <string name="transactions_insights_mode_inflow">الإيرادات</string>
+    <string name="transactions_insights_mode_net">صافي التدفق</string>
+    <string name="transactions_insights_mode_outflow">المصروفات</string>
     <string name="transactions_insights_title">التحليلات وضوابط الإنفاق</string>
     <string name="transactions_net_flow">صافي التدفق</string>
+    <string name="transactions_summary_copied">تم نسخ الملخص إلى الحافظة</string>
+    <string name="transactions_summary_export_30d">30 يوماً: الإيرادات %1$s | المصروفات %2$s | الصافي %3$s</string>
+    <string name="transactions_summary_export_7d">7 أيام: الإيرادات %1$s | المصروفات %2$s | الصافي %3$s</string>
+    <string name="transactions_summary_export_heading">ملخص إيرادات ومصروفات &#x2066;L$&#x2069;</string>
+    <string name="transactions_summary_export_today">اليوم: الإيرادات %1$s | المصروفات %2$s | الصافي %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">أكثر الدافعين:</string>
     <string name="transactions_today_inflow">إيرادات اليوم</string>
+    <string name="transactions_today_net">صافي اليوم</string>
     <string name="transactions_today_outflow">مصروفات اليوم</string>
+    <string name="transactions_top_payers_title">أكثر الدافعين</string>
     <string name="transactions_top_recipients_title">أكثر المستلمين</string>
     <string name="transactions_window_30d">30 يومًا</string>
     <string name="transactions_window_7d">7 أيام</string>

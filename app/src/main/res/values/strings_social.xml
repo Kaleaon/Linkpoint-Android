@@ -572,6 +572,8 @@
     <string name="notif_channel_inventory_offers_name">Inventory Offers</string>
     <string name="notif_channel_keyword_alerts_desc">High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background</string>
     <string name="notif_channel_keyword_alerts_name">Keyword Alerts</string>
+    <string name="notif_channel_linden_sales_desc">Incoming L$ sales, tips, and payouts while Linkpoint is in the background</string>
+    <string name="notif_channel_linden_sales_name">L$ Sales &amp; Tips</string>
     <string name="notif_channel_local_chat_desc">Nearby local chat messages while Linkpoint is in the background</string>
     <string name="notif_channel_local_chat_name">Local Chat</string>
     <string name="notif_channel_private_im_desc">Direct instant messages and scripted object IMs while Linkpoint is in the background</string>
@@ -2054,6 +2056,8 @@
     <string name="social_world_chat_range_cd">Chat range: %1$s. Double tap to switch.</string>
     <string name="social_world_chat_range_channel_cd">Chat range: %1$s, %2$s. Double tap to switch.</string>
     <string name="social_world_chat_send_local_cd">Send local chat</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Any</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Minimum L$ alert threshold</string>
     <string name="system_dialog_close">CLOSE</string>
     <string name="system_dialog_group_invited_by">Invited by %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Blocked by active RLVa @tplure restriction.</string>

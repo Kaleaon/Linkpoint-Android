@@ -47,6 +47,7 @@ enum class NotificationDestination(val wireValue: String) {
     WORLD_ALERTS("world_alerts"),
     MCP_CONTROL_CENTER("mcp_control_center"),
     ALT_MONITOR("alt_monitor"),
+    TRANSACTIONS("transactions"),
     ;
 
     companion object {
@@ -71,6 +72,7 @@ class NotificationIdAllocator {
         KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
         KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
         KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
+        KEY_LINDEN_SALES -> LINDEN_SALES_NOTIFICATION_ID
         KEY_RADAR_ALERTS -> RADAR_ALERTS_NOTIFICATION_ID
         else -> dynamicIds.getOrPut(conversationKey) { nextDynamicId++ }
     }
@@ -81,6 +83,7 @@ class NotificationIdAllocator {
         KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
         KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
         KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
+        KEY_LINDEN_SALES -> LINDEN_SALES_NOTIFICATION_ID
         KEY_RADAR_ALERTS -> RADAR_ALERTS_NOTIFICATION_ID
         else -> dynamicIds[conversationKey]
     }
@@ -91,6 +94,7 @@ class NotificationIdAllocator {
         add(LOCAL_CHAT_NOTIFICATION_ID)
         add(WORLD_ALERTS_NOTIFICATION_ID)
         add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(LINDEN_SALES_NOTIFICATION_ID)
         add(RADAR_ALERTS_NOTIFICATION_ID)
         addAll(dynamicIds.values)
     }
@@ -100,6 +104,7 @@ class NotificationIdAllocator {
         add(LOCAL_CHAT_NOTIFICATION_ID)
         add(WORLD_ALERTS_NOTIFICATION_ID)
         add(INVENTORY_OFFERS_NOTIFICATION_ID)
+        add(LINDEN_SALES_NOTIFICATION_ID)
         add(RADAR_ALERTS_NOTIFICATION_ID)
         for ((key, id) in dynamicIds) {
             if (!key.startsWith(excludedPrefix)) {
@@ -117,12 +122,14 @@ class NotificationIdAllocator {
         const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
         const val RADAR_ALERTS_NOTIFICATION_ID = 2004
         const val MCP_APPROVAL_NOTIFICATION_ID = 2005
+        const val LINDEN_SALES_NOTIFICATION_ID = 2006
         const val DYNAMIC_START_ID = 2100
 
         const val KEY_SUMMARY = "__summary__"
         const val KEY_LOCAL_CHAT = "local_chat"
         const val KEY_WORLD_ALERTS = "world_alerts"
         const val KEY_INVENTORY_OFFERS = "inventory_offers"
+        const val KEY_LINDEN_SALES = "linden_sales"
         const val KEY_RADAR_ALERTS = "radar_alerts"
     }
 }
@@ -288,6 +295,8 @@ class BackgroundNotificationManager constructor(
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
     },
     internal val paymentNoticesFlow: StateFlow<List<PaymentNotice>> = session.paymentNotices,
+    internal val notifyLindenSales: StateFlow<Boolean> = MutableStateFlow(true),
+    internal val lindenSalesMinThresholdProvider: () -> Int = { 0 },
 ) {
     constructor(
         context: Context,
@@ -339,6 +348,8 @@ class BackgroundNotificationManager constructor(
 
             override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
         },
+        notifyLindenSales: StateFlow<Boolean> = MutableStateFlow(true),
+        lindenSalesMinThresholdProvider: () -> Int = { 0 },
     ) : this(
         session = session,
         scope = scope,
@@ -376,6 +387,8 @@ class BackgroundNotificationManager constructor(
         notifyVipFriendIm = notifyVipFriendIm,
         isVipFriend = isVipFriend,
         companionFilterPolicy = companionFilterPolicy,
+        notifyLindenSales = notifyLindenSales,
+        lindenSalesMinThresholdProvider = lindenSalesMinThresholdProvider,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -620,6 +633,10 @@ class BackgroundNotificationManager constructor(
         clearConversation(NotificationIdAllocator.KEY_INVENTORY_OFFERS)
     }
 
+    fun clearLindenSales() {
+        clearConversation(NotificationIdAllocator.KEY_LINDEN_SALES)
+    }
+
     fun clearRadarAlerts() {
         clearConversation(NotificationIdAllocator.KEY_RADAR_ALERTS)
     }
@@ -641,7 +658,7 @@ class BackgroundNotificationManager constructor(
      * conversation was not tracked in the in-memory unread store.
      */
     fun onDirectReplyMarkedRead(request: MarkAsReadRequest) {
-        val key = findConversationKey(request.target)
+        val key = findConversationKey(request.target, request.notificationId)
         val hadTracked = key != null && store.snapshotFor(key) != null
         if (key != null && hadTracked) {
             clearConversation(key)
@@ -663,7 +680,7 @@ class BackgroundNotificationManager constructor(
         senderName: String,
         timestampMs: Long = clock(),
     ): Boolean {
-        val key = findConversationKey(request.target) ?: return false
+        val key = findConversationKey(request.target, request.notificationId) ?: return false
         val updated = store.recordOutgoingReply(
             conversationKey = key,
             senderName = senderName,
@@ -824,12 +841,26 @@ class BackgroundNotificationManager constructor(
         }
     }
 
-    private fun findConversationKey(target: DirectReplyTarget): String? {
+    private fun findConversationKey(
+        target: DirectReplyTarget,
+        notificationId: Int? = null,
+    ): String? {
+        if (notificationId == NotificationIdAllocator.LINDEN_SALES_NOTIFICATION_ID &&
+            store.snapshotFor(NotificationIdAllocator.KEY_LINDEN_SALES) != null
+        ) {
+            return NotificationIdAllocator.KEY_LINDEN_SALES
+        }
         val primary = target.toConversationKey()
         if (primary != null && store.snapshotFor(primary) != null) return primary
         if (target is DirectReplyTarget.PrivateIm && target.sessionId != null) {
             val sessionKey = privateImKey(target.sessionId)
             if (store.snapshotFor(sessionKey) != null) return sessionKey
+        }
+        if (target is DirectReplyTarget.PrivateIm && target.peerId != null) {
+            val salesSnapshot = store.snapshotFor(NotificationIdAllocator.KEY_LINDEN_SALES)
+            if (salesSnapshot != null && salesSnapshot.replyPeerId == target.peerId) {
+                return NotificationIdAllocator.KEY_LINDEN_SALES
+            }
         }
         return primary
     }
@@ -855,7 +886,7 @@ class BackgroundNotificationManager constructor(
                 )
             }
         }
-        val key = findConversationKey(request.target)
+        val key = findConversationKey(request.target, request.notificationId)
         val updatedSnapshot = if (key != null) {
             store.recordOutgoingReply(
                 conversationKey = key,
@@ -914,7 +945,7 @@ class BackgroundNotificationManager constructor(
 
     fun onIncomingPaymentNotice(notice: PaymentNotice) {
         val snapshot = appendPrimaryPaymentNotice(notice) ?: return
-        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        postIncomingConversation(snapshot = snapshot)
         syncSummary()
     }
 
@@ -1226,6 +1257,7 @@ fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificationChanne
     AlertBackgroundChannel.GROUP_CHAT -> BackgroundNotificationChannel.GROUP_CHAT
     AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
     AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
+    AlertBackgroundChannel.LINDEN_SALES -> BackgroundNotificationChannel.LINDEN_SALES
     AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
     AlertBackgroundChannel.RADAR_ALERTS -> BackgroundNotificationChannel.RADAR_ALERTS
     AlertBackgroundChannel.KEYWORD_ALERTS -> BackgroundNotificationChannel.KEYWORD_ALERTS

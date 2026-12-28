@@ -51,6 +51,16 @@ var Prefs.notifyInventoryOffers: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, v) }
 
+/** Post notifications on the dedicated L$ Sales & Tips channel for incoming L$ payments while backgrounded. */
+var Prefs.notifyLindenSales: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, v) }
+
+/** Minimum L$ amount required to post an incoming L$ Sales & Tips background notification (`0` = all sales). */
+var Prefs.lindenSalesMinThreshold: Int
+    get() = sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, 0).coerceAtLeast(0)
+    set(v) = editPrefs { putInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, v.coerceAtLeast(0)) }
+
 /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
 var Prefs.notifyWorldAlerts: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, true)

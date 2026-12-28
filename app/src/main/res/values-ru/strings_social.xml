@@ -613,6 +613,8 @@
     <string name="notif_channel_inventory_offers_name">Предложения инвентаря</string>
     <string name="notif_channel_keyword_alerts_desc">Уведомления высокого приоритета при появлении заданных ключевых слов в отслеживаемых каналах чата в фоновом режиме</string>
     <string name="notif_channel_keyword_alerts_name">Уведомления по ключевым словам</string>
+    <string name="notif_channel_linden_sales_desc">Входящие продажи, чаевые и выплаты в L$, пока Linkpoint работает в фоне</string>
+    <string name="notif_channel_linden_sales_name">Продажи и чаевые L$</string>
     <string name="notif_channel_local_chat_desc">Сообщения локального чата поблизости, когда Linkpoint в фоне</string>
     <string name="notif_channel_local_chat_name">Локальный чат</string>
     <string name="notif_channel_private_im_desc">Личные сообщения и сообщения от объектов со скриптами, когда Linkpoint в фоне</string>
@@ -2187,6 +2189,8 @@
     <string name="social_world_chat_range_cd">Дальность чата: %1$s. Дважды нажмите для переключения.</string>
     <string name="social_world_chat_range_channel_cd">Дальность чата: %1$s, %2$s. Дважды нажмите для переключения.</string>
     <string name="social_world_chat_send_local_cd">Отправить в локальный чат</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Любая</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Минимальный порог уведомлений L$</string>
     <string name="system_dialog_close">ЗАКРЫТЬ</string>
     <string name="system_dialog_group_invited_by">Пригласил(а) %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Заблокировано активным ограничением RLVa @tplure.</string>

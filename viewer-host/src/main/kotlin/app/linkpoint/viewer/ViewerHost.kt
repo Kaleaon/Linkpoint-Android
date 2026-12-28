@@ -3458,6 +3458,8 @@ class ViewerHost(
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
+    val notifyLindenSales = MutableStateFlow(prefs.notifyLindenSales)
+    val lindenSalesMinThreshold = MutableStateFlow(prefs.lindenSalesMinThreshold)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
     val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
@@ -4128,6 +4130,8 @@ class ViewerHost(
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
         notifyVipFriendIm = notifyVipFriendIm,
         isVipFriend = { it in vipFriendIds.value },
+        notifyLindenSales = notifyLindenSales,
+        lindenSalesMinThresholdProvider = { lindenSalesMinThreshold.value },
         companionFilterPolicy = companionAlertFilterPolicy,
     )
 

@@ -594,8 +594,10 @@
     <string name="inventory_share_group_notice_copy_transfer_required">Gli allegati agli avvisi di gruppo richiedono i permessi Copia e Trasferisci.</string>
     <string name="notecard_attach_copy_transfer_required">L\'oggetto richiede i permessi Copia e Trasferisci per essere incorporato.</string>
     <string name="transactions_30d_inflow">Entrate (30 giorni)</string>
+    <string name="transactions_30d_net">Netto (30 giorni)</string>
     <string name="transactions_30d_outflow">Spese (30 giorni)</string>
     <string name="transactions_7d_inflow">Entrate (7 giorni)</string>
+    <string name="transactions_7d_net">Netto (7 giorni)</string>
     <string name="transactions_7d_outflow">Spese (7 giorni)</string>
     <string name="transactions_action_profile">Profilo</string>
     <string name="transactions_action_view_profile">Visualizza profilo</string>
@@ -618,6 +620,7 @@
     <string name="transactions_clear_history_done">Registro L$ locale cancellato.</string>
     <string name="transactions_clear_history_message">Questa azione elimina definitivamente le ricevute L$ locali salvate per l\'account attivo su questo dispositivo.</string>
     <string name="transactions_clear_history_title">Cancellare il registro L$?</string>
+    <string name="transactions_copy_summary_button">Copia riepilogo</string>
     <string name="transactions_daily_budget_over">Limite giornaliero raggiunto (+L$ %1$d)</string>
     <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d oggi</string>
     <string name="transactions_daily_budget_title">Budget giornaliero L$</string>
@@ -653,10 +656,22 @@
     <string name="transactions_guardrails_single_limit_label">Soglia avviso singolo pagamento (L$, 0 = disattivato)</string>
     <string name="transactions_guardrails_title">Limiti di spesa L$</string>
     <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (circa, ~%2$s L$/USD)</string>
+    <string name="transactions_insights_mode_inflow">Entrate</string>
+    <string name="transactions_insights_mode_net">Flusso netto</string>
+    <string name="transactions_insights_mode_outflow">Uscite</string>
     <string name="transactions_insights_title">Approfondimenti e limiti</string>
     <string name="transactions_net_flow">Flusso netto</string>
+    <string name="transactions_summary_copied">Riepilogo copiato negli appunti</string>
+    <string name="transactions_summary_export_30d">30 giorni: Entrate %1$s | Uscite %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_7d">7 giorni: Entrate %1$s | Uscite %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_heading">Riepilogo entrate e uscite L$</string>
+    <string name="transactions_summary_export_today">Oggi: Entrate %1$s | Uscite %2$s | Netto %3$s</string>
+    <string name="transactions_summary_export_top_payer_entry">- %1$s (%2$s): %3$s</string>
+    <string name="transactions_summary_export_top_payers">Principali pagatori:</string>
     <string name="transactions_today_inflow">Entrate di oggi</string>
+    <string name="transactions_today_net">Netto di oggi</string>
     <string name="transactions_today_outflow">Spese di oggi</string>
+    <string name="transactions_top_payers_title">Principali pagatori</string>
     <string name="transactions_top_recipients_title">Destinatari principali</string>
     <string name="transactions_window_30d">30 giorni</string>
     <string name="transactions_window_7d">7 giorni</string>

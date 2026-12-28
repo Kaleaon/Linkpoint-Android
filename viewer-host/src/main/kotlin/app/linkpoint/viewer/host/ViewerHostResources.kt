@@ -317,6 +317,7 @@ enum class ViewerHostStringKey(
     NOTIF_CHANNEL_APP_UPDATES_DESC("Notifications when a downloaded Linkpoint update is ready to install"),
     NOTIF_CHANNEL_APP_UPDATES_NAME("App Updates"),
     NOTIF_CHANNEL_INVENTORY_OFFERS_NAME("Inventory Offers"),
+    NOTIF_CHANNEL_LINDEN_SALES_NAME("L\$ Sales & Tips"),
     NOTIF_CHANNEL_LOCAL_CHAT_NAME("Local Chat"),
     NOTIF_CHANNEL_RADAR_ALERTS_NAME("Radar Presence"),
     NOTIF_CHANNEL_WORLD_ALERTS_NAME("World Alerts"),

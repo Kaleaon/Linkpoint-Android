@@ -318,6 +318,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_DESC -> R.string.notif_channel_app_updates_desc
         ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_NAME -> R.string.notif_channel_app_updates_name
         ViewerHostStringKey.NOTIF_CHANNEL_INVENTORY_OFFERS_NAME -> R.string.notif_channel_inventory_offers_name
+        ViewerHostStringKey.NOTIF_CHANNEL_LINDEN_SALES_NAME -> R.string.notif_channel_linden_sales_name
         ViewerHostStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME -> R.string.notif_channel_local_chat_name
         ViewerHostStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME -> R.string.notif_channel_radar_alerts_name
         ViewerHostStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME -> R.string.notif_channel_world_alerts_name

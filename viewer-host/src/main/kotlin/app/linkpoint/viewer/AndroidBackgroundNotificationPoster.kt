@@ -1326,6 +1326,15 @@ class AndroidBackgroundNotificationPoster(
                     conferenceTitle = snapshot.title,
                 )
 
+                snapshot.baseChannel == BackgroundNotificationChannel.LINDEN_SALES &&
+                    snapshot.deepLink.destination == NotificationDestination.TRANSACTIONS &&
+                    snapshot.replyPeerId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.deepLink.displayName?.takeIf { it.isNotBlank() } ?: snapshot.title,
+                    isVipFriend = false,
+                )
+
                 else -> null
             }
         }

@@ -571,6 +571,8 @@
     <string name="notif_channel_inventory_offers_name">Inventarangebote</string>
     <string name="notif_channel_keyword_alerts_desc">Benachrichtigungen mit hoher Priorität, wenn benutzerdefinierte Schlüsselwörter im Hintergrund in überwachten Chat-Kanälen erscheinen</string>
     <string name="notif_channel_keyword_alerts_name">Schlüsselwort-Benachrichtigungen</string>
+    <string name="notif_channel_linden_sales_desc">Eingehende L$-Verkäufe, Trinkgelder und Auszahlungen im Hintergrund</string>
+    <string name="notif_channel_linden_sales_name">L$-Verkäufe &amp; Trinkgelder</string>
     <string name="notif_channel_local_chat_desc">Nahe lokale Chatnachrichten, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_local_chat_name">Lokaler Chat</string>
     <string name="notif_channel_private_im_desc">Direkte Sofortnachrichten und Skriptobjekt-IMs, während Linkpoint im Hintergrund läuft</string>
@@ -2039,6 +2041,8 @@
     <string name="social_world_chat_range_cd">Chat-Reichweite: %1$s. Doppeltippen zum Wechseln.</string>
     <string name="social_world_chat_range_channel_cd">Chat-Reichweite: %1$s, %2$s. Doppeltippen zum Wechseln.</string>
     <string name="social_world_chat_send_local_cd">Lokalen Chat senden</string>
+    <string name="sound_notif_linden_sales_min_threshold_any">Alle</string>
+    <string name="sound_notif_linden_sales_min_threshold_label">Mindestbetrag für L$-Benachrichtigungen</string>
     <string name="system_dialog_close">SCHLUSS</string>
     <string name="system_dialog_group_invited_by">Eingeladen von %1$s</string>
     <string name="system_dialog_lure_rlva_blocked">Blockiert durch aktive RLVa @tplure-Beschränkung.</string>

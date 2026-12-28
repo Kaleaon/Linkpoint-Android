@@ -46,6 +46,8 @@ enum class MediaAudioStringKey(
     NOTIF_CHANNEL_INVENTORY_OFFERS_NAME("Inventory Offers"),
     NOTIF_CHANNEL_KEYWORD_ALERTS_DESC("High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background"),
     NOTIF_CHANNEL_KEYWORD_ALERTS_NAME("Keyword Alerts"),
+    NOTIF_CHANNEL_LINDEN_SALES_DESC("Incoming L\$ sales, tips, and payouts while Linkpoint is in the background"),
+    NOTIF_CHANNEL_LINDEN_SALES_NAME("L\$ Sales & Tips"),
     NOTIF_CHANNEL_LOCAL_CHAT_DESC("Nearby local chat messages while Linkpoint is in the background"),
     NOTIF_CHANNEL_LOCAL_CHAT_NAME("Local Chat"),
     NOTIF_CHANNEL_MCP_APPROVALS_DESC("High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture"),
