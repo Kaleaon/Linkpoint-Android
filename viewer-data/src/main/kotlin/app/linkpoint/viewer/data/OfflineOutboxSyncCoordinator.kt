@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -11,6 +12,7 @@ enum class OfflineOutboxSyncFailureCode {
     INVALID_OUTFIT_FOLDER,
     NOT_CONNECTED,
     INVENTORY_NOT_READY,
+    IM_BLOCKED_BY_RLVA,
     OUTFIT_BLOCKED_BY_RLVA,
     OUTFIT_MANDATORY_BODY_PART,
     OUTFIT_UNSUPPORTED_ITEM,
@@ -51,7 +53,7 @@ class OfflineOutboxSyncException(
 interface OfflineOutboxSyncGateway {
     fun isConnected(): Boolean
     fun currentAccountScope(): String
-    suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String)
+    suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult
     suspend fun createNotecard(title: String, description: String, bodyText: String)
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult
 
@@ -133,11 +135,22 @@ class OfflineOutboxSyncCoordinator(
                     is OfflineOutboxPayload.QueuedImReply -> {
                         val peerUuid = payload.peerUuidOrNull()
                             ?: throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVALID_RECIPIENT)
-                        gateway.sendInstantMessage(
+                        val result = gateway.sendInstantMessage(
                             peerId = peerUuid,
                             messageBody = payload.messageBody,
                             peerDisplayName = payload.peerDisplayName,
                         )
+                        when (result) {
+                            SessionActionResult.Executed -> Unit
+
+                            is SessionActionResult.BlockedByRlva -> throw OfflineOutboxSyncException(
+                                OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA,
+                            )
+
+                            is SessionActionResult.Skipped -> throw OfflineOutboxSyncException(
+                                OfflineOutboxSyncFailureCode.SYNC_FAILED,
+                            )
+                        }
                     }
 
                     is OfflineOutboxPayload.OfflineNotecardDraft -> {

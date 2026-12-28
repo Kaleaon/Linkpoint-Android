@@ -157,9 +157,16 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
+        val expectedEntryCount = CatalogScreenRegistry.ENTRIES.size +
+            CatalogScreenRegistry.EXTENDED_ENTRIES.size +
+            CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size
         assertTrue(
-            "Expected 47 catalog screens (23 canonical + 22 extended + 2 supplemental route states) in registry, got ${entries.size}",
-            entries.size == 47,
+            "Expected $expectedEntryCount catalog screens " +
+                "(${CatalogScreenRegistry.ENTRIES.size} canonical + " +
+                "${CatalogScreenRegistry.EXTENDED_ENTRIES.size} extended + " +
+                "${CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size} supplemental route states) " +
+                "in registry, got ${entries.size}",
+            entries.size == expectedEntryCount,
         )
 
         composeRule.mainClock.autoAdvance = false
@@ -410,7 +417,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     fun compactPhone360dpShellChromeM3ExpressiveFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
-                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                name = "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.FLAT,
@@ -2732,6 +2739,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_tabletop_600dp_shell_chrome_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+            screenIds = listOf("chat", "world", "inventory", "more"),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
     fun foldableTabletop840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
         runAll21NavChromePacksOnFoldablePosture(
@@ -3328,6 +3347,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome",
             "compact_phone_360dp_shell_chrome_font_scale_1.5x",
             "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
             "compact_phone_360dp_density_compact",
             "tablet_1024dp_shell_chrome_wide_split",
             "tablet_1024dp_density_compact",

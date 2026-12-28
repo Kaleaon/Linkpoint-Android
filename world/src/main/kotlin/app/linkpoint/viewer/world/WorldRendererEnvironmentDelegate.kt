@@ -378,6 +378,7 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaver = effectiveBatterySaver,
                 cascadeReduction = budget.sunCascadeReduction,
                 deviceTier = deviceTier,
+                cascades = cascades,
             )
             view.isShadowingEnabled = enabled
             secondaryViews.forEachActive { _, secondaryView ->

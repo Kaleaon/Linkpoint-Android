@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -517,6 +518,7 @@ internal fun ArSpatialInspectorContent(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
+            .imePadding()
             .testTag("ar_spatial_inspector_sheet"),
     ) {
         // Full-bleed AR / 3D Studio Filament viewport
@@ -619,7 +621,9 @@ internal fun ArSpatialInspectorContent(
         // Height-aware overlay chrome layered over the full-bleed viewport
         val density = LocalLinkpointDensity.current
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
         ) {
             val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing

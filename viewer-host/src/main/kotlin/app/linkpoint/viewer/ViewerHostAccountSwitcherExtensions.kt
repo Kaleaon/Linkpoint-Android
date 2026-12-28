@@ -4,12 +4,14 @@ import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildManifestProvenance
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
+import app.linkpoint.core.sendInstantMessageResult
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
@@ -419,13 +421,15 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
 
     override fun currentAccountScope(): String = activeAccountKey()
 
-    override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
-        session.sendInstantMessage(
-            toId = peerId,
-            text = messageBody,
-            peerName = peerDisplayName,
-        )
-    }
+    override suspend fun sendInstantMessage(
+        peerId: UUID,
+        messageBody: String,
+        peerDisplayName: String,
+    ): SessionActionResult = session.sendInstantMessageResult(
+        toId = peerId,
+        text = messageBody,
+        peerName = peerDisplayName,
+    )
 
     override suspend fun createNotecard(title: String, description: String, bodyText: String) {
         val inv = session.inventory.value

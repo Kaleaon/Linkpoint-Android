@@ -1834,7 +1834,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        target_ci = "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
@@ -1844,7 +1844,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
         ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
         ci_cancel_main_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}", 1),
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
             encoding="utf-8",
         )
         res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
@@ -7726,6 +7726,122 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected guardrails to pass when isolated-projects=false.\nstderr:\n{result.stderr}",
             )
+
+    def test_manual_write_workflows_require_main_ref_guard_and_pinned_summarizer_checkout(self) -> None:
+        unguarded_cases = (
+            (
+                "pr-branch-cleanup.yml",
+                "post-merge-push-guard",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n",
+                "    if: github.event_name == 'workflow_dispatch'\n",
+            ),
+            (
+                "refresh-verification-metadata.yml",
+                "commit-and-comment",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n",
+                "    if: github.event_name == 'workflow_dispatch'\n",
+            ),
+            (
+                "drain-dynamic-runs.yml",
+                "drain-dynamic-runs",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "prune-actions-caches.yml",
+                "prune-superseded-caches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+        )
+        for wf_name, job_id, target, replacement in unguarded_cases:
+            with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / wf_name
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{wf_name} (job {job_id}): workflow_dispatch job with write permissions",
+                    result.stderr,
+                )
+                self.assertIn("must guard execution to refs/heads/main", result.stderr)
+
+        with self.subTest(case="synthetic-write-all-rejected-and-environment-accepted"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            synthetic_wf = fixture / ".github/workflows/synthetic-manual-write.yml"
+            synthetic_wf.write_text(
+                "name: Synthetic Manual Write\n"
+                "on:\n"
+                "  workflow_dispatch:\n"
+                "permissions: write-all\n"
+                "jobs:\n"
+                "  write-job:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: echo ok\n",
+                encoding="utf-8",
+            )
+            result_rejected = self._run_guardrails(fixture)
+            self.assertNotEqual(result_rejected.returncode, 0)
+            self.assertIn(
+                "synthetic-manual-write.yml (job write-job): workflow_dispatch job with write permissions (write-all)",
+                result_rejected.stderr,
+            )
+
+            synthetic_wf.write_text(
+                "name: Synthetic Manual Write\n"
+                "on:\n"
+                "  workflow_dispatch:\n"
+                "permissions: write-all\n"
+                "jobs:\n"
+                "  write-job:\n"
+                "    environment: production-release\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: echo ok\n",
+                encoding="utf-8",
+            )
+            result_accepted = self._run_guardrails(fixture)
+            self.assertEqual(
+                result_accepted.returncode,
+                0,
+                msg=f"Expected protected environment to satisfy manual write guard.\nstderr:\n{result_accepted.stderr}",
+            )
+
+        for case_name, replacement in (
+            ("omitted-ref", ""),
+            ("non-main-ref", "          ref: ${{ github.ref_name }}\n"),
+        ):
+            with self.subTest(case=f"summarizer-checkout-{case_name}"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                target = (
+                    "      - name: Check out trusted default branch to stage diff summarizer\n"
+                    "        if: steps.validate.outputs.should_run == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    "          ref: main\n"
+                    "          path: trusted-base\n"
+                )
+                updated = (
+                    "      - name: Check out trusted default branch to stage diff summarizer\n"
+                    "        if: steps.validate.outputs.should_run == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    f"{replacement}"
+                    "          path: trusted-base\n"
+                )
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, updated, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
 
 
 def load_tests(

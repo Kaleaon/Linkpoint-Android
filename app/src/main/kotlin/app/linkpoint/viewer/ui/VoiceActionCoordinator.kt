@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -61,9 +62,11 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -117,6 +120,26 @@ internal suspend fun copyVoiceCaptionTranscript(
     }
 }
 
+/**
+ * In-memory, single outstanding document request. The picker result must use the text the
+ * user selected before opening the picker, never a newer session's current transcript.
+ */
+internal class PendingVoiceCaptionExport {
+    private var text: String? = null
+
+    fun begin(content: String): Boolean {
+        if (content.isBlank() || text != null) return false
+        text = content
+        return true
+    }
+
+    fun take(): String? = text.also { text = null }
+
+    fun cancel() {
+        text = null
+    }
+}
+
 @Composable
 internal fun VoiceLiveCaptionsMixerHostSection(
     host: ViewerHost,
@@ -134,11 +157,14 @@ internal fun VoiceLiveCaptionsMixerHostSection(
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val clearedNotice = stringResource(R.string.social_voice_captions_cleared)
     val undoLabel = stringResource(R.string.shell_undo_action)
+    val pendingExport = remember { PendingVoiceCaptionExport() }
     val saveTranscriptLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        if (uri != null) {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+        val content = pendingExport.take()
+        if (uri != null && content == null) {
+            captionFeedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+        } else if (uri != null && content != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -175,11 +201,15 @@ internal fun VoiceLiveCaptionsMixerHostSection(
             }
         },
         onSaveTranscript = {
-            val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
-                captionFeedback = VoiceCaptionFeedback(
-                    message = ctx.getString(R.string.picker_file_unavailable),
-                    isError = true,
-                )
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (pendingExport.begin(content)) {
+                val _ = saveTranscriptLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                    pendingExport.cancel()
+                    captionFeedback = VoiceCaptionFeedback(
+                        message = ctx.getString(R.string.picker_file_unavailable),
+                        isError = true,
+                    )
+                }
             }
         },
         onClearTranscript = {
@@ -192,8 +222,9 @@ internal fun VoiceLiveCaptionsMixerHostSection(
                         message = clearedNotice,
                         undoLabel = undoLabel,
                     ) {
-                        host.voiceLiveCaptions.restoreTranscript(snapshot)
-                        captionFeedback = null
+                        if (host.voiceLiveCaptions.restoreTranscript(snapshot)) {
+                            captionFeedback = null
+                        }
                     }
                 }
             }
@@ -244,6 +275,35 @@ internal fun VoiceLiveCaptionsMixerSection(
             onCheckedChange = onToggleEnabled,
             modifier = Modifier.testTag("voice_live_captions_switch"),
         )
+        val captionError = state.error
+        if (captionError != null) {
+            // Mirror c1192 (Apple s2133 parity): voice-mixer
+            // live-captions error -> ThemedInline WARNING with
+            // assertive override, incumbent bodySmall explicit,
+            // voice_mixer_live_captions_error tag, no bottom
+            // action. Settings-button sibling is Android
+            // catch-up (new string + app-settings intent).
+            val errorRes = when (captionError) {
+                VoiceCaptionError.LANGUAGE_UNAVAILABLE ->
+                    R.string.social_voice_captions_error_language_unavailable
+
+                VoiceCaptionError.RECOGNIZER_BUSY ->
+                    R.string.social_voice_captions_error_recognizer_busy
+
+                VoiceCaptionError.AUDIO_INTERRUPTED ->
+                    R.string.social_voice_captions_error_audio_interrupted
+
+                VoiceCaptionError.UNAVAILABLE ->
+                    R.string.social_voice_captions_error_unavailable
+            }
+            ThemedInlineStatusBanner(
+                message = stringResource(errorRes),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_mixer_live_captions_error"),
+            )
+        }
         if (state.enabled) {
             VoiceCaptionLayoutModeChips(
                 layoutMode = state.layoutMode,
@@ -308,16 +368,23 @@ internal fun VoiceLiveCaptionsMixerSection(
         }
         val activeFeedback = feedback?.takeIf { it.message.isNotBlank() }
         if (activeFeedback != null) {
-            val feedbackModifier = if (activeFeedback.isError) {
-                Modifier.linkpointAssertiveAlert()
-            } else {
-                Modifier.linkpointPoliteStatus()
-            }
-            Text(
-                text = activeFeedback.message,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (activeFeedback.isError) cs.error else cs.primary,
-                modifier = feedbackModifier.testTag("voice_mixer_captions_feedback"),
+            // Mirror c1195 (Apple s2134 parity): captions feedback ->
+            // ThemedInline NEUTRAL polite / ERROR assertive, incumbent
+            // labelSmall + voice_mixer_captions_feedback tag kept.
+            ThemedInlineStatusBanner(
+                message = activeFeedback.message,
+                tone = if (activeFeedback.isError) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = if (activeFeedback.isError) {
+                    LiveRegionMode.Assertive
+                } else {
+                    LiveRegionMode.Polite
+                },
+                modifier = Modifier.testTag("voice_mixer_captions_feedback"),
             )
         }
     }
@@ -484,20 +551,37 @@ private fun VoiceCaptionModelDownloadBanner(
                 color = cs.onSurface,
             )
             if (prompt.isLowStorage) {
-                Text(
-                    text = stringResource(R.string.social_voice_captions_model_download_low_storage),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointAssertiveAlert()
-                        .testTag("voice_captions_model_download_low_storage"),
+                // Mirror c1201: low-storage download note ->
+                // ThemedInline ERROR assertive, incumbent bodySmall
+                // explicit, existing string/tag kept, no bottom
+                // action (dismiss chip remains sibling; confirm
+                // stays hidden while low on storage).
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.social_voice_captions_model_download_low_storage,
+                    ),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag(
+                        "voice_captions_model_download_low_storage",
+                    ),
                 )
             } else if (prompt.wifiOnlyEnabled && prompt.isMeteredConnection) {
-                Text(
-                    text = stringResource(R.string.social_voice_captions_model_download_metered),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("voice_captions_model_download_metered"),
+                // Mirror c1200: metered-connection download note ->
+                // ThemedInline WARNING assertive, incumbent bodySmall
+                // explicit, existing string/tag kept, no bottom
+                // action (confirm/dismiss chips remain siblings).
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.social_voice_captions_model_download_metered,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag(
+                        "voice_captions_model_download_metered",
+                    ),
                 )
             }
             ThemedFlowActionRow(
@@ -605,12 +689,15 @@ fun VoiceLiveCaptionOverlay(
     val savedNotice = stringResource(R.string.social_voice_captions_saved)
     val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
     val pickerUnavailableNotice = stringResource(R.string.picker_file_unavailable)
+    val pendingExport = remember { PendingVoiceCaptionExport() }
 
     val saveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        if (uri != null) {
-            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+        val content = pendingExport.take()
+        if (uri != null && content == null) {
+            feedback = VoiceCaptionFeedback(saveFailedNotice, isError = true)
+        } else if (uri != null && content != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     SafDocumentWriter.writeText(
@@ -644,8 +731,10 @@ fun VoiceLiveCaptionOverlay(
             }
         },
         onSaveTranscript = {
-            if (captionState.hasTranscript) {
+            val content = captionState.formatTranscript(locale = AppLocaleController.resolveEffectiveLocale(ctx))
+            if (pendingExport.begin(content)) {
                 val _ = saveLauncher.safeLaunch("linkpoint-voice-transcript.txt") {
+                    pendingExport.cancel()
                     feedback = VoiceCaptionFeedback(pickerUnavailableNotice, isError = true)
                 }
             }

@@ -768,6 +768,7 @@
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
+    <string name="offline_outbox_sync_error_im_rlva">このインスタントメッセージは現在 RLVa により制限されています。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">この衣装フォルダは無効になっています。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">この予約メッセージの宛先が無効です。</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">持ち物を読み込み中です。少し待ってから再試行してください。</string>

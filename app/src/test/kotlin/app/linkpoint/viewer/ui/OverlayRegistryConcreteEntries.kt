@@ -29,6 +29,9 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
@@ -76,6 +79,7 @@ import app.linkpoint.viewer.PreTeleportRequest
 import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxPayload
@@ -2994,6 +2998,142 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     worldInput = host.worldInput,
                     onDismiss = {},
                     onSave = {},
+                )
+            },
+        ),
+        // 130. AreaSearchFilterSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "area_search_filter_sheet",
+            displayName = "Area Search Filter Sheet",
+            relativeFilePath = "AreaSearchFilterSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "area_search_filter_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                AreaSearchFilterSheet(
+                    host = host,
+                    initialDraft = AreaSearchFilterDraft(),
+                    includeObjects = true,
+                    includeAvatars = true,
+                    onlyHoverText = false,
+                    onlyLights = false,
+                    freezeOrder = false,
+                    selectedRange = AreaSearchRange.REGION,
+                    onToggleIncludeObjects = {},
+                    onToggleIncludeAvatars = {},
+                    onToggleOnlyHoverText = {},
+                    onToggleOnlyLights = {},
+                    onToggleFreezeOrder = {},
+                    onSelectRange = {},
+                    onApply = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 131. ClearHistorySheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "clear_history_sheet",
+            displayName = "Clear History Sheet",
+            relativeFilePath = "ClearHistorySheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = CLEAR_HISTORY_SHEET_TAG,
+            rendersAsDialog = true,
+            content = { host ->
+                ClearHistorySheet(
+                    host = host,
+                    onDismissRequest = {},
+                    onCleared = {},
+                )
+            },
+        ),
+        // 132. CombatSettingsDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_settings_dialog",
+            displayName = "Combat Settings Dialog",
+            relativeFilePath = "CombatSettingsDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "combat_settings_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                CombatSettingsDialog(
+                    host = host,
+                    isConnected = true,
+                    canManageEstate = true,
+                    onDismiss = {},
+                    onStatus = {},
+                )
+            },
+        ),
+        // 133. CombatStatusSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "combat_status_sheet",
+            displayName = "Combat Status Sheet",
+            relativeFilePath = "CombatStatusSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "combat_status_sheet",
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
+            content = { host ->
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    title = "Combat Status",
+                    sheetState = sheetState,
+                    onClose = {},
+                    closeTestTag = "combat_status_close_button",
+                    scrollableBody = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("combat_status_sheet_host"),
+                ) {
+                    CombatStatusSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            },
+        ),
+        // 134. HudToolbarToyboxSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "hud_toolbar_toybox_sheet",
+            displayName = "HUD Toolbar Toybox Sheet",
+            relativeFilePath = "HudToolbarToyboxSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "hud_toolbar_toybox_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                HudToolbarToyboxSheet(
+                    host = host,
+                    initialEdge = HudToolbarDockEdge.BOTTOM,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 135. RoutineNfcWriteDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "routine_nfc_write_dialog",
+            displayName = "Routine NFC Write Dialog",
+            relativeFilePath = "RoutineNfcWriteDialog.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                RoutineNfcWriteDialog(
+                    routine = QuickRoutine(
+                        id = "photo-session",
+                        name = "Photo Session",
+                        summary = "Switch to photo lighting and hide HUDs.",
+                        icon = QuickRoutineIcon.PHOTO_CAMERA,
+                        steps = listOf(
+                            QuickRoutineStep(
+                                label = "Set midday lighting",
+                                toolName = "set_environment_preset",
+                            ),
+                        ),
+                    ),
+                    statusMessage = null,
+                    statusIsError = false,
+                    onWriteFeedback = { _, _, _ -> },
+                    onDismiss = {},
                 )
             },
         ),

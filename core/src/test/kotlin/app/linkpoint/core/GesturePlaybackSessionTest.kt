@@ -24,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -1482,10 +1483,11 @@ class GesturePlaybackSessionTest {
                         "retrigger-complete" in sim.chatSeen
                 }
                 secondJob!!.join()
-                withTimeout(2_000L) {
-                    while (session.gesturePlaybackJobs.containsKey(gesture.itemId)) {
-                        delay(5L)
-                    }
+                sim.awaitCondition(
+                    timeoutMs = 2_000L,
+                    what = "replacement playback job deregistered",
+                ) {
+                    !session.gesturePlaybackJobs.containsKey(gesture.itemId)
                 }
                 assertEquals(
                     "Only the replacement run should emit the post-wait chat",
@@ -1620,13 +1622,15 @@ class GesturePlaybackSessionTest {
                         startCapabilities = false,
                     )
 
-                    withTimeout(2_000L) {
-                        while (
-                            (teleportAnim to false) !in decodeAgentAnimations(sim1) &&
-                            (teleportAnim to false) !in decodeAgentAnimations(sim2)
-                        ) {
-                            delay(10L)
-                        }
+                    // Wake on activity from BOTH simulators: the stop packet
+                    // can land on sim2, and awaiting sim1 alone would never
+                    // re-evaluate the predicate after it arrives there.
+                    merge(sim1.activityVersion, sim2.activityVersion).awaitFirst(
+                        timeoutMs = 2_000L,
+                        what = "teleport stop animation on either simulator",
+                    ) {
+                        (teleportAnim to false) in decodeAgentAnimations(sim1) ||
+                            (teleportAnim to false) in decodeAgentAnimations(sim2)
                     }
                     assertTrue(
                         "gesturePlaybackJobs must be empty after teleport",

@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +62,13 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedBorder
 
 internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
+/**
+ * Maximum width in [Dp] enforced by [ShellTopBarFrame] when clamped to the leading pane in `BOOK`
+ * foldable posture, or `null` when unclamped. Header action bars read this so action buttons fold
+ * into overflow according to the clamped bar width rather than the full dual-pane window width.
+ */
+internal val LocalShellTopBarMaxWidthDp = compositionLocalOf<Dp?> { null }
 
 /**
  * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
@@ -346,93 +355,121 @@ internal fun ShellTopBarFrame(
     shadowElevation: Dp = 0.dp,
     glassAlpha: Float = 0.82f,
     cornerRadius: Dp? = null,
+    clampToBookLeadingPane: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!applySurfaceTreatment) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
-        ) {
-            ErrorRecoveryBanner(host)
-            if (contentModifier === Modifier) {
-                content()
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(contentModifier),
-                    content = content,
-                )
-            }
-        }
-        return
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
+        rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    } else {
+        null
     }
-    val cs = MaterialTheme.colorScheme
-    val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
-    val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
-    if (bannerOutsideSurface) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
-        ) {
-            ErrorRecoveryBanner(host)
-            DecoratedChromeSurface(
-                color = fallbackColor,
-                contentColor = resolvedContentColor,
-                shape = shape,
-                border = border,
-                tonalElevation = tonalElevation,
-                shadowElevation = shadowElevation,
-                applySurfaceTreatment = true,
-                glassAlpha = glassAlpha,
-                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
-                modifier = Modifier
+    val bookClampModifier = if (bookLeadingPaneWidthDp != null) {
+        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+    } else {
+        Modifier
+    }
+    val topBarContent: @Composable () -> Unit = {
+        if (!applySurfaceTreatment) {
+            Column(
+                modifier = bookClampModifier
+                    .then(modifier)
                     .fillMaxWidth()
-                    .then(containerModifier),
+                    .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(contentModifier),
-                    content = content,
-                )
+                ErrorRecoveryBanner(host)
+                if (contentModifier === Modifier) {
+                    content()
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(contentModifier),
+                        content = content,
+                    )
+                }
             }
-        }
-        return
-    }
-    DecoratedChromeSurface(
-        color = fallbackColor,
-        contentColor = resolvedContentColor,
-        shape = shape,
-        border = border,
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        applySurfaceTreatment = true,
-        glassAlpha = glassAlpha,
-        cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(containerModifier),
-    ) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
-        ) {
-            ErrorRecoveryBanner(host)
-            if (contentModifier === Modifier) {
-                content()
+        } else {
+            val cs = MaterialTheme.colorScheme
+            val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
+            val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+            if (bannerOutsideSurface) {
+                Column(
+                    modifier = bookClampModifier
+                        .then(modifier)
+                        .fillMaxWidth()
+                        .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+                ) {
+                    ErrorRecoveryBanner(host)
+                    DecoratedChromeSurface(
+                        color = fallbackColor,
+                        contentColor = resolvedContentColor,
+                        shape = shape,
+                        border = border,
+                        tonalElevation = tonalElevation,
+                        shadowElevation = shadowElevation,
+                        applySurfaceTreatment = true,
+                        glassAlpha = glassAlpha,
+                        cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(containerModifier),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(contentModifier),
+                            content = content,
+                        )
+                    }
+                }
             } else {
-                Column(
-                    modifier = Modifier
+                DecoratedChromeSurface(
+                    color = fallbackColor,
+                    contentColor = resolvedContentColor,
+                    shape = shape,
+                    border = border,
+                    tonalElevation = tonalElevation,
+                    shadowElevation = shadowElevation,
+                    applySurfaceTreatment = true,
+                    glassAlpha = glassAlpha,
+                    cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                    modifier = bookClampModifier
                         .fillMaxWidth()
-                        .then(contentModifier),
-                    content = content,
-                )
+                        .then(containerModifier),
+                ) {
+                    Column(
+                        modifier = modifier
+                            .fillMaxWidth()
+                            .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+                    ) {
+                        ErrorRecoveryBanner(host)
+                        if (contentModifier === Modifier) {
+                            content()
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(contentModifier),
+                                content = content,
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+    if (bookLeadingPaneWidthDp != null) {
+        CompositionLocalProvider(LocalShellTopBarMaxWidthDp provides bookLeadingPaneWidthDp) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopStart,
+            ) {
+                topBarContent()
+            }
+        }
+    } else {
+        topBarContent()
     }
 }
 
