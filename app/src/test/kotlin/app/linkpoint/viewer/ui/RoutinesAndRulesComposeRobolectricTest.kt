@@ -1,8 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -11,6 +17,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -24,6 +31,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
@@ -56,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -63,6 +72,22 @@ class RoutinesAndRulesComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun routinesStudioFormWidthCapsWideFormsAndPreservesSingleColumnWidth() {
+        composeRule.setContent {
+            Column(Modifier.width(640.dp)) {
+                Box(Modifier.routinesStudioFormWidth(640.dp, twoColumn = true).height(48.dp).testTag("wide_form"))
+                Box(Modifier.routinesStudioFormWidth(640.dp, twoColumn = false).height(48.dp).testTag("single_form"))
+                Box(Modifier.routinesStudioFormWidth(Dp.Unspecified, twoColumn = false).height(48.dp).testTag("uncapped_form"))
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("wide_form").assertWidthIsEqualTo(480.dp)
+        val _ = composeRule.onNodeWithTag("single_form").assertWidthIsEqualTo(640.dp)
+        val _ = composeRule.onNodeWithTag("uncapped_form").assertWidthIsEqualTo(640.dp)
+    }
 
     @Test
     fun autoRulesTabRendersDefaultRulesAndTogglesRuleState() {

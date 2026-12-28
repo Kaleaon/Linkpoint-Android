@@ -19,9 +19,6 @@ import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.TrustedGridDomains
 import app.linkpoint.core.net.UrlConnectionHttp
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -185,7 +182,7 @@ class EndpointPolicyAndTransportSecurityTest {
             start()
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // 1. Default UrlConnectionHttp blocks direct GET, 302 redirect, and WebDAV MOVE/PATCH to 127.0.0.1
             val defaultHttp = UrlConnectionHttp()
@@ -574,7 +571,7 @@ class EndpointPolicyAndTransportSecurityTest {
         }
 
         // Plain-UDP Circuit must reject private proxy IPs even when the remote hostname is a trusted grid host.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             assertThrows(EndpointBlockedException::class.java) {
                 Circuit.to(scope, "sim1234.agni.lindenlab.com", 13000, endpointPolicy = policy)

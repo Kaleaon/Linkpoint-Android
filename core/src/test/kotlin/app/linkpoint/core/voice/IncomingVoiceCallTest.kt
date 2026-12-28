@@ -1,6 +1,7 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
@@ -181,7 +182,7 @@ class IncomingVoiceCallTest {
 
     @Test
     fun `incoming call times out and dismisses ringing state automatically`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val controller = VoiceController(
                 http = fakeVoiceHttp(),

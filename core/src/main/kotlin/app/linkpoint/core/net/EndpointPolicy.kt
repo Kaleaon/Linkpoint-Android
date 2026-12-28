@@ -74,12 +74,19 @@ class EndpointPolicy private constructor(
      * CGNAT / ULA proxy addresses (excluding emulator host loopback `10.0.2.2`) are permitted for
      * Linden Lab grid hostnames because TLS hostname verification still authenticates the peer.
      * Plain-UDP and cleartext HTTP callers must leave [allowTrustedGridPrivateProxy] as `false`.
+     *
+     * When [isConfiguredProxyHop] is true, the peer address is an explicitly user-configured HTTP
+     * or SOCKS5 proxy hop (which may live on loopback or LAN, such as `127.0.0.1` or `192.168.x.x`),
+     * so the proxy hop itself is permitted while target URLs and hostnames remain validated by this
+     * policy.
      */
     fun validateAddress(
         address: InetAddress,
         context: String = address.hostAddress.orEmpty(),
         allowTrustedGridPrivateProxy: Boolean = false,
+        isConfiguredProxyHop: Boolean = false,
     ) {
+        if (isConfiguredProxyHop) return
         if (isAllowed(address)) return
         if (allowTrustedGridPrivateProxy && !allowInsecureTls && isTrustedGridProxyAddress(address, context)) return
         throw EndpointBlockedException(

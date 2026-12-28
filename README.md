@@ -2,15 +2,16 @@
 
 The new version of Linkpoint — a native Android viewer for Second Life and
 OpenSimulator. This repository is the new version's home (created
-2026-11-25); the code trunk is the `android-kotlin/` project imported from
-`Kaleaon/React-Linkpoint` (see `docs/PROVENANCE.md` for exactly what came
-from where).
+2026-11-25); the code trunk lives at the repository root as a multi-module
+Gradle project, imported from `Kaleaon/React-Linkpoint` (see
+`docs/PROVENANCE.md` for exactly what came from where).
 
 [![Latest release](https://img.shields.io/github/v/release/Kaleaon/Linkpoint-Android?label=latest%20release)](https://github.com/Kaleaon/Linkpoint-Android/releases/latest)
 
 [Download the latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) · [All releases](https://github.com/Kaleaon/Linkpoint-Android/releases)
 
-**Requires Android 10 (API 29) or newer** (minSdk 29).
+**Requires Android 10 (API 29) or newer** (minSdk 29). Older devices are
+served by the sibling `Kaleaon/Linkpoint-Flip` client instead.
 
 ## Stack
 
@@ -18,22 +19,27 @@ from where).
   dependencies
 - **Jetpack Compose** — UI, driven entirely by design-system tokens
 - **Filament** — renderer (SL PBR is glTF metallic-roughness, Filament's
-  native model); `.mat` sources in `materials/`, compiled `.filamat` in
-  `app/src/main/assets`
-- **OpenXR** — the only VR path (no Cardboard/GVR); XR-shaped view
-  management from v1, the OpenXR spike is the first post-v1 milestone
+  native model); `.mat` sources in `materials/`, compiled to `.filamat`
+  at build time with the pinned `matc`
 - **WebRTC** — voice, via the `ProvisionVoiceAccountRequest` /
-  `VoiceSignalingRequest` caps (no Vivox)
+  `VoiceSignalingRequest` caps (no Vivox); grids/regions without a voice
+  server configured simply have no voice
+- **Wear OS** — a companion module (`wear/`, with `wear-contract/`)
+- **Firebase** — Auth and Firestore backend services (see
+  `docs/FIREBASE.md`)
 - **64-bit** throughout; no project C++ — modern viewer features are
   implemented fresh in Kotlin from the official viewer / Firestorm /
   Alchemy / Kokua as specs
 
-Filament version note: this tree pins Filament 1.81.0 (upgraded from 1.53.4;
-all 13 `.filamat` assets recompiled with the 1.81.0 `matc`). Its matc and
-runtime must match, because materials are shared with the web renderer —
-the web renderer still pins 1.53.4, so the shared `sky`/`water`/`terrain`
-materials must be rebuilt there with the 1.81.0 matc (or the web runtime
-upgraded) before the two trees share material sources again.
+VR lives in the sibling viewers (`Kaleaon/linkpoint-quest` for Meta Quest,
+`Kaleaon/linkpoint-oculus` for Oculus Rift), both OpenXR over the shared
+`Kaleaon/linkpoint-base` core; this app is the flat Android viewer.
+
+Filament version note: the pinned version lives in
+`gradle/libs.versions.toml` (currently 1.82.0). The `matc` compiler and
+the runtime must match, so a Filament upgrade also means updating
+`tools/ci/filament_matc.sha256` and recompiling the material sources —
+the build does this via its `compileFilamentMaterials` task.
 
 ## Get the app
 
@@ -43,12 +49,13 @@ release `main` automatically whenever non-docs changes land since the latest
 release. The newest installable APK is always on the
 [latest release](https://github.com/Kaleaon/Linkpoint-Android/releases/latest) —
 download `Linkpoint-<version>.apk` and open it on your device (Android
-8.0 / Oreo or newer); builds install over each other. See `docs/AUTO-PUBLISH.md` for how it works.
+10 or newer); builds install over each other. See `docs/AUTO-PUBLISH.md` for how it works.
+`main` moves fast and is usually ahead of the latest release; the release
+badge above always points at the newest published build.
 The app also checks GitHub for a newer release at launch (at most once
 every six hours) and offers an in-app update — download with size/SHA-256
 verification, then a hand-off to the system installer — and Settings has
-a manual "Check for updates". The in-app install step has not yet been
-exercised on a physical device.
+a manual "Check for updates".
 
 ## Design authority
 
@@ -63,7 +70,7 @@ Joe's calls.
 - Verified end-to-end against **real OpenSim 0.9.3**: login (incl. MFA),
   teleports, region crossing, chat/IM, inventory, sounds, and a
   15,000-object OAR stress run; the JPEG2000 decoder is bit-exact against
-  OpenJPEG. **214 core tests.**
+  OpenJPEG. The unit and instrumentation suites run in CI on every change.
 - **Running against Second Life** (first live-grid login Nov 28, 2026) and
   **on physical devices**: the published APKs are in the hands of several
   testers, who report the app — the Filament 3D view included — works well.
@@ -88,17 +95,30 @@ are connected.
 ## Layout
 
 ```
-core/       pure JVM library: protocol, decoders, geometry, session state, local-grid server
-app/        Android app: Compose UI, Filament renderer, foreground services, local-grid controls
-mockgrid/   JVM fake grid used only by protocol tests; not bundled in the app
-materials/  Filament material sources (.mat)
-tools/      CI guardrails, slim import-build/tests-only branch exporter, OpenSim harness, J2K fixture generator
-docs/       provenance, the new-version design, slim import-build guide, the imported README
+core/            pure JVM library: protocol, decoders, geometry, session state, local-grid server
+app/             Android app: Compose UI, Filament renderer, foreground services, local-grid controls
+viewer-host/     viewer session/host layer shared by the app surfaces
+viewer-contracts/  contracts between the host layer and the UI
+viewer-data/     viewer data models and persistence
+viewer-theme/    Ktheme design tokens as code
+viewer-ui-state/ UI state models
+world/           world/region model
+media-audio/     media and audio playback
+wear/            Wear OS companion app
+wear-contract/   phone/watch contract shared by app and wear
+macrobenchmark/  macrobenchmarks (not bundled in the app)
+mockgrid/        JVM fake grid used only by protocol tests; not bundled in the app
+materials/       Filament material sources (.mat)
+test-vectors/    shared test vectors
+build-logic/     Gradle convention plugins and build tasks
+tools/           CI guardrails, slim import-build/tests-only branch exporter, OpenSim harness, J2K fixture generator
+docs/            provenance, the new-version design, Firebase, slim import-build guide, the imported README
 ```
 
-For external workspace importers with a 1,000-file limit, see
-`docs/IMPORT-BUILD.md` for the automated `import-build` (< 1,000 files) and
-`tests-only` companion branches.
+For external workspace importers or lean app-only builds, see
+`docs/IMPORT-BUILD.md` for the automated `import-build` (slim production-only
+companion branch with no enforced file-count ceiling) and `tests-only`
+companion branches.
 
 The README that shipped with the imported tree is preserved verbatim at
 `docs/android-kotlin-README.md` — it is the detailed build/test/status
@@ -106,12 +126,26 @@ reference (paths inside it refer to the old `android-kotlin/` location).
 
 ## Sibling projects
 
+Each Linkpoint model gets its own repository:
+
+- `Kaleaon/linkpoint-base` — shared Kotlin Multiplatform protocol core the
+  native shells build on
 - `Kaleaon/linkpoint-design` — design authority (layout packs, Kthemes)
 - `Kaleaon/React-Linkpoint` — the React/TypeScript web companion and the
   origin of this repo's trunk
-- `Kaleaon/Linkpoint-Apple` — Linkpoint for Apple platforms (founding repo)
-- `Kaleaon/Linkpoint` — the earlier umbrella repo (Rust/Tauri overhaul,
-  archived direction; its boundary patterns were adopted, its core was not)
+- `Kaleaon/Linkpoint-Apple` — Linkpoint for Apple platforms (iOS + macOS
+  first, visionOS in view); `Kaleaon/linkpoint-mac` is the macOS shell
+- `Kaleaon/linkpoint-pc` — Linkpoint Viewer for Windows
+- `Kaleaon/linkpoint-linux` — Linkpoint Viewer for Linux
+- `Kaleaon/linkpoint-quest` — Linkpoint Viewer for Meta Quest (OpenXR,
+  eye tracking for avatars)
+- `Kaleaon/linkpoint-oculus` — Linkpoint Viewer for Oculus Rift (PC VR,
+  OpenXR)
+- `Kaleaon/Linkpoint-Flip` — lightweight client for Android flip phones
+  (Android 8+): chat, groups, voice, nearby-object sit lookup, no full 3D
+- `Kaleaon/Linkpoint-worlds` — world explorer, compatible with Linkpoint
+- `Kaleaon/Linkpoint` — the earlier umbrella repo; its boundary patterns
+  were adopted, its core was not
 
 ## Licence
 

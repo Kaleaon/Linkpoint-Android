@@ -4,12 +4,12 @@ import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -160,11 +160,16 @@ class GridWebViewStorageRobolectricTest {
 
             // Switch to OSGrid on IO -> multi-profile mode keeps existing profiles intact.
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+            val switchScope = liveIoTestScope()
+            try {
+                val _ = switchScope.launch {
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = switchDone.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            } finally {
+                switchScope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { switchDone.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             assertTrue(backend.deletedProfiles.isEmpty())
 
@@ -268,17 +273,22 @@ class GridWebViewStorageRobolectricTest {
         try {
             // Populate an inactive grid's cache (aditi) and switch active grid to osgrid.
             val aditiMarkerDeferred = CompletableDeferred<File>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                // Acquire purgeLock so any startup sweep that saw autoPurgeEnabled=true has exited.
-                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
-                host.switchActiveGridCache(Grid.ADITI)
-                val marker = File(host.caches.rootDirectory(), "fallback-marker.bin")
-                val _ = marker.parentFile?.mkdirs()
-                marker.writeBytes(ByteArray(64) { 1 })
-                host.switchActiveGridCache(Grid.OSGRID)
-                aditiMarkerDeferred.complete(marker)
+            val seedScope = liveIoTestScope()
+            val aditiMarker = try {
+                val _ = seedScope.launch {
+                    // Acquire purgeLock so any startup sweep that saw autoPurgeEnabled=true has exited.
+                    val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
+                    host.switchActiveGridCache(Grid.ADITI)
+                    val marker = File(host.caches.rootDirectory(), "fallback-marker.bin")
+                    val _ = marker.parentFile?.mkdirs()
+                    marker.writeBytes(ByteArray(64) { 1 })
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = aditiMarkerDeferred.complete(marker)
+                }
+                runBlocking { withTimeout(10_000L) { aditiMarkerDeferred.await() } }
+            } finally {
+                seedScope.cancel()
             }
-            val aditiMarker = runBlocking { withTimeout(10_000L) { aditiMarkerDeferred.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             // Await the settled overview so a concurrent startup/switch background sweep
             // cannot transiently overwrite cacheOverview with a pre-switch snapshot.
@@ -364,16 +374,21 @@ class GridWebViewStorageRobolectricTest {
 
             // Populate inactive custom grid cache and switch active grid to osgrid.
             val inactiveMarkerDeferred = CompletableDeferred<File>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
-                host.switchActiveGridCache(inactiveCustomGrid)
-                val marker = File(host.caches.rootDirectory(), "custom-inactive-marker.bin")
-                val _ = marker.parentFile?.mkdirs()
-                marker.writeBytes(ByteArray(96) { 2 })
-                host.switchActiveGridCache(Grid.OSGRID)
-                inactiveMarkerDeferred.complete(marker)
+            val inactiveSeedScope = liveIoTestScope()
+            val inactiveMarker = try {
+                val _ = inactiveSeedScope.launch {
+                    val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
+                    host.switchActiveGridCache(inactiveCustomGrid)
+                    val marker = File(host.caches.rootDirectory(), "custom-inactive-marker.bin")
+                    val _ = marker.parentFile?.mkdirs()
+                    marker.writeBytes(ByteArray(96) { 2 })
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = inactiveMarkerDeferred.complete(marker)
+                }
+                runBlocking { withTimeout(10_000L) { inactiveMarkerDeferred.await() } }
+            } finally {
+                inactiveSeedScope.cancel()
             }
-            val inactiveMarker = runBlocking { withTimeout(10_000L) { inactiveMarkerDeferred.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
 
             // Seed real on-disk WebView bytes and a distinct stale cached snapshot value so we can
@@ -413,11 +428,16 @@ class GridWebViewStorageRobolectricTest {
             // and delete the active custom grid: switching back to AGNI purges default storage once
             // without a duplicate wipe from deleteGridStorage, and cacheOverview refreshes WebView bytes.
             val activeSwitchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(activeCustomGrid)
-                activeSwitchDone.complete(Unit)
+            val activeSwitchScope = liveIoTestScope()
+            try {
+                val _ = activeSwitchScope.launch {
+                    host.switchActiveGridCache(activeCustomGrid)
+                    val _ = activeSwitchDone.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { activeSwitchDone.await() } }
+            } finally {
+                activeSwitchScope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { activeSwitchDone.await() } }
             assertEquals(activeKey, host.caches.activeGridKey())
 
             val _ = webViewSampleFile.delete()
@@ -652,7 +672,7 @@ class GridWebViewStorageRobolectricTest {
                     ),
                 ),
             )
-            val preOverview = host.caches.overview()
+            var preOverview = host.caches.overview()
             assertEquals(4096L + 2048L, preOverview.activeGridBytesUsed)
             assertEquals(preOverview.allGridsBytesUsed, preOverview.gridEntries.sumOf { it.bytesUsed })
             assertTrue(
@@ -663,16 +683,60 @@ class GridWebViewStorageRobolectricTest {
 
             // Shared app_webview/ overhead must stay in sharedExternalContributorBytes and
             // sharedPreservedExternalBytes while being excluded from clearAllReclaimableBytes.
-            host.webViewStorage.setCachedStorageSnapshotForTest(
-                WebViewStorageSnapshot(
-                    sharedBytes = 512L + 4096L,
-                    perGridBytes = mapOf(
-                        activeKey to 2048L,
-                        inactiveKey to 4096L,
+            //
+            // Isolation: host.caches reads ~25 live file-backed external contributors
+            // (bug reports, chat logs, studio stores, ...) from the real app dirs on every
+            // overview(), and the contributor list is a private constructor val, so it
+            // cannot be reset/seeded from this test. A background write between the two
+            // snapshots (CI: +920 bytes from a non-WebView contributor) breaks the exact
+            // delta assertions below even though WebView accounting is exact. Re-take the
+            // snapshot pair until every non-WebView contributor, bucket, and grid entry
+            // is identical across the pair; the delta assertions then run unchanged on a
+            // quiescent pair. Delta-accounting around other contributors would instead
+            // be tautological (sharedExternalBytesUsed is defined as their sum).
+            fun nonWebViewContributors(contributors: Map<String, Long>): Map<String, Long> = contributors - AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES
+            var increasedSharedOverview = preOverview
+            var stablePair = false
+            var pairAttempt = 0
+            while (!stablePair && pairAttempt < 20) {
+                pairAttempt++
+                host.webViewStorage.setCachedStorageSnapshotForTest(
+                    WebViewStorageSnapshot(
+                        sharedBytes = 512L + 4096L,
+                        perGridBytes = mapOf(
+                            activeKey to 2048L,
+                            inactiveKey to 4096L,
+                        ),
                     ),
-                ),
+                )
+                increasedSharedOverview = host.caches.overview()
+                stablePair =
+                    nonWebViewContributors(preOverview.sharedExternalContributorBytes) ==
+                    nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes) &&
+                    nonWebViewContributors(preOverview.externalContributorBytes) ==
+                    nonWebViewContributors(increasedSharedOverview.externalContributorBytes) &&
+                    preOverview.buckets.map { it.bytesUsed } ==
+                    increasedSharedOverview.buckets.map { it.bytesUsed } &&
+                    preOverview.gridEntries == increasedSharedOverview.gridEntries
+                if (!stablePair) {
+                    host.webViewStorage.setCachedStorageSnapshotForTest(
+                        WebViewStorageSnapshot(
+                            sharedBytes = 512L,
+                            perGridBytes = mapOf(
+                                activeKey to 2048L,
+                                inactiveKey to 4096L,
+                            ),
+                        ),
+                    )
+                    preOverview = host.caches.overview()
+                }
+            }
+            assertTrue(
+                "Non-WebView contributors must be stable across the snapshot pair: " +
+                    "pre=${nonWebViewContributors(preOverview.sharedExternalContributorBytes)} " +
+                    "increased=${nonWebViewContributors(increasedSharedOverview.sharedExternalContributorBytes)}",
+                stablePair,
             )
-            val increasedSharedOverview = host.caches.overview()
             assertEquals(
                 512L + 4096L,
                 increasedSharedOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES],
@@ -746,7 +810,7 @@ class GridWebViewStorageRobolectricTest {
         val uiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
         val sharedMediaSrc = readRepoFile("$uiRootRelPath/SharedMediaSheet.kt")
         val splashSrc = readRepoFile("$uiRootRelPath/GridSplashPanel.kt")
-        val placesSrc = readRepoFile("$uiRootRelPath/PlacesDrawer.kt")
+        val placesSrc = readRepoFile("$uiRootRelPath/DestinationsGuidePane.kt")
 
         val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
         val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
@@ -768,7 +832,7 @@ class GridWebViewStorageRobolectricTest {
 
         val expectedWebViewCallSiteFiles = setOf(
             "GridSplashPanel.kt",
-            "PlacesDrawer.kt",
+            "DestinationsGuidePane.kt",
             "SharedMediaSheet.kt",
         )
         val uiDir = locateRepoDir(uiRootRelPath)

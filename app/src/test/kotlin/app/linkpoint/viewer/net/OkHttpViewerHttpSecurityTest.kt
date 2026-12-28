@@ -2,6 +2,7 @@ package app.linkpoint.viewer.net
 
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.TrustedGridDomains
@@ -12,7 +13,6 @@ import app.linkpoint.viewer.ui.shouldBlockSplashSubresource
 import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionSpec
@@ -825,7 +825,7 @@ class OkHttpViewerHttpSecurityTest {
         val lookupCount = AtomicInteger(0)
 
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val acceptJob = launch(Dispatchers.IO) {
+            val acceptJob = launch(liveIoTestDispatcher()) {
                 try {
                     while (true) {
                         listener.accept().use { sock ->

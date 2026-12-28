@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -11,19 +12,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class LslScriptEditorLogicTest {
 
-    private fun readEditorSource(): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt"),
-        )
-        return candidates.firstOrNull { it.isFile }?.readText()
-            ?: error("Could not locate LslScriptEditorDialog.kt from ${File(".").absolutePath}")
-    }
+    private fun readEditorSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
     @Test
     fun canSaveBlocksWhileLoadingSavingOrLoadErrorPresent() {
@@ -38,6 +31,9 @@ class LslScriptEditorLogicTest {
     fun isDirtyRequiresLoadedSourceWithoutLoadErrorAndTracksEdits() {
         val initial = "default { state_entry() { llSay(0, \"Hi\"); } }"
         val edited = "default { state_entry() { llSay(0, \"Updated\"); } }"
+        val sameLengthEdited = "default { state_entry() { llSay(0, \"Yo\"); } }"
+        val initialFingerprint = LslScriptEditorLogic.sourceFingerprint(initial)
+        val editedFingerprint = LslScriptEditorLogic.sourceFingerprint(edited)
 
         // Not loaded yet
         assertFalse(
@@ -45,7 +41,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = false,
                 loadError = null,
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
         // Load failed
@@ -54,7 +50,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = "download failed",
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
         // Loaded and unchanged
@@ -63,27 +59,137 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = null,
                 source = initial,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
-        // Loaded and edited (also stays dirty after compile failure)
+        // Loaded and edited (different length)
         assertTrue(
             LslScriptEditorLogic.isDirty(
                 hasLoadedSource = true,
                 loadError = null,
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
-        // Clean compile updates initialSource = source
+        // Loaded and edited with identical length still detects SHA-256 mismatch
+        assertEquals(initial.length, sameLengthEdited.length)
+        assertTrue(
+            LslScriptEditorLogic.isDirty(
+                hasLoadedSource = true,
+                loadError = null,
+                source = sameLengthEdited,
+                baselineFingerprint = initialFingerprint,
+            ),
+        )
+        // Clean compile updates baselineFingerprint to source fingerprint
         assertFalse(
             LslScriptEditorLogic.isDirty(
                 hasLoadedSource = true,
                 loadError = null,
                 source = edited,
-                initialSource = edited,
+                baselineFingerprint = editedFingerprint,
             ),
         )
+    }
+
+    @Test
+    fun resolveRestoredSourceHandlesInlineRotationAndProcessDeathRecovery() {
+        // Small script stored inline in rememberSaveable survives rotation and process death
+        val inlineRestored = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "default {}",
+            savedDraftToken = null,
+            sessionDraft = null,
+        )
+        assertEquals("default {}", inlineRestored.source)
+        assertTrue(inlineRestored.hasLoadedSource)
+
+        // Large script offloaded to ViewerHost draft store survives rotation
+        val largeDraft = "x".repeat(LslScriptEditorLogic.INLINE_SAVEABLE_SOURCE_MAX_CHARS + 128)
+        val rotatedRestored = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "",
+            savedDraftToken = UUID.randomUUID().toString(),
+            sessionDraft = largeDraft,
+        )
+        assertEquals(largeDraft, rotatedRestored.source)
+        assertTrue(rotatedRestored.hasLoadedSource)
+
+        // Process death clears in-memory draft store -> resets hasLoadedSource so editor reloads cleanly
+        val afterProcessDeath = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "",
+            savedDraftToken = UUID.randomUUID().toString(),
+            sessionDraft = null,
+        )
+        assertEquals("", afterProcessDeath.source)
+        assertFalse(afterProcessDeath.hasLoadedSource)
+        assertTrue(LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = afterProcessDeath.hasLoadedSource, loadAttempt = 0))
+    }
+
+    @Test
+    fun scriptEditorDraftStoreBoundsEntriesBytesAndProtectsActiveDraftOnTrim() {
+        val store = ScriptEditorDraftStore(maxEntries = 2, maxTotalBytes = 400)
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val id3 = UUID.randomUUID()
+
+        store.put(id1, "a".repeat(80)) // 160 bytes
+        store.put(id2, "b".repeat(80)) // 160 bytes (total 320)
+        assertEquals(2, store.entryCount)
+        assertEquals(320, store.retainedBytes)
+
+        // Adding a 3rd draft evicts least-recently-used (id1)
+        store.put(id3, "c".repeat(80))
+        assertNull(store.get(id1))
+        assertEquals(2, store.entryCount)
+        assertEquals(320, store.retainedBytes)
+
+        // Aggressive trim evicts non-active drafts while preserving protected active draft
+        store.trim(aggressive = true, protectedItemId = id3)
+        assertNull(store.get(id2))
+        assertEquals("c".repeat(80), store.get(id3))
+        assertEquals(1, store.entryCount)
+
+        store.clear()
+        assertEquals(0, store.entryCount)
+        assertEquals(0, store.retainedBytes)
+    }
+
+    @Test
+    fun scriptEditorDraftStoreBindAccountPreservesSameAccountAndClearsDifferentAccount() {
+        val store = ScriptEditorDraftStore(maxEntries = 4, maxTotalBytes = 1024)
+        val itemA = UUID.randomUUID()
+        val itemB = UUID.randomUUID()
+
+        store.bindAccount("agni:alice.resident")
+        store.put(itemA, "default { state_entry() {} }")
+        val initialBytes = store.retainedBytes
+        assertTrue(initialBytes > 0)
+
+        // Blank account keys are ignored without clearing existing drafts
+        store.bindAccount("   ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Re-binding the same normalized account key preserves drafts and retainedBytes
+        store.bindAccount("  agni:alice.resident  ")
+        assertEquals("default { state_entry() {} }", store.get(itemA))
+        assertEquals(1, store.entryCount)
+        assertEquals(initialBytes, store.retainedBytes)
+
+        // Binding a different account clears all drafts and resets retainedBytes to zero
+        store.bindAccount("osgrid:bob.resident")
+        assertNull(store.get(itemA))
+        assertEquals(0, store.entryCount)
+        assertEquals(0, store.retainedBytes)
+
+        // Subsequent clear() resets bound account so a future bind does not spuriously wipe new drafts
+        store.clear()
+        store.put(itemB, "integer x = 1;")
+        store.bindAccount("agni:alice.resident")
+        assertEquals("integer x = 1;", store.get(itemB))
+        assertEquals(1, store.entryCount)
     }
 
     @Test
@@ -165,13 +271,15 @@ class LslScriptEditorLogicTest {
         assertTrue(LslScriptEditorLogic.isMaskedOrMissingAssetId(UUID(0L, 0L)))
         assertFalse(LslScriptEditorLogic.isMaskedOrMissingAssetId(concreteAsset))
 
-        // Blank/invisible/BoM sentinel asset IDs are masked too, never ViewerAsset-fetched:
+        // Blank/invisible/default-avatar/BoM sentinel asset IDs are masked
+        // too, never ViewerAsset-fetched:
         // task scripts route to transfer, inventory scripts fail closed.
         for (sentinel in listOf(
             UUID.fromString("5748decc-f629-461c-9a36-a35a221fe21f"),
             UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837"),
             UUID.fromString("8dcd4a48-2d37-4909-9f78-f7a9eb4ef903"),
             UUID.fromString("5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+            UUID.fromString("c228d1cf-4b5d-4ba8-84f4-899a0796aa97"),
         )) {
             assertTrue(LslScriptEditorLogic.isMaskedOrMissingAssetId(sentinel))
             assertEquals(
@@ -327,9 +435,9 @@ class LslScriptEditorLogicTest {
             src.contains("catch (ce: CancellationException)"),
         )
         assertTrue(
-            "LslScriptEditorDialog must persist editor state with rememberSaveable(itemId)",
-            src.contains("var source by rememberSaveable(itemId)") &&
-                src.contains("var initialSource by rememberSaveable(itemId)") &&
+            "LslScriptEditorDialog must persist compact editor state with rememberSaveable(itemId)",
+            src.contains("var savedDraftToken by rememberSaveable(itemId)") &&
+                src.contains("var baselineFingerprint by rememberSaveable(itemId)") &&
                 src.contains("var hasLoadedSource by rememberSaveable(itemId)") &&
                 src.contains("var scriptTarget by rememberSaveable(itemId)") &&
                 src.contains("var running by rememberSaveable(itemId)"),
@@ -398,7 +506,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = null,
                 source = replaced.text,
-                initialSource = initial,
+                baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(initial),
             ),
         )
 

@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -306,11 +303,6 @@ class TranscriptSearchState(
 }
 
 @Composable
-fun rememberTranscriptSearchState(conversationKey: Any?): TranscriptSearchState = remember(conversationKey) {
-    TranscriptSearchState()
-}
-
-@Composable
 fun rememberPersistedTranscriptSearchState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
@@ -338,19 +330,23 @@ fun rememberPersistedTranscriptSearchState(
 /**
  * Hardware keyboard shortcut modifier: `Ctrl+F` opens inline search; `Escape` closes it when open.
  */
+@Composable
 fun Modifier.transcriptSearchKeyShortcuts(
     isOpen: Boolean,
     onOpen: () -> Unit,
     onClose: () -> Unit,
-): Modifier = onPreviewKeyEvent { keyEvent ->
+    performUiAudio: (UiInteractionSound) -> Unit = LocalUiAudioFeedback.current,
+): Modifier = this.onPreviewKeyEvent { keyEvent ->
     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     when {
         keyEvent.isCtrlPressed && keyEvent.key == Key.F -> {
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
             onOpen()
             true
         }
 
         shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = isOpen) -> {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
             onClose()
             true
         }
@@ -605,7 +601,7 @@ fun InlineTranscriptSearchBar(
                                 .testTag("${currentTestTagPrefix.value}_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Cancel,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.chat_inline_search_clear_cd),
                                 tint = inputCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -654,7 +650,7 @@ fun InlineTranscriptSearchBar(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 6.dp, bottom = bottomPadding),
+                                    .padding(top = LocalLinkpointDensity.current.compactSpacing, bottom = bottomPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 searchInputField(
@@ -665,7 +661,7 @@ fun InlineTranscriptSearchBar(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
@@ -678,7 +674,7 @@ fun InlineTranscriptSearchBar(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 6.dp)
+                                            .padding(end = LocalLinkpointDensity.current.compactSpacing)
                                             .testTag("${testTagPrefix}_search_counter"),
                                     )
                                     InlineTranscriptSearchNavigationButtons(
@@ -696,8 +692,8 @@ fun InlineTranscriptSearchBar(
                                     .fillMaxWidth()
                                     .padding(
                                         start = LocalLinkpointDensity.current.screenPadding,
-                                        end = 4.dp,
-                                        top = 6.dp,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                        top = LocalLinkpointDensity.current.compactSpacing,
                                         bottom = bottomPadding,
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -713,7 +709,7 @@ fun InlineTranscriptSearchBar(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .padding(horizontal = 6.dp)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing)
                                         .testTag("${testTagPrefix}_search_counter"),
                                 )
 
@@ -732,7 +728,7 @@ fun InlineTranscriptSearchBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedButton(
@@ -861,6 +857,7 @@ internal fun ImInboxFilterBar(
     onQueryChange: (String) -> Unit,
     worldInput: WorldInputController,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {
     val filterLabel = stringResource(R.string.chat_im_inbox_filter_placeholder)
     ThemedTextField(
@@ -878,7 +875,7 @@ internal fun ImInboxFilterBar(
                         .testTag("im_inbox_search_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Clear,
+                        imageVector = LinkpointIcons.Action.ClearInput,
                         contentDescription = stringResource(R.string.chat_im_inbox_filter_clear_cd),
                     )
                 }
@@ -889,7 +886,7 @@ internal fun ImInboxFilterBar(
         singleLine = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .worldTextInputFocus(worldInput)
             .testTag("im_inbox_search_input"),
     )
