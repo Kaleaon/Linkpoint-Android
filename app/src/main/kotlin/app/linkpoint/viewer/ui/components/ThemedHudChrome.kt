@@ -960,7 +960,7 @@ internal fun resolveHudIconButtonTokens(
     recessed: Boolean = false,
 ): HudIconButtonTokens {
     if (recessed) {
-        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedColors = colorScheme.hudRecessedOverlayColors(look, glassEnabled = glassEnabled)
         val contentColor = if (active) {
             colorScheme.hudRecessedOverlayContentColor(
                 look = look,
@@ -991,7 +991,7 @@ internal fun resolveHudIconButtonTokens(
     val containerColor = when {
         active -> colorScheme.primaryContainer
         look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
-        else -> colorScheme.hudOverlaySurface(look, colorScheme.surface)
+        else -> colorScheme.hudOverlaySurface(look, colorScheme.surface, glassEnabled = glassEnabled)
     }
     val contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurface
     val baseBorder = resolveHudFloatingButtonBorderColor(
@@ -1232,7 +1232,11 @@ fun ThemedHudChip(
     }
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
-    val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
+    val recessedColors = if (recessed) {
+        cs.hudRecessedOverlayColors(resolvedLook, glassEnabled = glassEnabled)
+    } else {
+        null
+    }
     val (fg, baseBg) = if (recessedColors != null) {
         val recessedFg = if (isActive) {
             cs.hudRecessedOverlayContentColor(
