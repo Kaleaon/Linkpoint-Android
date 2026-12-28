@@ -23,6 +23,7 @@ class SharedAvatarQualityPolicyTest {
         val base = AdaptiveFrameGovernor().currentSnapshot
         return when (tier) {
             AdaptiveFrameGovernor.BudgetTier.FULL -> base
+
             AdaptiveFrameGovernor.BudgetTier.BALANCED -> base.copy(
                 tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
                 lodScaleMultiplier = 0.84f,
@@ -31,6 +32,7 @@ class SharedAvatarQualityPolicyTest {
                 maxAttachmentsPerAvatarCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
                 maxAvatarLodFactorCeiling = RenderTierPolicy.UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
             )
+
             AdaptiveFrameGovernor.BudgetTier.CONSERVE -> base.copy(
                 tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 lodScaleMultiplier = 0.68f,

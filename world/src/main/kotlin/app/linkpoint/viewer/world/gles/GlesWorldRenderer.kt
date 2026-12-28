@@ -450,19 +450,18 @@ class GlesWorldRenderer(
         tierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(deviceTier),
         budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
         worldDrawDistanceMeters: Float = effectiveDrawDistanceMeters(),
-    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution =
-        app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
-            worldLodFactor = lodFactor,
-            worldPbrMaterialsEnabled = pbrMaterialsEnabled,
-            worldDrawDistanceMeters = worldDrawDistanceMeters,
-            avatarLodFactorOverride = avatarLodFactor,
-            avatarPbrMaterialsMode = avatarPbrMaterialsMode,
-            avatarDrawDistanceOverrideMeters = avatarDrawDistanceMeters,
-            userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-            rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
-            tierPolicy = tierPolicy,
-            budget = budget,
-        )
+    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
+        worldLodFactor = lodFactor,
+        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
+        avatarLodFactorOverride = avatarLodFactor,
+        avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        avatarDrawDistanceOverrideMeters = avatarDrawDistanceMeters,
+        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        tierPolicy = tierPolicy,
+        budget = budget,
+    )
 
     internal fun isBodyAvatarAttachment(o: SimObject): Boolean {
         val attachRoot = session.scene.attachmentRoot(o) ?: return false

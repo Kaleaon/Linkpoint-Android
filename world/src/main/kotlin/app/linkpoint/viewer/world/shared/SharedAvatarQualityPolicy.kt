@@ -91,10 +91,12 @@ object SharedAvatarQualityPolicy {
                 effectiveMaxAttachmentsPerAvatar = tierAttachmentsCeiling
                 attachmentsClamped = false
             }
+
             RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> {
                 effectiveMaxAttachmentsPerAvatar = tierAttachmentsCeiling
                 attachmentsClamped = tierAttachmentsCeiling != RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR
             }
+
             else -> {
                 effectiveMaxAttachmentsPerAvatar = minOf(clampedMaxAttachmentsSetting, tierAttachmentsCeiling)
                 attachmentsClamped = clampedMaxAttachmentsSetting > effectiveMaxAttachmentsPerAvatar
