@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import android.content.res.Resources
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -167,57 +166,6 @@ private data class OfflineAssetPickerRequest(
 private enum class PendingPfsOverwriteAction {
     OPEN,
     RECOVER,
-}
-
-internal data class OfflineBuildUndoRedoUiState(
-    val canUndo: Boolean,
-    val canRedo: Boolean,
-    val undoContentDesc: String,
-    val redoContentDesc: String,
-)
-
-internal fun resolveOfflineBuildUndoRedoUiState(
-    resources: Resources,
-    nextUndoEntry: OfflineSceneHistoryEntry?,
-    nextRedoEntry: OfflineSceneHistoryEntry?,
-): OfflineBuildUndoRedoUiState {
-    val undoContentDesc = if (nextUndoEntry != null) {
-        resources.getString(
-            R.string.world_build_undo_kind_cd,
-            resources.getString(nextUndoEntry.kind.labelRes),
-        )
-    } else {
-        resources.getString(R.string.shell_undo_action)
-    }
-    val redoContentDesc = if (nextRedoEntry != null) {
-        resources.getString(
-            R.string.world_build_redo_kind_cd,
-            resources.getString(nextRedoEntry.kind.labelRes),
-        )
-    } else {
-        resources.getString(R.string.shell_redo_action)
-    }
-    return OfflineBuildUndoRedoUiState(
-        canUndo = nextUndoEntry != null,
-        canRedo = nextRedoEntry != null,
-        undoContentDesc = undoContentDesc,
-        redoContentDesc = redoContentDesc,
-    )
-}
-
-private fun formatOfflineHistoryStatus(
-    resources: Resources,
-    entry: OfflineSceneHistoryEntry,
-    isRedo: Boolean,
-): String {
-    val kindLabel = resources.getString(entry.kind.labelRes)
-    val count = entry.affectedPrimCount
-    val pluralRes = if (isRedo) {
-        R.plurals.offline_build_history_redo_applied
-    } else {
-        R.plurals.offline_build_history_undo_applied
-    }
-    return resources.getQuantityString(pluralRes, count, kindLabel, count)
 }
 
 /**
