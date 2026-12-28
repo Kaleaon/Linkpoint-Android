@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui.poser
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -198,7 +196,7 @@ fun LiveFaceHudChip(
     )
     ThemedHudChip(
         label = label,
-        icon = if (streaming) LinkpointIcons.Media.Video else Icons.Filled.Face,
+        icon = if (streaming) LinkpointIcons.Media.Video else LinkpointIcons.Avatar.Face,
         checked = streaming,
         active = streaming,
         accent = if (streaming) cs.error else cs.primary,

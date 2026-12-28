@@ -53,6 +53,20 @@ object AvatarBodyMesh {
         LlMesh.MeshSkin(SKIN_JOINT_NAMES, identity, invBind, null, null)
     }
 
+    /**
+     * Single-primitive, unskinned, unmorphed low-poly humanoid silhouette mesh matching
+     * [AvatarRig] bind-pose proportions and vertical bounds (`-SOLE_TO_PELVIS` to
+     * `REST_HEIGHT - SOLE_TO_PELVIS`), shared by instanced JellyDoll avatars.
+     */
+    val JELLYDOLL_SILHOUETTE_FACE: MeshFace by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildJellyDollSilhouetteFace()
+    }
+
+    /** Single-element list wrapper around [JELLYDOLL_SILHOUETTE_FACE] for renderer upload helpers. */
+    val JELLYDOLL_SILHOUETTE_FACES: List<MeshFace> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(JELLYDOLL_SILHOUETTE_FACE)
+    }
+
     /** The five bind-pose system avatar faces (`HEAD_LOWER`, `HEAD_UPPER`, `UPPER`, `LOWER`, `EYES`). */
     val FACES: List<MeshFace> by lazy {
         val headTemplate = HEAD_TEMPLATE
@@ -476,6 +490,21 @@ object AvatarBodyMesh {
         fun quad(a: Int, b: Int, c: Int, d: Int) {
             tri(a, b, c)
             tri(a, c, d)
+        }
+
+        fun buildUnskinned(): MeshFace {
+            val pArr = pos.toFloatArray()
+            val iArr = idx.toIntArray()
+            val nArr = computeSmoothNormals(pArr, iArr, eps = 1e-8f)
+            return MeshFace(
+                faceIndex = faceIndex,
+                positions = pArr,
+                normals = nArr,
+                uvs = uvs.toFloatArray(),
+                indices = iArr,
+                skinJoints = null,
+                skinWeights = null,
+            )
         }
 
         fun build(normalsOverride: FloatArray? = null): MeshFace {
@@ -1361,5 +1390,57 @@ object AvatarBodyMesh {
             face = b.build(),
             eyePopDeltas = eyePopDeltaList.toFloatArray(),
         )
+    }
+
+    // ---- Static single-primitive JellyDoll silhouette mesh --------------------------------------
+
+    private fun buildJellyDollSilhouetteFace(): MeshFace {
+        val b = Builder(faceIndex = 0)
+        val soleZ = -AvatarRig.SOLE_TO_PELVIS
+        val crownZ = AvatarRig.REST_HEIGHT - AvatarRig.SOLE_TO_PELVIS
+        val uvMap: (Float, Float) -> Pair<Float, Float> = { theta, v ->
+            val u = (0.5f + (theta / (2.0 * PI).toFloat())).coerceIn(0f, 1f)
+            u to v.coerceIn(0f, 1f)
+        }
+
+        // Torso + neck + head in one low-poly vertical loft aligned to AvatarRig bind-pose Z bounds.
+        val bodyRings = listOf(
+            Ring(0.008f, 0f, -0.090f, 0.095f, 0.140f, 0.45f, 0, 1f),
+            Ring(0.008f, 0f, 0.000f, 0.108f, 0.160f, 0.50f, 0, 1f),
+            Ring(0.004f, 0f, 0.140f, 0.092f, 0.130f, 0.58f, 0, 1f),
+            Ring(0.002f, 0f, 0.340f, 0.118f, 0.172f, 0.68f, 0, 1f),
+            Ring(-0.006f, 0f, 0.450f, 0.100f, 0.195f, 0.74f, 0, 1f),
+            Ring(-0.008f, 0f, 0.510f, 0.056f, 0.056f, 0.78f, 0, 1f),
+            Ring(-0.004f, 0f, 0.585f, 0.052f, 0.052f, 0.82f, 0, 1f),
+            Ring(0.014f, 0f, 0.625f, 0.078f, 0.068f, 0.86f, 0, 1f),
+            Ring(0.015f, 0f, 0.705f, 0.095f, 0.080f, 0.92f, 0, 1f),
+            Ring(0.006f, 0f, 0.775f, 0.078f, 0.068f, 0.97f, 0, 1f),
+            Ring(0.000f, 0f, crownZ, 0.024f, 0.022f, 1.00f, 0, 1f),
+        )
+        loftZ(b, bodyRings, segs = 8, capBottom = true, capTop = true, uvMap = uvMap)
+
+        // Standing left (+Y) and right (-Y) legs anchored at z = -AvatarRig.SOLE_TO_PELVIS.
+        for (side in floatArrayOf(1f, -1f)) {
+            val legRings = listOf(
+                Ring(0.045f, side * 0.082f, soleZ, 0.075f, 0.042f, 0.00f, 0, 1f),
+                Ring(0.005f, side * 0.082f, -1.000f, 0.042f, 0.038f, 0.06f, 0, 1f),
+                Ring(0.008f, side * 0.082f, -0.740f, 0.058f, 0.055f, 0.18f, 0, 1f),
+                Ring(0.024f, side * 0.082f, -0.530f, 0.058f, 0.055f, 0.28f, 0, 1f),
+                Ring(0.026f, side * 0.104f, -0.280f, 0.078f, 0.074f, 0.38f, 0, 1f),
+                Ring(0.020f, side * 0.116f, -0.050f, 0.085f, 0.082f, 0.46f, 0, 1f),
+            )
+            loftZ(b, legRings, segs = 6, capBottom = true, capTop = true, uvMap = uvMap)
+
+            // Relaxed standing arms along the sides of the torso.
+            val armRings = listOf(
+                Ring(0.015f, side * 0.245f, -0.080f, 0.032f, 0.024f, 0.44f, 0, 1f),
+                Ring(0.005f, side * 0.238f, 0.040f, 0.032f, 0.030f, 0.52f, 0, 1f),
+                Ring(-0.012f, side * 0.222f, 0.220f, 0.044f, 0.042f, 0.62f, 0, 1f),
+                Ring(-0.016f, side * 0.178f, 0.444f, 0.056f, 0.056f, 0.74f, 0, 1f),
+            )
+            loftZ(b, armRings, segs = 6, capBottom = true, capTop = true, uvMap = uvMap)
+        }
+
+        return b.buildUnskinned()
     }
 }

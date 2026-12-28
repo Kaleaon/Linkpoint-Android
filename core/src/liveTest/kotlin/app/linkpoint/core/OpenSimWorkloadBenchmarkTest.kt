@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.CanonicalBomWearables
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.benchmark.DensePbrMaterialSetup
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.LlsdBinary
@@ -11,15 +13,12 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
-import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -29,7 +28,6 @@ import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +42,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -77,6 +74,10 @@ import kotlin.math.min
 class OpenSimWorkloadBenchmarkTest {
     @Serializable
     data class WorkloadBenchmarkReport(
+        val manifestVersion: Int = CanonicalWorkloads.manifest.schemaVersion,
+        val manifestSha256: String = CanonicalWorkloads.manifestSha256(),
+        val tierId: String = "",
+        val executionMode: String = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
         val profile: String,
         val seed: Long,
         val regions: List<String>,
@@ -118,6 +119,9 @@ class OpenSimWorkloadBenchmarkTest {
         val materialsFailed: Int,
         val material404Count: Int,
         val materialDecodeTotalMs: Double? = null,
+        val pbrMaterialBindingsPreloaded: Boolean? = null,
+        val pbrMaterialSetupDurationMs: Double? = null,
+        val pbrMaterialsProvisionedCount: Int = 0,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Double,
@@ -145,14 +149,12 @@ class OpenSimWorkloadBenchmarkTest {
         val session: ViewerSession,
     )
 
-    @OptIn(ExperimentalSerializationApi::class)
     private val prettyJson = Json {
         prettyPrint = true
         encodeDefaults = true
         explicitNulls = false
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     private val compactJson = Json {
         prettyPrint = false
         encodeDefaults = true
@@ -265,14 +267,6 @@ class OpenSimWorkloadBenchmarkTest {
         return (lastChangeAtNs - sceneEntryNs).coerceAtLeast(0L)
     }
 
-    private fun encodeGltfMaterialAsset(material: GltfMaterial): ByteArray = LlsdBinary.encode(
-        mapOf(
-            "version" to "1.1",
-            "type" to GltfMaterial.ASSET_TYPE,
-            "data" to material.toGltfJson(),
-        ),
-    )
-
     private fun extractDistinctTextures(objs: List<SimObject>): List<UUID> {
         val ids = LinkedHashSet<UUID>()
         for (o in objs) {
@@ -327,6 +321,9 @@ class OpenSimWorkloadBenchmarkTest {
         val materialsFailed: Int,
         val material404Count: Int,
         val materialDecodeTotalMs: Double?,
+        val pbrMaterialBindingsPreloaded: Boolean?,
+        val pbrMaterialSetupDurationMs: Double?,
+        val pbrMaterialsProvisionedCount: Int,
         val teleportCyclesCompleted: Int,
         val teleportCount: Int,
         val teleportTotalDurationMs: Double,
@@ -357,6 +354,10 @@ class OpenSimWorkloadBenchmarkTest {
         check(probeHttp.toString().isNotEmpty())
         val probeReport =
             WorkloadBenchmarkReport(
+                manifestVersion = CanonicalWorkloads.manifest.schemaVersion,
+                manifestSha256 = CanonicalWorkloads.manifestSha256(),
+                tierId = profile,
+                executionMode = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                 profile = profile,
                 seed = seed,
                 regions = regions,
@@ -559,47 +560,61 @@ class OpenSimWorkloadBenchmarkTest {
             )
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
+            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val texIds = extractDistinctTextures(nonAvatars)
             val meshIds = nonAvatars.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptObjs = nonAvatars.filter { it.sculpt != null && it.sculpt.kind == SculptKind.SCULPT }
             val sculptIds = sculptObjs.map { it.sculpt!!.assetId }.distinct()
-            val materialIds = nonAvatars.flatMap { it.materialIds }.distinct().toMutableList()
-            if (profile == "dense-pbr" && pbrObjects.isEmpty()) {
-                val _ =
-                    eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
-                        s.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
-                    }
-                val sampleTexIds = texIds.ifEmpty { listOf(FaceAppearance.BLANK_ID) }
-                val targetObjectIds = nonAvatars.mapNotNull { it.fullId }
-                for (m in 0 until 6) {
-                    val baseTex = sampleTexIds[(m * 3) % sampleTexIds.size]
-                    val normalTex = sampleTexIds[(m * 3 + 1) % sampleTexIds.size]
-                    val mrTex = sampleTexIds[(m * 3 + 2) % sampleTexIds.size]
-                    val mat =
-                        GltfMaterial(
-                            baseColor = floatArrayOf(0.85f, 0.75f + (m % 3) * 0.08f, 0.65f + (m % 2) * 0.2f, 1f),
-                            metallicFactor = if (m % 2 == 0) 0.85f else 0.15f,
-                            roughnessFactor = 0.2f + (m % 4) * 0.2f,
-                            alphaMode = if (m == 5) AlphaMode.BLEND else AlphaMode.OPAQUE,
-                            textures =
-                            mapOf(
-                                TextureSlot.BASE_COLOR to baseTex,
-                                TextureSlot.NORMAL to normalTex,
-                                TextureSlot.METALLIC_ROUGHNESS to mrTex,
-                            ),
+            val existingMaterialIds = nonAvatars.flatMap { it.materialIds }.distinct()
+            var pbrMaterialBindingsPreloaded: Boolean? = null
+            var pbrMaterialSetupDurationMs: Double? = null
+            var pbrMaterialsProvisionedCount = 0
+            val materialIds =
+                if (canonicalTier.usesPbrMaterials) {
+                    val failFastMissingPbr =
+                        System.getenv("OPENSIM_DENSE_PBR_REQUIRE_PRELOADED_BINDINGS")
+                            ?.trim()
+                            ?.lowercase() in setOf("1", "true", "yes")
+                    val setupResult =
+                        DensePbrMaterialSetup.prepare(
+                            expectedMaterialCount = canonicalTier.pbrMaterialCount,
+                            existingMaterialIds = existingMaterialIds,
+                            sampleTextureIds = texIds,
+                            targetObjectIds = nonAvatars.mapNotNull { it.fullId },
+                            failFastOnMissingBindings = failFastMissingPbr,
+                            awaitUploadCapabilities = {
+                                val _ =
+                                    eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
+                                        s.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
+                                    }
+                            },
+                            uploadMaterial = { name, gltfMaterialBytes ->
+                                s.uploadMaterialAsset(
+                                    name = name,
+                                    gltfMaterialBytes = gltfMaterialBytes,
+                                ).assetId
+                            },
+                            commitFaceMaterial = { targetObjectId, faces, mat ->
+                                val _ = s.commitFacesMaterialEdit(targetObjectId, faces, mat)
+                            },
                         )
-                    val uploaded =
-                        s.uploadMaterialAsset(
-                            name = "DensePbrMaterial-$m",
-                            gltfMaterialBytes = encodeGltfMaterialAsset(mat),
+                    pbrMaterialBindingsPreloaded = setupResult.bindingsPreloaded
+                    pbrMaterialSetupDurationMs = setupResult.setupDurationMs
+                    pbrMaterialsProvisionedCount = setupResult.provisionedCount
+                    if (!setupResult.bindingsPreloaded) {
+                        recorder.recordOperationNanos(
+                            name = DensePbrMaterialSetup.SETUP_OPERATION_NAME,
+                            elapsedNanos = setupResult.setupDurationNs,
+                            budgetMs = null,
+                            note =
+                            "Pre-measurement setup: loaded OAR lacked ${setupResult.provisionedCount}/" +
+                                "${canonicalTier.pbrMaterialCount} PBR material bindings; excluded from viewer_asset/asset_fetch timers.",
                         )
-                    if (targetObjectIds.isNotEmpty()) {
-                        val targetObjectId = targetObjectIds[m % targetObjectIds.size]
-                        val _ = s.commitFacesMaterialEdit(targetObjectId, listOf(0), mat)
                     }
-                    materialIds += uploaded.assetId
+                    setupResult.materialIds
+                } else {
+                    existingMaterialIds
                 }
-            }
 
             val textures = TextureFetcher(primary.http, primary.scope, { s.capabilities.value["GetTexture"] })
             val meshes = MeshFetcher(primary.http, primary.scope, { s.capabilities.value["GetMesh2"] ?: s.capabilities.value["GetMesh"] })
@@ -650,8 +665,10 @@ class OpenSimWorkloadBenchmarkTest {
             if (materialIds.isNotEmpty()) {
                 val matStartNs = System.nanoTime()
                 materialIds.forEach { val _ = materials.request(it) }
-                eventually(timeoutMs = 60_000, what = "all ${materialIds.size} materials decoded") {
-                    Unit.takeIf { materialIds.all { materials.peek(it) != null || materials.failure(it) != null } }
+                withTimeout(60_000) {
+                    val _ = materials.completionRevision.first {
+                        materialIds.all { materials.peek(it) != null || materials.failure(it) != null }
+                    }
                 }
                 matDecodeNs = System.nanoTime() - matStartNs
                 matDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(matDecodeNs)
@@ -719,6 +736,12 @@ class OpenSimWorkloadBenchmarkTest {
             var bomWearablesBakedCount = 0
             var bomBakeDurationMs = 0.0
             if (profile == "crowded-avatars") {
+                val bomTier = CanonicalWorkloads.tierById(profile)
+                val expectedBomWearableCount = bomTier.bomWearableCount
+                assertTrue(
+                    "Expected positive canonical bomWearableCount for '$profile'",
+                    expectedBomWearableCount > 0,
+                )
                 val decodedTexIds =
                     texIds.filter {
                         textures.peek(it) != null && it != FaceAppearance.BLANK_ID && it != Messages.NULL_UUID
@@ -728,8 +751,9 @@ class OpenSimWorkloadBenchmarkTest {
                     decodedTexIds.isNotEmpty(),
                 )
                 val bomSentinels = listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)
+                val seededWearableCounts = LinkedHashMap<UUID, Int>()
 
-                // Upload and equip seeded skin, shirt, and pants wearables into each connected account
+                // Upload and equip all canonical BoM wearables (SKIN, SHIRT, PANTS, TATTOO) into each connected account
                 // before timing rebakeAvatarTextures() so performLegacyBake() composites and uploads real layers.
                 for ((idx, account) in connected.withIndex()) {
                     val selfId =
@@ -796,37 +820,26 @@ class OpenSimWorkloadBenchmarkTest {
                         return uploaded.assetId
                     }
 
-                    val skinTex = seedOwnedTexture(0)
-                    val shirtTex = seedOwnedTexture(1)
-                    val pantsTex = seedOwnedTexture(2)
-                    assertEquals("Each seeded wearable must exercise a distinct texture", 3, setOf(skinTex, shirtTex, pantsTex).size)
+                    val seededTextures = List(expectedBomWearableCount) { slot -> seedOwnedTexture(slot) }
+                    assertEquals(
+                        "Each seeded wearable must exercise a distinct texture",
+                        expectedBomWearableCount,
+                        seededTextures.toSet().size,
+                    )
 
-                    val skinWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.SKIN,
-                            name = "Live BoM Skin $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, skinTex)
-                            .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTex)
-                            .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, skinTex)
-                    val shirtWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.SHIRT,
-                            name = "Live BoM Shirt $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTex)
-                    val pantsWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.PANTS,
-                            name = "Live BoM Pants $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.LOWER_PANTS, pantsTex)
-                    val seededWearables =
-                        listOf(
-                            WearableType.SKIN to skinWearable,
-                            WearableType.SHIRT to shirtWearable,
-                            WearableType.PANTS to pantsWearable,
-                        )
+                    val seededWearables = CanonicalBomWearables.buildForTier(
+                        tier = bomTier,
+                        ownerId = selfId,
+                        textures = seededTextures,
+                        namePrefix = "Live BoM",
+                        nameSuffix = idx.toString(),
+                    )
+                    assertEquals(
+                        "Seeded BoM wearable count must match canonical tier '${bomTier.id}'",
+                        expectedBomWearableCount,
+                        seededWearables.size,
+                    )
+                    seededWearableCounts[selfId] = seededWearables.size
 
                     // Exercise LLWearable serialize/parse round-trip and visual parameter application.
                     val baseParams =
@@ -843,12 +856,28 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
                     for ((wearableType, wearable) in seededWearables) {
-                        val _ =
-                            account.session.saveWearableAsCopy(
+                        // Retain immutable cache snapshots for failure diagnostics only. This setup
+                        // precedes the timed rebake; do not fetch inventory or retry on failure.
+                        val beforeInventory = account.session.inventory.value
+                        try {
+                            val _ =
+                                account.session.saveWearableAsCopy(
+                                    wearableType = wearableType,
+                                    wearable = wearable,
+                                    newName = wearable.name,
+                                )
+                        } catch (e: java.io.IOException) {
+                            val diagnostic = WearableCreationDiagnostic.describe(
+                                before = beforeInventory,
+                                after = account.session.inventory.value,
+                                ownerId = selfId,
                                 wearableType = wearableType,
-                                wearable = wearable,
-                                newName = wearable.name,
+                                expectedName = wearable.name,
+                                capsSettled = account.session.capabilitiesSettled.value,
+                                fetchCapPresent = "FetchInventoryDescendents2" in account.session.capabilities.value,
                             )
+                            throw java.io.IOException("Wearable setup failed: $diagnostic", e)
+                        }
                     }
                     val _ =
                         withTimeout(30_000) {
@@ -857,7 +886,7 @@ class OpenSimWorkloadBenchmarkTest {
                     account.session.clearAppearanceSyncStatus()
 
                     val worn = account.session.wornWearables.value
-                    for (wearableType in listOf(WearableType.SKIN, WearableType.SHIRT, WearableType.PANTS)) {
+                    for ((wearableType, _) in seededWearables) {
                         assertTrue(
                             "Expected ${account.credential.name} to wear $wearableType before timed BoM rebake",
                             worn[wearableType].orEmpty().isNotEmpty(),
@@ -953,7 +982,7 @@ class OpenSimWorkloadBenchmarkTest {
                             resolved.textureId,
                         )
                     }
-                    bomWearablesBakedCount++
+                    bomWearablesBakedCount += seededWearableCounts.getValue(selfId)
                 }
                 val bomBakeDurationNs = System.nanoTime() - bomStartNs
                 bomBakeDurationMs = LiveLatencyRecorder.nanosToElapsedMs(bomBakeDurationNs)
@@ -990,7 +1019,7 @@ class OpenSimWorkloadBenchmarkTest {
                     // mean a stale, incomplete, or empty destination scene.
                     val regionIndex = regions.indexOf(targetRegion)
                     check(regionIndex >= 0)
-                    val expectedIds = (0 until 28).map { i ->
+                    val expectedIds = (0 until canonicalTier.textureBudgetPerRegion).map { i ->
                         UUID.nameUUIDFromBytes("teleport-churn-$seed-r$regionIndex-tex-$i".toByteArray(Charsets.UTF_8))
                     }.toSet()
                     var lastObservedIds = emptySet<UUID>()
@@ -1119,6 +1148,9 @@ class OpenSimWorkloadBenchmarkTest {
                 materialsFailed = matFailed,
                 material404Count = mat404,
                 materialDecodeTotalMs = if (materialIds.isNotEmpty()) matDecodeMs else null,
+                pbrMaterialBindingsPreloaded = pbrMaterialBindingsPreloaded,
+                pbrMaterialSetupDurationMs = pbrMaterialSetupDurationMs,
+                pbrMaterialsProvisionedCount = pbrMaterialsProvisionedCount,
                 teleportCyclesCompleted = teleportCyclesCompleted,
                 teleportCount = teleportCount,
                 teleportTotalDurationMs = LiveLatencyRecorder.nanosToElapsedMs(teleportTotalDurationNs),
@@ -1175,8 +1207,13 @@ class OpenSimWorkloadBenchmarkTest {
             // and materials) has been popped.
             val heapAfter = settledHeapUsedMb()
 
+            val canonicalTier = CanonicalWorkloads.tierById(profile)
             val report =
                 WorkloadBenchmarkReport(
+                    manifestVersion = CanonicalWorkloads.manifest.schemaVersion,
+                    manifestSha256 = CanonicalWorkloads.manifestSha256(),
+                    tierId = canonicalTier.id,
+                    executionMode = CanonicalWorkloads.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
                     profile = profile,
                     seed = seed,
                     regions = regions,
@@ -1218,6 +1255,9 @@ class OpenSimWorkloadBenchmarkTest {
                     materialsFailed = metrics.materialsFailed,
                     material404Count = metrics.material404Count,
                     materialDecodeTotalMs = metrics.materialDecodeTotalMs,
+                    pbrMaterialBindingsPreloaded = metrics.pbrMaterialBindingsPreloaded,
+                    pbrMaterialSetupDurationMs = metrics.pbrMaterialSetupDurationMs,
+                    pbrMaterialsProvisionedCount = metrics.pbrMaterialsProvisionedCount,
                     teleportCyclesCompleted = metrics.teleportCyclesCompleted,
                     teleportCount = metrics.teleportCount,
                     teleportTotalDurationMs = metrics.teleportTotalDurationMs,
@@ -1246,17 +1286,19 @@ class OpenSimWorkloadBenchmarkTest {
 
             println("LIVE_BENCHMARK_JSON ${compactJson.encodeToString(report)}")
             println(
-                "LIVE_BENCHMARK profile=$profile objects=${report.sceneObjectsTotal} avatars=${report.avatarObjectsCount} " +
+                "LIVE_BENCHMARK manifestVersion=${report.manifestVersion} tier=${report.tierId} " +
+                    "executionMode=${report.executionMode} profile=$profile " +
+                    "objects=${report.sceneObjectsTotal} avatars=${report.avatarObjectsCount} " +
                     "particles=${report.particleEmitterObjectsCount} " +
                     "tex=${report.texturesDecoded}/${report.texturesRequested} mesh=${report.meshesDecoded}/${report.meshesRequested} " +
                     "sculpt=${report.sculptsDecoded}/${report.sculptsRequested} 404s=${report.totalAsset404Count} " +
+                    "pbrSetupProvisioned=${report.pbrMaterialsProvisionedCount} " +
                     "tpCycles=${report.teleportCyclesCompleted} tpEvictions=${report.teleportCacheEvictions}",
             )
 
             // Universal functional correctness assertions across all four canonical profiles.
             // Performance regression gating is delegated to tools/ci/report_benchmarks.py against
             // tools/ci/opensim_workload_baseline.json rather than duplicated hardcoded ceilings here.
-            val canonicalTier = CanonicalWorkloads.tierById(profile)
             assertTrue("Prim geometry failures: ${metrics.geoFailures.take(5)}", metrics.geoFailures.isEmpty())
             assertEquals("Expected zero HTTP 404 asset responses", 0, report.totalAsset404Count)
             assertEquals("Expected zero texture decode failures", 0, report.texturesFailed)
@@ -1283,8 +1325,8 @@ class OpenSimWorkloadBenchmarkTest {
                     assertEquals("Expected zero PBR material 404s", 0, report.material404Count)
                     assertEquals("Expected zero PBR material decode failures", 0, report.materialsFailed)
                     assertTrue(
-                        "Expected >= 6 PBR materials requested, got ${report.materialsRequested}",
-                        report.materialsRequested >= 6,
+                        "Expected >= ${canonicalTier.pbrMaterialCount} PBR materials requested, got ${report.materialsRequested}",
+                        report.materialsRequested >= canonicalTier.pbrMaterialCount,
                     )
                     assertEquals(
                         "Expected all requested PBR materials to decode cleanly",
@@ -1298,9 +1340,10 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected >= 5 avatar objects measured in scene, got ${report.avatarObjectsCount}", report.avatarObjectsCount >= 5)
                     assertTrue("Expected >= 8 Animesh objects in scene, got ${report.animeshObjectsCount}", report.animeshObjectsCount >= 8)
                     assertTrue("Expected rigged meshes decoded, got ${report.riggedMeshesDecoded}", report.riggedMeshesDecoded >= 1)
+                    val expectedMinBomWearablesBaked = report.accountsConnected * canonicalTier.bomWearableCount
                     assertTrue(
-                        "Expected BoM wearable baking exercised for all connected avatars (>= ${report.accountsConnected}), got ${report.bomWearablesBakedCount}",
-                        report.bomWearablesBakedCount >= report.accountsConnected,
+                        "Expected BoM wearable baking exercised for all connected avatars (>= $expectedMinBomWearablesBaked), got ${report.bomWearablesBakedCount}",
+                        report.bomWearablesBakedCount >= expectedMinBomWearablesBaked,
                     )
                 }
 
