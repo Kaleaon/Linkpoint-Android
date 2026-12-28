@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -63,6 +64,7 @@ fun ParcelVenueProfileSheet(
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation
@@ -125,7 +127,8 @@ fun ParcelVenueProfileSheet(
     val minimapSummary = stringResource(
         if (miniMapState.visible) R.string.venue_profile_minimap_shown else R.string.venue_profile_minimap_hidden,
     )
-    val deviceLimitsActive = cellularSaverActive ||
+    val deviceLimitsActive = deviceTier == DeviceTier.CONSTRAINED ||
+        cellularSaverActive ||
         batterySaverActive ||
         powerTelemetry.powerState.isThermalProtectionActive ||
         powerTelemetry.powerState.isThermalPreThrottle

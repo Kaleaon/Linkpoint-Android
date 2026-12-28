@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.viewer.ParcelVenueLocation
@@ -212,5 +213,49 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         )
         val outFile = File(outputPath)
         assertTrue(outFile.exists() && outFile.length() > 0L)
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test
+    fun venueProfileSheetShowsDeviceCapsNoteWhenConstrainedEvenWithoutOtherLimits() {
+        val host = createHostWithActiveParcel()
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertFalse(host.cellularDataSaverActive.value)
+        assertFalse(host.batterySaverEnabled.value)
+        assertFalse(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
+        assertFalse(host.displayPowerMonitor.telemetry.value.powerState.isThermalPreThrottle)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .width(388.dp)
+                        .testTag("venue_profile_sheet_constrained_capture"),
+                ) {
+                    Box(modifier = Modifier.padding(16.dp)) {
+                        ParcelVenueProfileSheet(
+                            host = host,
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("venue_profile_device_caps_note")
+            .assertIsDisplayed()
+            .assertTextContains("hardware", substring = true, ignoreCase = true)
+
+        val outputPath = System.getenv("LINKPOINT_CAPTURE_CONSTRAINED_VENUE_SCREENSHOT")
+        if (!outputPath.isNullOrBlank()) {
+            composeRule.onNodeWithTag("venue_profile_sheet_constrained_capture").captureRoboImage(
+                filePath = outputPath,
+                roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record),
+            )
+            val outFile = File(outputPath)
+            assertTrue(outFile.exists() && outFile.length() > 0L)
+        }
     }
 }

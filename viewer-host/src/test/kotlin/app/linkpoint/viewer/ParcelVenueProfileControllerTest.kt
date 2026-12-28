@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.SharedPreferences
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.viewer.data.ParcelVenueKey
@@ -9,8 +10,10 @@ import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.SsaoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -446,5 +449,95 @@ class ParcelVenueProfileControllerTest {
         assertEquals(GraphicsPreset.LOW_MID, batteryResolved.effectiveGraphicsPreset)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS, batteryResolved.effective.drawDistanceMeters)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_AVATAR_COMPLEXITY, batteryResolved.effective.maxAvatarComplexity)
+    }
+
+    @Test
+    fun constrainedDeviceTierClampsUltraVenueProfileToConstrainedLimits() {
+        val constrained = DeviceTierDefaults.CONSTRAINED
+        val requestedUltra = ParcelVenueSnapshot(
+            graphicsPresetKey = GraphicsPreset.ULTRA.key,
+            drawDistanceMeters = 512f,
+            maxAvatarComplexity = 0, // Unlimited
+            musicOn = true,
+            musicVolume = 0.75f,
+            mediaOn = true,
+            voiceMuted = false,
+            miniMapVisible = true,
+        )
+        val caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED)
+        assertTrue(caps.hasActiveLimits)
+        assertFalse(ParcelVenueRuntimeCaps(deviceTier = DeviceTier.STANDARD).hasActiveLimits)
+
+        val resolved = ParcelVenueProfilePolicy.resolveApply(
+            requested = requestedUltra,
+            caps = caps,
+            currentSettings = ParcelVenueSnapshot(),
+        )
+
+        assertTrue(resolved.clampedByDeviceLimits)
+        assertEquals(GraphicsPreset.LOW, resolved.effectiveGraphicsPreset)
+        assertEquals(GraphicsPreset.LOW.key, resolved.effective.graphicsPresetKey)
+        assertEquals(constrained.drawDistanceMeters, resolved.effective.drawDistanceMeters)
+        assertEquals(constrained.maxAvatarComplexity, resolved.effective.maxAvatarComplexity)
+
+        val snap = resolved.effectivePresetSnapshot
+        assertNotNull(snap)
+        snap!!
+        assertEquals(constrained.drawDistanceMeters, snap.drawDistanceMeters)
+        assertEquals(constrained.maxDrawnObjects, snap.maxDrawnObjects)
+        assertEquals(constrained.lodFactor, snap.lodFactor)
+        assertEquals(constrained.shadowDetail, snap.shadowDetail)
+        assertEquals(constrained.shadowResolutionScale, snap.shadowResolutionScale)
+        assertEquals(constrained.glowOn, snap.glowOn)
+        assertEquals(constrained.dynamicSkyIbl, snap.dynamicSkyIbl)
+        assertEquals(constrained.vramBudgetMb, snap.vramBudgetMb)
+        assertEquals(constrained.maxTextureDimension, snap.maxTextureDimension)
+        assertEquals(constrained.maxAvatarComplexity, snap.maxAvatarComplexity)
+        assertEquals(AntiAliasingMode.NONE, snap.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, snap.ssaoQuality)
+        assertFalse(snap.ssrEnabled)
+        assertEquals(0, snap.bounceLightLevel)
+        assertFalse(snap.adaptiveExposure)
+        assertEquals(constrained.pbrMaterialsEnabled, snap.pbrMaterialsEnabled)
+        assertEquals(constrained.predictiveTexturePreloading, snap.predictiveTexturePreloading)
+        assertEquals(constrained.keepWorldSceneInBackground, snap.keepWorldSceneInBackground)
+        assertEquals(constrained.auroraGodRaysEnabled, snap.auroraGodRaysEnabled)
+        assertEquals(constrained.auroraSkyEnabled, snap.auroraSkyEnabled)
+        assertEquals(constrained.avatarPhysicsDetail, snap.avatarPhysicsDetail)
+    }
+
+    @Test
+    fun clampGraphicsSnapshotClampsEveryConstrainedFieldAndSetsClampedFlag() {
+        val constrained = DeviceTierDefaults.CONSTRAINED
+        val caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED)
+
+        // Already-constrained LOW snapshot is not flagged as clamped.
+        val lowResult = ParcelVenueProfilePolicy.clampGraphicsSnapshot(
+            snapshot = GraphicsPreset.LOW.toSnapshot(),
+            caps = caps,
+        )
+        assertFalse(lowResult.clamped)
+
+        // Raising any single constrained field triggers clamping and sets clamped = true.
+        val raised = GraphicsPreset.LOW.toSnapshot().copy(
+            maxDrawnObjects = 1200,
+            lodFactor = 2.0f,
+            shadowDetail = 2,
+            pbrMaterialsEnabled = true,
+            dynamicSkyIbl = true,
+            predictiveTexturePreloading = true,
+            keepWorldSceneInBackground = true,
+            avatarPhysicsDetail = 0.75f,
+        )
+        val clampedResult = ParcelVenueProfilePolicy.clampGraphicsSnapshot(raised, caps)
+        assertTrue(clampedResult.clamped)
+        assertEquals(constrained.maxDrawnObjects, clampedResult.snapshot.maxDrawnObjects)
+        assertEquals(constrained.lodFactor, clampedResult.snapshot.lodFactor)
+        assertEquals(constrained.shadowDetail, clampedResult.snapshot.shadowDetail)
+        assertEquals(constrained.pbrMaterialsEnabled, clampedResult.snapshot.pbrMaterialsEnabled)
+        assertEquals(constrained.dynamicSkyIbl, clampedResult.snapshot.dynamicSkyIbl)
+        assertEquals(constrained.predictiveTexturePreloading, clampedResult.snapshot.predictiveTexturePreloading)
+        assertEquals(constrained.keepWorldSceneInBackground, clampedResult.snapshot.keepWorldSceneInBackground)
+        assertEquals(constrained.avatarPhysicsDetail, clampedResult.snapshot.avatarPhysicsDetail)
     }
 }

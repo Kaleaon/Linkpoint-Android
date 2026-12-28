@@ -24,12 +24,14 @@ import app.linkpoint.viewer.data.saveSavedGraphicsPresets
 import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import kotlinx.coroutines.Dispatchers
@@ -380,6 +382,77 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnaps
     setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
     auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
     setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+}
+
+/**
+ * Applies [snapshot] to live graphics [kotlinx.coroutines.flow.StateFlow]s and renderer runtime
+ * budgets without persisting any graphics preference keys to `SharedPreferences`.
+ *
+ * Used by automatic venue profile application and baseline restoration so runtime overrides never
+ * shadow user-uncustomized defaults during later [applyRuntimeDeviceTierReclassificationImpl].
+ */
+internal fun ViewerHost.applyRuntimeGraphicsSnapshotImpl(snapshot: GraphicsQualitySnapshot) {
+    val s = snapshot.clamped()
+    drawDistanceMeters.value = s.drawDistanceMeters
+    maxDrawnObjects.value = s.maxDrawnObjects
+    lodFactor.value = s.lodFactor
+    dynamicResolutionEnabled.value = s.dynamicResolutionEnabled
+    shadowDetail.value = s.shadowDetail
+    shadowResolutionScale.value = s.shadowResolutionScale
+    glowOn.value = s.glowOn
+    bounceLightLevel.value = s.bounceLightLevel
+    adaptiveExposure.value = s.adaptiveExposure
+    dynamicSkyIbl.value = s.dynamicSkyIbl
+    gpuSkinningEnabled.value = s.gpuSkinningEnabled
+    vramBudgetMb.value = s.vramBudgetMb
+    applyRenderMemoryBudget(s.vramBudgetMb)
+    val textureCeiling = minOf(
+        TextureFetcher.MAX_SUPPORTED_DIMENSION,
+        textureMemoryTier.maxAllowedDimension,
+        textures.tierMaxDimension,
+        textures.hardwareMaxDimension,
+    )
+    val coercedTextureDim = s.maxTextureDimension.coerceIn(
+        TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(textureCeiling),
+        textureCeiling,
+    )
+    maxTextureDimension.value = coercedTextureDim
+    val effectiveTextureDim = CellularDataSaverPolicy.effectiveMaxTextureDimension(
+        savedDimension = coercedTextureDim,
+        saverActive = cellularDataSaverActive.value,
+        preset = cellularDataSaverPreset.value,
+    )
+    applyRuntimeMaxTextureDimension(effectiveTextureDim)
+    maxAvatarComplexity.value = s.maxAvatarComplexity
+    maxNonImpostorAvatars.value = s.maxNonImpostorAvatars
+    avatarPhysicsDetail.value = s.avatarPhysicsDetail
+    antiAliasingMode.value = s.antiAliasingMode
+    ssaoQuality.value = s.ssaoQuality
+    ssrEnabled.value = s.ssrEnabled
+    keepWorldSceneInBackground.value = s.keepWorldSceneInBackground
+    if (s.keepWorldSceneInBackground) {
+        cancelBackgroundWorldTeardown()
+    } else if (!appInForeground.value) {
+        scheduleBackgroundWorldTeardown()
+    }
+    predictiveTexturePreloading.value = s.predictiveTexturePreloading
+    if (!rlvaEnabled.value || session.rlva.canSetEnvironment()) {
+        auroraSettings.update { current ->
+            current.copy(
+                godRaysEnabled = s.auroraGodRaysEnabled,
+                skyAuroraEnabled = s.auroraSkyEnabled,
+            ).normalized()
+        }
+    }
+    pbrMaterialsEnabled.value = s.pbrMaterialsEnabled
+}
+
+internal fun ViewerHost.applyRuntimeDrawDistanceAndComplexityImpl(
+    drawDistanceMeters: Float,
+    maxAvatarComplexity: Int,
+) {
+    this.drawDistanceMeters.value = RenderSettingBounds.clampDrawDistance(drawDistanceMeters)
+    this.maxAvatarComplexity.value = maxAvatarComplexity.coerceIn(20_000, 350_000)
 }
 
 internal fun ViewerHost.saveGraphicsPresetImpl(rawName: String): Boolean {
