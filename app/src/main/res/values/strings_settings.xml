@@ -983,7 +983,13 @@
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
     <string name="settings_chat_display_preview_label">Live preview</string>
     <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_objects_message">Click the bench to sit and relax.</string>
+    <string name="settings_chat_display_preview_objects_sender" translatable="false">Fountain Greeter</string>
+    <string name="settings_chat_display_preview_owner_say_message">Radar scan complete: 14 residents nearby.</string>
+    <string name="settings_chat_display_preview_owner_say_sender" translatable="false">HUD Script</string>
     <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_preview_system_message">You have entered Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">System</string>
     <string name="settings_chat_display_section_title">Chat Display</string>
     <string name="settings_chat_font_size_huge">Huge</string>
     <string name="settings_chat_font_size_label">Chat font size</string>
@@ -999,6 +1005,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Off — do not broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
+    <string name="settings_chat_text_colors_reset">Reset to Theme Defaults</string>
+    <string name="settings_chat_text_colors_source_friends">Friends</string>
+    <string name="settings_chat_text_colors_source_group">Group</string>
+    <string name="settings_chat_text_colors_source_im">IM</string>
+    <string name="settings_chat_text_colors_source_objects">Objects</string>
+    <string name="settings_chat_text_colors_source_others">Others</string>
+    <string name="settings_chat_text_colors_source_own">Own</string>
+    <string name="settings_chat_text_colors_source_owner_say">Owner Say</string>
+    <string name="settings_chat_text_colors_source_system">System</string>
+    <string name="settings_chat_text_colors_swatch_cd">Color preset %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Theme default</string>
+    <string name="settings_chat_text_colors_title">Chat Text Colors</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
@@ -2681,6 +2699,16 @@
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
     <string name="settings_proxy_close_cd">Close proxy settings</string>
+    <string name="settings_proxy_error_http_host_empty">Enter an HTTP proxy host.</string>
+    <string name="settings_proxy_error_http_host_invalid">HTTP proxy host “%1$s” is not a valid hostname or IP address.</string>
+    <string name="settings_proxy_error_http_port_invalid">HTTP proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_other_http_requires_http">Enable HTTP Proxy to route other HTTP traffic through it.</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">Enable SOCKS5 UDP Proxy to route other HTTP traffic through SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5 username and password must each be at most %1$d UTF-8 bytes.</string>
+    <string name="settings_proxy_error_socks5_host_empty">Enter a SOCKS5 proxy host.</string>
+    <string name="settings_proxy_error_socks5_host_invalid">SOCKS5 proxy host “%1$s” is not a valid hostname or IP address.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">SOCKS5 proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_socks5_username_empty">Enter a SOCKS5 username or switch authentication to None.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
@@ -2712,8 +2740,16 @@
     <string name="settings_proxy_status_socks5_and_http">SOCKS5 UDP (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">Routes login, assets, and simulator traffic</string>
     <string name="settings_proxy_test_action">Test Proxy</string>
+    <string name="settings_proxy_test_direct_active">Direct connection active (no proxy enabled)</string>
+    <string name="settings_proxy_test_failed_generic">Proxy connection test failed.</string>
+    <string name="settings_proxy_test_http_reachable">HTTP proxy reachable</string>
+    <string name="settings_proxy_test_http_unreachable">HTTP proxy (%1$s:%2$d) unreachable: %3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">HTTP proxy unreachable: %1$s</string>
     <string name="settings_proxy_test_running">Testing proxy connection…</string>
-    <string name="settings_proxy_test_success_latency" translatable="false">%1$s · %2$d ms</string>
+    <string name="settings_proxy_test_socks5_failed">SOCKS5 proxy (%1$s:%2$d) failed: %3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">SOCKS5 proxy connection failed: %1$s</string>
+    <string name="settings_proxy_test_socks5_verified">SOCKS5 handshake verified</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d ms</string>
     <string name="settings_proxy_title">Proxy Settings</string>
     <string name="settings_proxy_username_label">Username</string>
     <string name="settings_reduce_motion">Reduce motion</string>

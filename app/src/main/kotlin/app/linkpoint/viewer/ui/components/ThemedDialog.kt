@@ -659,7 +659,10 @@ fun ThemedModalDialog(
         }
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalInsideModalWindow provides true,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
                 val imeVisible = rememberImeVisible()
@@ -1106,7 +1109,10 @@ internal fun ThemedDialog(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
+        CompositionLocalProvider(
+            LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalInsideModalWindow provides true,
+        ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,

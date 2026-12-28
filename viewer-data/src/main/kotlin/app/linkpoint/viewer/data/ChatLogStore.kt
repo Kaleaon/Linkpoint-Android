@@ -585,13 +585,16 @@ class ChatLogStore(
         if (gridCacheKey.isBlank()) return
         storeLock.writeLock().withLock {
             val safeCanonical = GridCacheKey.sanitize(gridCacheKey)
-            val canonicalDir = File(rootDir, safeCanonical)
-            if (canonicalDir.exists() && canonicalDir.parentFile == rootDir) {
-                val canonicalPrefix = canonicalDir.path
-                evictCachesForPrefixLocked(canonicalPrefix)
-                evictAccountStatesForPrefixWriteLocked(canonicalPrefix)
-                val _ = canonicalDir.deleteRecursively()
-            }
+            val _ = AccountGridStorageHelper.clearCanonicalGridDir(
+                rootDir = rootDir,
+                gridCacheKey = gridCacheKey,
+                rejectBlank = true,
+                onBeforeDelete = { canonicalDir ->
+                    val canonicalPrefix = canonicalDir.path
+                    evictCachesForPrefixLocked(canonicalPrefix)
+                    evictAccountStatesForPrefixWriteLocked(canonicalPrefix)
+                },
+            )
             val prefixes = buildSet {
                 add("${safeCanonical}_")
                 val cleanLegacy = legacyGridKey?.trim()?.takeIf { it.isNotEmpty() }
@@ -717,7 +720,7 @@ class ChatLogStore(
         if (idxFile.exists()) {
             val _ = idxFile.delete()
         }
-        pruneEmptyParents(accountDir)
+        AccountGridStorageHelper.pruneEmptyParents(rootDir, accountDir)
         // Clear allows segment numbering to restart. Invalidate old reclamation snapshots
         // even if a deletion fails, and account for any file that remains on disk.
         refreshAccountStateLocked(accountDir, invalidatePruneGeneration = true)
@@ -754,19 +757,9 @@ class ChatLogStore(
             }
             evictCachesForPrefixLocked(legacyDir.path)
             evictCachesForPrefixLocked(canonicalDir.path)
-            pruneEmptyParents(legacyDir)
+            AccountGridStorageHelper.pruneEmptyParents(rootDir, legacyDir)
             refreshAccountStateLocked(legacyDir, invalidatePruneGeneration = true)
             refreshAccountStateLocked(canonicalDir, invalidatePruneGeneration = true)
-        }
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        while (current != null && current != rootDir) {
-            val children = current.listFiles()
-            if (children == null || children.isNotEmpty()) break
-            if (!current.delete()) break
-            current = current.parentFile
         }
     }
 

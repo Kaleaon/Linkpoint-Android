@@ -699,3 +699,18 @@ internal fun ViewerHost.clearCachesAndRelogImpl(
         }
     }
 }
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
+}

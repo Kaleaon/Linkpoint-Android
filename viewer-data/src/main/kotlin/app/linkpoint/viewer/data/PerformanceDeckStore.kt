@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.Context
-import app.linkpoint.core.cache.GridCacheKey
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -397,8 +396,7 @@ class PerformanceDeckStore(
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
             accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
-            val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
     }
 
@@ -408,15 +406,12 @@ class PerformanceDeckStore(
         val normalizedGrid = gridKey.trim().lowercase(Locale.US)
         return synchronized(lock) {
             gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
-            if (!rootDir.isDirectory) return@synchronized 0
-            var count = 0
-            rootDir.listFiles()?.forEach { child ->
-                if (!child.isDirectory) return@forEach
-                if (matchesGridDirName(child.name, gridKey) && child.deleteRecursively()) {
-                    count++
-                }
-            }
-            count
+            AccountGridStorageHelper.clearFlatGridDirs(
+                rootDir = rootDir,
+                gridKey = gridKey,
+                rejectBlank = true,
+                sanitizeScope = ::sanitizeScope,
+            )
         }
     }
 
@@ -435,24 +430,13 @@ class PerformanceDeckStore(
 
     /** Per-grid bytes currently occupied by persisted performance deck configs grouped by canonical grid key. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return@synchronized emptyMap()
-        val byGrid = LinkedHashMap<String, Long>()
-        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val file = File(dir, CONFIG_FILE_NAME)
-            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
-            if (bytes > 0L) {
-                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                    ?: GridCacheKey.sanitize(dir.name)
-                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-            }
-        }
-        byGrid
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = CONFIG_FILE_NAME)
     }
 
     private fun effectiveGridEpochLocked(scope: String): Long {
         var total = 0L
         for ((clearedGridKey, count) in gridClearEpochs) {
-            if (matchesGridDirName(scope, clearedGridKey)) {
+            if (AccountGridStorageHelper.matchesGridDirName(scope, clearedGridKey, ::sanitizeScope)) {
                 total += count
             }
         }
@@ -479,20 +463,7 @@ class PerformanceDeckStore(
         /** True when [accountScope] belongs to [gridKey]. */
         fun matchesGrid(accountScope: String, gridKey: String): Boolean {
             if (accountScope.isBlank() || gridKey.isBlank()) return false
-            return matchesGridDirName(sanitizeScope(accountScope), gridKey)
-        }
-
-        private fun matchesGridDirName(dirName: String, gridKey: String): Boolean {
-            val safeGrid = sanitizeScope(gridKey)
-            val canonicalGrid = GridCacheKey.sanitize(gridKey)
-            if (safeGrid.isEmpty()) return false
-            val prefix = "${safeGrid}_"
-            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(dirName)
-            return if (parsedCanonical != null) {
-                parsedCanonical.first == canonicalGrid
-            } else {
-                dirName == safeGrid || dirName.startsWith(prefix) || GridCacheKey.sanitize(dirName) == canonicalGrid
-            }
+            return AccountGridStorageHelper.matchesGridDirName(sanitizeScope(accountScope), gridKey, ::sanitizeScope)
         }
     }
 }

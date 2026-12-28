@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.data.DebugSettingWriteResult
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.finalizeDebugSettingRollback
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
@@ -168,6 +170,16 @@ internal fun DebugSettingsScreen(
         selectedEntryKey?.let { key -> allEntries.firstOrNull { it.key == key } }
     }
 
+    DisposableEffect(host) {
+        onDispose {
+            val pending = undoBanner
+            undoBanner = null
+            if (pending != null) {
+                host.finalizeDebugSettingRollback(pending.rollback)
+            }
+        }
+    }
+
     LaunchedEffect(undoBanner?.sequence) {
         val active = undoBanner ?: return@LaunchedEffect
         val timeoutMs = resolveAccessibleTimeoutMs(
@@ -180,6 +192,7 @@ internal fun DebugSettingsScreen(
             delay(timeoutMs)
             if (undoBanner?.sequence == active.sequence) {
                 undoBanner = null
+                host.finalizeDebugSettingRollback(active.rollback)
             }
         }
     }
@@ -563,6 +576,9 @@ internal fun DebugSettingsScreen(
             onReset = {
                 when (val result = host.resetDebugSetting(selectedEntry.key)) {
                     is DebugSettingResetResult.Success -> {
+                        undoBanner?.let { previous ->
+                            host.finalizeDebugSettingRollback(previous.rollback)
+                        }
                         refreshSeq += 1
                         selectedEntryKey = null
                         statusMessage = null
@@ -581,6 +597,9 @@ internal fun DebugSettingsScreen(
             onApply = { typedValue ->
                 when (val result = host.writeDebugSetting(selectedEntry.key, typedValue)) {
                     is DebugSettingWriteResult.Success -> {
+                        undoBanner?.let { previous ->
+                            host.finalizeDebugSettingRollback(previous.rollback)
+                        }
                         refreshSeq += 1
                         selectedEntryKey = null
                         statusMessage = null

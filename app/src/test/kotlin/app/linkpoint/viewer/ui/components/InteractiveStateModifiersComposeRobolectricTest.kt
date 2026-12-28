@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -290,7 +291,7 @@ class InteractiveStateModifiersComposeRobolectricTest {
             "win95" to LayoutPacks.WIN95, // retro bevel
         )
 
-        var activeThemeIndex by mutableStateOf(0)
+        var activeThemeIndex by mutableIntStateOf(0)
         val buttonInteraction = MutableInteractionSource()
         val chipInteraction = MutableInteractionSource()
         val tabInteraction = MutableInteractionSource()

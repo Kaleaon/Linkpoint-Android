@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -569,10 +571,11 @@ fun TransactionsScreen(
                 top = 8.dp,
                 bottom = 8.dp,
             )
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("transactions_notices_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()
@@ -2480,11 +2483,12 @@ fun GridConsoleScreen(
             }
             val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
 
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("grid_console_log_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()
