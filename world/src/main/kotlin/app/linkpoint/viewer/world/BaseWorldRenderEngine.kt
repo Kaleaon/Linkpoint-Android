@@ -131,6 +131,14 @@ abstract class BaseWorldRenderEngine internal constructor(
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile
     override var stereoPreviewEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                onStereoPreviewEnabledChanged(value)
+            }
+        }
+
+    protected open fun onStereoPreviewEnabledChanged(enabled: Boolean) = Unit
 
     @Volatile
     override var stereoHeadTrackingPaused: Boolean = false
