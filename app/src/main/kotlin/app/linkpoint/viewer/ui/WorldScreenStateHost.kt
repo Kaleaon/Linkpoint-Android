@@ -244,6 +244,8 @@ internal class WorldScreenState(
     var desktopFloaterFocused by mutableStateOf(false)
     var desktopModalOverlayOpen by mutableStateOf(false)
     var onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null
+    var onOpenDesktopFloater: ((String) -> Unit)? = null
+    var onToggleDesktopFloater: ((String) -> Unit)? = null
     var viewportFocusReturnNonce by mutableIntStateOf(0)
     var onFirstViewportFrameReady: () -> Unit = {}
     var audioSettings by mutableStateOf(host.audioSettings.value)
@@ -1085,6 +1087,50 @@ internal class WorldScreenState(
 
     fun toggleTool(tool: ActiveWorldTool) {
         applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
+    }
+
+    fun openOrToggleVoiceControls(toggle: Boolean = false) {
+        selectedPick = null
+        camControlsExpanded = false
+        val onOpenDockedPane = this.onOpenDockedPane
+        when {
+            isDesktopFloatersActive -> {
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                if (toggle) {
+                    onToggleDesktopFloater?.invoke("voice")
+                        ?: onOpenDesktopFloater?.invoke("voice")
+                        ?: toggleDesktopFloaterInWorkspace(
+                            floaterId = "voice",
+                            host = host,
+                            isDesktopFloatersMode = true,
+                            onPinWorldDestination = {},
+                            onSelectDestination = {},
+                        )
+                } else {
+                    onOpenDesktopFloater?.invoke("voice")
+                        ?: openDesktopFloaterInWorkspace(
+                            floaterId = "voice",
+                            host = host,
+                            onPinWorldDestination = {},
+                        )
+                }
+            }
+
+            isSplitCockpitDocked && onOpenDockedPane != null -> {
+                if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                onOpenDockedPane(SplitCockpitPane.VOICE)
+            }
+
+            toggle -> {
+                activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) {
+                    ActiveWorldTool.NONE
+                } else {
+                    ActiveWorldTool.VOICE_MIXER
+                }
+            }
+
+            else -> openTool(ActiveWorldTool.VOICE_MIXER)
+        }
     }
 
     fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
