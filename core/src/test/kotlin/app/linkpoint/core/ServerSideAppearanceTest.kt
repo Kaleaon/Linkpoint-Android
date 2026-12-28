@@ -19,9 +19,6 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -196,7 +193,7 @@ class ServerSideAppearanceTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, cofInitialVersion = 3))
@@ -388,10 +385,16 @@ class ServerSideAppearanceTest {
 
                 url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
-                    val newLinkId = UUID.randomUUID().toString()
+                    val request = Llsd.parseXml(body).asLlsdMap()!!
+                    val links = (request["links"] as List<*>).map { link ->
+                        val target = link.asLlsdMap()!!["linked_id"] as UUID
+                        mapOf("item_id" to UUID.randomUUID(), "linked_id" to target)
+                    }
                     HttpResponse(
                         200,
-                        """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                        Llsd.toXml(
+                            mapOf("_embedded" to mapOf("links" to links), "_updated_category_versions" to mapOf(cofId.toString() to nextVer)),
+                        ).toByteArray(),
                     )
                 }
 
@@ -437,7 +440,7 @@ class ServerSideAppearanceTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
@@ -519,7 +522,7 @@ class ServerSideAppearanceTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -580,11 +583,15 @@ class ServerSideAppearanceTest {
                 headers: Map<String, String>,
                 timeoutMs: Int,
                 maxResponseBytes: Int,
-            ): HttpResponse = HttpResponse(404, ByteArray(0))
+            ): HttpResponse = if (url == "https://sim.test/seed") {
+                HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -731,7 +738,7 @@ class ServerSideAppearanceTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, cofInitialVersion = 5))

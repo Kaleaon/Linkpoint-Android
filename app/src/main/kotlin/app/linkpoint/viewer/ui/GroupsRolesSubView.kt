@@ -25,6 +25,7 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -32,7 +33,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -172,7 +172,7 @@ internal fun GroupsRolesSubView(
                             label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("roles_group_chip_${g.id}"),
+                                .testTagForGroupId("roles_group_chip", g.id),
                         )
                     }
                 }
@@ -209,6 +209,8 @@ internal fun GroupsRolesSubView(
                             loadingTestTag = "group_roles_titles_loading",
                             errorTestTag = "group_roles_titles_error",
                             retryTestTag = "group_roles_titles_retry",
+                            skeletonCount = 1,
+                            skeletonMinHeight = 0.dp,
                         )
                     } else {
                         FlowRow(
@@ -217,7 +219,7 @@ internal fun GroupsRolesSubView(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             roleTitles.forEach { roleTitle ->
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = roleTitle.title.ifBlank { "—" },
                                     icon = Icons.Filled.Badge,
                                     selected = roleTitle.selected,
@@ -226,7 +228,7 @@ internal fun GroupsRolesSubView(
                                             host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
                                         }
                                     },
-                                    modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                    modifier = Modifier.testTagForRoleId("group_roles_title", roleTitle.roleId),
                                 )
                             }
                         }
@@ -258,10 +260,10 @@ internal fun GroupsRolesSubView(
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
                         borderColor = cs.outlineVariant,
-                        modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                        modifier = Modifier.fillMaxWidth().testTagForRoleId("group_role_row", role.roleId),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Row(
@@ -302,7 +304,7 @@ internal fun GroupsRolesSubView(
                                 powers = role.powers,
                                 modifier = Modifier
                                     .padding(top = 4.dp)
-                                    .testTag("group_role_powers_${role.roleId}"),
+                                    .testTagForRoleId("group_role_powers", role.roleId),
                             )
                         }
                     }

@@ -1,0 +1,74 @@
+name: Drain Dynamic Workflow Runs
+
+# Manual opt-in queue-drain workflow for clearing queued GitHub-managed
+# `dynamic/*` runs (such as `dynamic/dependency-graph/auto-submission` and
+# `dynamic/github-code-scanning/codeql`) after disabling Default Setup in
+# repository Settings (see `docs/CI-DEFAULT-SETUP-CUTOVER.md`).
+#
+# Guardrails:
+# - Triggers ONLY on manual `workflow_dispatch` (never `pull_request` or
+#   `pull_request_target`).
+# - Defaults to `dry_run: true` so operators preview matching run IDs first.
+# - Cancels ONLY `queued` runs whose path starts with `dynamic/` when
+#   `dry_run` is explicitly set to `false` and the queued count exceeds
+#   `min_queued_threshold`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview matching queued dynamic/* run IDs without cancelling any runs'
+        type: boolean
+        default: true
+      min_queued_threshold:
+        description: 'Minimum queued dynamic/* run count that must be exceeded before cancelling (set 0 to drain all)'
+        type: string
+        default: '10'
+      workflow_path:
+        description: 'Optional exact dynamic/* workflow path filter (leave empty for all dynamic/* workflows)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drain-dynamic-runs-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  drain-dynamic-runs:
+    name: Drain Queued dynamic/* Runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Check out queue-drain helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+
+      - name: Inspect or drain queued dynamic/* workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == false && 'false' || 'true' }}
+          MIN_QUEUED_THRESHOLD: ${{ inputs.min_queued_threshold }}
+          WORKFLOW_PATH: ${{ inputs.workflow_path }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --repo "${GITHUB_REPOSITORY}"
+            --min-queued-threshold "${MIN_QUEUED_THRESHOLD:-10}"
+          )
+          if [ -n "${WORKFLOW_PATH:-}" ]; then
+            ARGS+=(--workflow-path "${WORKFLOW_PATH}")
+          fi
+          if [ "${DRY_RUN}" = "false" ]; then
+            ARGS+=(--no-dry-run)
+          else
+            ARGS+=(--dry-run)
+          fi
+          python3 tools/ci/drain_dynamic_runs.py "${ARGS[@]}"

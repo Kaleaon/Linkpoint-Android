@@ -157,4 +157,103 @@ class ChatOutboundPipelineTest {
             ChatOutboundPipeline.prepareOutbound(longText, channel = 0, options = splitOff),
         )
     }
+
+    @Test
+    fun transformTextAppliesExplicitOocWrapAndSkipsPosesAlreadyWrappedAndNonZeroChannels() {
+        val parenOoc = ChatOutboundOptions(
+            wrapOutgoingOoc = true,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        val bracketOoc = ChatOutboundOptions(
+            wrapOutgoingOoc = true,
+            oocBracketStyle = OocBracketStyle.DOUBLE_BRACKET,
+        )
+
+        assertEquals(
+            "(( Ready for the tavern scene? ))",
+            ChatOutboundPipeline.transformText("Ready for the tavern scene?", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "[[ Ready for the tavern scene? ]]",
+            ChatOutboundPipeline.transformText("Ready for the tavern scene?", channel = 0, options = bracketOoc),
+        )
+
+        // /me poses and MU* poses remain unwrapped
+        assertEquals(
+            "/me adjusts her silver cloak",
+            ChatOutboundPipeline.transformText("/me adjusts her silver cloak", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "/me's eyes narrow",
+            ChatOutboundPipeline.transformText("/me's eyes narrow", channel = 0, options = bracketOoc),
+        )
+        assertEquals(
+            "/me waves warmly",
+            ChatOutboundPipeline.transformText(":waves warmly", channel = 0, options = parenOoc),
+        )
+
+        // Already-wrapped OOC text is not double-wrapped
+        assertEquals(
+            "(( already wrapped ))",
+            ChatOutboundPipeline.transformText("(( already wrapped ))", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "[[ already wrapped ]]",
+            ChatOutboundPipeline.transformText("[[ already wrapped ]]", channel = 0, options = parenOoc),
+        )
+        assertEquals(
+            "((brb))",
+            ChatOutboundPipeline.transformText("((brb", channel = 0, options = parenOoc),
+        )
+
+        // Non-zero channels (HUDs, titlers) remain completely untouched
+        assertEquals(
+            "title Lyra Voss",
+            ChatOutboundPipeline.transformText("title Lyra Voss", channel = 9, options = parenOoc),
+        )
+        assertEquals(
+            "dance",
+            ChatOutboundPipeline.transformText("dance", channel = 1, options = bracketOoc),
+        )
+    }
+
+    @Test
+    fun everyLongOocPacketRemainsIndependentlyBracketedForIcOnlyLogs() {
+        val payload = List(24) { "café漢字🎉" }.joinToString(" ")
+        for (style in OocBracketStyle.entries) {
+            val options = ChatOutboundOptions(
+                wrapOutgoingOoc = true,
+                oocBracketStyle = style,
+                maxUtf8Bytes = 48,
+            )
+            val packets = ChatOutboundPipeline.prepareOutbound(payload, options = options)
+            assertTrue(packets.size > 1)
+            assertTrue(packets.all { ChatOutboundPipeline.isWrappedInOocBrackets(it) })
+            assertTrue(packets.all { it.startsWith(style.open) && it.endsWith(style.close) })
+            assertTrue(packets.all { it.toByteArray(Charsets.UTF_8).size <= options.maxUtf8Bytes })
+            assertEquals(payload, packets.joinToString(" ") { it.substring(2, it.length - 2).trim() })
+            val wrapped = "${style.open} $payload ${style.close}"
+            assertEquals(
+                packets,
+                ChatOutboundPipeline.prepareOutbound(wrapped, options = options.copy(wrapOutgoingOoc = false)),
+            )
+            assertEquals(
+                ChatOutboundPipeline.splitAtUtf8Limit(wrapped, options.maxUtf8Bytes),
+                ChatOutboundPipeline.prepareOutbound(wrapped, channel = 9, options = options),
+            )
+        }
+    }
+
+    @Test
+    fun impossiblySmallOocPacketLimitFailsClosedWithoutChangingScriptSplitting() {
+        for (limit in 4..7) {
+            val options = ChatOutboundOptions(wrapOutgoingOoc = true, maxUtf8Bytes = limit)
+            assertTrue(ChatOutboundPipeline.prepareOutbound("private OOC", options = options).isEmpty())
+            assertTrue(ChatOutboundPipeline.prepareOutbound("(( manually wrapped ))", options = options.copy(wrapOutgoingOoc = false)).isEmpty())
+            assertEquals(
+                ChatOutboundPipeline.splitAtUtf8Limit("(( script payload ))", limit),
+                ChatOutboundPipeline.prepareOutbound("(( script payload ))", channel = 9, options = options),
+            )
+        }
+    }
 }

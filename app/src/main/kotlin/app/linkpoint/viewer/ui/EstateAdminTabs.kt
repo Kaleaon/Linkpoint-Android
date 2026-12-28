@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,9 +39,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -50,12 +53,14 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
@@ -70,6 +75,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
     COVENANT("estate_admin_tab_covenant", R.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
+    PATHFINDING("estate_admin_tab_pathfinding", R.string.settings_estate_admin_tab_pathfinding),
 }
 
 enum class EstateAccessListKind(
@@ -139,7 +145,6 @@ private fun resolveEstateRegionDraftDefaults(
     disablePhysics = region?.disablePhysics ?: false,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EstateAdminTabs(
     host: ViewerHost,
@@ -177,6 +182,10 @@ fun EstateAdminTabs(
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
     var showEstateMessageDialog by remember { mutableStateOf(false) }
     var showTelehubDialog by remember { mutableStateOf(false) }
+    var showCombatSettingsDialog by remember { mutableStateOf(false) }
+    var showRegionDebugConsoleSheet by remember { mutableStateOf(false) }
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val activeSimConsoleCap = remember(capabilities) { resolveActiveSimConsoleCapability(capabilities) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -242,6 +251,7 @@ fun EstateAdminTabs(
             EstateAdminTab.ACCESS -> {
                 ThemedFlowActionRow(
                     horizontalSpacing = 8.dp,
+                    modifier = Modifier.selectableGroup(),
                 ) {
                     val chips = listOf(
                         EstateAccessListKind.BANNED to stringResource(R.string.settings_estate_admin_list_banned, estateAccess.bannedAgents.size),
@@ -368,7 +378,7 @@ fun EstateAdminTabs(
                             text = stringResource(R.string.settings_estate_admin_empty_list),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                         )
                     } else {
                         Column {
@@ -383,7 +393,7 @@ fun EstateAdminTabs(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = 16.dp, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
                                 ) {
                                     Text(
                                         text = label,
@@ -429,12 +439,13 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_estate_admin_quick_actions),
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         ThemedButton(
                             onClick = { residentPickerMode = EstateResidentPickerMode.TELEPORT_HOME },
@@ -484,7 +495,7 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         EstateSwitchRow(
                             label = stringResource(R.string.settings_estate_admin_region_block_terraform),
@@ -528,31 +539,34 @@ fun EstateAdminTabs(
                             testTag = "estate_region_allow_parcel_changes",
                             onCheckedChange = { allowParcelChanges = it },
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ThemedTextField(
+                        val regionNumericFields = listOf(
+                            RegionNumericFieldSpec(
                                 value = agentLimitText,
                                 onValueChange = { agentLimitText = it.filter(Char::isDigit).take(4) },
-                                label = { Text(stringResource(R.string.settings_estate_admin_region_agent_limit)) },
-                                singleLine = true,
-                                enabled = canEdit,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag("estate_region_agent_limit_input"),
-                            )
-                            ThemedTextField(
+                                label = stringResource(R.string.settings_estate_admin_region_agent_limit),
+                                testTag = "estate_region_agent_limit_input",
+                            ),
+                            RegionNumericFieldSpec(
                                 value = objectBonusText,
                                 onValueChange = { objectBonusText = filterObjectBonusInput(it) },
-                                label = { Text(stringResource(R.string.settings_estate_admin_region_object_bonus)) },
+                                label = stringResource(R.string.settings_estate_admin_region_object_bonus),
+                                testTag = "estate_region_object_bonus_input",
+                            ),
+                        )
+                        AdaptiveTwoColumnGrid(
+                            items = regionNumericFields,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                        ) { field, itemModifier ->
+                            ThemedTextField(
+                                value = field.value,
+                                onValueChange = field.onValueChange,
+                                label = { Text(field.label) },
                                 singleLine = true,
                                 enabled = canEdit,
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = itemModifier
                                     .worldTextInputFocus(host.worldInput)
-                                    .testTag("estate_region_object_bonus_input"),
+                                    .testTag(field.testTag),
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -605,6 +619,17 @@ fun EstateAdminTabs(
                         ) {
                             Text(stringResource(R.string.settings_estate_admin_region_manage_telehub))
                         }
+                        ThemedButton(
+                            onClick = { showCombatSettingsDialog = true },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = isConnected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_region_combat_settings_btn"),
+                        ) {
+                            Text(stringResource(R.string.combat_settings_dialog_title))
+                        }
                     }
                 }
             }
@@ -619,7 +644,10 @@ fun EstateAdminTabs(
 
             EstateAdminTab.DEBUG -> EstateDebugTabContent(
                 host = host,
+                isConnected = isConnected,
+                canManageEstate = canManageEstate,
                 canEdit = canEdit,
+                simConsoleCapability = activeSimConsoleCap,
                 disconnectedMsg = disconnectedMsg,
                 onStatus = onStatus,
                 disableScripts = disableScripts,
@@ -645,6 +673,7 @@ fun EstateAdminTabs(
                 onReturnOthersLandOnlyChange = { returnOthersLandOnly = it },
                 onReturnAllEstateRegionsChange = { returnAllEstateRegions = it },
                 onRequestObjectReturnConfirm = { pendingObjectReturn = it },
+                onOpenRegionDebugConsole = { showRegionDebugConsoleSheet = true },
             )
 
             EstateAdminTab.ESTATE -> {
@@ -656,7 +685,7 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         EstateSwitchRow(
                             label = stringResource(R.string.settings_estate_admin_estate_public_access),
@@ -760,7 +789,7 @@ fun EstateAdminTabs(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(stringResource(R.string.settings_estate_admin_estate_message_btn))
                         }
                     }
@@ -776,6 +805,13 @@ fun EstateAdminTabs(
             )
 
             EstateAdminTab.EXPERIENCES -> EstateExperiencesTabContent(host, isConnected, canManageEstate)
+
+            EstateAdminTab.PATHFINDING -> EstatePathfindingTabContent(
+                host = host,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
         }
 
         ThemedButton(
@@ -956,6 +992,23 @@ fun EstateAdminTabs(
             onStatus = onStatus,
         )
     }
+
+    if (showCombatSettingsDialog) {
+        CombatSettingsDialog(
+            host = host,
+            isConnected = isConnected,
+            canManageEstate = canManageEstate,
+            onDismiss = { showCombatSettingsDialog = false },
+            onStatus = onStatus,
+        )
+    }
+
+    if (showRegionDebugConsoleSheet) {
+        RegionDebugConsoleHostSheet(
+            host = host,
+            onDismiss = { showRegionDebugConsoleSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -1004,7 +1057,10 @@ private fun EstateResidentPickerDialog(
 @Composable
 private fun EstateDebugTabContent(
     host: ViewerHost,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
     canEdit: Boolean,
+    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
     disconnectedMsg: String,
     onStatus: (String) -> Unit,
     disableScripts: Boolean,
@@ -1027,6 +1083,7 @@ private fun EstateDebugTabContent(
     onReturnOthersLandOnlyChange: (Boolean) -> Unit,
     onReturnAllEstateRegionsChange: (Boolean) -> Unit,
     onRequestObjectReturnConfirm: (PendingObjectReturn) -> Unit,
+    onOpenRegionDebugConsole: () -> Unit,
 ) {
     val context = LocalContext.current
     val resolvedReturnTarget = remember(
@@ -1088,6 +1145,70 @@ private fun EstateDebugTabContent(
             )
         },
     )
+    EstateRegionDebugConsoleCard(
+        isConnected = isConnected,
+        canManageEstate = canManageEstate,
+        simConsoleCapability = simConsoleCapability,
+        onOpenConsole = onOpenRegionDebugConsole,
+    )
+}
+
+@Composable
+private fun EstateRegionDebugConsoleCard(
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
+    onOpenConsole: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val unavailableReason: String? = when {
+        !isConnected -> stringResource(R.string.region_debug_console_unavailable_disconnected)
+
+        !canManageEstate -> stringResource(R.string.region_debug_console_unavailable_permissions)
+
+        simConsoleCapability == app.linkpoint.core.model.RegionDebugConsoleCapability.NONE ->
+            stringResource(R.string.region_debug_console_unavailable_capability)
+
+        else -> null
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_debug_console_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ) {
+            ThemedButton(
+                onClick = onOpenConsole,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_open_console_btn"),
+            ) {
+                Icon(
+                    imageVector = app.linkpoint.viewer.theme.LinkpointIcons.System.DebugConsole,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(stringResource(R.string.region_debug_console_open_btn))
+            }
+            if (unavailableReason != null) {
+                Text(
+                    text = unavailableReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("estate_debug_console_unavailable_reason"),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -1110,7 +1231,7 @@ private fun EstateDebugSwitchesCard(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             EstateSwitchRow(
                 label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
@@ -1174,12 +1295,13 @@ private fun EstateObjectReturnCard(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_debug_return_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1378,24 +1500,21 @@ internal fun filterObjectBonusInput(
     }
 }
 
+private data class RegionNumericFieldSpec(
+    val value: String,
+    val onValueChange: (String) -> Unit,
+    val label: String,
+    val testTag: String,
+)
+
 @Composable
 private fun EstateAdminReadOnlyBanner() {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("estate_admin_read_only_banner"),
-    ) {
-        Text(
-            text = stringResource(R.string.settings_estate_admin_read_only_notice),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(12.dp),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.settings_estate_admin_read_only_notice),
+        tone = StatusBadgeTone.NEUTRAL,
+        icon = LinkpointIcons.Status.Info,
+        modifier = Modifier.testTag("estate_admin_read_only_banner"),
+    )
 }
 
 @Composable

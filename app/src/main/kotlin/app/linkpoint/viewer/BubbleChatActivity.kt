@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.viewer.data.hapticFeedbackEnabled
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -207,6 +209,7 @@ class BubbleChatActivity : ComponentActivity() {
                     )
                 }
                 val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
+                val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
                 val uiAudioFeedback = remember(host, activePack.navChrome) {
                     { sound: UiInteractionSound ->
                         host.uiSounds.playInteraction(sound, activePack.navChrome)
@@ -226,6 +229,7 @@ class BubbleChatActivity : ComponentActivity() {
                         glassEffectsEnabled = uiEffects.glassEffectsEnabled,
                         decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
                         largeTypeEnabled = largeTypeEnabled,
+                        compactDensityEnabled = compactDensityEnabled,
                         uiEffectsState = uiEffects,
                     ) {
                         Surface(

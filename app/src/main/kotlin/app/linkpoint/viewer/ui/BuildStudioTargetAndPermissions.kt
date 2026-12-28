@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -130,7 +131,7 @@ internal fun BuildStudioEditLinkedBar(
         modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedSwitchRow(
@@ -163,7 +164,7 @@ internal fun BuildStudioEditLinkedBar(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp).testTag("build_edit_linked_badge"),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding).testTag("build_edit_linked_badge"),
                     )
                     ThemedFilledTonalIconButton(
                         onClick = {
@@ -194,27 +195,28 @@ internal fun BuildStudioObjectNameDescSection(
     onNameChange: (String) -> Unit,
     onDescChange: (String) -> Unit,
     onStatus: (String, Boolean) -> Unit,
+    onMetadataSaved: (String, String) -> Unit = { _, _ -> },
 ) {
     val resources = LocalContext.current.resources
-    val focusModifier = host?.let { Modifier.worldTextInputFocus(it.worldInput) } ?: Modifier
     ThemedTextField(
         value = name,
         onValueChange = { onNameChange(it.take(63)) },
         label = { Text(stringResource(R.string.world_build_studio_name)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().then(focusModifier),
+        modifier = Modifier.fillMaxWidth().then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
     )
     ThemedTextField(
         value = desc,
         onValueChange = { onDescChange(it.take(127)) },
         label = { Text(stringResource(R.string.world_build_studio_description)) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().then(focusModifier),
+        modifier = Modifier.fillMaxWidth().then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
     )
     ThemedButton(
         enabled = isConnected,
         onClick = {
             if (backend.renameObject(selectedObject.localId, name, desc, onError = { onStatus(it, true) })) {
+                onMetadataSaved(name, desc)
                 onStatus(resources.getString(R.string.world_build_studio_status_saved_object_info), false)
             }
         },

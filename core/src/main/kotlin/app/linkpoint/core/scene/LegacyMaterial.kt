@@ -22,6 +22,7 @@ import java.util.zip.Deflater
 import java.util.zip.Inflater
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.roundToInt
 
 /**
  * Legacy Blinn-Phong diffuse alpha modes (`LLMaterial::eDiffuseAlphaMode` / LSL
@@ -139,15 +140,12 @@ data class LegacyMaterial(
      * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL], preserves [specMap],
      * [specTransform], [specColorR]/[specColorG]/[specColorB], [specExp], and [envIntensity]
      * via [ResolvedPbr.legacySpecular] for per-texel shader evaluation, and derives bounded
-     * dielectric fallback roughness from [specExp], [envIntensity], and specular color peak.
+     * dielectric fallback roughness from [specExp] and [envIntensity].
      */
     fun toDielectricPbr(): ResolvedPbr {
         val roughness = deriveDielectricRoughness(
             specExp = specExp,
             envIntensity = envIntensity,
-            specColorR = specColorR,
-            specColorG = specColorG,
-            specColorB = specColorB,
         )
         val alphaMode = when (diffuseAlphaMode) {
             LegacyAlphaMode.MASK -> AlphaMode.MASK
@@ -217,17 +215,13 @@ data class LegacyMaterial(
 
         /**
          * Derive a bounded Filament dielectric roughness in `[MIN_DIELECTRIC_ROUGHNESS, 1.0f]`
-         * from legacy Blinn-Phong `SpecExp` (0..255), `EnvIntensity` (0..255), and `SpecColor` RGB.
+         * from legacy Blinn-Phong `SpecExp` (0..255) and `EnvIntensity` (0..255).
          */
         fun deriveDielectricRoughness(
             specExp: Int,
             envIntensity: Int,
-            specColorR: Float = 1f,
-            specColorG: Float = 1f,
-            specColorB: Float = 1f,
         ): Float {
-            val specPeak = maxOf(specColorR, specColorG, specColorB).coerceIn(0f, 1f)
-            val gloss = (specExp.coerceIn(0, 255) / 255f) * specPeak
+            val gloss = specExp.coerceIn(0, 255) / 255f
             val env = envIntensity.coerceIn(0, 255) / 255f
             val raw = (1f - gloss) * (1f - 0.5f * env)
             return raw.coerceIn(MIN_DIELECTRIC_ROUGHNESS, 1.0f)
@@ -236,8 +230,19 @@ data class LegacyMaterial(
 }
 
 /**
+ * Single face entry for a `RenderMaterials` HTTP PUT (`FullMaterialsPerFace`).
+ * A null [material] clears the face's legacy Blinn-Phong material assignment on the simulator.
+ */
+data class LegacyMaterialPutEntry(
+    val localId: Long,
+    val face: Int,
+    val material: LegacyMaterial?,
+)
+
+/**
  * Wire codec for the Second Life `RenderMaterials` capability (POST request of zlib-compressed
- * binary LLSD material IDs; response of LLSD XML or binary containing `"Zipped"` or an entry list).
+ * binary LLSD material IDs; PUT request of zlib-compressed `FullMaterialsPerFace`; response of
+ * LLSD XML or binary containing `"Zipped"` or an entry list).
  */
 object LegacyMaterialCodec {
     private const val MAX_DECOMPRESSED_BYTES: Int = 4 * 1024 * 1024
@@ -266,6 +271,66 @@ object LegacyMaterialCodec {
         val binaryIds = ids.map(::uuidToBytes)
         val zipped = zlibCompress(LlsdBinary.encode(binaryIds))
         return Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Encode a `RenderMaterials` HTTP PUT request body (`FullMaterialsPerFace`) matching
+     * `LLMaterialMgr::processPutQueue`: fixed-point `* 10_000` UV integers, `0..255` `SpecColor`
+     * channels, compressed as binary LLSD with zlib, and wrapped in LLSD XML under `"Zipped"`.
+     */
+    fun encodePutRequest(entries: List<LegacyMaterialPutEntry>): ByteArray {
+        val faceEntries = entries.map { entry ->
+            linkedMapOf<String, Any?>(
+                "ID" to entry.localId.toInt(),
+                "Face" to entry.face,
+            ).apply {
+                if (entry.material != null) {
+                    put("Material", encodePutMaterialMap(entry.material))
+                }
+            }
+        }
+        val payload = mapOf("FullMaterialsPerFace" to faceEntries)
+        val zipped = zlibCompress(LlsdBinary.encode(payload))
+        return Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Encode a [LegacyMaterial] into the `RenderMaterials` wire `Material` map (`LLMaterial::asLLSD()`),
+     * using fixed-point `* 10_000` integers for UV transforms and `0..255` integers for `SpecColor`.
+     */
+    fun encodePutMaterialMap(material: LegacyMaterial): Map<String, Any?> = linkedMapOf(
+        "DiffuseAlphaMode" to material.diffuseAlphaMode.wireValue,
+        "AlphaMaskCutoff" to material.alphaMaskCutoff.coerceIn(0, 255),
+        "NormMap" to (material.normMap ?: FaceAppearance.NULL_ID),
+        "NormOffsetX" to encodeFixedPointUv(material.normTransform.offsetU),
+        "NormOffsetY" to encodeFixedPointUv(material.normTransform.offsetV),
+        "NormRepeatX" to encodeFixedPointUv(material.normTransform.scaleU),
+        "NormRepeatY" to encodeFixedPointUv(material.normTransform.scaleV),
+        "NormRotation" to encodeFixedPointUv(material.normTransform.rotation),
+        "SpecMap" to (material.specMap ?: FaceAppearance.NULL_ID),
+        "SpecOffsetX" to encodeFixedPointUv(material.specTransform.offsetU),
+        "SpecOffsetY" to encodeFixedPointUv(material.specTransform.offsetV),
+        "SpecRepeatX" to encodeFixedPointUv(material.specTransform.scaleU),
+        "SpecRepeatY" to encodeFixedPointUv(material.specTransform.scaleV),
+        "SpecRotation" to encodeFixedPointUv(material.specTransform.rotation),
+        "SpecColor" to listOf(
+            encodeColorByte(material.specColorR),
+            encodeColorByte(material.specColorG),
+            encodeColorByte(material.specColorB),
+            encodeColorByte(material.specColorA),
+        ),
+        "SpecExp" to material.specExp.coerceIn(0, 255),
+        "EnvIntensity" to material.envIntensity.coerceIn(0, 255),
+    )
+
+    private fun encodeFixedPointUv(value: Float): Int {
+        val safe = if (value.isFinite()) value else 0f
+        return (safe * FIXED_POINT_UV_SCALE).roundToInt()
+    }
+
+    private fun encodeColorByte(value: Float): Int {
+        val safe = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+        return (safe * 255f).roundToInt().coerceIn(0, 255)
     }
 
     /**
@@ -545,19 +610,32 @@ class LegacyMaterialFetcher(
         retryAfterMs = retryAfterMs,
     )
     private val inFlight = HashSet<UUID>()
+    private val inFlightTokens = HashMap<UUID, Long>()
+    private var nextRequestToken = 0L
     private val pendingQueue = LinkedHashSet<UUID>()
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
 
+    // The null/blank UUIDs, built-in invisible/default-avatar textures,
+    // and Bakes on Mesh sentinels can never name a legacy material (MaterialFetcher
+    // already refuses the same set for glTF materials): a material slot
+    // carrying one has no RenderMaterials entry to fetch, so never
+    // download, cache, tombstone, or serve a poisoned entry for it.
+    private fun isSentinelLegacyMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+        AvatarTextureSlots.isBomSentinel(id)
+
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
     fun peek(id: UUID): LegacyMaterial? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return synchronized(lock) { lru[id]?.material }
     }
 
     /** True while [id] is queued or actively being fetched from `RenderMaterials`. */
     fun isPending(id: UUID): Boolean {
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isSentinelLegacyMaterialId(id)) return false
         return synchronized(lock) { id in inFlight }
     }
 
@@ -574,7 +652,7 @@ class LegacyMaterialFetcher(
 
     /** Return the active transient failure while its cooldown is running, or null if retryable. */
     fun failure(id: UUID): Throwable? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return failures.get(id)
     }
 
@@ -583,11 +661,37 @@ class LegacyMaterialFetcher(
         get() = synchronized(lock) { lru.size }
 
     /**
+     * Insert or update a decoded [LegacyMaterial] directly in the cache (for example after a
+     * successful `RenderMaterials` PUT response) and bump [completionVersion].
+     */
+    fun put(id: UUID, material: LegacyMaterial) {
+        if (isSentinelLegacyMaterialId(id)) return
+        synchronized(lock) {
+            failures.remove(id)
+            putBoundedLocked(id, CacheSlot(material))
+            _completionVersion.update { it + 1L }
+        }
+    }
+
+    /**
+     * Evict a cached entry and any transient failure record for [id] so the next render frame
+     * re-fetches updated material data from `RenderMaterials`, bumping [completionVersion].
+     */
+    fun invalidate(id: UUID) {
+        if (isSentinelLegacyMaterialId(id)) return
+        synchronized(lock) {
+            val _ = lru.remove(id)
+            failures.remove(id)
+            _completionVersion.update { it + 1L }
+        }
+    }
+
+    /**
      * Request [id] from `RenderMaterials` if not already cached or in-flight. Safe to call every
      * frame from render loops; duplicate requests are O(1) no-ops.
      */
     fun request(id: UUID) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isSentinelLegacyMaterialId(id)) return
         if (capability() == null) return
         val shouldSchedule: Boolean
         val batchGen: Long
@@ -595,6 +699,7 @@ class LegacyMaterialFetcher(
             if (lru.containsKey(id) || id in inFlight || failures.contains(id)) return
             batchGen = generation.get()
             inFlight.add(id)
+            inFlightTokens[id] = ++nextRequestToken
             pendingQueue.add(id)
             if (!flushScheduled) {
                 flushScheduled = true
@@ -642,32 +747,40 @@ class LegacyMaterialFetcher(
         }
     }
 
-    private fun dequeueBatch(batchGen: Long): List<UUID>? = synchronized(lock) {
+    private fun dequeueBatch(batchGen: Long): List<Pair<UUID, Long>>? = synchronized(lock) {
         if (generation.get() != batchGen || pendingQueue.isEmpty()) return null
         val batchSize = maxBatchSize.coerceAtLeast(1)
-        val chunk = ArrayList<UUID>(minOf(pendingQueue.size, batchSize))
+        val chunk = ArrayList<Pair<UUID, Long>>(minOf(pendingQueue.size, batchSize))
         val it = pendingQueue.iterator()
         while (it.hasNext() && chunk.size < batchSize) {
-            chunk.add(it.next())
+            val id = it.next()
             it.remove()
+            val token = inFlightTokens[id] ?: continue
+            val _ = chunk.add(id to token)
         }
-        chunk
+        chunk.ifEmpty { null }
     }
 
-    private suspend fun fetchAndStoreBatch(batch: List<UUID>, batchGen: Long) {
+    private suspend fun fetchAndStoreBatch(batch: List<Pair<UUID, Long>>, batchGen: Long) {
         val capUrl = capability()
         if (capUrl == null) {
             synchronized(lock) {
                 if (generation.get() == batchGen) {
-                    inFlight.removeAll(batch.toSet())
+                    for ((id, token) in batch) {
+                        if (inFlightTokens[id] == token) {
+                            val _ = inFlightTokens.remove(id)
+                            val _ = inFlight.remove(id)
+                        }
+                    }
                 }
             }
             return
         }
+        val requestIds = batch.map { it.first }
         val result = gate.withPermit {
             if (generation.get() != batchGen) return
             runCatching {
-                val body = LegacyMaterialCodec.encodeRequest(batch)
+                val body = LegacyMaterialCodec.encodeRequest(requestIds)
                 val resp = http.post(
                     capUrl,
                     body,
@@ -686,7 +799,10 @@ class LegacyMaterialFetcher(
         val failure = result.exceptionOrNull()
         synchronized(lock) {
             if (generation.get() != batchGen) return
-            for (id in batch) {
+            var storedAny = false
+            for ((id, token) in batch) {
+                if (inFlightTokens[id] != token) continue
+                val _ = inFlightTokens.remove(id)
                 val _ = inFlight.remove(id)
                 if (decoded != null) {
                     failures.remove(id)
@@ -696,8 +812,9 @@ class LegacyMaterialFetcher(
                     // negative-caching null slots in the LRU for the entire session.
                     val _ = failures.record(id, failure)
                 }
+                storedAny = true
             }
-            if (batch.isNotEmpty()) {
+            if (storedAny) {
                 _completionVersion.update { it + 1L }
             }
         }
@@ -739,6 +856,50 @@ class LegacyMaterialFetcher(
         }
     }
 
+    /**
+     * Evict a single legacy Blinn-Phong material [id] from cached, negative-cached, failed, and
+     * pending state so the next frame retries `RenderMaterials`.
+     */
+    fun evict(id: UUID): Boolean = evict(listOf(id)) > 0
+
+    /**
+     * Evict targeted legacy Blinn-Phong material [ids] from cached (`CacheSlot(material)`),
+     * negative-cached (`CacheSlot(null)`), transient failure cooldown, and pending/in-flight
+     * state, bumping [completionVersion] when any entry was removed.
+     *
+     * Skips sentinel IDs, including [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
+     * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
+     * material entries evicted.
+     */
+    fun evict(ids: Collection<UUID>): Int {
+        if (ids.isEmpty()) return 0
+        val sanitized = LinkedHashSet<UUID>(ids.size)
+        for (id in ids) {
+            if (isSentinelLegacyMaterialId(id)) continue
+            if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
+            val _ = sanitized.add(id)
+        }
+        if (sanitized.isEmpty()) return 0
+        var evictedCount = 0
+        synchronized(lock) {
+            for (id in sanitized) {
+                val removedLru = lru.remove(id) != null
+                val removedFailure = failures.contains(id)
+                failures.remove(id)
+                val removedPending = pendingQueue.remove(id)
+                val removedInFlight = inFlight.remove(id)
+                val _ = inFlightTokens.remove(id)
+                if (removedLru || removedFailure || removedPending || removedInFlight) {
+                    evictedCount++
+                }
+            }
+            if (evictedCount > 0) {
+                _completionVersion.update { it + 1L }
+            }
+        }
+        return evictedCount
+    }
+
     fun trimMemory() {
         synchronized(lock) {
             lru.clear()
@@ -755,6 +916,7 @@ class LegacyMaterialFetcher(
             lru.clear()
             failures.clear()
             inFlight.clear()
+            inFlightTokens.clear()
             pendingQueue.clear()
             flushScheduled = false
             _completionVersion.update { it + 1L }

@@ -19,6 +19,19 @@ class AvatarPoseWorkspace {
     internal val extraPos = FloatArray(jointCount * 3)
     internal var hasExtraPos: Boolean = false
 
+    // Pre-allocated dynamic physics offsets & scale multipliers for LEFT_PEC, RIGHT_PEC, BELLY, BUTT.
+    var hasPhysicsOffsets: Boolean = false
+        internal set
+    internal val physicsOffsets = FloatArray(PHYSICS_SLOT_COUNT * 3)
+    internal val physicsScales = FloatArray(PHYSICS_SLOT_COUNT * 3) { 1f }
+
+    fun clearPhysicsOffsets() {
+        if (!hasPhysicsOffsets) return
+        hasPhysicsOffsets = false
+        physicsOffsets.fill(0f)
+        physicsScales.fill(1f)
+    }
+
     // Scratch tables used only when a caller supplies an un-indexed Map<String, Vec3>.
     internal val overridePresent = BooleanArray(jointCount)
     internal val overridePos = FloatArray(jointCount * 3)
@@ -128,8 +141,13 @@ class AvatarPoseWorkspace {
         constraintOrder = constraintOrder.copyOf(maxOf(constraintOrder.size * 2, needed))
     }
 
-    private companion object {
+    internal companion object {
         private const val INITIAL_ANIM_CONSTRAINT_CAPACITY = 8
+        internal const val PHYSICS_SLOT_LEFT_PEC = 0
+        internal const val PHYSICS_SLOT_RIGHT_PEC = 1
+        internal const val PHYSICS_SLOT_BELLY = 2
+        internal const val PHYSICS_SLOT_BUTT = 3
+        internal const val PHYSICS_SLOT_COUNT = 4
     }
 
     /** Reusable [AvatarPose] backed directly by this workspace's flat primitive buffers. */
@@ -178,6 +196,14 @@ class AvatarPose internal constructor(
         val i3 = (AvatarRig.JOINT_INDEX[name] ?: 0) * 3
         return Vec3(worldScale[i3], worldScale[i3 + 1], worldScale[i3 + 2])
     }
+
+    fun jointPosX(jointIndex: Int): Float = worldPos[jointIndex * 3]
+    fun jointPosY(jointIndex: Int): Float = worldPos[jointIndex * 3 + 1]
+    fun jointPosZ(jointIndex: Int): Float = worldPos[jointIndex * 3 + 2]
+    fun jointRotX(jointIndex: Int): Float = worldRot[jointIndex * 4]
+    fun jointRotY(jointIndex: Int): Float = worldRot[jointIndex * 4 + 1]
+    fun jointRotZ(jointIndex: Int): Float = worldRot[jointIndex * 4 + 2]
+    fun jointRotW(jointIndex: Int): Float = worldRot[jointIndex * 4 + 3]
 
     /**
      * Local (avatar-root space) position and rotation of a body attachment point

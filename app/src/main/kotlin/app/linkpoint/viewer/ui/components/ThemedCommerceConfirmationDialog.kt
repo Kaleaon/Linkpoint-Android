@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +27,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
@@ -164,14 +164,14 @@ fun ThemedCommerceConfirmationDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = lp.warn.copy(alpha = 0.5f), width = badgeLook.controlBorderWidth.coerceAtLeast(1.dp)),
+                border = LocalLinkpointLook.current.borderStroke(color = lp.warn, width = badgeLook.controlBorderWidth.coerceAtLeast(1.dp)),
                 modifier = Modifier
                     .size(30.dp)
                     .testTag(CommerceConfirmationDialogDefaults.WARNING_ICON_TEST_TAG),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.WarningAmber,
+                        imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
                         tint = lp.warn,
                         modifier = Modifier.size(18.dp),
@@ -216,7 +216,7 @@ fun CommerceLedgerBreakdownCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -230,7 +230,7 @@ fun CommerceLedgerBreakdownCard(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(
                     text = amountValue,
                     style = MaterialTheme.typography.titleMedium,
@@ -270,7 +270,7 @@ fun CommerceLedgerBreakdownCard(
                             },
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     currentBalanceTrailingAction()
                 } else {
                     Text(
@@ -279,7 +279,7 @@ fun CommerceLedgerBreakdownCard(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                     Text(
                         text = currentBalanceValue,
                         style = MaterialTheme.typography.titleSmall,
@@ -309,7 +309,7 @@ fun CommerceLedgerBreakdownCard(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(
                     text = projectedBalanceValue,
                     style = MaterialTheme.typography.titleSmall,

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,12 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -303,11 +303,6 @@ class TranscriptSearchState(
 }
 
 @Composable
-fun rememberTranscriptSearchState(conversationKey: Any?): TranscriptSearchState = remember(conversationKey) {
-    TranscriptSearchState()
-}
-
-@Composable
 fun rememberPersistedTranscriptSearchState(
     store: ChatNavigationStateStore,
     conversationKey: ChatConversationKey,
@@ -335,19 +330,23 @@ fun rememberPersistedTranscriptSearchState(
 /**
  * Hardware keyboard shortcut modifier: `Ctrl+F` opens inline search; `Escape` closes it when open.
  */
+@Composable
 fun Modifier.transcriptSearchKeyShortcuts(
     isOpen: Boolean,
     onOpen: () -> Unit,
     onClose: () -> Unit,
-): Modifier = onPreviewKeyEvent { keyEvent ->
+    performUiAudio: (UiInteractionSound) -> Unit = LocalUiAudioFeedback.current,
+): Modifier = this.onPreviewKeyEvent { keyEvent ->
     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     when {
         keyEvent.isCtrlPressed && keyEvent.key == Key.F -> {
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
             onOpen()
             true
         }
 
         shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = isOpen) -> {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
             onClose()
             true
         }
@@ -530,9 +529,14 @@ fun InlineTranscriptSearchBar(
                 val inputShape = MaterialTheme.shapes.small
                 val placeholderText = stringResource(R.string.chat_inline_search_placeholder)
                 val queryValue = currentQuery.value
+                val searchInteractionSource = remember { MutableInteractionSource() }
                 Row(
                     modifier = inputModifier
                         .heightIn(min = 48.dp)
+                        .linkpointFocusRing(
+                            interactionSource = searchInteractionSource,
+                            shape = inputShape,
+                        )
                         .then(
                             if (inputLook.retroControlBevel.enabled) {
                                 Modifier.retroInputWell(
@@ -544,44 +548,51 @@ fun InlineTranscriptSearchBar(
                                     .clip(inputShape)
                                     .background(inputCs.surfaceContainerHigh)
                                     .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                    .padding(start = 12.dp, end = 2.dp)
+                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
                             },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (queryValue.isEmpty()) {
-                            Text(
-                                text = placeholderText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = inputCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        BasicTextField(
-                            value = queryValue,
-                            onValueChange = { currentOnQueryChange.value(it) },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                            cursorBrush = SolidColor(inputCs.secondary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (currentHasMatches.value) currentOnPrevious.value()
-                                },
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointFieldLabel(placeholderText)
-                                .focusRequester(focusRequester)
-                                .worldTextInputFocus(currentWorldInput.value)
-                                .testTag("${currentTestTagPrefix.value}_search_input"),
-                        )
-                    }
+                    BasicTextField(
+                        value = queryValue,
+                        onValueChange = { currentOnQueryChange.value(it) },
+                        singleLine = true,
+                        interactionSource = searchInteractionSource,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                        cursorBrush = SolidColor(inputCs.secondary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (currentHasMatches.value) currentOnPrevious.value()
+                            },
+                        ),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (queryValue.isEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = inputCs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFieldLabel(placeholderText)
+                            .focusRequester(focusRequester)
+                            .worldTextInputFocus(currentWorldInput.value)
+                            .testTag("${currentTestTagPrefix.value}_search_input"),
+                    )
                     if (queryValue.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { currentOnQueryChange.value("") },
@@ -590,7 +601,7 @@ fun InlineTranscriptSearchBar(
                                 .testTag("${currentTestTagPrefix.value}_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Cancel,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.chat_inline_search_clear_cd),
                                 tint = inputCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
@@ -607,7 +618,10 @@ fun InlineTranscriptSearchBar(
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_search_bar"),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 if (statusAnnouncement.isNotBlank()) {
                     Box(
                         modifier = Modifier
@@ -616,31 +630,77 @@ fun InlineTranscriptSearchBar(
                             .testTag("${testTagPrefix}_search_status_announcement"),
                     )
                 }
-                val bottomPadding = if (showSearchOlderLogs && onSearchOlderLogs != null) 2.dp else 6.dp
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val useStackedLayout = shouldStackInlineTranscriptSearchControls(
-                        maxWidth = maxWidth,
-                        fontScale = currentEffectiveFontScale(),
-                    )
-                    if (useStackedLayout) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            searchInputField(
-                                Modifier
+                Column(
+                    modifier = Modifier
+                        .widthIn(
+                            max = effectiveResponsiveMaxWidth(
+                                maxWidth = 760.dp,
+                                lookMeasure = LocalLinkpointLook.current.measure,
+                            ),
+                        )
+                        .fillMaxWidth(),
+                ) {
+                    val bottomPadding = if (showSearchOlderLogs && onSearchOlderLogs != null) 2.dp else 6.dp
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val useStackedLayout = shouldStackInlineTranscriptSearchControls(
+                            maxWidth = maxWidth,
+                            fontScale = currentEffectiveFontScale(),
+                        )
+                        if (useStackedLayout) {
+                            Column(
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp),
-                            )
+                                    .padding(top = LocalLinkpointDensity.current.compactSpacing, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                searchInputField(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                ) {
+                                    Text(
+                                        text = counterText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = LocalLinkpointDensity.current.compactSpacing)
+                                            .testTag("${testTagPrefix}_search_counter"),
+                                    )
+                                    InlineTranscriptSearchNavigationButtons(
+                                        hasMatches = hasMatches,
+                                        onPrevious = onPrevious,
+                                        onNext = onNext,
+                                        onClose = onClose,
+                                        testTagPrefix = testTagPrefix,
+                                    )
+                                }
+                            }
+                        } else {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp),
+                                    .padding(
+                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                        top = LocalLinkpointDensity.current.compactSpacing,
+                                        bottom = bottomPadding,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
+                                searchInputField(Modifier.weight(1f))
+
                                 Text(
                                     text = counterText,
                                     style = MaterialTheme.typography.labelMedium,
@@ -649,10 +709,10 @@ fun InlineTranscriptSearchBar(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 6.dp)
+                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing)
                                         .testTag("${testTagPrefix}_search_counter"),
                                 )
+
                                 InlineTranscriptSearchNavigationButtons(
                                     hasMatches = hasMatches,
                                     onPrevious = onPrevious,
@@ -662,58 +722,28 @@ fun InlineTranscriptSearchBar(
                                 )
                             }
                         }
-                    } else {
+                    }
+
+                    if (showSearchOlderLogs && onSearchOlderLogs != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
+                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
-                            searchInputField(Modifier.weight(1f))
-
-                            Text(
-                                text = counterText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
+                            ThemedButton(
+                                onClick = onSearchOlderLogs,
+                                variant = ThemedButtonVariant.TEXT,
                                 modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .testTag("${testTagPrefix}_search_counter"),
-                            )
-
-                            InlineTranscriptSearchNavigationButtons(
-                                hasMatches = hasMatches,
-                                onPrevious = onPrevious,
-                                onNext = onNext,
-                                onClose = onClose,
-                                testTagPrefix = testTagPrefix,
-                            )
-                        }
-                    }
-                }
-
-                if (showSearchOlderLogs && onSearchOlderLogs != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedButton(
-                            onClick = onSearchOlderLogs,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("${testTagPrefix}_search_older_logs"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.chat_inline_search_older_logs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
-                            )
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("${testTagPrefix}_search_older_logs"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_inline_search_older_logs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -827,6 +857,7 @@ internal fun ImInboxFilterBar(
     onQueryChange: (String) -> Unit,
     worldInput: WorldInputController,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {
     val filterLabel = stringResource(R.string.chat_im_inbox_filter_placeholder)
     ThemedTextField(
@@ -844,7 +875,7 @@ internal fun ImInboxFilterBar(
                         .testTag("im_inbox_search_clear"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Clear,
+                        imageVector = LinkpointIcons.Action.ClearInput,
                         contentDescription = stringResource(R.string.chat_im_inbox_filter_clear_cd),
                     )
                 }
@@ -855,7 +886,7 @@ internal fun ImInboxFilterBar(
         singleLine = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .worldTextInputFocus(worldInput)
             .testTag("im_inbox_search_input"),
     )

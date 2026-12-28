@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,15 +45,21 @@ import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.OledVoidTokens
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -145,6 +149,9 @@ internal fun CustomThemeStudioTabContent(
     onRenameTheme: (String) -> Unit,
     onSelectToken: (EditableThemeToken) -> Unit,
     modifier: Modifier = Modifier,
+    useVoidBackground: Boolean = false,
+    activeLayoutName: String = "",
+    isLightPalette: Boolean = CustomThemeCodec.isLightPalette(draftTheme.colors, fallbackColors),
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -189,6 +196,25 @@ internal fun CustomThemeStudioTabContent(
                 )
             }
 
+            if (useVoidBackground) {
+                val resolvedLayoutName = activeLayoutName.ifBlank {
+                    stringResource(R.string.theme_studio_void_override_layout_fallback)
+                }
+                val voidBannerMessage = if (isLightPalette) {
+                    stringResource(R.string.theme_studio_void_override_banner_light, resolvedLayoutName)
+                } else {
+                    stringResource(R.string.theme_studio_void_override_banner_dark, resolvedLayoutName)
+                }
+                ThemedInlineStatusBanner(
+                    message = voidBannerMessage,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Status.Info,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("theme_studio_void_override_banner"),
+                )
+            }
+
             if (contrastWarnings.isNotEmpty()) {
                 val warningLook = LocalLinkpointLook.current
                 ThemedStatusCard(
@@ -204,7 +230,7 @@ internal fun CustomThemeStudioTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(LocalLinkpointDensity.current.cardPadding),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -275,66 +301,68 @@ internal fun CustomThemeStudioTabContent(
     }
 
     val swatchesColumn: @Composable (Modifier) -> Unit = { colModifier ->
-        Column(
+        AdaptiveTileGrid(
+            items = CustomThemeCodec.EDITABLE_THEME_TOKENS,
+            minColumnWidth = 152.dp,
+            maxColumns = 4,
             modifier = colModifier,
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (pair in CustomThemeCodec.EDITABLE_THEME_TOKENS.chunked(2)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    for (token in pair) {
-                        val resolvedHex = (
-                            draftTheme.colors[token.key]
-                                ?: fallbackColors[token.key]
-                                ?: draftTheme.colors["ink"]
-                                ?: "#FFFFFF"
-                            ).uppercase(Locale.ROOT)
-                        val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
-                        TokenSwatchTile(
-                            token = token,
-                            hex = resolvedHex,
-                            swatchColor = swatchColor,
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onSelectToken(token)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (pair.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+        ) { token, itemModifier ->
+            val resolvedHex = (
+                draftTheme.colors[token.key]
+                    ?: fallbackColors[token.key]
+                    ?: draftTheme.colors["ink"]
+                    ?: "#FFFFFF"
+                ).uppercase(Locale.ROOT)
+            val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
+            val voidOverrideHex = if (useVoidBackground) {
+                OledVoidTokens.overrideHexForToken(token.key, isLightPalette)
+            } else {
+                null
             }
+            val voidOverrideColor = if (useVoidBackground) {
+                OledVoidTokens.overrideColorForToken(token.key, isLightPalette)
+            } else {
+                null
+            }
+            TokenSwatchTile(
+                token = token,
+                hex = resolvedHex,
+                swatchColor = swatchColor,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onSelectToken(token)
+                },
+                modifier = itemModifier,
+                voidOverrideHex = voidOverrideHex,
+                voidOverrideColor = voidOverrideColor,
+            )
         }
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
     val splitSelection = LocalNonWorldSplitSelection.current
+    val inSplitCockpitPane = LocalInSplitCockpitPane.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
-        if (useTwoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_two_column_layout"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                verticalAlignment = Alignment.Top,
-            ) {
-                metadataColumn(Modifier.weight(0.42f))
-                swatchesColumn(Modifier.weight(0.58f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                metadataColumn(Modifier.fillMaxWidth())
-                swatchesColumn(Modifier.fillMaxWidth())
-            }
-        }
+        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(
+            containerWidthDp = maxWidth,
+            splitSelection = splitSelection,
+            inSplitCockpitPane = inSplitCockpitPane,
+        )
+        val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
+        MovableTwoPaneContainer(
+            useTwoPane = useTwoColumn,
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .testTag("theme_studio_two_column_layout"),
+            stackedModifier = Modifier.fillMaxWidth(),
+            primaryTwoPaneModifier = { Modifier.weight(0.42f) },
+            secondaryTwoPaneModifier = { Modifier.weight(0.58f) },
+            horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+            verticalAlignment = Alignment.Top,
+            verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+            primaryContent = metadataColumn,
+            secondaryContent = swatchesColumn,
+        )
     }
 }
 
@@ -345,6 +373,8 @@ private fun TokenSwatchTile(
     swatchColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    voidOverrideHex: String? = null,
+    voidOverrideColor: Color? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
@@ -363,7 +393,7 @@ private fun TokenSwatchTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -390,6 +420,31 @@ private fun TokenSwatchTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (voidOverrideHex != null && voidOverrideColor != null) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = LocalLinkpointLook.current.densityTokens.microSpacing)
+                            .testTag("theme_token_${token.key}_void_override"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(swatchShape)
+                                .background(voidOverrideColor)
+                                .themedBorder(color = cs.outlineVariant, shape = swatchShape)
+                                .testTag("theme_token_${token.key}_void_swatch"),
+                        )
+                        Text(
+                            text = stringResource(R.string.theme_studio_void_override_badge, voidOverrideHex),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
@@ -412,6 +467,8 @@ internal fun CustomThemeStudioFooter(
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
     val buttonShape = MaterialTheme.shapes.small
+    val isCompactViewport = rememberIsCompactViewport()
+    var overflowExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -421,84 +478,191 @@ internal fun CustomThemeStudioFooter(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedHorizontalDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onSave()
-                    },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    shape = buttonShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
-                    ),
+            if (isCompactViewport) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("theme_studio_save"),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.theme_studio_action_save),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ThemedButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onSave()
+                        },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        shape = buttonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("theme_studio_save"),
                     ) {
-                        StudioSecondaryFooterButton(
-                            label = stringResource(R.string.theme_studio_action_share_link),
-                            tag = "theme_studio_share",
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onShareLink()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        StudioSecondaryFooterButton(
-                            label = stringResource(R.string.theme_studio_action_export_json),
-                            tag = "theme_studio_export",
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onExportJson()
-                            },
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            text = stringResource(R.string.theme_studio_action_save),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    Box {
+                        ThemedIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                overflowExpanded = true
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("theme_studio_more_actions"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                                tint = cs.onSurface,
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = overflowExpanded,
+                            onDismissRequest = { overflowExpanded = false },
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.theme_studio_action_share_link)) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onShareLink()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_studio_share"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.theme_studio_action_export_json)) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onExportJson()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_studio_export"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.theme_studio_action_import)) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onImportJson()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_studio_import"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.theme_studio_action_reset)) },
+                                onClick = {
+                                    overflowExpanded = false
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onReset()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_studio_reset"),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onSave()
+                        },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        shape = buttonShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("theme_studio_save"),
                     ) {
-                        StudioSecondaryFooterButton(
-                            label = stringResource(R.string.theme_studio_action_import),
-                            tag = "theme_studio_import",
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onImportJson()
-                            },
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            text = stringResource(R.string.theme_studio_action_save),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        StudioSecondaryFooterButton(
-                            label = stringResource(R.string.theme_studio_action_reset),
-                            tag = "theme_studio_reset",
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onReset()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            StudioSecondaryFooterButton(
+                                label = stringResource(R.string.theme_studio_action_share_link),
+                                tag = "theme_studio_share",
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onShareLink()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            StudioSecondaryFooterButton(
+                                label = stringResource(R.string.theme_studio_action_export_json),
+                                tag = "theme_studio_export",
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onExportJson()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            StudioSecondaryFooterButton(
+                                label = stringResource(R.string.theme_studio_action_import),
+                                tag = "theme_studio_import",
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onImportJson()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            StudioSecondaryFooterButton(
+                                label = stringResource(R.string.theme_studio_action_reset),
+                                tag = "theme_studio_reset",
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onReset()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -530,7 +694,10 @@ private fun StudioSecondaryFooterButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -733,7 +900,7 @@ internal fun TokenColorPickerDialog(
             ThemedButton(
                 onClick = handleCancel,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_cancel"),
@@ -745,7 +912,7 @@ internal fun TokenColorPickerDialog(
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_done"),

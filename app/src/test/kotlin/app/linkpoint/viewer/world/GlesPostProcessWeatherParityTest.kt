@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.PhotoLookFilter
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.modulateSunLightForLightning
+import app.linkpoint.viewer.world.gles.resolveEffectiveGlesCinematicGrade
 import app.linkpoint.viewer.world.gles.resolveEffectiveGlesRenderFilter
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
@@ -45,7 +47,22 @@ class GlesPostProcessWeatherParityTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun sampleAuroraFrame(bloomEnabled: Boolean = true) = AuroraAtmosphere.evaluate(
@@ -413,11 +430,30 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(glesRendererSrc.contains("WeatherEngine.isCameraSheltered("))
         assertTrue(glesRendererSrc.contains("latestWeatherFrame = weatherFrame"))
         assertTrue(glesRendererSrc.contains("env.drawWeatherPrecip("))
-        assertTrue(glesRendererSrc.contains("CinematicLook.resolve(lookSnap)"))
+        assertTrue(Regex("""resolveEffectiveGlesCinematicGrade\(\s*look\s*=\s*lookSnap,""").containsMatchIn(glesRendererSrc))
         assertTrue(glesRendererSrc.contains("resolveGlesClearColor(lookSnap.studioBackdrop"))
         assertTrue(
             glesRendererSrc.contains("resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly"),
         )
+    }
+
+    @Test
+    fun weatherFrameGradingPreservesSkyToneMapperAndExplicitPhototoolsOverride() {
+        val sky = Env.normalizeSky(mapOf("sky_version" to 2, "hdr_tonemapper" to 3, "hdr_tonemapper_amount" to 1.0))
+        val grade = resolveEffectiveGlesCinematicGrade(
+            look = CinematicLookSettings.DEFAULT,
+            comparison = CinematicLookComparisonState.DEFAULT,
+            sky = sky,
+        )
+        assertEquals(ToneMapperCurve.AGX, grade.activeGrade.toneMapper)
+        assertFalse(grade.activeGrade.colorGradingActive)
+
+        val explicitGrade = resolveEffectiveGlesCinematicGrade(
+            look = CinematicLookSettings(toneMapper = ToneMapperCurve.FILMIC),
+            comparison = CinematicLookComparisonState.DEFAULT,
+            sky = sky,
+        )
+        assertEquals(ToneMapperCurve.FILMIC, explicitGrade.activeGrade.toneMapper)
     }
 
     @Test
@@ -579,7 +615,9 @@ class GlesPostProcessWeatherParityTest {
 
         // Verify PhototoolsDrawer observes both flows, renders capability chip, disables offscreen-only controls,
         // and keeps backdrop, avatar isolation, and weather interactive.
-        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt")
         assertTrue(drawerSrc.contains("host.renderBackendStatus.collectAsStateWithLifecycle()"))
         assertTrue(drawerSrc.contains("host.batterySaverEnabled.collectAsStateWithLifecycle()"))
         assertTrue(drawerSrc.contains("phototools_backend_capability_chip"))

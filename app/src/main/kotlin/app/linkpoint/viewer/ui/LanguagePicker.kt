@@ -39,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import java.util.Locale
 
 /**
  * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
@@ -72,16 +75,20 @@ fun LanguagePickerSheet(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        configuration.locales.get(0) ?: Locale.getDefault()
+    }
     val systemLocale = remember(context, configuration) {
         AppLocaleController.resolveSystemLocale(context)
     }
     val systemDefaultLabel = stringResource(R.string.settings_language_system_default)
     val systemNativeName = remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }
-    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale) {
+    val (showSystemDefault, filteredLanguages) = remember(query, systemDefaultLabel, systemLocale, activeLocale) {
         AppLanguages.filter(
             query = query,
             systemDefaultLabel = systemDefaultLabel,
             systemLocale = systemLocale,
+            displayLocale = activeLocale,
         )
     }
 
@@ -94,6 +101,7 @@ fun LanguagePickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
@@ -108,7 +116,7 @@ fun LanguagePickerSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -138,6 +146,7 @@ fun LanguagePickerSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.settings_language_search_placeholder),
                 placeholder = { Text(stringResource(R.string.settings_language_search_placeholder)) },
                 leadingIcon = {
                     Icon(
@@ -167,7 +176,7 @@ fun LanguagePickerSheet(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("language_sheet_search"),
             )
             LazyColumn(
@@ -175,7 +184,7 @@ fun LanguagePickerSheet(
                     .fillMaxWidth()
                     .weight(1f)
                     .selectableGroup(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 if (showSystemDefault) {
@@ -198,7 +207,7 @@ fun LanguagePickerSheet(
                 ) { language ->
                     LanguagePickerRow(
                         primaryLabel = language.nativeName,
-                        secondaryLabel = null,
+                        secondaryLabel = language.localizedSubtitle(activeLocale),
                         selected = selectedTag.equals(language.tag, ignoreCase = true),
                         onClick = {
                             host.setAppLanguage(language.tag)
@@ -215,7 +224,7 @@ fun LanguagePickerSheet(
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 20.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("language_sheet_empty"),
                         )
                     }
@@ -246,7 +255,7 @@ private fun LanguagePickerRow(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

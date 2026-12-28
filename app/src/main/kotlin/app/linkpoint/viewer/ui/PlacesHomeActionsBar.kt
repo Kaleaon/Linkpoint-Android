@@ -13,21 +13,70 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+internal data class IntRegionCoords(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+)
+
+internal fun Vec3.toIntRegionCoords(): IntRegionCoords = IntRegionCoords(x.toInt(), y.toInt(), z.toInt())
+
+@Composable
+internal fun collectIntRegionCoordsAsState(
+    agentPosition: StateFlow<Vec3?>,
+): State<IntRegionCoords?> {
+    val initial = remember(agentPosition) { agentPosition.value?.toIntRegionCoords() }
+    val intCoordsFlow = remember(agentPosition) {
+        agentPosition.map { it?.toIntRegionCoords() }.distinctUntilChanged()
+    }
+    return intCoordsFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+@Composable
+internal fun PlacesHomeActionsBar(
+    currentRegion: RegionInfo?,
+    agentPosition: StateFlow<Vec3?>,
+    canTeleportHome: Boolean,
+    canSetHome: Boolean,
+    onTeleportHome: () -> Unit,
+    onSetHome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentCoords by collectIntRegionCoordsAsState(agentPosition)
+    PlacesHomeActionsBarContent(
+        currentRegion = currentRegion,
+        currentCoords = currentCoords,
+        canTeleportHome = canTeleportHome,
+        canSetHome = canSetHome,
+        onTeleportHome = onTeleportHome,
+        onSetHome = onSetHome,
+        modifier = modifier,
+    )
+}
 
 @Composable
 internal fun PlacesHomeActionsBar(
@@ -39,11 +88,32 @@ internal fun PlacesHomeActionsBar(
     onSetHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PlacesHomeActionsBarContent(
+        currentRegion = currentRegion,
+        currentCoords = currentPosition?.toIntRegionCoords(),
+        canTeleportHome = canTeleportHome,
+        canSetHome = canSetHome,
+        onTeleportHome = onTeleportHome,
+        onSetHome = onSetHome,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PlacesHomeActionsBarContent(
+    currentRegion: RegionInfo?,
+    currentCoords: IntRegionCoords?,
+    canTeleportHome: Boolean,
+    canSetHome: Boolean,
+    onTeleportHome: () -> Unit,
+    onSetHome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
     val regionName = currentRegion?.name?.trim()?.takeIf { it.isNotEmpty() }
     val locationLabel = when {
-        regionName != null && currentPosition != null ->
-            "$regionName (${currentPosition.x.toInt()}, ${currentPosition.y.toInt()}, ${currentPosition.z.toInt()})"
+        regionName != null && currentCoords != null ->
+            "$regionName (${currentCoords.x}, ${currentCoords.y}, ${currentCoords.z})"
 
         regionName != null -> regionName
 
@@ -60,7 +130,7 @@ internal fun PlacesHomeActionsBar(
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             horizontalSpacing = 6.dp,
             verticalSpacing = 4.dp,
         ) {
@@ -90,7 +160,7 @@ internal fun PlacesHomeActionsBar(
             ThemedButton(
                 enabled = canTeleportHome,
                 variant = ThemedButtonVariant.PRIMARY,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                 onClick = onTeleportHome,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -111,7 +181,7 @@ internal fun PlacesHomeActionsBar(
             ThemedButton(
                 enabled = canSetHome,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                 onClick = onSetHome,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

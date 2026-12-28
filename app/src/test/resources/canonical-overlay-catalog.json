@@ -1,0 +1,723 @@
+{
+  "schemaVersion": 1,
+  "source": "linkpoint-design/docs/screen-catalog.json",
+  "archetypeCount": 4,
+  "canonicalOverlayCount": 22,
+  "overlayArchetypes": [
+    {
+      "id": "world-hud-drawer",
+      "name": "World HUD Drawer",
+      "summary": "Non-blocking floating side or bottom drawer anchored over the live 3D viewport so residents can adjust camera, lighting, pose, AO, or quick preferences while watching changes in real time.",
+      "referenceComponent": "docs/react/src/components/WorldHudDrawer.jsx",
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": {
+        "backdropTap": true,
+        "escapeKey": true,
+        "swipeDownOnPhone": true,
+        "explicitActionRequired": false,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "half-height bottom sheet with drag handle",
+          "width": "100%",
+          "maxHeight": "55vh",
+          "scrim": false
+        },
+        "tablet": {
+          "presentation": "docked trailing side drawer",
+          "width": "340px",
+          "maxHeight": "100%",
+          "scrim": false
+        },
+        "desktop": {
+          "presentation": "floating non-modal HUD panel",
+          "width": "360px",
+          "maxHeight": "78vh",
+          "scrim": false
+        }
+      },
+      "tokens": [
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.onpri",
+        "V.outv",
+        "V.rp",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "creative-studio-sheet",
+      "name": "Creative Studio Sheet",
+      "summary": "Structured multi-tab authoring workspace for building prims, editing body shapes, managing BoM layers, scripting LSL, tuning EEP skies, or customizing themes with live preview and dirty-state protection.",
+      "referenceComponent": "docs/react/src/components/CreativeStudioSheet.jsx",
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": {
+        "backdropTap": false,
+        "escapeKey": true,
+        "swipeDownOnPhone": false,
+        "explicitActionRequired": true,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "full-height modal sheet with sticky save bar",
+          "width": "100%",
+          "maxHeight": "94vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "wide two-column studio sheet",
+          "width": "min(720px, 92vw)",
+          "maxHeight": "88vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "resizable floater studio window",
+          "width": "min(860px, 90vw)",
+          "maxHeight": "84vh",
+          "scrim": false
+        }
+      },
+      "tokens": [
+        "V.bg",
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.priC",
+        "V.onpri",
+        "V.outv",
+        "V.rl",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "commerce-confirmation-modal",
+      "name": "Commerce Confirmation Modal",
+      "summary": "High-trust modal confirmation dialog for irreversible Linden Dollar (L$) transfers, land purchases, land sales, and object buys with clear itemized pricing, balance impact, and explicit cancel/confirm actions.",
+      "referenceComponent": "docs/react/src/components/CommerceConfirmationModal.jsx",
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": {
+        "backdropTap": false,
+        "escapeKey": true,
+        "swipeDownOnPhone": false,
+        "explicitActionRequired": true,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "centered or bottom-anchored modal dialog with scrim",
+          "width": "calc(100% - 24px)",
+          "maxHeight": "85vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "centered dialog with scrim",
+          "width": "440px",
+          "maxHeight": "80vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "centered modal dialog with focus trap",
+          "width": "460px",
+          "maxHeight": "76vh",
+          "scrim": true
+        }
+      },
+      "tokens": [
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.onpri",
+        "V.warn",
+        "V.err",
+        "V.outv",
+        "V.rl",
+        "V.rs"
+      ]
+    },
+    {
+      "id": "content-reader-sheet",
+      "name": "Content Reader Sheet",
+      "summary": "Scrollable read-focused inspection sheet for notecards, textures, landmarks, script output, object metadata, group notices, and parcel details with typography scaling and copy/share/teleport actions.",
+      "referenceComponent": "docs/react/src/components/ContentReaderSheet.jsx",
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": {
+        "backdropTap": true,
+        "escapeKey": true,
+        "swipeDownOnPhone": true,
+        "explicitActionRequired": false,
+        "closeButton": true
+      },
+      "breakpoints": {
+        "phone": {
+          "presentation": "expandable bottom sheet",
+          "width": "100%",
+          "maxHeight": "88vh",
+          "scrim": true
+        },
+        "tablet": {
+          "presentation": "trailing detail sheet",
+          "width": "480px",
+          "maxHeight": "90vh",
+          "scrim": true
+        },
+        "desktop": {
+          "presentation": "centered reader modal or inspector floater",
+          "width": "560px",
+          "maxHeight": "82vh",
+          "scrim": true
+        }
+      },
+      "tokens": [
+        "V.bg",
+        "V.surf",
+        "V.surf2",
+        "V.ink",
+        "V.ink2",
+        "V.pri",
+        "V.outv",
+        "V.rp",
+        "V.rs"
+      ]
+    }
+  ],
+  "androidOverlays": [
+    {
+      "id": "phototools-drawer",
+      "label": "Phototools Drawer",
+      "androidSource": "PhototoolsDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet over 3D viewport",
+        "tablet": "340px trailing HUD drawer preserving 3D canvas",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "places-drawer",
+      "label": "Places Drawer",
+      "androidSource": "PlacesDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for landmarks and favorites",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "poser-drawer",
+      "label": "Poser Drawer",
+      "androidSource": "PoserDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet with joint sliders",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "quick-prefs-drawer",
+      "label": "Quick Prefs Drawer",
+      "androidSource": "QuickPrefsDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for draw distance, LOD, and windlight",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "world-ao-drawer",
+      "label": "World AO Drawer",
+      "androidSource": "WorldAoDrawer.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for animation overrider toggles",
+        "tablet": "340px trailing HUD drawer",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "build-studio-sheet",
+      "label": "Build Studio",
+      "androidSource": "BuildStudioSheet.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with prim transform tabs",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "body-shape-studio",
+      "label": "Body Shape Studio",
+      "androidSource": "BodyShapeStudio.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Outfits",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with avatar parameter sliders",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "bom-layer-manager",
+      "label": "BoM Layer Manager",
+      "androidSource": "BomLayerManagerTab.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Outfits",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for Bakes-on-Mesh composite layers",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "lsl-script-editor",
+      "label": "LSL Script Editor",
+      "androidSource": "LslScriptEditorDialog.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/compile action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height monospace code editor sheet",
+        "tablet": "Two-column 720px editor + compiler log sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "eep-editor-dialog",
+      "label": "EEP Environment Editor",
+      "androidSource": "EepEditorDialog.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for sky, water, and day-cycle tracks",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "custom-theme-studio",
+      "label": "Custom Theme Studio",
+      "androidSource": "CustomThemeStudioSection.kt",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Settings",
+      "tier": "secondary",
+      "platforms": [
+        "android",
+        "design"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for palette and layout customization",
+        "tablet": "Two-column 720px studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "buy-land-modal",
+      "label": "Buy Land Confirmation",
+      "androidSource": "BuyLandModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Confirm Purchase button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with scrim and itemized tier impact",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "sell-land-modal",
+      "label": "Sell Land Confirmation",
+      "androidSource": "SellLandModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or List for Sale button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with buyer and price summary",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "linden-payment-modal",
+      "label": "Linden Dollar Payment",
+      "androidSource": "LindenPaymentModal.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Transactions",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Pay L$ button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with recipient and balance delta",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "object-buy-sheet",
+      "label": "Object Purchase Confirmation",
+      "androidSource": "ObjectBuySheet.kt",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Buy Object button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with item contents preview and L$ price",
+        "tablet": "440px centered confirmation dialog",
+        "desktop": "460px centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "notecard-viewer-sheet",
+      "label": "Notecard Reader",
+      "androidSource": "NotecardViewerSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "texture-preview-sheet",
+      "label": "Texture & Snapshot Preview",
+      "androidSource": "TexturePreviewSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with pinch-zoom viewport",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "landmark-detail-sheet",
+      "label": "Landmark Detail Sheet",
+      "androidSource": "LandmarkDetailSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Teleport",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with SLURL and Teleport action",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "script-output-sheet",
+      "label": "Script Output & Debug Sheet",
+      "androidSource": "ScriptOutputSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh monospace log sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "object-inspect-sheet",
+      "label": "Object Inspection Sheet",
+      "androidSource": "ObjectInspectSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet for creator, owner, and land impact",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "group-notice-reader-sheet",
+      "label": "Group Notice Reader",
+      "androidSource": "GroupNoticeReaderSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Notices",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with attachment claim action",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "parcel-info-sheet",
+      "label": "Parcel Info & Media Sheet",
+      "androidSource": "ParcelInfoSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Parcel",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet with covenant and media stream URL",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    }
+  ]
+}

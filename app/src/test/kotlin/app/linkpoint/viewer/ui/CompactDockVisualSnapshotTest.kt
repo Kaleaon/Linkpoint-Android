@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -27,14 +26,28 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+object CompactDockVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "CompactDockVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpCompactDockShellDark",
+        "compactPhone360dpCompactDockShellLight",
+        "tablet1024dpCompactDockRailDark",
+        "tablet1024dpCompactDockRailLight",
+        "tablet1024dpCompactDockShellDark",
+        "tablet1024dpCompactDockShellLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Compact Dock ([LayoutPacks.COMPACT] /
@@ -60,8 +73,24 @@ class CompactDockVisualSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @get:Rule
+    val testName = TestName()
+
+    private lateinit var previousTimeZone: TimeZone
+
     private val darkPalette by lazy { Palettes.ALL.first { !it.light } }
     private val lightPalette by lazy { Palettes.ALL.first { it.light } }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -78,12 +107,23 @@ class CompactDockVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = CompactDockVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     private fun captureRailSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onNodeWithTag("shell_compact_rail").captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = CompactDockVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            targetNode = composeRule.onNodeWithTag("shell_compact_rail"),
+        )
     }
 
     @Composable
@@ -201,13 +241,5 @@ class CompactDockVisualSnapshotTest {
             CompactDockShellFixture(isWide = true, light = true)
         }
         captureRailSnapshot()
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

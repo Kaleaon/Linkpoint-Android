@@ -1,8 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -10,11 +22,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -382,6 +396,230 @@ class WorldRadialPieMenuTest {
     }
 
     @Test
+    fun resolveRadialPieSliceColorsRaisesFrostedFloorsInHighContrast() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected all 4 frosted layout packs", frostedPacks.size >= 4)
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = true,
+                )
+
+                val baseTint = if (look.paletteOverlayEnabled) {
+                    ColorContrast.applyLiquidGlassOverlayTint(
+                        tint = cs.surfaceContainerHigh,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    cs.surfaceContainerHigh
+                }
+                val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseTint,
+                    alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                    minTextContrast = 7.0,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = backdropTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                for ((idx, bg) in envelope.withIndex()) {
+                    val rimRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                    if (rimRatio < 4.5 - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] rim=${"%.2f".format(rimRatio)}:1 < 4.5:1"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                    if (textRatio < 7.0 - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 7.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "High-contrast frosted radial pie contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsRaisesGlossAndPipBoyFloorsInHighContrast() {
+        val failures = mutableListOf<String>()
+        val glossPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.GLOSS
+        }
+        assertTrue("Expected at least one gloss layout pack", glossPacks.isNotEmpty())
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+                val colors = resolveRadialPieSliceColors(cs, extra, look, true, highContrast = true)
+                val activeRatio = ColorContrast.contrastRatio(
+                    colors.activeText,
+                    colors.activeFill.copy(alpha = 1f),
+                )
+                if (activeRatio < 7.0 - 0.01) {
+                    failures += "${pack.key}/${palette.key} gloss activeText=${"%.2f".format(activeRatio)}:1 < 7.0:1"
+                }
+                val inactiveRatio = ColorContrast.contrastRatio(
+                    colors.inactiveText,
+                    colors.inactiveFill.copy(alpha = 1f),
+                )
+                if (inactiveRatio < 7.0 - 0.01) {
+                    failures += "${pack.key}/${palette.key} gloss inactiveText=${"%.2f".format(inactiveRatio)}:1 < 7.0:1"
+                }
+                val disabledRatio = ColorContrast.contrastRatio(
+                    colors.disabledText,
+                    colors.disabledFill.copy(alpha = 1f),
+                )
+                if (disabledRatio < 7.0 - 0.01) {
+                    failures += "${pack.key}/${palette.key} gloss disabledText=${"%.2f".format(disabledRatio)}:1 < 7.0:1"
+                }
+            }
+        }
+        for (paletteKey in listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra, highContrast = true)
+            val colors = resolveRadialPieSliceColors(cs, extra, look, true, highContrast = true)
+            val overlay = cs.hudOverlaySurface(look)
+            val inactiveBackdrops = listOf(
+                overlay.copy(alpha = 1f),
+                ColorContrast.compositeOver(overlay, Color.Black),
+                ColorContrast.compositeOver(overlay, Color.White),
+            )
+            val activeBackdrops = listOf(
+                cs.primaryContainer.copy(alpha = 1f),
+                ColorContrast.compositeOver(cs.primaryContainer, Color.Black),
+                ColorContrast.compositeOver(cs.primaryContainer, Color.White),
+            )
+            for (bg in inactiveBackdrops + activeBackdrops) {
+                val a = ColorContrast.contrastRatio(colors.activeStroke, bg)
+                if (a < 4.5 - 0.01) failures += "$paletteKey pipboy activeStroke=${"%.2f".format(a)}:1 < 4.5:1"
+                val i = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                if (i < 4.5 - 0.01) failures += "$paletteKey pipboy inactiveStroke=${"%.2f".format(i)}:1 < 4.5:1"
+            }
+            for (bg in activeBackdrops) {
+                val r = ColorContrast.contrastRatio(colors.activeText, bg)
+                if (r < 7.0 - 0.01) failures += "$paletteKey pipboy activeText=${"%.2f".format(r)}:1 < 7.0:1"
+            }
+            for (bg in inactiveBackdrops) {
+                val r = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                if (r < 7.0 - 0.01) failures += "$paletteKey pipboy inactiveText=${"%.2f".format(r)}:1 < 7.0:1"
+            }
+        }
+        assertTrue(
+            "High-contrast gloss/Pip-Boy radial pie failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsMeetsWcagContrastAcrossAllFivePipBoyPalettes() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val failures = mutableListOf<String>()
+
+        for (paletteKey in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, extra)
+            assertTrue("Expected Pip-Boy look for $paletteKey", isPipBoyRadialPieLook(look))
+
+            val glassOnColors = resolveRadialPieSliceColors(
+                colorScheme = cs,
+                extra = extra,
+                look = look,
+                glassEnabled = true,
+            )
+            val glassOffColors = resolveRadialPieSliceColors(
+                colorScheme = cs,
+                extra = extra,
+                look = look,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "$paletteKey Pip-Boy radial pie colors must be invariant to glassEnabled",
+                glassOnColors,
+                glassOffColors,
+            )
+            assertEquals(
+                "$paletteKey activeStroke must be opaque",
+                1f,
+                glassOnColors.activeStroke.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "$paletteKey inactiveStroke must be opaque",
+                1f,
+                glassOnColors.inactiveStroke.alpha,
+                0.0001f,
+            )
+
+            val overlay = cs.hudOverlaySurface(look)
+            val primaryContainer = cs.primaryContainer
+            val backdrops = listOf(
+                "hudOverlaySurface" to overlay.copy(alpha = 1f),
+                "hudOverlaySurfaceOverBlack" to ColorContrast.compositeOver(overlay, Color.Black),
+                "hudOverlaySurfaceOverWhite" to ColorContrast.compositeOver(overlay, Color.White),
+                "primaryContainer" to primaryContainer.copy(alpha = 1f),
+                "primaryContainerOverBlack" to ColorContrast.compositeOver(primaryContainer, Color.Black),
+                "primaryContainerOverWhite" to ColorContrast.compositeOver(primaryContainer, Color.White),
+            )
+            for ((label, bg) in backdrops) {
+                val activeRatio = ColorContrast.contrastRatio(glassOnColors.activeStroke, bg)
+                if (activeRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$paletteKey activeStroke vs $label = ${"%.2f".format(activeRatio)}:1 < 3.0:1"
+                }
+                val inactiveRatio = ColorContrast.contrastRatio(glassOnColors.inactiveStroke, bg)
+                if (inactiveRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$paletteKey inactiveStroke vs $label = ${"%.2f".format(inactiveRatio)}:1 < 3.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Pip-Boy radial pie stroke contrast failures (${failures.size}):\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun resolveRadialPieSlicesDisablesSitWithUnavailableStateForWornAttachments() {
         val slices = resolveRadialPieSlices(
             isAvatar = false,
@@ -403,6 +641,454 @@ class WorldRadialPieMenuTest {
         assertEquals(
             "Unavailable",
             byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
+    }
+
+    @Test
+    fun computeRadialMenuAnchorAvoidsVerticalHingeInBookLtrAndRtl() {
+        val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
+        val cases = listOf(
+            Triple(600f, HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(720f, HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(840f, HingeBoundsPx(left = 420, top = 0, right = 420, bottom = 900), FoldingFeature.OcclusionType.NONE),
+        )
+
+        for ((width, hinge, occlusion) in cases) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = occlusion,
+            )
+            val minGap = resolveMinHingeGapDp(posture)
+            val rawGap = (hinge.right - hinge.left).toFloat()
+            val effectiveGap = maxOf(rawGap, minGap)
+            val mid = (hinge.left + hinge.right) * 0.5f
+            val gapStart = if (rawGap < effectiveGap) mid - effectiveGap * 0.5f else hinge.left.toFloat()
+            val gapEnd = gapStart + effectiveGap
+
+            // Null tap (Mouselook reticle pick) defaults to trailing pane center: right in LTR, left in RTL
+            val (ltrNullX, _) = computeRadialMenuAnchor(
+                tapXPx = null,
+                tapYPx = null,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "BOOK LTR null tap ($width) ring must stay right of hinge gap (x=$ltrNullX, gapEnd=$gapEnd)",
+                ltrNullX - 108f >= gapEnd - 0.5f,
+            )
+
+            val (rtlNullX, _) = computeRadialMenuAnchor(
+                tapXPx = null,
+                tapYPx = null,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Rtl,
+                density = 1f,
+            )
+            assertTrue(
+                "BOOK RTL null tap ($width) ring must stay left of hinge gap (x=$rtlNullX, gapStart=$gapStart)",
+                rtlNullX + 108f <= gapStart + 0.5f,
+            )
+
+            // Near-crease tap just left of midpoint snaps inside left half-pane
+            val (leftTapX, _) = computeRadialMenuAnchor(
+                tapXPx = mid - 5f,
+                tapYPx = 450f,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "Near-crease left tap ($width) ring must stay left of hinge gap (x=$leftTapX, gapStart=$gapStart)",
+                leftTapX + 108f <= gapStart + 0.5f,
+            )
+
+            // Near-crease tap just right of midpoint snaps inside right half-pane
+            val (rightTapX, _) = computeRadialMenuAnchor(
+                tapXPx = mid + 5f,
+                tapYPx = 450f,
+                viewportWidthPx = width,
+                viewportHeightPx = 900f,
+                marginPx = margin,
+                posture = posture,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue(
+                "Near-crease right tap ($width) ring must stay right of hinge gap (x=$rightTapX, gapEnd=$gapEnd)",
+                rightTapX - 108f >= gapEnd - 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun computeRadialMenuAnchorAvoidsHorizontalHingeInTabletopAndRespectsOrigin() {
+        val margin = RADIAL_PIE_VIEWPORT_MARGIN_DP
+        val posture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 600, bottom = 450),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        // Container starts at window Y = 40 (e.g. status bar), so local hinge is [390, 410]
+        val (_, nullY) = computeRadialMenuAnchor(
+            tapXPx = null,
+            tapYPx = null,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP null tap ring must stay in lower pane below local hinge (y=$nullY)",
+            nullY - 108f >= 410f - 0.5f,
+        )
+
+        val (_, upperTapY) = computeRadialMenuAnchor(
+            tapXPx = 300f,
+            tapYPx = 385f,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP near-crease upper tap ring must stay above local hinge (y=$upperTapY)",
+            upperTapY + 108f <= 390f + 0.5f,
+        )
+
+        val (_, lowerTapY) = computeRadialMenuAnchor(
+            tapXPx = 300f,
+            tapYPx = 415f,
+            viewportWidthPx = 600f,
+            viewportHeightPx = 800f,
+            marginPx = margin,
+            posture = posture,
+            density = 1f,
+            containerOriginYPx = 40f,
+        )
+        assertTrue(
+            "TABLETOP near-crease lower tap ring must stay below local hinge (y=$lowerTapY)",
+            lowerTapY - 108f >= 410f - 0.5f,
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsEnforcesCyberpunkContrastFloorsAcrossAllPalettes() {
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val expectedChrome = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+            val expectedText = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+            val mode = if (highContrast) "HC" else "STD"
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+                val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra, highContrast = highContrast)
+                val colors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                    highContrast = highContrast,
+                )
+
+                assertEquals(
+                    "$mode/${palette.key} Cyberpunk activeStroke must be opaque contrast-clamped color",
+                    1f,
+                    colors.activeStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "$mode/${palette.key} Cyberpunk inactiveStroke must be opaque contrast-clamped color",
+                    1f,
+                    colors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+
+                val inactiveBackdrops = listOf(
+                    colors.inactiveFill.copy(alpha = 1f),
+                    ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                )
+                val activeBackdrops = listOf(
+                    colors.activeFill.copy(alpha = 1f),
+                    ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                )
+
+                for ((idx, bg) in activeBackdrops.withIndex()) {
+                    val strokeRatio = ColorContrast.contrastRatio(colors.activeStroke, bg)
+                    if (strokeRatio < expectedChrome - 0.01) {
+                        failures += "$mode/${palette.key} activeStroke[$idx]=${"%.2f".format(strokeRatio)} < $expectedChrome"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.activeText, bg)
+                    if (textRatio < expectedText - 0.01) {
+                        failures += "$mode/${palette.key} activeText[$idx]=${"%.2f".format(textRatio)} < $expectedText"
+                    }
+                }
+                for ((idx, bg) in inactiveBackdrops.withIndex()) {
+                    val strokeRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                    if (strokeRatio < expectedChrome - 0.01) {
+                        failures += "$mode/${palette.key} inactiveStroke[$idx]=${"%.2f".format(strokeRatio)} < $expectedChrome"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                    if (textRatio < expectedText - 0.01) {
+                        failures += "$mode/${palette.key} inactiveText[$idx]=${"%.2f".format(textRatio)} < $expectedText"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk radial pie contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceFocusRingShapeMatchesButtonShapeInCyberpunkAndCircleInStargate() {
+        val palette = Palettes.ALL.first()
+
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK),
+            buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(cyberpunkLook.buttonShape, resolveRadialPieSliceFocusRingShape(cyberpunkLook))
+
+        val pipBoyLook = LookResolver.resolve(
+            LayoutPacks.PIP_BOY,
+            buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY),
+            buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
+        )
+        assertEquals(pipBoyLook.buttonShape, resolveRadialPieSliceFocusRingShape(pipBoyLook))
+
+        for (circularPack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS)) {
+            val look = LookResolver.resolve(
+                circularPack,
+                buildLinkpointColorScheme(palette, circularPack),
+                buildLinkpointExtraColors(palette, circularPack),
+            )
+            assertEquals(
+                "${circularPack.key} must preserve CircleShape slice focus ring",
+                CircleShape,
+                resolveRadialPieSliceFocusRingShape(look),
+            )
+        }
+    }
+
+    @Test
+    fun resolveParticleOwnerIdRequiresParticlesAndExcludesSelfAndNullUuid() {
+        val scene = SceneStore()
+        val selfId = UUID(0x10L, 0x01L)
+        val otherOwnerId = UUID(0x10L, 0x02L)
+        val wearerId = UUID(0x10L, 0x03L)
+        val particles = ParticleParams(
+            partFlags = 0L,
+            pattern = ParticleParams.PATTERN_DROP,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.25f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            burstPartCount = 2,
+            angularVelocity = app.linkpoint.core.scene.Vec3.ZERO,
+            partAcceleration = app.linkpoint.core.scene.Vec3.ZERO,
+            textureId = UUID(0x1111L, 0x2222L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 5f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 0f),
+            startScaleX = 0.5f,
+            startScaleY = 0.5f,
+            endScaleX = 0.5f,
+            endScaleY = 0.5f,
+        )
+
+        val nonEmitter = SimObject(localId = 1L, fullId = UUID(0x20L, 1L), ownerId = otherOwnerId, particles = null)
+        assertNull(
+            resolveParticleOwnerId(nonEmitter, nonEmitter, null, null, scene, selfId),
+        )
+
+        val selfEmitter = SimObject(localId = 2L, fullId = UUID(0x20L, 2L), ownerId = selfId, particles = particles)
+        assertNull(
+            resolveParticleOwnerId(selfEmitter, selfEmitter, null, null, scene, selfId),
+        )
+
+        val nullOwnerEmitter = SimObject(
+            localId = 3L,
+            fullId = UUID(0x20L, 3L),
+            ownerId = MuteListCodec.NULL_UUID,
+            particles = particles,
+        )
+        assertNull(
+            resolveParticleOwnerId(nullOwnerEmitter, nullOwnerEmitter, null, null, scene, selfId),
+        )
+
+        val validEmitter = SimObject(localId = 4L, fullId = UUID(0x20L, 4L), ownerId = null, particles = particles)
+        val props = ObjectPropertiesInfo(objectId = validEmitter.fullId!!, ownerId = otherOwnerId)
+        assertEquals(
+            otherOwnerId,
+            resolveParticleOwnerId(validEmitter, validEmitter, null, props, scene, selfId),
+        )
+
+        // Attached emitter resolves wearing avatar UUID even when prim ownerId is uncached
+        val wearer = SimObject(localId = 10L, fullId = wearerId, pcode = PCode.AVATAR)
+        val attachedEmitter = SimObject(
+            localId = 11L,
+            fullId = UUID(0x20L, 11L),
+            parentId = 10L,
+            attachmentPoint = 2,
+            ownerId = null,
+            particles = particles,
+        )
+        scene.putForTest(wearer)
+        scene.putForTest(attachedEmitter)
+        assertEquals(
+            wearerId,
+            resolveParticleOwnerId(attachedEmitter, attachedEmitter, attachedEmitter, null, scene, selfId),
+        )
+    }
+
+    @Test
+    fun isParticleOwnerMutedChecksMuteFlagsParticlesBit() {
+        val ownerId = UUID(0x30L, 0x01L)
+        assertFalse(isParticleOwnerMuted(emptyList(), ownerId))
+        assertTrue(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = MuteFlags.DEFAULT)),
+                ownerId,
+            ),
+        )
+        assertTrue(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = PARTICLES_ONLY_MUTE_FLAGS)),
+                ownerId,
+            ),
+        )
+        assertFalse(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = MuteFlags.PARTICLES)),
+                ownerId,
+            ),
+        )
+        assertFalse(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.BY_NAME, flags = MuteFlags.DEFAULT)),
+                ownerId,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsSupportsMacAquaAcrossAllPalettesAndGlassModes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+
+                for (highContrast in listOf(false, true)) {
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+                    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val tag = "${pack.key}/${palette.key}(glass=$glassEnabled,hc=$highContrast)"
+                        val colors = resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        )
+
+                        if (colors.activeHighlight == Color.Unspecified) {
+                            failures += "$tag: activeHighlight must be resolved for AQUA_PORCELAIN"
+                        }
+                        if (!glassEnabled) {
+                            if (colors.inactiveFill.alpha != 1f) {
+                                failures += "$tag: inactiveFill must be opaque when glassEnabled=false (alpha=${colors.inactiveFill.alpha})"
+                            }
+                            if (colors.disabledFill.alpha != 1f) {
+                                failures += "$tag: disabledFill must be opaque when glassEnabled=false (alpha=${colors.disabledFill.alpha})"
+                            }
+                        }
+
+                        val activeTextRatio = ColorContrast.contrastRatio(colors.activeText, colors.activeFill.copy(alpha = 1f))
+                        if (activeTextRatio < textFloor - 0.01) {
+                            failures += "$tag: activeText=${"%.2f".format(activeTextRatio)}:1 < $textFloor:1"
+                        }
+                        val activeStrokeRatio = ColorContrast.contrastRatio(colors.activeStroke, colors.activeFill.copy(alpha = 1f))
+                        if (activeStrokeRatio < chromeFloor - 0.01) {
+                            failures += "$tag: activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < $chromeFloor:1"
+                        }
+
+                        val inactiveBackdrops = if (colors.inactiveFill.alpha >= 1f) {
+                            listOf(colors.inactiveFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                colors.inactiveFill.copy(alpha = 1f),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.Black),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.White),
+                            )
+                        }
+                        for (bg in inactiveBackdrops) {
+                            val inactiveTextRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                            if (inactiveTextRatio < textFloor - 0.01) {
+                                failures += "$tag: inactiveText=${"%.2f".format(inactiveTextRatio)}:1 < $textFloor:1"
+                            }
+                            val inactiveStrokeRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                            if (inactiveStrokeRatio < chromeFloor - 0.01) {
+                                failures += "$tag: inactiveStroke=${"%.2f".format(inactiveStrokeRatio)}:1 < $chromeFloor:1"
+                            }
+                        }
+
+                        if (highContrast) {
+                            val disabledTextRatio = ColorContrast.contrastRatio(
+                                colors.disabledText,
+                                colors.disabledFill.copy(alpha = 1f),
+                            )
+                            if (disabledTextRatio < textFloor - 0.01) {
+                                failures += "$tag: disabledText=${"%.2f".format(disabledTextRatio)}:1 < $textFloor:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua radial pie contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
         )
     }
 }

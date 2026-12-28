@@ -4,7 +4,6 @@ import app.linkpoint.core.net.EventQueue
 import app.linkpoint.core.net.EventQueueExit
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -27,17 +26,17 @@ import java.util.concurrent.atomic.AtomicLong
 class EventQueueErrorBodySnippetTest {
     @Test
     fun consumedSeedWithEventQueueCapGetsOneWatchdogRestart() {
-        assertEquals(1, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = true))
+        assertEquals(1, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = true))
         // A configured budget below 1 is never raised.
-        assertEquals(0, ViewerSession.effectiveEventQueueWatchdogRecoveries(0, seedConsumed = true, hasEventQueueCap = true))
+        assertEquals(0, effectiveEventQueueWatchdogRecoveries(0, seedConsumed = true, hasEventQueueCap = true))
     }
 
     @Test
     fun seedNotConsumedKeepsFullWatchdogBudget() {
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = true))
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = false))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = true))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = false, hasEventQueueCap = false))
         // Consumed seed but no EventQueueGet cap: initial-seed path keeps the budget.
-        assertEquals(2, ViewerSession.effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = false))
+        assertEquals(2, effectiveEventQueueWatchdogRecoveries(2, seedConsumed = true, hasEventQueueCap = false))
     }
 
     @Test
@@ -75,7 +74,7 @@ class EventQueueErrorBodySnippetTest {
             nowMs.addAndGet(30_000L)
             HttpResponse(500, "event queue timeout token=do-not-log-me".toByteArray())
         }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val exit = withTimeout(5_000L) {
                 EventQueue(
@@ -111,7 +110,7 @@ class EventQueueErrorBodySnippetTest {
         val activeElapsed = CopyOnWriteArrayList<Long>()
         val idleTimeouts = CopyOnWriteArrayList<Pair<Long, Int>>()
         val pollSuccesses = AtomicLong(0L)
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val http = FakeHttp { _, body ->
             val req = app.linkpoint.core.llsd.Llsd.parseXml(body) as? Map<*, *>
             receivedAcks += req?.get("ack")

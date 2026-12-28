@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -23,7 +24,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class SettingsThemeStyleTest {
 
@@ -78,10 +78,10 @@ class SettingsThemeStyleTest {
 
     @Test
     fun `color preset groups default to minimized and labelled with expand controls in settings`() {
-        fun read(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+        fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
-        val pickerSrc = read("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        val styleSrc = read("src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt")
+        val pickerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val styleSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         // All groups initialize collapsed (emptyList) rather than expanded.
         assertTrue(

@@ -2,9 +2,9 @@ package app.linkpoint.viewer
 
 import android.content.ComponentCallbacks2
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -34,20 +34,6 @@ class ConstrainedTestLinkpointApp : LinkpointApp() {
         memoryClassMb = 128,
         largeMemoryClassMb = 192,
         maxHeapBytes = 192L * DeviceTierThresholds.BYTES_PER_MIB,
-    )
-
-    override fun initNativeGraphics() {
-        // Native Android .so libraries are not loaded on the host JVM.
-    }
-}
-
-class HighEndTestLinkpointApp : LinkpointApp() {
-    override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(
-        isLowRamDevice = false,
-        totalRamBytes = 12L * DeviceTierThresholds.BYTES_PER_GIB,
-        memoryClassMb = 512,
-        largeMemoryClassMb = 1024,
-        maxHeapBytes = 1024L * DeviceTierThresholds.BYTES_PER_MIB,
     )
 
     override fun initNativeGraphics() {
@@ -332,8 +318,8 @@ class BackgroundWorldTeardownConstrainedTest {
         val destroyCount = AtomicInteger(0)
 
         composeRule.setContent {
-            val fg by appInForeground.collectAsState()
-            val tornDown by teardownActive.collectAsState()
+            val fg by appInForeground.collectAsStateWithLifecycle()
+            val tornDown by teardownActive.collectAsStateWithLifecycle()
             val shouldMount = shouldMountWorldViewport(
                 isWorldDestination = true,
                 worldVisited = true,
@@ -377,12 +363,23 @@ class BackgroundWorldTeardownConstrainedTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HighEndTestLinkpointApp::class)
 class BackgroundWorldTeardownHighEndTest {
 
     @Test
     fun highEndDevicePreservesNormalTierOnUiHiddenTrim() {
-        val app = ApplicationProvider.getApplicationContext<HighEndTestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousProfile = app.deviceHardwareProfile
+        val previousTier = app.deviceTier
+        app.updateRuntimeDeviceTier(
+            profile = DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 12L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 512,
+                largeMemoryClassMb = 1024,
+                maxHeapBytes = 1024L * DeviceTierThresholds.BYTES_PER_MIB,
+            ),
+            tier = DeviceTier.HIGH_END,
+        )
         assertEquals(DeviceTier.HIGH_END, app.deviceTier)
 
         val engine = RecordingTrimmableEngine()
@@ -392,6 +389,7 @@ class BackgroundWorldTeardownHighEndTest {
             assertEquals(listOf(MemoryTrimTier.NORMAL), engine.tiers)
         } finally {
             app.host.unregisterActiveRenderEngine(engine)
+            app.updateRuntimeDeviceTier(previousProfile, previousTier)
         }
     }
 }

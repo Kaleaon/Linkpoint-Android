@@ -2,9 +2,14 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -26,6 +31,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.GridLiveStatusKind
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ChatEntry
@@ -71,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +123,8 @@ data class FormFactorMatrixConfig(
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
+    val imeBottomDp: Float = 0f,
+    val checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
 )
 
 /**
@@ -141,6 +153,11 @@ object CatalogScreenRegistry {
     private val FIXTURE_INV_LANDMARKS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000006")
     private val FIXTURE_INV_NOTECARDS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000007")
     private val FIXTURE_INV_OBJECTS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000008")
+    private val FIXTURE_INV_LIBRARY_ROOT_ID: UUID = UUID.fromString("77777777-0000-0000-0000-000000000009")
+    private val FIXTURE_INV_LIBRARY_CLOTHING_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000a")
+    private val FIXTURE_INV_INITIAL_OUTFITS_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000b")
+    private val FIXTURE_INV_STARTER_CLASSIC_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000c")
+    private val FIXTURE_INV_STARTER_VAMP_ID: UUID = UUID.fromString("77777777-0000-0000-0000-00000000000d")
     private val FIXTURE_PICK_ID: UUID = UUID.fromString("88888888-1111-2222-3333-444444444444")
 
     private val FIXTURE_PROFILE = AvatarProfile(
@@ -206,7 +223,7 @@ object CatalogScreenRegistry {
         ),
         CatalogScreenEntry(
             id = "map",
-            displayName = "Map",
+            displayName = "World Map",
             tier = "core",
             composableName = "MapScreen",
             primaryRootTag = "map_jump_grid_button",
@@ -219,13 +236,13 @@ object CatalogScreenRegistry {
         ),
         CatalogScreenEntry(
             id = "world",
-            displayName = "3D View",
+            displayName = "3D World",
             tier = "core",
             composableName = "WorldScreenHudTestHost",
             primaryRootTag = "world_screen_hud_root",
             primaryControlTags = listOf("world_surface_view"),
             splitDestination = null,
-            consolidationNote = "Maps 3D View (WorldScreen) to WorldScreenHudTestHost backed by FakeWorldRenderEngine so Robolectric verifies real WorldScreen HUD and chrome without native GPU or Filament surfaces.",
+            consolidationNote = "Maps 3D World (WorldScreen) to WorldScreenHudTestHost backed by FakeWorldRenderEngine so Robolectric verifies real WorldScreen HUD and chrome without native GPU or Filament surfaces.",
             setup = { app ->
                 seedConnectedSessionBaseline(app)
                 seedNearbyFixture(app)
@@ -243,7 +260,7 @@ object CatalogScreenRegistry {
         CatalogScreenEntry(
             id = "inventory",
             displayName = "Inventory",
-            tier = "core",
+            tier = "secondary",
             composableName = "InventoryScreen",
             primaryRootTag = "inventory_screen_content",
             splitDestination = NavDestination.INVENTORY,
@@ -331,6 +348,7 @@ object CatalogScreenRegistry {
             setup = { app ->
                 seedConnectedSessionBaseline(app)
                 seedInventoryAndOutfitsFixture(app)
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
             },
             content = { host -> OutfitsAppearanceScreen(host = host) },
         ),
@@ -392,7 +410,7 @@ object CatalogScreenRegistry {
         CatalogScreenEntry(
             id = "settings",
             displayName = "Settings",
-            tier = "tooling",
+            tier = "secondary",
             composableName = "SettingsScreen",
             primaryRootTag = "settings_screen_content",
             splitDestination = NavDestination.MORE,
@@ -402,7 +420,7 @@ object CatalogScreenRegistry {
         CatalogScreenEntry(
             id = "cache",
             displayName = "Cache",
-            tier = "tooling",
+            tier = "secondary",
             composableName = "CacheScreen",
             primaryRootTag = "cache_screen",
             splitDestination = NavDestination.MORE,
@@ -445,12 +463,16 @@ object CatalogScreenRegistry {
         CatalogScreenEntry(
             id = "login",
             displayName = "Login",
-            tier = "core",
+            tier = "secondary",
             composableName = "LoginScreen",
             primaryRootTag = "login_scroll_container",
             primaryControlTags = listOf("login_name_input", "login_grid_selector"),
             splitDestination = null,
             setup = { app ->
+                if (app.host.worldSession.value != null) {
+                    app.host.leaveWorld()
+                }
+                seedOfflineGridLiveInfo(app)
                 setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
             },
             content = { host -> LoginScreen(host = host) },
@@ -458,7 +480,7 @@ object CatalogScreenRegistry {
         CatalogScreenEntry(
             id = "search",
             displayName = "Search",
-            tier = "core",
+            tier = "secondary",
             composableName = "GridSearchScreen",
             primaryRootTag = "grid_search_input",
             primaryControlTags = listOf("grid_search_submit"),
@@ -484,6 +506,421 @@ object CatalogScreenRegistry {
 
     val BY_ID: Map<String, CatalogScreenEntry> = ENTRIES.associateBy { it.id }
 
+    /**
+     * All 21 Android-only screens (`androidUnmodeledScreens` in `canonical-screen-catalog.json`):
+     * 14 [MoreScreen] routes outside the 23 canonical screens plus 7 standalone UI screens.
+     */
+    val EXTENDED_ENTRIES: List<CatalogScreenEntry> = listOf(
+        CatalogScreenEntry(
+            id = "gestures",
+            displayName = "Gestures",
+            tier = "android_only",
+            composableName = "GesturesScreen",
+            primaryRootTag = "gestures_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+            },
+            content = { host -> GesturesScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "asset_upload",
+            displayName = "Asset Upload",
+            tier = "android_only",
+            composableName = "AssetUploadScreen",
+            primaryRootTag = "asset_upload_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+            },
+            content = { host -> AssetUploadScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "controls",
+            displayName = "Controls",
+            tier = "android_only",
+            composableName = "ControlsSettingsScreen",
+            primaryRootTag = "controls_tab_all",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> ControlsSettingsScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "destinations",
+            displayName = "Destinations",
+            tier = "android_only",
+            composableName = "PlacesDrawer",
+            primaryRootTag = "places_drawer",
+            primaryControlTags = listOf("places_tab_strip"),
+            splitDestination = NavDestination.MORE,
+            consolidationNote = "MoreScreen.DESTINATIONS opens PlacesDrawer on PlacesTab.DESTINATIONS.",
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedInventoryAndOutfitsFixture(app)
+                seedPlacesFixture(app)
+                app.host.placesDrawerTab.value = PlacesTab.DESTINATIONS
+            },
+            content = { host ->
+                PlacesDrawer(
+                    host = host,
+                    onDismiss = {},
+                    embeddedInSheet = true,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "sound",
+            displayName = "Sound",
+            tier = "android_only",
+            composableName = "SoundScreen",
+            primaryRootTag = "sound_mixer_list",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> SoundScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "performance_deck",
+            displayName = "Performance Deck",
+            tier = "android_only",
+            composableName = "PerformanceDeckScreen",
+            primaryRootTag = "performance_deck_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> PerformanceDeckScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "asset_blacklist",
+            displayName = "Asset Blacklist",
+            tier = "android_only",
+            composableName = "AssetBlacklistScreen",
+            primaryRootTag = "asset_blacklist_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> AssetBlacklistScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "calendar",
+            displayName = "Calendar",
+            tier = "android_only",
+            composableName = "CalendarScreen",
+            primaryRootTag = "calendar_screen_content",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                CalendarScreen(
+                    host = host,
+                    clock = { FIXTURE_BASE_EPOCH_MS },
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "report_abuse",
+            displayName = "Report Abuse",
+            tier = "android_only",
+            composableName = "ReportAbuseMoreRoute",
+            primaryRootTag = "report_abuse_screen_content",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> ReportAbuseMoreRoute(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "mcp_agent",
+            displayName = "MCP Agent",
+            tier = "android_only",
+            composableName = "McpControlCenterScreen",
+            primaryRootTag = "mcp_control_center_list",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> McpControlCenterScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "help_grid_status",
+            displayName = "Help & Grid Status",
+            tier = "android_only",
+            composableName = "HelpAndGridStatusScreen",
+            primaryRootTag = "help_grid_status_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                HelpAndGridStatusScreen(
+                    host = host,
+                    onOpenDiagnostics = {},
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "developer_settings",
+            displayName = "Developer Settings",
+            tier = "android_only",
+            composableName = "DeveloperSettingsScreen",
+            primaryRootTag = "developer_settings_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> DeveloperSettingsScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "my_land",
+            displayName = "My Land",
+            tier = "android_only",
+            composableName = "MyLandScreen",
+            primaryRootTag = "my_land_screen_content",
+            splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedParcelFixture(app)
+            },
+            content = { host -> MyLandScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "avatar_render_settings",
+            displayName = "Avatar Render Settings",
+            tier = "android_only",
+            composableName = "AvatarRenderSettingsScreen",
+            primaryRootTag = "avatar_render_settings_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedFriendsFixture(app)
+            },
+            content = { host -> AvatarRenderSettingsScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "experiences",
+            displayName = "Experiences",
+            tier = "android_only",
+            composableName = "ExperiencesScreen",
+            primaryRootTag = "experiences_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> ExperiencesScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "planet",
+            displayName = "My World",
+            tier = "android_only",
+            composableName = "PlanetScreen",
+            primaryRootTag = "planet_surface",
+            splitDestination = null,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                app.host.enterWorld(Grid.MY_WORLD, "Explorer")
+            },
+            content = { host ->
+                val session = remember(host) {
+                    host.worldSession.value ?: error("Planet fixture missing worldSession")
+                }
+                PlanetScreen(
+                    host = host,
+                    session = session,
+                    isInPip = false,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "contacts",
+            displayName = "Contacts",
+            tier = "android_only",
+            composableName = "ContactsScreen",
+            primaryRootTag = "contacts_screen_content",
+            splitDestination = NavDestination.FRIENDS,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedFriendsFixture(app)
+                seedGroupsFixture(app)
+                seedMuteListFixture(app)
+            },
+            content = { host ->
+                ContactsScreen(
+                    host = host,
+                    showSubViewFilterBar = true,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "routines_and_rules",
+            displayName = "Routines & Rules",
+            tier = "android_only",
+            composableName = "RoutinesAndRulesContent",
+            primaryRootTag = "routines_rules_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "auto_replace_settings",
+            displayName = "Auto-Replace Settings",
+            tier = "android_only",
+            composableName = "AutoReplaceSettingsScreen",
+            primaryRootTag = "auto_replace_settings_screen",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                AutoReplaceSettingsScreen(
+                    host = host,
+                    onBack = {},
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "offline_build_studio",
+            displayName = "Offline Build Studio",
+            tier = "android_only",
+            composableName = "OfflineBuildStudioScreen",
+            primaryRootTag = "offline_build_studio_screen",
+            splitDestination = null,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                val studioState = remember { OfflineBuildStudioState() }
+                OfflineBuildStudioScreen(
+                    modifier = Modifier.testTag("offline_build_studio_screen"),
+                    state = studioState,
+                    host = host,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "offline_companion_hub",
+            displayName = "Offline Companion Hub",
+            tier = "android_only",
+            composableName = "OfflineCompanionHubScreen",
+            primaryRootTag = "offline_hub_screen",
+            splitDestination = null,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = "agni",
+                    currentResidentName = "Aria Linkpoint",
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "recent_people",
+            displayName = "Recent People",
+            tier = "android_only",
+            composableName = "RecentPeopleScreen",
+            primaryRootTag = "recent_people_screen",
+            splitDestination = NavDestination.FRIENDS,
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedFriendsFixture(app)
+                seedNearbyFixture(app)
+                seedChatFixture(app)
+            },
+            content = { host -> RecentPeopleScreen(host = host) },
+        ),
+        CatalogScreenEntry(
+            id = "debug_settings",
+            displayName = "Debug Settings",
+            tier = "android_only",
+            composableName = "DebugSettingsScreen",
+            primaryRootTag = "debug_settings_screen",
+            primaryControlTags = listOf("debug_settings_search_input"),
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> DebugSettingsScreen(host = host) },
+        ),
+    )
+
+    val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }
+
+    /**
+     * Supplemental route-state entries exercised across form-factor matrices (including tablet
+     * single-pane and `LayoutPacks.PRESS` runs) to cover selected-group [GroupDetailView] and
+     * [ResponsiveScreenContainer]-wrapped [AreaSearchPanel] routes (`Root.kt` / `MoreScreens.kt`).
+     */
+    val TABLET_ROUTE_ENTRIES: List<CatalogScreenEntry> = listOf(
+        CatalogScreenEntry(
+            id = "group_detail",
+            displayName = "Group Detail",
+            tier = "route_state",
+            composableName = "GroupDetailView",
+            primaryRootTag = "group_detail_view",
+            primaryControlTags = listOf("group_share_pass_btn"),
+            splitDestination = NavDestination.MORE,
+            consolidationNote = "Exercises GroupsScreen with a selected group so GroupDetailView is covered across tablet single-pane and Press matrices.",
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGroupsFixture(app)
+            },
+            content = { host ->
+                GroupsScreen(
+                    host = host,
+                    initialSelectedGroupId = FIXTURE_GROUP_BUILDERS_ID,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "area_search_wrapped",
+            displayName = "Area Search (Wrapped)",
+            tier = "route_state",
+            composableName = "AreaSearchPanel",
+            primaryRootTag = "area_search_panel",
+            primaryControlTags = listOf("area_search_input"),
+            splitDestination = NavDestination.OBJECTS,
+            consolidationNote = "Exercises ResponsiveScreenContainer-wrapped AreaSearchPanel matching Root.kt (NavDestination.OBJECTS) and MoreScreens.kt (MoreScreen.AREA_SEARCH).",
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby")
+            },
+            content = { host ->
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+                ResponsiveScreenContainer(
+                    contentPadding = if (hasShellOverlayBottom) {
+                        PaddingValues(
+                            start = densityTokens.screenPadding,
+                            top = densityTokens.screenPadding,
+                            end = densityTokens.screenPadding,
+                        )
+                    } else {
+                        densityTokens.screenContentPadding
+                    },
+                ) {
+                    AreaSearchPanel(host = host)
+                }
+            },
+        ),
+    )
+
+    /**
+     * The 46 catalog screens (23 canonical + 23 Android-only) backed by committed Roborazzi
+     * golden PNGs.
+     */
+    val CATALOG_ENTRIES: List<CatalogScreenEntry> = ENTRIES + EXTENDED_ENTRIES
+
+    /**
+     * All 48 matrix entries (23 canonical + 23 extended + 2 supplemental route-state entries).
+     */
+    val ALL_ENTRIES: List<CatalogScreenEntry> = CATALOG_ENTRIES + TABLET_ROUTE_ENTRIES
+
+    val ALL_BY_ID: Map<String, CatalogScreenEntry> = ALL_ENTRIES.associateBy { it.id }
+
     @Suppress("UNCHECKED_CAST")
     fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
@@ -497,7 +934,22 @@ object CatalogScreenRegistry {
         field.set(session, selfId)
     }
 
+    private fun seedOfflineGridLiveInfo(app: TestLinkpointApp) {
+        app.host.gridLiveInfoFetcherOverride = { grid ->
+            GridLiveInfo(
+                gridName = grid.label,
+                statusIndicator = "none",
+                statusDescription = "All Systems Operational",
+                statusKind = GridLiveStatusKind.SERVER,
+            )
+        }
+    }
+
     fun seedConnectedSessionBaseline(app: TestLinkpointApp) {
+        if (app.host.worldSession.value != null) {
+            app.host.leaveWorld()
+        }
+        seedOfflineGridLiveInfo(app)
         val session = app.host.session
         setSessionSelfId(session, FIXTURE_SELF_ID)
         setSessionFlow(session, "_state", ConnectionState.CONNECTED)
@@ -679,6 +1131,46 @@ object CatalogScreenRegistry {
             version = 1,
             descendents = 1,
         )
+        val libraryRootFolder = InventoryFolder(
+            id = FIXTURE_INV_LIBRARY_ROOT_ID,
+            parentId = null,
+            name = "Library",
+            typeDefault = 8,
+            version = 1,
+            descendents = 1,
+        )
+        val libraryClothingFolder = InventoryFolder(
+            id = FIXTURE_INV_LIBRARY_CLOTHING_ID,
+            parentId = FIXTURE_INV_LIBRARY_ROOT_ID,
+            name = "Clothing",
+            typeDefault = 5,
+            version = 1,
+            descendents = 1,
+        )
+        val initialOutfitsFolder = InventoryFolder(
+            id = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            parentId = FIXTURE_INV_LIBRARY_CLOTHING_ID,
+            name = "Initial Outfits",
+            typeDefault = -1,
+            version = 1,
+            descendents = 2,
+        )
+        val starterClassicFolder = InventoryFolder(
+            id = FIXTURE_INV_STARTER_CLASSIC_ID,
+            parentId = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            name = "Classic Explorer",
+            typeDefault = -1,
+            version = 1,
+            descendents = 1,
+        )
+        val starterVampFolder = InventoryFolder(
+            id = FIXTURE_INV_STARTER_VAMP_ID,
+            parentId = FIXTURE_INV_INITIAL_OUTFITS_ID,
+            name = "Modern Urban",
+            typeDefault = -1,
+            version = 1,
+            descendents = 1,
+        )
 
         val jacketItem = InventoryItem(
             id = UUID.fromString("77777777-1111-0000-0000-000000000001"),
@@ -735,6 +1227,11 @@ object CatalogScreenRegistry {
             landmarksFolder,
             notecardsFolder,
             objectsFolder,
+            libraryRootFolder,
+            libraryClothingFolder,
+            initialOutfitsFolder,
+            starterClassicFolder,
+            starterVampFolder,
         ).associateBy { it.id }
 
         setSessionFlow(
@@ -742,6 +1239,7 @@ object CatalogScreenRegistry {
             "_inventory",
             InventoryState(
                 rootId = FIXTURE_INV_ROOT_ID,
+                libraryRootId = FIXTURE_INV_LIBRARY_ROOT_ID,
                 folders = folders,
                 items = mapOf(
                     FIXTURE_INV_CURRENT_OUTFIT_ID to listOf(jacketItem),
@@ -750,6 +1248,20 @@ object CatalogScreenRegistry {
                     FIXTURE_INV_LANDMARKS_ID to listOf(landmarkAhern, landmarkCordova),
                     FIXTURE_INV_NOTECARDS_ID to listOf(welcomeNote),
                     FIXTURE_INV_OBJECTS_ID to listOf(lanternObject),
+                    FIXTURE_INV_STARTER_CLASSIC_ID to listOf(
+                        jacketItem.copy(
+                            id = UUID.fromString("77777777-1111-0000-0000-000000000011"),
+                            parentId = FIXTURE_INV_STARTER_CLASSIC_ID,
+                            name = "Starter Explorer Jacket",
+                        ),
+                    ),
+                    FIXTURE_INV_STARTER_VAMP_ID to listOf(
+                        jacketItem.copy(
+                            id = UUID.fromString("77777777-1111-0000-0000-000000000012"),
+                            parentId = FIXTURE_INV_STARTER_VAMP_ID,
+                            name = "Starter Urban Coat",
+                        ),
+                    ),
                 ),
                 loaded = folders.keys,
             ),
@@ -1110,6 +1622,10 @@ object CatalogScreenRegistry {
             }
         }
 
+        // Observe WindowInsets.ime so Compose's WindowInsetsHolder attaches its
+        // OnApplyWindowInsetsListener to hostView before tests dispatch synthetic IME insets.
+        val _ = WindowInsets.ime
+
         CompositionLocalProvider(
             LocalDensity provides effectiveDensity,
             LocalLayoutDirection provides config.layoutDirection,
@@ -1142,7 +1658,7 @@ object CatalogScreenRegistry {
 
                         else -> SplitCockpitMode.NONE
                     }
-                    val wrapWithShellChrome = config.useShellChrome && entry.id != "login"
+                    val wrapWithShellChrome = config.useShellChrome && entry.id != "login" && entry.id != "planet"
                     val useWorldSplitHost = isWorldEntry &&
                         activeSplitMode != SplitCockpitMode.NONE &&
                         (activeSplitMode != SplitCockpitMode.TABLETOP || config.sidePaneVisible)
@@ -1282,7 +1798,11 @@ object CatalogScreenRegistry {
                     if (wrapWithShellChrome) {
                         val layout = LocalLinkpointLayout.current
                         val look = LocalLinkpointLook.current
-                        val selectedDestination = splitDestination ?: NavDestination.WORLD
+                        val selectedDestination = splitDestination ?: if (isWorldEntry) {
+                            NavDestination.WORLD
+                        } else {
+                            NavDestination.MORE
+                        }
                         LinkpointNavChromeShell(
                             navChrome = resolveEffectiveNavChrome(
                                 requested = layout.navChrome,
@@ -1311,7 +1831,23 @@ object CatalogScreenRegistry {
                                 viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
-                            screenBody()
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            val layoutDirection = LocalLayoutDirection.current
+                            val isWorld = selectedDestination == NavDestination.WORLD
+                            if (isWorld) {
+                                screenBody()
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            start = overlayInsets.calculateStartPadding(layoutDirection),
+                                            top = overlayInsets.calculateTopPadding(),
+                                        ),
+                                ) {
+                                    screenBody()
+                                }
+                            }
                         }
                     } else {
                         screenBody()

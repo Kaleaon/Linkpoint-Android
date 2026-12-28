@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +91,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEnd.ssaoEnabled)
         assertEquals(1.0f, highEnd.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.HIGH, highEnd.ssaoQuality)
+        assertTrue(highEnd.screenSpaceRefractionEnabled)
 
         val standard = resolveDressingRoomRenderProfile(
             deviceTier = DeviceTier.STANDARD,
@@ -100,6 +102,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(standard.ssaoEnabled)
         assertEquals(0.5f, standard.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, standard.ssaoQuality)
+        assertTrue(standard.screenSpaceRefractionEnabled)
 
         val highEndPreThrottle = resolveDressingRoomRenderProfile(
             deviceTier = DeviceTier.HIGH_END,
@@ -111,6 +114,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEndPreThrottle.ssaoEnabled)
         assertEquals(0.5f, highEndPreThrottle.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, highEndPreThrottle.ssaoQuality)
+        assertTrue(highEndPreThrottle.screenSpaceRefractionEnabled)
 
         val disabledProfiles = listOf(
             resolveDressingRoomRenderProfile(
@@ -142,6 +146,7 @@ class OfflineStudioShadowAndShTest {
             assertEquals(0, profile.shadowMapSize)
             assertFalse(profile.ssaoEnabled)
             assertEquals(FilamentQualityLevel.LOW, profile.ssaoQuality)
+            assertFalse(profile.screenSpaceRefractionEnabled)
         }
     }
 
@@ -156,6 +161,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(highEnd.ssaoEnabled)
         assertEquals(1.0f, highEnd.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.HIGH, highEnd.ssaoQuality)
+        assertTrue(highEnd.screenSpaceRefractionEnabled)
 
         val standard = resolveBuildStudioRenderProfile(
             deviceTier = DeviceTier.STANDARD,
@@ -166,6 +172,7 @@ class OfflineStudioShadowAndShTest {
         assertTrue(standard.ssaoEnabled)
         assertEquals(0.5f, standard.ssaoResolution, 0.001f)
         assertEquals(FilamentQualityLevel.MEDIUM, standard.ssaoQuality)
+        assertTrue(standard.screenSpaceRefractionEnabled)
 
         val disabledProfiles = listOf(
             resolveBuildStudioRenderProfile(
@@ -197,6 +204,74 @@ class OfflineStudioShadowAndShTest {
             assertEquals(0, profile.shadowMapSize)
             assertFalse(profile.ssaoEnabled)
             assertEquals(FilamentQualityLevel.LOW, profile.ssaoQuality)
+            assertFalse(profile.screenSpaceRefractionEnabled)
+        }
+    }
+
+    @Test
+    fun resolveStudioRenderProfilesEnforceSharedHdrBufferAndDitheringPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val dressingNormal = resolveDressingRoomRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, dressingNormal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, dressingNormal.dithering)
+
+            val buildNormal = resolveBuildStudioRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, buildNormal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, buildNormal.dithering)
+
+            val dressingPreThrottle = resolveDressingRoomRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, dressingPreThrottle.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, dressingPreThrottle.dithering)
+
+            val buildPreThrottle = resolveBuildStudioRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, buildPreThrottle.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, buildPreThrottle.dithering)
+        }
+
+        val constrainedOrThrottledDressing = listOf(
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.CONSTRAINED, postProcessingSupported = true),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, batterySaverEnabled = true),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, gameMode = AndroidGameMode.BATTERY),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, thermalTier = ThermalHeadroomTier.THROTTLED),
+        )
+        for (profile in constrainedOrThrottledDressing) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        val constrainedOrThrottledBuild = listOf(
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.CONSTRAINED, postProcessingSupported = true),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, batterySaverEnabled = true),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, gameMode = AndroidGameMode.BATTERY),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, thermalTier = ThermalHeadroomTier.THROTTLED),
+        )
+        for (profile in constrainedOrThrottledBuild) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val dressingNoPostFx = resolveDressingRoomRenderProfile(deviceTier = tier, postProcessingSupported = false)
+            assertEquals(FilamentQualityLevel.LOW, dressingNoPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, dressingNoPostFx.dithering)
+
+            val buildNoPostFx = resolveBuildStudioRenderProfile(deviceTier = tier, postProcessingSupported = false)
+            assertEquals(FilamentQualityLevel.LOW, buildNoPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, buildNoPostFx.dithering)
         }
     }
 
@@ -222,7 +297,7 @@ class OfflineStudioShadowAndShTest {
     }
 
     @Test
-    fun resolveStudioFaceShadowFlagsAllowsOpaqueAndMaskedLitAndExcludesBlendAndUnlit() {
+    fun resolveStudioFaceShadowFlagsCoversEveryShader() {
         assertEquals(
             StudioFaceShadowFlags(castShadows = true, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT),
@@ -234,6 +309,10 @@ class OfflineStudioShadowAndShTest {
         assertEquals(
             StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT),
+        )
+        assertEquals(
+            StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
+            resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT),
         )
         val unlitShaders = listOf(
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
@@ -262,7 +341,40 @@ class OfflineStudioShadowAndShTest {
         assertEquals(24f, matrix[0], 0.0001f)
         assertEquals(24f, matrix[5], 0.0001f)
         assertEquals(1f, matrix[10], 0.0001f)
+        assertEquals(0f, matrix[12], 0.0001f)
+        assertEquals(0f, matrix[13], 0.0001f)
         assertEquals(BUILD_STUDIO_SHADOW_FLOOR_Z, matrix[14], 0.0001f)
         assertEquals(1f, matrix[15], 0.0001f)
+
+        val anchoredMatrix = FloatArray(16)
+        buildStudioShadowFloorTransform(
+            sizeMeters = 24f,
+            floorZ = 24.749f,
+            out = anchoredMatrix,
+            centerX = 130f,
+            centerY = 125f,
+        )
+        assertEquals(24f, anchoredMatrix[0], 0.0001f)
+        assertEquals(24f, anchoredMatrix[5], 0.0001f)
+        assertEquals(1f, anchoredMatrix[10], 0.0001f)
+        assertEquals(130f, anchoredMatrix[12], 0.0001f)
+        assertEquals(125f, anchoredMatrix[13], 0.0001f)
+        assertEquals(24.749f, anchoredMatrix[14], 0.0001f)
+        assertEquals(1f, anchoredMatrix[15], 0.0001f)
+
+        val nonFiniteMatrix = FloatArray(16)
+        buildStudioShadowFloorTransform(
+            sizeMeters = Float.NaN,
+            floorZ = Float.POSITIVE_INFINITY,
+            out = nonFiniteMatrix,
+            centerX = Float.NaN,
+            centerY = Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(1f, nonFiniteMatrix[0], 0.0001f)
+        assertEquals(1f, nonFiniteMatrix[5], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[12], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[13], 0.0001f)
+        assertEquals(0f, nonFiniteMatrix[14], 0.0001f)
+        assertEquals(1f, nonFiniteMatrix[15], 0.0001f)
     }
 }

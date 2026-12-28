@@ -1,20 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +17,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.MaturityRating
@@ -35,6 +34,7 @@ import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -114,278 +114,280 @@ internal fun TeleportRecoverySheet(
             .linkpointAssertiveAlert()
             .testTag("teleport_recovery_sheet"),
     ) {
-        Row(
+        val accentBarWidth = 4.dp
+        val accentBarColor = cs.secondary
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .drawWithContent {
+                    drawContent()
+                    val barPx = accentBarWidth.toPx()
+                    val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
+                    drawRect(
+                        color = accentBarColor,
+                        topLeft = Offset(xOffset, 0f),
+                        size = Size(barPx, size.height),
+                    )
+                }
+                .padding(start = accentBarWidth)
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .background(cs.secondary),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 4),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 4),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
+                        Text(
+                            text = errorCode,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = monoFont,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = cs.secondary,
+                            modifier = Modifier.testTag("teleport_recovery_error_code"),
+                        )
+                        if (teleport.attemptId > 0L) {
                             Text(
-                                text = errorCode,
+                                text = stringResource(
+                                    R.string.teleport_recovery_attempt_badge,
+                                    teleport.attemptId,
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = monoFont,
-                                    fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = cs.secondary,
-                                modifier = Modifier.testTag("teleport_recovery_error_code"),
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("teleport_recovery_attempt_count"),
                             )
-                            if (teleport.attemptId > 0L) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.teleport_recovery_attempt_badge,
-                                        teleport.attemptId,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = monoFont,
-                                    ),
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("teleport_recovery_attempt_count"),
-                                )
-                            }
                         }
-                        Text(
-                            text = headlineText,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                    ThemedIconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("teleport_recovery_dismiss"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.teleport_recovery_dismiss_cd),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                Text(
-                    text = detailText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("teleport_recovery_reason"),
-                )
-
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = look.tileShape,
-                    containerColor = cs.surfaceContainerLowest,
-                    border = look.borderStroke(cs.outlineVariant),
-                ) {
                     Text(
-                        text = stringResource(R.string.teleport_recovery_target_label, targetDisplay),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = monoFont,
-                        ),
+                        text = headlineText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("teleport_recovery_target"),
                     )
                 }
-
-                val currentRating = accountMaturity.current
-                if (isMaturityRestricted && currentRating != null) {
-                    val currentLabel = stringResource(recoveryMaturityLabelResId(currentRating))
-                    val maxLabel = accountMaturity.maxAllowed?.let {
-                        stringResource(recoveryMaturityLabelResId(it))
-                    }
-                    Text(
-                        text = if (maxLabel != null) {
-                            stringResource(
-                                R.string.teleport_maturity_account_summary,
-                                currentLabel,
-                                maxLabel,
-                            )
-                        } else {
-                            stringResource(
-                                R.string.teleport_maturity_account_current_only,
-                                currentLabel,
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("teleport_recovery_maturity_summary"),
-                    )
-                }
-                if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
-                    Text(
-                        text = accountMaturity.lastError.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier.testTag("teleport_recovery_maturity_error"),
-                    )
-                }
-
-                val autoRetry = teleport.autoRetry
-                if (autoRetry != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.teleport_auto_retry_countdown,
-                            autoRetry.remainingSeconds,
-                            autoRetry.attempt,
-                            autoRetry.maxAttempts,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.secondary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("teleport_recovery_auto_retry_countdown"),
-                    )
-                }
-
-                if (!isConnected) {
-                    Text(
-                        text = stringResource(R.string.shell_reconnecting_action_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("teleport_recovery_disconnected_notice"),
-                    )
-                }
-
-                Spacer(Modifier.height(2.dp))
-
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_recovery_dismiss"),
                 ) {
-                    if (autoRetry != null) {
-                        ThemedButton(
-                            onClick = onCancelAutoRetry,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("teleport_recovery_cancel_auto_retry"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.teleport_auto_retry_cancel),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    if (canSkipAndRetryLater) {
-                        ThemedButton(
-                            onClick = onSkipAndRetryLater,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.secondary,
-                                contentColor = cs.onSecondary,
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("teleport_recovery_skip_itinerary"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.teleport_skip_and_retry_later),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    if (isMaturityRestricted && accountMaturity.canRaise) {
-                        ThemedButton(
-                            onClick = onRaiseMaturityAndRetry,
-                            enabled = isConnected && !accountMaturity.updating,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("teleport_recovery_raise_maturity"),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (accountMaturity.updating) {
-                                        R.string.teleport_maturity_raising
-                                    } else {
-                                        R.string.teleport_maturity_raise_and_retry
-                                    },
-                                ),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    if (isMaturityRestricted) {
-                        ThemedButton(
-                            onClick = onOpenMaturitySettings,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("teleport_recovery_maturity_settings"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.teleport_maturity_settings),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    if (!isMaturityRestricted || !accountMaturity.canRaise) {
-                        ThemedButton(
-                            onClick = onRetry,
-                            enabled = isConnected,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("teleport_recovery_retry"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.teleport_recovery_retry_transfer),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.teleport_recovery_dismiss_cd),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = detailText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("teleport_recovery_reason"),
+            )
+
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.tileShape,
+                containerColor = cs.surfaceContainerLowest,
+                border = look.borderStroke(cs.outlineVariant),
+            ) {
+                Text(
+                    text = stringResource(R.string.teleport_recovery_target_label, targetDisplay),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = monoFont,
+                    ),
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                        .testTag("teleport_recovery_target"),
+                )
+            }
+
+            val currentRating = accountMaturity.current
+            if (isMaturityRestricted && currentRating != null) {
+                val currentLabel = stringResource(recoveryMaturityLabelResId(currentRating))
+                val maxLabel = accountMaturity.maxAllowed?.let {
+                    stringResource(recoveryMaturityLabelResId(it))
+                }
+                Text(
+                    text = if (maxLabel != null) {
+                        stringResource(
+                            R.string.teleport_maturity_account_summary,
+                            currentLabel,
+                            maxLabel,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.teleport_maturity_account_current_only,
+                            currentLabel,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("teleport_recovery_maturity_summary"),
+                )
+            }
+            val maturityErrorReason = accountMaturity.lastErrorReason
+            if (isMaturityRestricted && maturityErrorReason != null) {
+                Text(
+                    text = maturityErrorReason.formatLocalized(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("teleport_recovery_maturity_error"),
+                )
+            }
+
+            val autoRetry = teleport.autoRetry
+            if (autoRetry != null) {
+                Text(
+                    text = stringResource(
+                        R.string.teleport_auto_retry_countdown,
+                        autoRetry.remainingSeconds,
+                        autoRetry.attempt,
+                        autoRetry.maxAttempts,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.secondary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("teleport_recovery_auto_retry_countdown"),
+                )
+            }
+
+            if (!isConnected) {
+                Text(
+                    text = stringResource(R.string.shell_reconnecting_action_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("teleport_recovery_disconnected_notice"),
+                )
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+            ) {
+                if (autoRetry != null) {
                     ThemedButton(
-                        onClick = onTeleportHome,
-                        enabled = isConnected,
+                        onClick = onCancelAutoRetry,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("teleport_recovery_home"),
+                            .testTag("teleport_recovery_cancel_auto_retry"),
                     ) {
                         Text(
-                            text = stringResource(R.string.world_map_teleport_home),
+                            text = stringResource(R.string.teleport_auto_retry_cancel),
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+                if (canSkipAndRetryLater) {
+                    ThemedButton(
+                        onClick = onSkipAndRetryLater,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.secondary,
+                            contentColor = cs.onSecondary,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("teleport_recovery_skip_itinerary"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.teleport_skip_and_retry_later),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                if (isMaturityRestricted && accountMaturity.canRaise) {
+                    ThemedButton(
+                        onClick = onRaiseMaturityAndRetry,
+                        enabled = isConnected && !accountMaturity.updating,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("teleport_recovery_raise_maturity"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (accountMaturity.updating) {
+                                    R.string.teleport_maturity_raising
+                                } else {
+                                    R.string.teleport_maturity_raise_and_retry
+                                },
+                            ),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (isMaturityRestricted) {
+                    ThemedButton(
+                        onClick = onOpenMaturitySettings,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("teleport_recovery_maturity_settings"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.teleport_maturity_settings),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                if (!isMaturityRestricted || !accountMaturity.canRaise) {
+                    ThemedButton(
+                        onClick = onRetry,
+                        enabled = isConnected,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = cs.primary,
+                            contentColor = cs.onPrimary,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("teleport_recovery_retry"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.teleport_recovery_retry_transfer),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                ThemedButton(
+                    onClick = onTeleportHome,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("teleport_recovery_home"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_map_teleport_home),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }

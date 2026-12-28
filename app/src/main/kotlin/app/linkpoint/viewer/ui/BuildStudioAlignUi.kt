@@ -1,16 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Resources
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
 import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
@@ -25,8 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,18 +37,17 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
@@ -204,60 +198,60 @@ internal fun BuildStudioAlignTab(
         // 1. Alignment Mode
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedSectionTitle(stringResource(R.string.world_build_align_mode_section))
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_flush),
-                    selected = selectedMode == AlignMode.FLUSH,
-                    onClick = { selectedMode = AlignMode.FLUSH },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_flush"),
-                )
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_stack),
-                    selected = selectedMode == AlignMode.STACK,
-                    onClick = { selectedMode = AlignMode.STACK },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_stack"),
-                )
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_distribute),
-                    selected = selectedMode == AlignMode.DISTRIBUTE,
-                    onClick = { selectedMode = AlignMode.DISTRIBUTE },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_distribute"),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = AlignMode.FLUSH,
+                        label = stringResource(R.string.world_build_align_mode_flush),
+                        testTag = "build_align_mode_flush",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignMode.STACK,
+                        label = stringResource(R.string.world_build_align_mode_stack),
+                        testTag = "build_align_mode_stack",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignMode.DISTRIBUTE,
+                        label = stringResource(R.string.world_build_align_mode_distribute),
+                        testTag = "build_align_mode_distribute",
+                    ),
+                ),
+                selectedValue = selectedMode,
+                onSelect = { selectedMode = it },
+                compact = true,
+            )
         }
 
         // 2. World Axis
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
             ThemedSectionTitle(stringResource(R.string.world_build_align_axis_section))
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                AlignAxisButton(
-                    label = "X",
-                    dotColor = cs.error,
-                    selected = selectedAxis == AlignAxis.X,
-                    onClick = { selectedAxis = AlignAxis.X },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_x"),
-                )
-                AlignAxisButton(
-                    label = "Y",
-                    dotColor = cs.primary,
-                    selected = selectedAxis == AlignAxis.Y,
-                    onClick = { selectedAxis = AlignAxis.Y },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_y"),
-                )
-                AlignAxisButton(
-                    label = "Z",
-                    dotColor = cs.tertiary,
-                    selected = selectedAxis == AlignAxis.Z,
-                    onClick = { selectedAxis = AlignAxis.Z },
-                    modifier = Modifier.weight(1f).testTag("build_align_axis_z"),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = AlignAxis.X,
+                        label = "X",
+                        leadingIndicatorColor = cs.error,
+                        testTag = "build_align_axis_x",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignAxis.Y,
+                        label = "Y",
+                        leadingIndicatorColor = cs.primary,
+                        testTag = "build_align_axis_y",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignAxis.Z,
+                        label = "Z",
+                        leadingIndicatorColor = cs.tertiary,
+                        testTag = "build_align_axis_z",
+                    ),
+                ),
+                selectedValue = selectedAxis,
+                onSelect = { selectedAxis = it },
+                role = Role.RadioButton,
+                fillMaxWidth = true,
+                compact = true,
+            )
         }
 
         // 3. Align Edge or Distribute Action
@@ -343,102 +337,8 @@ internal fun BuildStudioAlignTab(
                 onCheckedChange = { anchorToRoot = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_align_anchor_switch"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlignModeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val chipShape = look.badgeShape
-    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
-    val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        shape = chipShape,
-        border = look.borderStroke(color = borderColor, width = 1.dp),
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(chipShape)
-            .audioSelectable(
-                selected = selected,
-                role = Role.Tab,
-                sound = UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlignAxisButton(
-    label: String,
-    dotColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val borderColor = if (selected) dotColor else cs.outlineVariant
-    val borderWidth = if (selected) 2.dp else 1.dp
-    val contentColor = if (selected) cs.onSurface else cs.onSurfaceVariant
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerHigh,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
-        border = look.borderStroke(color = borderColor, width = borderWidth),
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                    .background(dotColor),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -491,7 +391,7 @@ private fun AlignEdgeActionButton(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             Icon(
                 imageVector = icon,

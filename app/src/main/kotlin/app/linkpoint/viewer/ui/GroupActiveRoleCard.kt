@@ -8,14 +8,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -69,44 +71,41 @@ internal fun GroupActiveRoleCard(
                             text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         )
                     }
                 }
             }
             if (canSendNotices || canInvite) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+                val roleActions = buildList {
                     if (canSendNotices) {
-                        ThemedButton(
-                            onClick = onPostNotice,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_post_notice"),
-                        ) {
-                            Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_post_notice), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(R.string.group_action_post_notice),
+                                onClick = onPostNotice,
+                                variant = ThemedButtonVariant.TONAL,
+                                icon = LinkpointIcons.Comms.GroupNotice,
+                                testTag = "group_card_post_notice",
+                            ),
+                        )
                     }
                     if (canInvite) {
-                        ThemedButton(
-                            onClick = onInviteMember,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_card_invite_member"),
-                        ) {
-                            Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.group_action_invite_member), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(R.string.group_action_invite_member),
+                                onClick = onInviteMember,
+                                icon = LinkpointIcons.Avatar.AddFriend,
+                                testTag = "group_card_invite_member",
+                            ),
+                        )
                     }
                 }
+                AdaptiveCardActionBar(
+                    actions = roleActions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                )
             }
         }
     }

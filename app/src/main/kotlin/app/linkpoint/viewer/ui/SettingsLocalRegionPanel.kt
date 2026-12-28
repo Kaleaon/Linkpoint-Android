@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +38,8 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -213,8 +213,13 @@ internal fun LocalRegionSettingsPanel(
             }
             if (shareable && inviteCode != null) {
                 var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                val tlsFingerprintSha256 = (status as? LocalGridStatus.Hosting)?.tlsFingerprintSha256
+                val localRegionQrPayload = remember(loginUrl, inviteCode, tlsFingerprintSha256) {
+                    PairingPayloadCodec.encodeLocalRegion(
+                        loginUrl = loginUrl,
+                        inviteCode = inviteCode,
+                        tlsFingerprintSha256 = tlsFingerprintSha256,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -248,11 +253,11 @@ internal fun LocalRegionSettingsPanel(
                             .testTag("settings_local_region_show_qr"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_show))
                     }
                     if (showLocalRegionQr) {

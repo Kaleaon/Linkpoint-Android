@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
@@ -797,6 +800,14 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val explicitBorder = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
+            val expectedExplicitBorder = BorderStroke(
+                explicitBorder.width,
+                look.resolveInteractiveBorderColor(
+                    color = cs.outlineVariant.copy(alpha = 0.7f),
+                    containerColor = cs.surfaceContainer,
+                    clampOpaque = true,
+                ),
+            )
 
             val (cardStyle, cardPolicy) = resolveThemedSurfacePolicy(
                 look = look,
@@ -846,7 +857,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                 colorScheme = cs,
                 allowRuleBorderRouting = false,
             )
-            assertEquals(explicitBorder, optOutPolicy.surfaceBorder)
+            assertEquals(expectedExplicitBorder, optOutPolicy.surfaceBorder)
             assertEquals(0.dp, optOutRule.topRuleWidth)
 
             val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
@@ -869,7 +880,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                 colorScheme = cs,
                 allowRuleBorderRouting = true,
             )
-            assertEquals(explicitBorder, noDefaultBorderPolicy.surfaceBorder)
+            assertEquals(expectedExplicitBorder, noDefaultBorderPolicy.surfaceBorder)
             assertEquals(0.dp, noDefaultBorderRule.topRuleWidth)
 
             for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
@@ -893,7 +904,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                     colorScheme = cs,
                     allowRuleBorderRouting = true,
                 )
-                assertEquals(explicitBorder, nonCardPolicy.surfaceBorder)
+                assertEquals(expectedExplicitBorder, nonCardPolicy.surfaceBorder)
                 assertEquals(0.dp, nonCardRule.topRuleWidth)
             }
         }
@@ -1103,6 +1114,10 @@ class CardStyleRuleHairlineComposeRobolectricTest {
         val terminalExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
         val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra)
         val terminalCustomBorder = terminalLook.borderStroke(color = terminalCs.error.copy(alpha = 0.45f))
+        val expectedTerminalBorder = terminalLook.borderStroke(
+            color = terminalCs.error.copy(alpha = 0.45f),
+            containerColor = terminalCs.errorContainer,
+        )
         val terminalPolicy = resolveThemedCardSurfacePolicy(
             look = terminalLook,
             colorScheme = terminalCs,
@@ -1111,7 +1126,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             border = terminalCustomBorder,
             useDefaultBorder = terminalLook.look.card == CardStyle.RULE,
         )
-        assertEquals(terminalCustomBorder, terminalPolicy.surfaceBorder)
+        assertEquals(expectedTerminalBorder, terminalPolicy.surfaceBorder)
 
         var expectedHorizontalInsetDp = 0f
         composeRule.setContent {
@@ -1554,5 +1569,132 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             "Press inline success banner content must keep full density horizontal inset",
             (inlineSuccessTextBounds.left - inlineSuccessBounds.left).value >= expectedHorizontalInsetDp,
         )
+    }
+
+    @Test
+    fun themedInlineStatusBannerUsesCardTopHairlineInRuleLayoutsAndPreservesTileInOtherPacks() {
+        val rulePacks = LayoutPacks.ALL.filter { it.look.card == CardStyle.RULE }
+        val nonRulePacks = LayoutPacks.ALL.filter { it.look.card != CardStyle.RULE }
+        assertTrue("Expected at least Swiss Grid and Art Deco CardStyle.RULE packs", rulePacks.any { it.key == LayoutPacks.SWISS.key })
+        assertTrue("Expected non-rule layout packs", nonRulePacks.isNotEmpty())
+
+        for (pack in rulePacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+
+                for (tone in StatusBadgeTone.entries) {
+                    val bannerStyle = resolveThemedInlineStatusBannerStyle(
+                        tone = tone,
+                        look = look,
+                        colorScheme = cs,
+                        linkpointColors = extra,
+                    )
+                    assertEquals("${pack.key}/${palette.key}/$tone must route to CARD role", ThemedSurfaceRole.CARD, bannerStyle.role)
+                    assertEquals("${pack.key}/${palette.key}/$tone must use cardShape", look.cardShape, bannerStyle.shape)
+
+                    val (surfaceStyle, surfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = false,
+                        role = bannerStyle.role,
+                        shape = bannerStyle.shape,
+                        containerColor = bannerStyle.containerColor,
+                        borderColor = bannerStyle.borderColor,
+                    )
+                    assertNull(
+                        "${pack.key}/${palette.key}/$tone must suppress 4-sided style border",
+                        surfaceStyle.border,
+                    )
+                    assertNull(
+                        "${pack.key}/${palette.key}/$tone must suppress 4-sided surfaceBorder",
+                        surfacePolicy.surfaceBorder,
+                    )
+                    if (look.shadowPolicy == ShadowPolicy.NONE) {
+                        assertEquals(0.dp, surfacePolicy.tonalElevation)
+                        assertEquals(0.dp, surfacePolicy.shadowElevation)
+                    }
+
+                    val ruleStyle = resolveThemedSurfaceRuleStyle(
+                        look = look,
+                        role = bannerStyle.role,
+                        useDefaultBorder = true,
+                        border = null,
+                        borderColor = bannerStyle.borderColor,
+                        containerColor = surfaceStyle.containerColor,
+                        colorScheme = cs,
+                    )
+                    assertEquals("${pack.key}/${palette.key}/$tone must draw 1dp top hairline rule", 1.dp, ruleStyle.topRuleWidth)
+                    assertEquals("${pack.key}/${palette.key}/$tone must omit bottom rule", 0.dp, ruleStyle.bottomRuleWidth)
+
+                    val contrastBg = if (surfaceStyle.containerColor.alpha < 1f) {
+                        surfaceStyle.containerColor.compositeOver(cs.surface)
+                    } else {
+                        surfaceStyle.containerColor
+                    }
+                    val ruleContrast = ColorContrast.contrastRatio(ruleStyle.ruleColor, contrastBg)
+                    assertTrue(
+                        "${pack.key}/${palette.key}/$tone top hairline rule contrast ($ruleContrast) must meet WCAG AA chrome (>= 3.0:1)",
+                        ruleContrast >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        val inkPalette = Palettes.byKey("ink")
+        for (pack in nonRulePacks) {
+            val cs = buildLinkpointColorScheme(inkPalette, pack)
+            val extra = buildLinkpointExtraColors(inkPalette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            for (tone in StatusBadgeTone.entries) {
+                val bannerStyle = resolveThemedInlineStatusBannerStyle(
+                    tone = tone,
+                    look = look,
+                    colorScheme = cs,
+                    linkpointColors = extra,
+                )
+                assertEquals("${pack.key}/$tone must keep TILE role", ThemedSurfaceRole.TILE, bannerStyle.role)
+                assertEquals("${pack.key}/$tone must keep tileShape", look.tileShape, bannerStyle.shape)
+            }
+        }
+
+        var retryClicked = false
+        composeRule.setContent {
+            LinkpointTheme(palette = inkPalette, layout = LayoutPacks.SWISS) {
+                Column(modifier = Modifier.width(300.dp)) {
+                    for (tone in StatusBadgeTone.entries) {
+                        ThemedInlineStatusBanner(
+                            message = "Swiss ${tone.name} banner",
+                            tone = tone,
+                            modifier = Modifier.testTag("swiss_inline_banner_${tone.name.lowercase()}"),
+                            bottomAction = if (tone == StatusBadgeTone.ERROR) {
+                                {
+                                    ThemedButton(
+                                        onClick = { retryClicked = true },
+                                        modifier = Modifier.testTag("swiss_inline_banner_retry"),
+                                    ) {
+                                        Text("Retry")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tone in StatusBadgeTone.entries) {
+            val _ = composeRule.onNodeWithTag("swiss_inline_banner_${tone.name.lowercase()}")
+                .assertIsDisplayed()
+        }
+        val _ = composeRule.onNodeWithTag("swiss_inline_banner_retry")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Swiss Grid banner bottomAction callback to fire", retryClicked)
     }
 }
