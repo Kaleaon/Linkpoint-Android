@@ -1465,7 +1465,7 @@ internal fun PressEditorialShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = maxOf(resolveShellRuleWidth(state.layout.borderWidth), state.look.controlBorderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -1651,7 +1651,7 @@ internal fun PressEditorialShell(
                             Box(
                                 modifier =
                                 (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
-                                    .height(chromeRuleWidth.coerceIn(1.dp, 1.5.dp))
+                                    .height(chromeRuleWidth.coerceAtLeast(1.dp))
                                     .background(if (active) cs.primary else Color.Transparent)
                                     .then(
                                         if (active) {

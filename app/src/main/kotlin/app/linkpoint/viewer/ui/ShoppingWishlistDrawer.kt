@@ -440,7 +440,7 @@ internal fun ShoppingWishlistDrawerContent(
                         containerWidth = maxWidth,
                         effectiveFontScale = fontScale,
                         maxColumns = 2,
-                        minTwoColumnWidth = 320.dp,
+                        minTwoColumnWidth = SHOPPING_WISHLIST_TWO_COLUMN_MIN_WIDTH,
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth(),

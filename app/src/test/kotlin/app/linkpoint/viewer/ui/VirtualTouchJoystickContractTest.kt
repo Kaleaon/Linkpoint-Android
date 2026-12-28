@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
@@ -311,6 +312,27 @@ class VirtualTouchJoystickContractTest {
                 failures.take(20).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun joystickBaseStrokeWidthScalesWithControlBorderWidthInHighContrastForCyberpunkAndStargate() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+            val stdStroke = resolveVirtualJoystickBaseStrokeWidth(stdLook)
+            assertEquals("${pack.key} standard joystick base stroke must match controlBorderWidth", 1.dp, stdStroke)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            val hcStroke = resolveVirtualJoystickBaseStrokeWidth(hcLook)
+            assertEquals("${pack.key} High Contrast joystick base stroke must match controlBorderWidth", 2.dp, hcStroke)
+            assertTrue("${pack.key} HC outer wireframe idle stroke must exceed 2.dp", hcStroke * 1.6f > 2.dp)
+            assertTrue("${pack.key} HC outer wireframe run detent stroke must exceed 2.dp", hcStroke * 2.2f > 2.dp)
+            assertTrue("${pack.key} HC run detent guide ring stroke must exceed 2.dp", hcStroke * 1.25f > 2.dp)
+        }
     }
 
     @Test

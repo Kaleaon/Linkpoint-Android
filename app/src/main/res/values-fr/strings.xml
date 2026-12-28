@@ -484,6 +484,7 @@
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossible de remplacer l\'accessoire verrouillé sur %1$s en raison des restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Le remplacement d\'accessoires sur %1$s est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_rez_restricted">Le rez d\'objets est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_setgroup_restricted">La modification de votre groupe actif ou de votre titre est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modification de votre silhouette est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Trop loin pour s\'asseoir (limite RLVa : %1$s).</string>
@@ -493,6 +494,7 @@
     <string name="core_notice_rlva_teleport_landmark_restricted">La téléportation vers les repères est bloquée par les restrictions RLVa.</string>
     <string name="core_notice_rlva_teleport_location_restricted">Restriction RLVa active : la téléportation vers des lieux est bloquée</string>
     <string name="core_notice_rlva_teleport_lure_restricted">Restriction RLVa active : les invitations de téléportation sont bloquées</string>
+    <string name="core_notice_rlva_teleport_request_restricted">Restriction RLVa active : les demandes de téléportation sont bloquées</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restriction RLVa active : impossible de se téléporter en étant assis</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restriction RLVa active : l\'objet est au-delà de la portée de toucher de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toucher cet objet est bloqué par les restrictions RLVa.</string>

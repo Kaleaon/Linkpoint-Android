@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 /**
@@ -85,6 +87,14 @@ fun ThemedAccordionSection(
     val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
+    val isLcarsPillCap = look.sectionTitleChrome.leadingIndicator == SectionTitleLeadingIndicator.LCARS_PILL_CAP
+    val titleStyle = if (isLcarsPillCap) {
+        MaterialTheme.typography.titleSmall.copy(
+            letterSpacing = look.headerLetterSpacing.sp,
+        )
+    } else {
+        MaterialTheme.typography.titleSmall
+    }
     val showActiveBadge = hasActiveOverride || activeCount > 0
     val resolvedActiveBadgeText = activeBadgeText ?: if (activeCount > 0) {
         activeCount.toString()
@@ -98,7 +108,7 @@ fun ThemedAccordionSection(
     ) {
         ThemedSurface(
             containerColor = headerBg,
-            shape = MaterialTheme.shapes.small,
+            shape = look.tileShape,
             border = resolveThemedAccordionBorder(
                 look = look,
                 borderColor = headerBorder,
@@ -116,6 +126,16 @@ fun ThemedAccordionSection(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier,
             ) {
+                if (isLcarsPillCap) {
+                    val lcars = look.lcars
+                    LcarsPillCap(
+                        color = accentTint,
+                        width = lcars.sectionCapWidth,
+                        height = lcars.sectionCapHeight,
+                        shape = lcars.pillShape,
+                        modifier = Modifier.testTag("themed_accordion_lcars_pill_cap"),
+                    )
+                }
                 if (icon != null) {
                     Icon(
                         imageVector = icon,
@@ -130,7 +150,7 @@ fun ThemedAccordionSection(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = titleStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = titleColor,
                         maxLines = 1,
@@ -151,7 +171,7 @@ fun ThemedAccordionSection(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.primaryContainer,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = look.badgeShape,
                         modifier = activeBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
@@ -170,7 +190,7 @@ fun ThemedAccordionSection(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = look.badgeShape,
                         modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(

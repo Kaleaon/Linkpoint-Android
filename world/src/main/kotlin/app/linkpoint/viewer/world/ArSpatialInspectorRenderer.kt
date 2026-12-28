@@ -2028,130 +2028,41 @@ class ArSpatialInspectorRenderer(
         val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
+    private val trimHost: FilamentBuildStudioTrimHost<Texture> = FilamentEngineBuildStudioTrimHost(
+        engine = engine,
+        logTag = TAG,
+        logScope = "AR inspector",
+        materialsProvider = { materials },
+        stagingBufferPool = stagingBufferPool,
+        textureLoadQueue = textureLoadQueue,
+        onCancelTextureLoadJobs = { textureLoadJob = textureLoadJob?.cancel().let { null } },
+        onClearSceneGeometry = ::clearSubjectGeometry,
+        onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+        onMarkSceneGeometryDirty = { subjectGeometryDirty = true },
+        onRequestPostDrainFrame = { fromStopped ->
+            if (!fromStopped && started && !paused && swapChainCoordinator.windowSwapChain != null) scheduleNextFrame()
+        },
+    )
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
-        val _ = executeArSpatialInspectorTrim(
-            tier = tier,
-            fromStoppedHandler = fromStoppedHandler,
-            hasVisibleActiveSurface = started && !paused && swapChainCoordinator.windowSwapChain != null,
-            trimCoordinator = trimCoordinator,
-            textureBudgetController = textureBudgetController,
-            textureLoadQueue = textureLoadQueue,
-            trimDispatcher = trimDispatcher,
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-            },
-            clearSubjectGeometry = ::clearSubjectGeometry,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector trim ($tier)")
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = { aggressive ->
-                materials?.trimCaches(aggressive = aggressive)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            onAggressiveTrimCompleted = {
-                if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) {
-                    deactivateArCoreSession()
-                }
-                clearArHdrIndirectLight()
-                arLightingOverrideActive = false
-                lightingDirty = true
-            },
-            markSceneGeometryDirty = {
-                subjectGeometryDirty = true
-            },
-            requestActiveFrame = ::scheduleNextFrame,
-        )
+        val _ = trimCoordinator.drainTrim(tier, trimHost, textureLoadQueue, trimDispatcher, fromStoppedHandler) {
+            if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) deactivateArCoreSession()
+            clearArHdrIndirectLight()
+            arLightingOverrideActive = false
+            lightingDirty = true
+        }
     }
 
     private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
-        val request = pendingGpuCacheFlush.consume() ?: return
-        val result = trimCoordinator.executeGpuCacheFlush(
-            flushTextures = request.flushTextures,
-            flushGeometry = request.flushGeometry,
-            cancelTextureLoad = {
-                textureLoadQueue.clearPendingAndInFlight()
-                textureLoadJob?.cancel()
-                textureLoadJob = null
-            },
-            clearPrimScene = ::clearSubjectGeometry,
-            flushAndWait = {
-                flushFilamentEngineBounded(
-                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
-                    flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    onTimeout = { waitedNanos ->
-                        Log.w(TAG, "Filament flushAndWait($waitedNanos ns) timed out during AR inspector GPU cache flush; deferring teardown")
-                    },
-                )
-            },
-            onBeforeDestroyTexture = { tex ->
-                materials?.onBeforeDestroyTexture(tex, null)
-            },
-            destroyTexture = { tex ->
-                engine.destroyTexture(tex)
-            },
-            trimMaterials = {
-                materials?.trimCaches(aggressive = false)
-            },
-            reclaimRetiredMaterials = {
-                reclaimUnusedRetiredMaterials()
-            },
-            clearStagingPool = {
-                stagingBufferPool.clear()
-            },
-            clearSessionCaches = {},
-            releaseScratchBuffers = {
-                Geometry.releaseScratchBuffers()
-            },
-            markSceneGeometryDirty = {
-                subjectGeometryDirty = true
-            },
-            requestActiveFrameIfVisible = {
-                val hasVisibleSurface = started && !paused && swapChainCoordinator.windowSwapChain != null
-                if (!fromStoppedHandler && hasVisibleSurface) {
-                    scheduleNextFrame()
-                }
-            },
-        )
-        textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
-        if (!result.completed) {
-            pendingGpuCacheFlush.request(
-                flushTextures = request.flushTextures,
-                flushGeometry = request.flushGeometry,
-                flushMedia = request.flushMedia,
-            )
-            stoppedGpuCacheFlushRetries.scheduleAfterTimeout(
-                fromStoppedHandler = fromStoppedHandler,
-                hasActiveFrame = started && !paused && frameScheduled,
-                destroyed = destroyed,
-                schedule = ::scheduleStoppedGpuCacheFlushDrain,
-            )
-        } else {
-            stoppedGpuCacheFlushRetries.reset()
+        val _ = trimCoordinator.drainGpuCacheFlush(pendingGpuCacheFlush, trimHost, textureLoadQueue, fromStoppedHandler) { completed ->
+            if (!completed) {
+                stoppedGpuCacheFlushRetries.scheduleAfterTimeout(fromStoppedHandler, started && !paused && frameScheduled, destroyed, ::scheduleStoppedGpuCacheFlushDrain)
+            } else {
+                stoppedGpuCacheFlushRetries.reset()
+            }
         }
     }
 

@@ -1758,6 +1758,7 @@ fun BuildStudioSheet(
             },
             deviceTierDefaults = host.prefs.deviceTierDefaults,
             oxpBackupTrimEvent = host.oxpBackupTrimEvent,
+            materialFetcher = host.materials,
         )
     }
 

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -229,8 +228,7 @@ internal fun Modifier.viewportBoundedAspectRatio(
     )
     return if (bounds.isBounded) {
         this
-            .widthIn(max = bounds.maxWidth)
-            .fillMaxWidth(widthFraction)
+            .cappedFractionalWidth(fraction = widthFraction, maxWidth = bounds.maxWidth)
             .heightIn(max = bounds.maxHeight)
             .aspectRatio(ratio)
     } else {
