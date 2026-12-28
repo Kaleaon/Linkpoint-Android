@@ -957,11 +957,14 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                                 prefs.setLastLogoffEpochSec(closedAccountKey, logoffEpochSec)
                             }
                         }
-                        val drained = if (userInitiatedLogout) {
-                            outboundChatQueue.clear()
-                            emptyList()
-                        } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                            outboundChatQueue.drainAllIf { session.state.value == ConnectionState.DISCONNECTED }.map { it.clientId }
+                        // A reconnect can begin after the earlier supersession check.
+                        // Check again under the queue lock, so newly queued chat is not
+                        // removed by a delayed terminal-disconnect handler.
+                        val drained = if (userInitiatedLogout || seenNonDisconnectedState) {
+                            val terminalEntries = outboundChatQueue.drainAllIf {
+                                session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()
+                            }
+                            if (userInitiatedLogout) emptyList() else terminalEntries.map { it.clientId }
                         } else {
                             emptyList()
                         }
@@ -1034,16 +1037,22 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         }
                         if (wasUserInitiatedLogout) {
                             if (seenNonDisconnectedState) {
-                                clearSessionTransientStateBridge(userInitiated = false)
-                            } else {
+                                if (session.state.value == ConnectionState.DISCONNECTED) {
+                                    clearSessionTransientStateBridge(userInitiated = false, clearOutboundChat = false)
+                                }
+                            } else if (session.state.value == ConnectionState.DISCONNECTED) {
                                 clearSessionNotifications()
                             }
                         } else {
                             backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                if (seenNonDisconnectedState) {
-                                    clearSessionTransientStateBridge(userInitiated = false)
-                                } else {
-                                    clearSessionNotifications()
+                                // The terminal queue drain already ran; don't clear chat
+                                // again during slower notification/account cleanup.
+                                if (session.state.value == ConnectionState.DISCONNECTED) {
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientStateBridge(userInitiated = false, clearOutboundChat = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }

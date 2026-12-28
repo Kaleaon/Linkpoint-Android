@@ -1035,12 +1035,22 @@ class OfflineOutboxStore internal constructor(
         }
         if (pending.isEmpty()) return@synchronized true
         var allSucceeded = true
+        var anySucceeded = false
         for ((scope, peers) in pending) {
-            if (!writePeerEnvelope(scope, peers)) {
+            if (writePeerEnvelope(scope, peers)) {
+                anySucceeded = true
+            } else {
                 allSucceeded = false
+                // Retain the latest in-memory scope for a later explicit flush. Do not
+                // schedule an unbounded retry loop during a Keystore outage.
+                synchronized(peerLock) {
+                    if (peerCache.containsKey(scope)) {
+                        val _ = dirtyPeerScopes.add(scope)
+                    }
+                }
             }
         }
-        if (effectiveMaxTotalBytes > 0L || effectiveMaxStagedBuildBytes > 0L) {
+        if (anySucceeded && (effectiveMaxTotalBytes > 0L || effectiveMaxStagedBuildBytes > 0L)) {
             synchronized(lock) {
                 enforceGlobalByteCapLocked(protectedScope = null, protectedItemId = null)
             }
@@ -1258,7 +1268,6 @@ class OfflineOutboxStore internal constructor(
     private sealed interface EncryptResult {
         data class Ok(
             val ciphertext: ByteArray,
-            val aliasWasReset: Boolean,
             val activeKey: SecretKey,
         ) : EncryptResult
 
@@ -1267,8 +1276,6 @@ class OfflineOutboxStore internal constructor(
 
     private sealed interface DecryptResult {
         data class Ok(val plaintext: ByteArray) : DecryptResult
-
-        data class AliasReset(val activeKey: SecretKey) : DecryptResult
 
         data object Failed : DecryptResult
     }
@@ -1280,12 +1287,6 @@ class OfflineOutboxStore internal constructor(
         if (ciphertext.isEmpty()) return OfflineOutboxLoadResult.Ok(emptyList())
         val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
             is DecryptResult.Ok -> res.plaintext
-
-            is DecryptResult.AliasReset -> {
-                clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = true)
-                return OfflineOutboxLoadResult.Ok(emptyList())
-            }
-
             DecryptResult.Failed -> return OfflineOutboxLoadResult.EncryptionUnavailable
         }
         val decoded = runCatching {
@@ -1296,17 +1297,16 @@ class OfflineOutboxStore internal constructor(
 
     private fun writeOutboxEnvelopeLocked(scope: String, items: List<OfflineOutboxItem>): Boolean {
         val serialized = encodeOutboxItems(items).toByteArray(Charsets.UTF_8)
-        val encrypted = when (val res = encryptBytesWithRecovery(serialized)) {
-            is EncryptResult.Ok -> {
-                if (res.aliasWasReset) {
-                    clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = true)
-                }
-                res.ciphertext
+        val encrypted = encryptBytesWithRecovery(serialized) as? EncryptResult.Ok ?: return false
+        val file = outboxFileLocked(scope)
+        return keyManager.withCurrentKey(encrypted.activeKey) {
+            // An unreadable existing envelope is not an empty outbox. Preserve its bytes.
+            if (file.isFile && !canDecryptEnvelopeWithKey(encrypted.activeKey, file)) {
+                false
+            } else {
+                writeEncryptedAtomically(file, encrypted.ciphertext)
             }
-
-            EncryptResult.Failed -> return false
-        }
-        return writeEncryptedAtomically(outboxFileLocked(scope), encrypted)
+        } ?: false
     }
 
     private fun readPeerEnvelope(scope: String): List<CachedImPeer>? {
@@ -1316,12 +1316,6 @@ class OfflineOutboxStore internal constructor(
         if (ciphertext.isEmpty()) return emptyList()
         val plaintext = when (val res = decryptBytesWithRecovery(ciphertext)) {
             is DecryptResult.Ok -> res.plaintext
-
-            is DecryptResult.AliasReset -> {
-                clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = false)
-                return emptyList()
-            }
-
             DecryptResult.Failed -> return null
         }
         return runCatching {
@@ -1331,17 +1325,15 @@ class OfflineOutboxStore internal constructor(
 
     private fun writePeerEnvelope(scope: String, peers: List<CachedImPeer>): Boolean {
         val serialized = encodePeers(peers).toByteArray(Charsets.UTF_8)
-        val encrypted = when (val res = encryptBytesWithRecovery(serialized)) {
-            is EncryptResult.Ok -> {
-                if (res.aliasWasReset) {
-                    clearUnreadableEnvelopesAfterAliasReset(res.activeKey, holdsLock = false)
-                }
-                res.ciphertext
+        val encrypted = encryptBytesWithRecovery(serialized) as? EncryptResult.Ok ?: return false
+        val file = peerFileLocked(scope)
+        return keyManager.withCurrentKey(encrypted.activeKey) {
+            if (file.isFile && !canDecryptEnvelopeWithKey(encrypted.activeKey, file)) {
+                false
+            } else {
+                peerFileWriter(file, encrypted.ciphertext)
             }
-
-            EncryptResult.Failed -> return false
-        }
-        return peerFileWriter(peerFileLocked(scope), encrypted)
+        } ?: false
     }
 
     private fun encryptBytesWithRecovery(plaintext: ByteArray): EncryptResult {
@@ -1352,8 +1344,7 @@ class OfflineOutboxStore internal constructor(
             return EncryptResult.Failed
         }
         var activeKey = loadResult.key
-        var aliasWasReset = loadResult.aliasWasReset
-        var canRetryAfterReset = !aliasWasReset && keyManager.supportsAliasReset
+        var canRetryAfterReset = !loadResult.aliasWasReset && keyManager.supportsAliasReset
         repeat(2) {
             try {
                 val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -1370,7 +1361,6 @@ class OfflineOutboxStore internal constructor(
                 }
                 return EncryptResult.Ok(
                     ciphertext = combined,
-                    aliasWasReset = aliasWasReset,
                     activeKey = activeKey,
                 )
             } catch (e: Exception) {
@@ -1381,7 +1371,6 @@ class OfflineOutboxStore internal constructor(
                     val regenerated = keyManager.resetAndRegenerateKey(activeKey)
                     if (regenerated != null) {
                         activeKey = regenerated
-                        aliasWasReset = true
                         return@repeat
                     }
                 }
@@ -1400,9 +1389,7 @@ class OfflineOutboxStore internal constructor(
             keyManager.evictCachedKey()
             return DecryptResult.Failed
         }
-        if (loadResult.aliasWasReset) {
-            return DecryptResult.AliasReset(loadResult.key)
-        }
+        if (loadResult.aliasWasReset) return DecryptResult.Failed
         val cipher = try {
             Cipher.getInstance(TRANSFORMATION).apply {
                 init(
@@ -1413,59 +1400,17 @@ class OfflineOutboxStore internal constructor(
             }
         } catch (e: Exception) {
             if (AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = true)) {
-                val regenerated = keyManager.resetAndRegenerateKey(loadResult.key)
-                if (regenerated != null) {
-                    return DecryptResult.AliasReset(regenerated)
-                }
+                val _ = keyManager.resetAndRegenerateKey(loadResult.key)
             }
             keyManager.evictCachedKey()
             return DecryptResult.Failed
         }
         return try {
-            DecryptResult.Ok(cipher.doFinal(blob, IV_LENGTH_BYTES, blob.size - IV_LENGTH_BYTES))
-        } catch (e: Exception) {
-            if (AndroidKeyStoreKeyManager.isPermanentKeyFailure(e, isKeyInitialization = false)) {
-                val regenerated = keyManager.resetAndRegenerateKey(loadResult.key)
-                if (regenerated != null) {
-                    return DecryptResult.AliasReset(regenerated)
-                }
-            }
+            val plaintext = cipher.doFinal(blob, IV_LENGTH_BYTES, blob.size - IV_LENGTH_BYTES)
+            keyManager.withCurrentKey(loadResult.key) { DecryptResult.Ok(plaintext) } ?: DecryptResult.Failed
+        } catch (_: Exception) {
             keyManager.evictCachedKey()
             DecryptResult.Failed
-        }
-    }
-
-    private fun clearUnreadableEnvelopesAfterAliasReset(
-        activeKey: SecretKey,
-        holdsLock: Boolean,
-    ) {
-        val clearAction = {
-            var deletedAnyOutbox = false
-            if (rootDir.isDirectory) {
-                rootDir.listFiles()?.forEach { dir ->
-                    if (!dir.isDirectory) return@forEach
-                    val outboxFile = File(dir, OUTBOX_FILE_NAME)
-                    if (outboxFile.isFile && !canDecryptEnvelopeWithKey(activeKey, outboxFile)) {
-                        if (outboxFile.delete()) {
-                            deletedAnyOutbox = true
-                        }
-                    }
-                    val peersFile = File(dir, PEERS_FILE_NAME)
-                    if (peersFile.isFile && !canDecryptEnvelopeWithKey(activeKey, peersFile)) {
-                        val _ = peersFile.delete()
-                    }
-                }
-            }
-            if (deletedAnyOutbox) {
-                bumpRevision()
-            }
-        }
-        if (holdsLock) {
-            clearAction()
-        } else {
-            synchronized(lock) {
-                clearAction()
-            }
         }
     }
 

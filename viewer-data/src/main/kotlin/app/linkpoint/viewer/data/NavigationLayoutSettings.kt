@@ -151,21 +151,24 @@ data class NavigationLayoutSettings(
     /**
      * Returns the compact bottom-bar destination slice of size up to [compactPrimarySlots],
      * guaranteeing that protected recovery destinations ([KEY_WORLD] and [KEY_MORE]) remain
-     * reachable even when moved later in [destinationOrder].
+     * reachable while preserving their relative [destinationOrder] even when moved later in
+     * [destinationOrder].
      */
     fun compactDestinationOrder(): List<String> {
         val n = normalized()
         val visible = n.visibleDestinationOrder()
         if (visible.size <= n.compactPrimarySlots) return visible
         val selected = visible.take(n.compactPrimarySlots).toMutableList()
-        for (protectedKey in PROTECTED_RECOVERY_ORDER) {
-            if (protectedKey in selected) continue
-            val replaceIndex = selected.indexOfLast { it !in PROTECTED_DESTINATION_KEYS }
-            if (replaceIndex >= 0) {
-                selected[replaceIndex] = protectedKey
+        val missingProtected = PROTECTED_RECOVERY_ORDER.filter { it !in selected }
+        if (missingProtected.isEmpty()) return selected
+        repeat(missingProtected.size) {
+            val dropIndex = selected.indexOfLast { it !in PROTECTED_DESTINATION_KEYS }
+            if (dropIndex >= 0) {
+                val _ = selected.removeAt(dropIndex)
             }
         }
-        return selected
+        val selectedSet = (selected + missingProtected).toHashSet()
+        return visible.filter { it in selectedSet }
     }
 
     /** Moves [key] one slot earlier in [destinationOrder], returning a normalized copy. */
