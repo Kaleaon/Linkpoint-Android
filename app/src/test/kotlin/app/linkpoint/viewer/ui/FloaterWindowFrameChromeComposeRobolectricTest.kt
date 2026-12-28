@@ -14,6 +14,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -3030,7 +3031,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
     @Test
     fun macAquaCaptionAndTrafficLightButtonsEnforce48dpTouchBoundsAcrossAllFontScales() {
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
@@ -3421,7 +3422,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
-                val expectedTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val expectedTitle = if (layout.key == LayoutPacks.PIP_BOY.key) "> $baseTitle" else baseTitle
                 val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
                     .assertIsDisplayed()
                     .assertTextEquals(expectedTitle)

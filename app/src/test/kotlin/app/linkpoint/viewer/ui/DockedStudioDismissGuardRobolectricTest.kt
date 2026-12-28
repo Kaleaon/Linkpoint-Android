@@ -369,6 +369,7 @@ class DockedStudioDismissGuardRobolectricTest {
         composeRule.onNodeWithText("Name").performTextReplacement("Renamed Crate")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_studio_unsaved_indicator")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals("Unsaved edits")
 
@@ -518,5 +519,56 @@ class DockedStudioDismissGuardRobolectricTest {
         pressBack(harness)
         assertEquals(ActiveWorldTool.NONE, harness.activeTool)
         assertEquals(0, closeClicks)
+    }
+
+    @Test
+    fun singleSwipeDownFromCompactAndExpandedDismissesCleanToolsAndGuardsDirtyStudios() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val harness = DockedStudioHarness(ActiveWorldTool.EEP_EDITOR, DockedViewportDetent.COMPACT)
+
+        composeRule.setContent {
+            MountDockedHarness(harness) { onClose ->
+                EepEditorDialog(
+                    host = app.host,
+                    onDismiss = onClose,
+                    embeddedInSheet = true,
+                    collapsedOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Clean studio at COMPACT dismisses in a single downward swipe.
+        swipeDownToDismiss()
+        assertEquals(ActiveWorldTool.NONE, harness.activeTool)
+
+        // Clean studio at EXPANDED dismisses in a single downward swipe.
+        composeRule.runOnUiThread {
+            harness.dockedDetent = DockedViewportDetent.EXPANDED
+            harness.activeTool = ActiveWorldTool.EEP_EDITOR
+        }
+        composeRule.waitForIdle()
+        swipeDownToDismiss()
+        assertEquals(ActiveWorldTool.NONE, harness.activeTool)
+
+        // Dirty studio at COMPACT routes single-swipe dismiss through the unsaved-work guard.
+        composeRule.runOnUiThread {
+            harness.dockedDetent = DockedViewportDetent.COMPACT
+            harness.activeTool = ActiveWorldTool.EEP_EDITOR
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_sun_az")
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(145f) }
+        composeRule.waitForIdle()
+
+        harness.appliedDetents.clear()
+        swipeDownToDismiss()
+        assertEquals(ActiveWorldTool.EEP_EDITOR, harness.activeTool)
+        assertEquals(DockedViewportDetent.COMPACT, harness.dockedDetent)
+        assertEquals(DockedViewportDetent.COMPACT, harness.appliedDetents.lastOrNull())
+        val _ = composeRule.onNodeWithTag("eep_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, harness.activeTool)
     }
 }

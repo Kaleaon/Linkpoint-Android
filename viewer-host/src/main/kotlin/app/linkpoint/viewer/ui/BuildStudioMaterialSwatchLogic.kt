@@ -109,6 +109,12 @@ data class MaterialSwatch(
     }
 }
 
+/** Snapshot of a removed [MaterialSwatch] and its previous index for single-step undo restore. */
+data class RemovedMaterialSwatchSnapshot(
+    val swatch: MaterialSwatch,
+    val index: Int,
+)
+
 sealed interface SwatchAddResult {
     data class Added(
         val swatches: List<MaterialSwatch>,
@@ -189,6 +195,35 @@ class BuildStudioMaterialSwatchSession {
         _swatches.update { current ->
             BuildStudioMaterialSwatchLogic.removeSwatch(current, swatchId)
         }
+    }
+
+    fun removeWithSnapshot(swatchId: UUID): RemovedMaterialSwatchSnapshot? {
+        var removed: RemovedMaterialSwatchSnapshot? = null
+        _swatches.update { current ->
+            val idx = current.indexOfFirst { it.id == swatchId }
+            if (idx < 0) {
+                removed = null
+                current
+            } else {
+                removed = RemovedMaterialSwatchSnapshot(swatch = current[idx], index = idx)
+                BuildStudioMaterialSwatchLogic.removeSwatch(current, swatchId)
+            }
+        }
+        return removed
+    }
+
+    fun restore(snapshot: RemovedMaterialSwatchSnapshot): Boolean {
+        var restored = false
+        _swatches.update { current ->
+            val next = BuildStudioMaterialSwatchLogic.restoreSwatch(
+                existing = current,
+                snapshot = snapshot,
+                maxCount = MAX_SWATCHES,
+            )
+            restored = next.any { it.id == snapshot.swatch.id }
+            next
+        }
+        return restored
     }
 
     fun clearUnpinned() {
@@ -342,6 +377,28 @@ object BuildStudioMaterialSwatchLogic {
         existing: List<MaterialSwatch>,
         swatchId: UUID,
     ): List<MaterialSwatch> = existing.filterNot { it.id == swatchId }
+
+    fun restoreSwatch(
+        existing: List<MaterialSwatch>,
+        snapshot: RemovedMaterialSwatchSnapshot,
+        maxCount: Int = MAX_SWATCHES,
+    ): List<MaterialSwatch> {
+        require(maxCount >= 1) { "maxCount must be >= 1, was $maxCount" }
+        val withoutSameId = existing.filterNot { it.id == snapshot.swatch.id }.toMutableList()
+        val targetIndex = snapshot.index.coerceIn(0, withoutSameId.size)
+        if (withoutSameId.size < maxCount) {
+            withoutSameId.add(targetIndex, snapshot.swatch)
+            return withoutSameId
+        }
+        val evictIndex = withoutSameId.indexOfLast { !it.pinned }
+        if (evictIndex < 0) {
+            return existing
+        }
+        val _ = withoutSameId.removeAt(evictIndex)
+        val adjustedIndex = targetIndex.coerceIn(0, withoutSameId.size)
+        withoutSameId.add(adjustedIndex, snapshot.swatch)
+        return withoutSameId
+    }
 
     fun clearUnpinned(existing: List<MaterialSwatch>): List<MaterialSwatch> = existing.filter { it.pinned }
 

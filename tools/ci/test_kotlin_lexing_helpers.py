@@ -27,6 +27,9 @@ from kotlin_lexing_helpers import (  # noqa: E402
     skip_fun_declaration,
     split_top_level_commas,
     strip_class_body_noise,
+    strip_kotlin_comments,
+    strip_kotlin_comments_and_strings,
+    strip_kotlin_comments_preserving_strings,
     strip_top_level_default_value,
 )
 
@@ -68,6 +71,106 @@ class MaskKotlinStringsAndCommentsTest(unittest.TestCase):
         sample = '"""raw""" "str" \'a\' // line\n/* block */'
         tokens = KOTLIN_TOKEN_RE.findall(sample)
         self.assertEqual(tokens, ['"""raw"""', '"str"', "'a'", "// line", "/* block */"])
+
+
+class StripKotlinCommentsTest(unittest.TestCase):
+    def test_nested_block_comments_and_token_separation(self) -> None:
+        source = (
+            "val a/* outer /* inner */ still comment */= 1\n"
+            "val b = /* multi\n"
+            "  /* nested\n"
+            "     comment */\n"
+            "  end */ 2\n"
+        )
+        stripped = strip_kotlin_comments(source)
+        self.assertEqual(stripped.count("\n"), source.count("\n"))
+        self.assertIn("val a = 1", stripped)
+        self.assertNotIn("outer", stripped)
+        self.assertNotIn("inner", stripped)
+        self.assertNotIn("still comment", stripped)
+        self.assertNotIn("nested", stripped)
+        self.assertIn("val b = ", stripped)
+        self.assertIn(" 2\n", stripped)
+
+    def test_single_quoted_char_and_groovy_literals_with_escapes(self) -> None:
+        source = (
+            "val quote = '\\'' // trailing comment\n"
+            "val slash = '/' /* block */\n"
+            "val groovy = '/* not a comment */ // also not'\n"
+            "val escaped = 'a\\'// still literal'\n"
+        )
+        stripped = strip_kotlin_comments(source)
+        self.assertEqual(stripped.count("\n"), source.count("\n"))
+        self.assertIn("val quote = '\\''", stripped)
+        self.assertNotIn("trailing comment", stripped)
+        self.assertIn("val slash = '/'", stripped)
+        self.assertNotIn("block", stripped)
+        self.assertIn("'/* not a comment */ // also not'", stripped)
+        self.assertIn("'a\\'// still literal'", stripped)
+
+    def test_double_quoted_escaped_quotes_and_raw_strings_with_extra_trailing_quotes(self) -> None:
+        source = (
+            'val escaped = "hello \\"/* not comment */\\" // still string"\n'
+            'val raw = """contains /* nested */ and trailing quote"""" // real comment\n'
+            'val emptyRaw = """""" // empty raw\n'
+            "val after = 42\n"
+        )
+        stripped = strip_kotlin_comments(source)
+        self.assertEqual(stripped.count("\n"), source.count("\n"))
+        self.assertIn('"hello \\"/* not comment */\\" // still string"', stripped)
+        self.assertIn('"""contains /* nested */ and trailing quote""""', stripped)
+        self.assertIn('""""""', stripped)
+        self.assertNotIn("real comment", stripped)
+        self.assertNotIn("empty raw", stripped)
+        self.assertIn("val after = 42", stripped)
+
+    def test_preserve_offsets_and_lru_cached_preserving_strings(self) -> None:
+        source = (
+            'val a = "/* keep */" // line comment\n'
+            "val c = '\\'' /* outer /* inner */\n"
+            "   still nested */\n"
+            'val raw = """foo""""\n'
+            "val tail = 99\n"
+        )
+        for result in (
+            strip_kotlin_comments(source, preserve_offsets=True),
+            strip_kotlin_comments_preserving_strings(source),
+        ):
+            self.assertEqual(len(result), len(source))
+            self.assertEqual(result.count("\n"), source.count("\n"))
+            self.assertIn('"/* keep */"', result)
+            self.assertIn("'\\''", result)
+            self.assertIn('"""foo""""', result)
+            self.assertNotIn("line comment", result)
+            self.assertNotIn("inner", result)
+            self.assertNotIn("still nested", result)
+            self.assertEqual(result.index("val tail = 99"), source.index("val tail = 99"))
+        self.assertTrue(hasattr(strip_kotlin_comments_preserving_strings, "cache_info"))
+
+    def test_strip_kotlin_comments_and_strings_masks_literals_and_comments(self) -> None:
+        source = (
+            'val s = "CountDownLatch(1).await() \\"escaped\\"" // comment\n'
+            "val c = '\\'' /* outer /* inner */ */\n"
+            'val raw = """line1\n'
+            'CountDownLatch(1).await()""""\n'
+            "val real = CountDownLatch(1)\n"
+        )
+        masked = strip_kotlin_comments_and_strings(source)
+        self.assertEqual(masked.count("\n"), source.count("\n"))
+        self.assertNotIn("CountDownLatch(1).await()", masked)
+        self.assertNotIn("escaped", masked)
+        self.assertNotIn("comment", masked)
+        self.assertNotIn("inner", masked)
+        self.assertNotIn("line1", masked)
+        self.assertIn("val real = CountDownLatch(1)", masked)
+
+        masked_offsets = strip_kotlin_comments_and_strings(source, preserve_offsets=True)
+        self.assertEqual(len(masked_offsets), len(source))
+        self.assertEqual(masked_offsets.count("\n"), source.count("\n"))
+        self.assertEqual(
+            masked_offsets.index("val real = CountDownLatch(1)"),
+            source.index("val real = CountDownLatch(1)"),
+        )
 
 
 class BalancedDelimiterScanningTest(unittest.TestCase):

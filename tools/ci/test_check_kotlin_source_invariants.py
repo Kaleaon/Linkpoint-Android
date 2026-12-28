@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
@@ -53,6 +54,7 @@ from check_kotlin_source_invariants import (
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
+    should_enable_strict_manifest_checks,
 )
 
 
@@ -70,7 +72,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
             prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
             prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
-            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
             prefix + "ErrorRecoveryComponents.kt": (
                 "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
                 "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
@@ -3392,6 +3394,113 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     (repo_root / UI_KOTLIN_REL_PATH / key).is_file(),
                     f"Missing ratcheted UI file: {key}",
                 )
+
+    def test_check_repo_scans_wear_main_and_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            (root / UI_KOTLIN_REL_PATH / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\nfun CleanScreen() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_main = root / "wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt"
+            wear_main.parent.mkdir(parents=True, exist_ok=True)
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test = root / "wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt"
+            wear_test.parent.mkdir(parents=True, exist_ok=True)
+            wear_test.write_text(
+                "package app.linkpoint.wear\nfun cleanWearTest() = Unit\n",
+                encoding="utf-8",
+            )
+
+            violations, _, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(main_count, 2)
+
+            # Obsolete Build.VERSION_CODES and forbidden collectAsState in wear/src/main/kotlin fail.
+            wear_main.write_text(
+                "package app.linkpoint.wear\n"
+                "import android.os.Build\n"
+                "fun badWear(flow: Any) {\n"
+                "    val legacy = Build.VERSION_CODES.Q\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "Build.VERSION_CODES.Q" in v for v in main_violations),
+                msg=f"Expected Build.VERSION_CODES.Q violation for wear main, got: {main_violations}",
+            )
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "collectAsState" in v for v in main_violations),
+                msg=f"Expected collectAsState violation for wear main, got: {main_violations}",
+            )
+
+            # Restore wear main and introduce forbidden collectAsState in wear/src/test/kotlin.
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test.write_text(
+                "package app.linkpoint.wear\n"
+                "fun badWearTest(flow: Any) {\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            test_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt" in v and "collectAsState" in v for v in test_violations),
+                msg=f"Expected collectAsState violation for wear test, got: {test_violations}",
+            )
+
+    def test_strict_manifest_checks_resolves_live_viewer_theme_and_skips_synthetic_tmp(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            VIEWER_THEME_KOTLIN_REL_PATH,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertTrue(should_enable_strict_manifest_checks(repo_root))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            self.assertFalse(should_enable_strict_manifest_checks(tmp_root))
+
+            (tmp_root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            manifest_src = (repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH).read_text(
+                encoding="utf-8"
+            )
+            manifest_dst = tmp_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+            manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+            manifest_dst.write_text(manifest_src, encoding="utf-8")
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertFalse(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+            look_resolver = tmp_root / VIEWER_THEME_KOTLIN_REL_PATH / "LookResolver.kt"
+            look_resolver.parent.mkdir(parents=True, exist_ok=True)
+            look_resolver.write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            self.assertTrue(should_enable_strict_manifest_checks(tmp_root))
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertTrue(mocked_check.call_args.kwargs["strict_manifest_checks"])
 
 
 if __name__ == "__main__":

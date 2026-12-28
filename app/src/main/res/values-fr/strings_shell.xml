@@ -237,6 +237,7 @@
         <item quantity="other">%1$s amis</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">Aucun ami disponible</string>
+    <string name="event_ready_kit_friends_empty_title">Aucun ami à inviter</string>
     <string name="event_ready_kit_friends_label">Amis à inviter</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s sélectionnés</string>
     <string name="event_ready_kit_friends_picker_title">Sélectionner des amis à inviter</string>
@@ -450,7 +451,7 @@
     <string name="more_my_land_subtitle">Parcelles possédées, quota et contributions de groupe</string>
     <string name="more_offline_grid_label">Grille hors ligne</string>
     <string name="more_offline_grid_subtitle">Hôter local une seule région bac à sable</string>
-    <string name="more_outfits_label">Combinaisons, usure et forme</string>
+    <string name="more_outfits_label">Tenues, vêtements et forme</string>
     <string name="more_outfits_short">Tenues</string>
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
@@ -465,7 +466,7 @@
     <string name="more_settings_label">Configuration &amp; apparence</string>
     <string name="more_settings_subtitle">Thèmes, packs de mise en page &amp; graphiques</string>
     <string name="more_sound_label">Son, voix et médias</string>
-    <string name="more_sound_subtitle">Mix audio, flux de colis et WebRTC</string>
+    <string name="more_sound_subtitle">Mixage audio, flux de parcelle et WebRTC</string>
     <string name="more_teleport_label">Téléportation</string>
     <string name="more_teleport_subtitle">Marques, histoire récente &amp; SLurl</string>
     <string name="more_transactions_label">Opérations &amp; L$</string>
@@ -889,7 +890,7 @@
     <string name="parcel_audio_bar_play_cd">Lire la musique de parcelle</string>
     <string name="parcel_audio_bar_retry_cd">Réessayer le flux musical de parcelle</string>
     <string name="parcel_audio_bar_unmuted_state">Son activé</string>
-    <string name="parcel_audio_no_stream">Aucun flux de musique de colis configuré</string>
+    <string name="parcel_audio_no_stream">Aucun flux musical de parcelle configuré</string>
     <string name="parcel_audio_play">Jouer</string>
     <string name="parcel_audio_status_stopped">ARRÊTÉ</string>
     <string name="parcel_audio_status_streaming_live">EN DIRECT</string>
@@ -1683,6 +1684,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_help_live_grid_status_title">État de la grille en direct</string>
     <string name="shell_help_no_region">Aucune région</string>
     <string name="shell_help_no_support_links">Cette grille ne publie pas de liens d\'assistance externes.</string>
+    <string name="shell_help_no_support_links_title">Aucun lien d\'assistance</string>
     <string name="shell_help_open_diagnostics">Ouvrir les diagnostics et rapports de bogues</string>
     <string name="shell_help_support_links_title">Assistance et liens de la grille</string>
     <string name="shell_help_system_info_copied">Infos système copiées dans le presse-papiers.</string>
@@ -2000,7 +2002,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
     <string name="shell_root_auto_reply">Réponse automatique</string>
@@ -2025,7 +2026,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_group_invite_only">Sur invitation uniquement</string>
     <string name="shell_root_group_open_enrollment">Inscription ouverte</string>
     <string name="shell_root_ignore">Ignorer</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Lieu caché</string>
     <string name="shell_root_log_out">Déconnexion</string>

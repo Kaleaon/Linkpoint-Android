@@ -425,24 +425,51 @@ class LandWatchdogControllerTest {
         assertTrue((isolatedStore.perGridBytesOnDisk()["osgrid_org"] ?: 0L) > 0L)
 
         var asyncDispatchCount = 0
-        val rejectingDispatcher = object : CoroutineDispatcher() {
+        var executeDispatchedBlocks = true
+        val controllableDispatcher = object : CoroutineDispatcher() {
             override fun dispatch(context: CoroutineContext, block: Runnable) {
                 asyncDispatchCount += 1
+                if (executeDispatchedBlocks) {
+                    block.run()
+                }
             }
         }
         val controller = LandWatchdogController(
             context = app,
             store = isolatedStore,
             scope = testScope,
-            ioDispatcher = rejectingDispatcher,
+            ioDispatcher = controllableDispatcher,
             clock = { nowMs },
         )
 
-        // clearGrid must delete persisted lease files synchronously without launching on ioDispatcher.
+        // Hydrate the matching active account before clearGrid so reset() is exercised.
+        controller.bindAccount(osgridAccount, "osgrid_org")
+        assertEquals(listOf(osgridLease), controller.leases.value)
+
+        // clearGrid must delete persisted lease files synchronously and reset matching in-memory state
+        // without launching on ioDispatcher.
+        executeDispatchedBlocks = false
+        asyncDispatchCount = 0
         controller.clearGrid("osgrid_org")
         assertEquals(0, asyncDispatchCount)
+        assertTrue(controller.leases.value.isEmpty())
         assertTrue(isolatedStore.loadAll(osgridAccount).isEmpty())
         assertEquals(null, isolatedStore.perGridBytesOnDisk()["osgrid_org"])
+        assertEquals(listOf(agniLease), isolatedStore.loadAll(agniAccount))
+
+        // Clearing another grid must preserve in-memory leases for a bound account on a different grid.
+        val _ = isolatedStore.upsert(osgridAccount, osgridLease)
+        assertTrue((isolatedStore.perGridBytesOnDisk()["osgrid_org"] ?: 0L) > 0L)
+        executeDispatchedBlocks = true
+        controller.bindAccount(agniAccount, "secondlife_agni")
+        assertEquals(listOf(agniLease), controller.leases.value)
+
+        executeDispatchedBlocks = false
+        asyncDispatchCount = 0
+        controller.clearGrid("osgrid_org")
+        assertEquals(0, asyncDispatchCount)
+        assertEquals(listOf(agniLease), controller.leases.value)
+        assertTrue(isolatedStore.loadAll(osgridAccount).isEmpty())
         assertEquals(listOf(agniLease), isolatedStore.loadAll(agniAccount))
     }
 

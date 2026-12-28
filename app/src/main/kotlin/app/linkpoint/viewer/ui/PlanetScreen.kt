@@ -420,6 +420,7 @@ fun PlanetScreen(
 
     val planetBackPreviewState = rememberPredictiveBackPreviewState()
     val planetReducedMotion = rememberReducedMotionEnabled()
+    // ui-audio-quiet: releases 3D viewport focus or opens ConfirmDestructiveDialog (which emits its own open cue)
     PredictiveBackHandler(enabled = !showLeaveConfirm) { progressFlow ->
         try {
             progressFlow.collect { event ->

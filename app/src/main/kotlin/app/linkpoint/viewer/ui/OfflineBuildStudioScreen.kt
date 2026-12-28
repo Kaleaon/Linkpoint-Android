@@ -1408,6 +1408,25 @@ internal fun OfflineBuildStudioScreen(
                                     baseMaterialLookup = projectBaseMaterialProvider,
                                 )
                             }
+                        } else if (state.copySelectionEnabled && hit != null && state.selectedLocalIds.isNotEmpty()) {
+                            val copied = backend.duplicateObjectsOnRay(
+                                localIds = state.selectedLocalIds.toList(),
+                                rayStart = cameraState.eyePosition(),
+                                rayEnd = hit.worldPoint,
+                                rayTargetId = hit.fullId ?: hit.obj.fullId,
+                                surfaceNormal = hit.normal,
+                                bypassRaycast = false,
+                                rayEndIsIntersection = true,
+                                copyCenters = state.copySelectionCenterCopy,
+                                copyRotates = state.copySelectionRotateCopy,
+                                onError = { setStatus(it, true) },
+                            )
+                            if (copied) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_copied_selection), false)
+                                if (!state.copySelectionKeepTool) {
+                                    state.toggleCopySelection(false)
+                                }
+                            }
                         } else if (gizmoMode == GizmoMode.MEASURE) {
                             if (hit != null) {
                                 pinMeasurePoint(hit.worldPoint)
@@ -1421,6 +1440,50 @@ internal fun OfflineBuildStudioScreen(
                         } else {
                             state.handleViewportPick(hit.obj.localId)
                         }
+                    },
+                    boxSelectEnabled = state.boxSelectEnabled,
+                    copySelectionEnabled = state.copySelectionEnabled,
+                    selectedCount = state.selectedLocalIds.size,
+                    onMarqueeSelect = { ids ->
+                        val applied = state.applyMarqueeSelection(ids)
+                        if (applied.isEmpty()) {
+                            setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                        }
+                    },
+                    onGroundTap = if (state.copySelectionEnabled && state.selectedLocalIds.isNotEmpty()) {
+                        { groundPoint ->
+                            val copied = backend.duplicateObjectsOnRay(
+                                localIds = state.selectedLocalIds.toList(),
+                                rayStart = cameraState.eyePosition(),
+                                rayEnd = groundPoint,
+                                surfaceNormal = Vec3(0f, 0f, 1f),
+                                bypassRaycast = true,
+                                rayEndIsIntersection = true,
+                                copyCenters = state.copySelectionCenterCopy,
+                                copyRotates = state.copySelectionRotateCopy,
+                                onError = { setStatus(it, true) },
+                            )
+                            if (copied) {
+                                setStatus(resources.getString(R.string.world_build_studio_status_copied_selection), false)
+                                if (!state.copySelectionKeepTool) {
+                                    state.toggleCopySelection(false)
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    marqueeCandidateFilter = { obj, eyePos ->
+                        val settings = state.gridSettings
+                        val movableOk = !settings.selectMovableOnly || !state.isPrimLocked(obj.localId)
+                        val distOk = if (settings.limitSelectDistance) {
+                            val pos = state.scene.worldTransform(obj)?.first ?: obj.position
+                            val maxDist = BuildGridSettings.sanitizeMaxSelectDistance(settings.maxSelectDistanceMeters)
+                            (pos - eyePos).length() <= maxDist
+                        } else {
+                            true
+                        }
+                        movableOk && distOk
                     },
                     viewportContentDescription = viewportContentDescription,
                     modifier = Modifier.fillMaxSize().clip(look.cardShape),
@@ -2297,6 +2360,18 @@ internal fun OfflineBuildStudioScreen(
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
                     foliageSelection = foliageSelection,
+                    selectionModes = BuildStudioSelectionModes(
+                        boxSelectEnabled = state.boxSelectEnabled,
+                        onToggleBoxSelect = { enabled -> state.toggleBoxSelect(enabled) },
+                        copySelectionEnabled = state.copySelectionEnabled,
+                        copySelectionKeepTool = state.copySelectionKeepTool,
+                        copySelectionCenterCopy = state.copySelectionCenterCopy,
+                        copySelectionRotateCopy = state.copySelectionRotateCopy,
+                        onToggleCopySelection = { enabled -> state.toggleCopySelection(enabled) },
+                        onToggleCopySelectionKeepTool = { enabled -> state.toggleCopySelectionKeepTool(enabled) },
+                        onToggleCopySelectionCenterCopy = { enabled -> state.toggleCopySelectionCenterCopy(enabled) },
+                        onToggleCopySelectionRotateCopy = { enabled -> state.toggleCopySelectionRotateCopy(enabled) },
+                    ),
                     onStatus = setStatus,
                 )
 

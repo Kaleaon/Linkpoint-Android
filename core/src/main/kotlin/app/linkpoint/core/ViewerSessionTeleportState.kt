@@ -70,6 +70,11 @@ internal class ViewerSessionTeleportState {
     var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    val parcelPropertiesFallbackJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    var parcelPropertiesFallbackInitialDelayMs: Long = DEFAULT_PARCEL_PROPERTIES_FALLBACK_INITIAL_DELAY_MS
+    var parcelPropertiesFallbackRetryIntervalMs: Long = DEFAULT_PARCEL_PROPERTIES_FALLBACK_RETRY_INTERVAL_MS
+    var parcelPropertiesFallbackMaxAttempts: Int = DEFAULT_PARCEL_PROPERTIES_FALLBACK_MAX_ATTEMPTS
+    var parcelPropertiesFallbackDelay: suspend (Long) -> Unit = { delay(it) }
     val _resolvedLures = MutableStateFlow<List<ResolvedLure>>(emptyList())
     val _isGroundSitting = MutableStateFlow(false)
     val _sitCamera = MutableStateFlow<SitCameraConfig?>(null)
@@ -78,6 +83,14 @@ internal class ViewerSessionTeleportState {
     val _followCam = MutableStateFlow<FollowCamParams?>(null)
     val _isFlying = MutableStateFlow(false)
     val _parcelAllowsFly = MutableStateFlow(true)
+    val _avatarHealth = MutableStateFlow(DEFAULT_AVATAR_HEALTH)
+    val _parcelAllowsDamage = MutableStateFlow(false)
+    val _combatLog = MutableStateFlow<List<CombatLogEntry>>(emptyList())
+    val _healthDrops = MutableSharedFlow<HealthDropEvent>(
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val _regionCombatSettings = MutableStateFlow(RegionCombatSettings())
     var terrainRawRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS
     var inventoryHttpFetchRetryBaseDelayMs: Long = 250L
 
@@ -255,12 +268,38 @@ internal var ViewerSession.regionTransitionAttachmentGraceMs: Long
         teleportState.regionTransitionAttachmentGraceMs = value
     }
 internal val ViewerSession.regionTransitionReconcileJob get() = teleportState.regionTransitionReconcileJob
+internal val ViewerSession.parcelPropertiesFallbackJob get() = teleportState.parcelPropertiesFallbackJob
+internal var ViewerSession.parcelPropertiesFallbackInitialDelayMs: Long
+    get() = teleportState.parcelPropertiesFallbackInitialDelayMs
+    set(value) {
+        teleportState.parcelPropertiesFallbackInitialDelayMs = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackRetryIntervalMs: Long
+    get() = teleportState.parcelPropertiesFallbackRetryIntervalMs
+    set(value) {
+        teleportState.parcelPropertiesFallbackRetryIntervalMs = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackMaxAttempts: Int
+    get() = teleportState.parcelPropertiesFallbackMaxAttempts
+    set(value) {
+        teleportState.parcelPropertiesFallbackMaxAttempts = value
+    }
+internal var ViewerSession.parcelPropertiesFallbackDelay: suspend (Long) -> Unit
+    get() = teleportState.parcelPropertiesFallbackDelay
+    set(value) {
+        teleportState.parcelPropertiesFallbackDelay = value
+    }
 internal val ViewerSession._isGroundSitting get() = teleportState._isGroundSitting
 internal val ViewerSession.followCamLock get() = teleportState.followCamLock
 internal val ViewerSession.followCamStack get() = teleportState.followCamStack
 internal val ViewerSession._followCam get() = teleportState._followCam
 internal val ViewerSession._isFlying get() = teleportState._isFlying
 internal val ViewerSession._parcelAllowsFly get() = teleportState._parcelAllowsFly
+internal val ViewerSession._avatarHealth get() = teleportState._avatarHealth
+internal val ViewerSession._parcelAllowsDamage get() = teleportState._parcelAllowsDamage
+internal val ViewerSession._combatLog get() = teleportState._combatLog
+internal val ViewerSession._healthDrops get() = teleportState._healthDrops
+internal val ViewerSession._regionCombatSettings get() = teleportState._regionCombatSettings
 internal var ViewerSession.terrainRawRetryIntervalMs: Long
     get() = teleportState.terrainRawRetryIntervalMs
     set(value) {

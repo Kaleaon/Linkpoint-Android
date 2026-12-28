@@ -862,9 +862,63 @@ object ColorContrast {
         if (primaryCandidate != null) return primaryCandidate
         if (fallbackCandidate != null) return fallbackCandidate
 
+        // When backgrounds span both dark and light luminances, neither pure White nor pure Black
+        // satisfies minRatio against all surfaces, even though an intermediate lightness can.
+        // Only adopt a mid-tone when it actually meets minRatio against every background; if no
+        // single color can satisfy all backgrounds simultaneously, fall back to White or Black so
+        // callers with a primary backdrop do not lose contrast against it.
+        val steps = 64
+        var bestHueMeeting: Color? = null
+        var bestHueT = Float.MAX_VALUE
+        for (step in 1 until steps) {
+            val t = step.toFloat() / steps.toFloat()
+            for (target in arrayOf(Color.White, Color.Black)) {
+                val c = lerpSrgb(opaqueFg, target, t)
+                val minC = bgs.minOf { contrastRatio(c, it) }
+                if (minC >= minRatio && t < bestHueT) {
+                    bestHueT = t
+                    bestHueMeeting = c
+                }
+            }
+        }
+        if (bestHueMeeting != null) return bestHueMeeting
+
+        val fgLum = relativeLuminance(opaqueFg)
+        var bestNeutralMeeting: Color? = null
+        var bestNeutralLumDist = Double.MAX_VALUE
+        for (step in 1 until steps) {
+            val t = step.toFloat() / steps.toFloat()
+            val c = lerpSrgb(Color.Black, Color.White, t)
+            val minC = bgs.minOf { contrastRatio(c, it) }
+            if (minC >= minRatio) {
+                val dist = kotlin.math.abs(relativeLuminance(c) - fgLum)
+                if (dist < bestNeutralLumDist) {
+                    bestNeutralLumDist = dist
+                    bestNeutralMeeting = c
+                }
+            }
+        }
+        if (bestNeutralMeeting != null) return bestNeutralMeeting
+
         val whiteMin = bgs.minOf { contrastRatio(Color.White, it) }
         val blackMin = bgs.minOf { contrastRatio(Color.Black, it) }
         return if (whiteMin >= blackMin) Color.White else Color.Black
+    }
+
+    /**
+     * Pushes [surface] away from the best high-contrast on-color anchor when neither pure white
+     * nor pure black achieves [minOnRatio] against [surface] (e.g., under 7:1 high-contrast mode).
+     */
+    fun ensureBestOnColorContrast(
+        surface: Color,
+        backdrop: Color,
+        minOnRatio: Double,
+    ): Color {
+        if (maxOf(contrastRatio(Color.White, surface), contrastRatio(Color.Black, surface)) >= minOnRatio) {
+            return surface
+        }
+        val anchor = if (isLightSurface(backdrop)) Color.White else Color.Black
+        return ensureMinContrast(surface, anchor, minOnRatio)
     }
 
     private fun srcOverSrgb(foreground: Color, background: Color): Color = lerpSrgb(
@@ -945,11 +999,12 @@ object ColorContrast {
 
     /**
      * Computes contrast-clamped ribbon fill and top-crest colors for `XmbSilkWaveBackdrop`
-     * against [colorScheme]. Every ribbon fill and crest composite over `background`,
-     * `surfaceContainerLow`, and the `0.82f` backdrop gradient midpoint preserves at least
-     * [WCAG_AA_TEXT] (4.5:1) for `onSurface` and `onSurfaceVariant` and [WCAG_AA_CHROME]
-     * (3.0:1) for `primary` (or [WCAG_HIGH_CONTRAST_TEXT] 7.0:1 and
-     * [WCAG_HIGH_CONTRAST_CHROME] 4.5:1 when [highContrast] is true), while leaving
+     * against [colorScheme]. Searches a shared scale factor across all three ribbons in draw
+     * order so every reachable cumulative composite (skipped, fill only, crest only, or crest
+     * over fill at each ribbon step) over `background`, `surfaceContainerLow`, and the `0.82f`
+     * backdrop gradient midpoint preserves at least [WCAG_AA_TEXT] (4.5:1) for `onSurface` and
+     * `onSurfaceVariant` and [WCAG_AA_CHROME] (3.0:1) for `primary` (or [WCAG_HIGH_CONTRAST_TEXT]
+     * 7.0:1 and [WCAG_HIGH_CONTRAST_CHROME] 4.5:1 when [highContrast] is true), while leaving
      * palettes with contrast headroom untouched.
      */
     fun resolveXmbSilkWaveRibbons(
@@ -972,61 +1027,69 @@ object ColorContrast {
             colorScheme.tertiary.copy(alpha = 1f) to XMB_WAVE_TERTIARY_FILL_ALPHA,
         )
 
-        return requested.map { (ribbonBase, requestedFillAlpha) ->
-            clampXmbSilkWaveRibbon(
-                ribbonBase = ribbonBase,
-                requestedFillAlpha = requestedFillAlpha,
-                backdropBases = backdropBases,
-                onSurface = onSurface,
-                onSurfaceVariant = onSurfaceVariant,
-                primary = primary,
-                textFloor = textFloor,
-                chromeFloor = chromeFloor,
-            )
-        }
+        return clampXmbSilkWaveRibbons(
+            requested = requested,
+            backdropBases = backdropBases,
+            onSurface = onSurface,
+            onSurfaceVariant = onSurfaceVariant,
+            primary = primary,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
+        )
     }
 
-    private fun clampXmbSilkWaveRibbon(
-        ribbonBase: Color,
-        requestedFillAlpha: Float,
+    private fun clampXmbSilkWaveRibbons(
+        requested: List<Pair<Color, Float>>,
         backdropBases: List<Color>,
         onSurface: Color,
         onSurfaceVariant: Color,
         primary: Color,
         textFloor: Double = WCAG_AA_TEXT,
         chromeFloor: Double = WCAG_AA_CHROME,
-    ): XmbSilkWaveRibbonColors {
-        val fillReq = requestedFillAlpha.coerceIn(0f, 1f)
-        val crestReq = (fillReq * XMB_WAVE_CREST_ALPHA_MULTIPLIER).coerceAtMost(XMB_WAVE_CREST_ALPHA_MAX)
+    ): List<XmbSilkWaveRibbonColors> {
+        val requestedAlphas = requested.map { (ribbonBase, requestedFillAlpha) ->
+            val fillReq = requestedFillAlpha.coerceIn(0f, 1f)
+            val crestReq = (fillReq * XMB_WAVE_CREST_ALPHA_MULTIPLIER).coerceAtMost(XMB_WAVE_CREST_ALPHA_MAX)
+            Triple(ribbonBase, fillReq, crestReq)
+        }
 
         fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= textFloor &&
             contrastRatio(onSurfaceVariant, surface) >= textFloor &&
             contrastRatio(primary, surface) >= chromeFloor
 
+        fun scaledRibbons(scale: Float): List<XmbSilkWaveRibbonColors> = requestedAlphas.map { (ribbonBase, fillReq, crestReq) ->
+            XmbSilkWaveRibbonColors(
+                fillColor = ribbonBase.copy(alpha = fillReq * scale),
+                crestColor = ribbonBase.copy(alpha = crestReq * scale),
+            )
+        }
+
+        fun compositeStatesPass(
+            surface: Color,
+            ribbons: List<XmbSilkWaveRibbonColors>,
+            index: Int,
+        ): Boolean {
+            if (index == ribbons.size) return surfacePasses(surface)
+            val ribbon = ribbons[index]
+            val fillOnly = srcOverSrgb(ribbon.fillColor, surface)
+            val crestOnly = srcOverSrgb(ribbon.crestColor, surface)
+            val crestOverFill = srcOverSrgb(ribbon.crestColor, fillOnly)
+            return compositeStatesPass(surface, ribbons, index + 1) &&
+                compositeStatesPass(fillOnly, ribbons, index + 1) &&
+                compositeStatesPass(crestOnly, ribbons, index + 1) &&
+                compositeStatesPass(crestOverFill, ribbons, index + 1)
+        }
+
         fun scalePasses(scale: Float): Boolean {
-            val fill = ribbonBase.copy(alpha = fillReq * scale)
-            val crest = ribbonBase.copy(alpha = crestReq * scale)
-            return backdropBases.all { base ->
-                val waveRibbon = srcOverSrgb(fill, base)
-                val waveCrestOverRibbon = srcOverSrgb(crest, waveRibbon)
-                val waveCrestOverBase = srcOverSrgb(crest, base)
-                surfacePasses(waveRibbon) &&
-                    surfacePasses(waveCrestOverRibbon) &&
-                    surfacePasses(waveCrestOverBase)
-            }
+            val ribbons = scaledRibbons(scale)
+            return backdropBases.all { base -> compositeStatesPass(base, ribbons, 0) }
         }
 
         if (scalePasses(1f)) {
-            return XmbSilkWaveRibbonColors(
-                fillColor = ribbonBase.copy(alpha = fillReq),
-                crestColor = ribbonBase.copy(alpha = crestReq),
-            )
+            return scaledRibbons(1f)
         }
         if (!scalePasses(0f)) {
-            return XmbSilkWaveRibbonColors(
-                fillColor = ribbonBase.copy(alpha = 0f),
-                crestColor = ribbonBase.copy(alpha = 0f),
-            )
+            return scaledRibbons(0f)
         }
 
         var lo = 0f
@@ -1035,10 +1098,7 @@ object ColorContrast {
             val mid = (lo + hi) * 0.5f
             if (scalePasses(mid)) lo = mid else hi = mid
         }
-        return XmbSilkWaveRibbonColors(
-            fillColor = ribbonBase.copy(alpha = fillReq * lo),
-            crestColor = ribbonBase.copy(alpha = crestReq * lo),
-        )
+        return scaledRibbons(lo)
     }
 
     /**
