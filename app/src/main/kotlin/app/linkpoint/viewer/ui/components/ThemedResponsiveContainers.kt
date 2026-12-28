@@ -492,7 +492,7 @@ fun MovableFoldableHeaderList(
 fun MovableTwoPaneLayout(
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
-    layoutKey: Any,
+    layoutKey: Any? = null,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
         secondaryPane: @Composable (Modifier) -> Unit,
@@ -527,6 +527,7 @@ fun MovableTwoPaneLayout(
 fun MovableTwoPaneContainer(
     useTwoPane: Boolean,
     modifier: Modifier = Modifier,
+    layoutKey: Any? = useTwoPane,
     twoPaneModifier: Modifier = Modifier,
     stackedModifier: Modifier = Modifier,
     primaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
@@ -544,7 +545,7 @@ fun MovableTwoPaneContainer(
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = secondaryContent,
-        layoutKey = useTwoPane,
+        layoutKey = layoutKey,
     ) { movablePrimary, movableSecondary ->
         if (useTwoPane) {
             Row(
@@ -582,6 +583,7 @@ fun MovableListDetailContainer(
     onDismissDetail: () -> Unit,
     detailSheetTitle: String,
     modifier: Modifier = Modifier,
+    layoutKey: Any? = useTwoPane,
     primaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f).fillMaxHeight() },
     detailTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f).fillMaxHeight() },
     primarySinglePaneModifier: Modifier = Modifier.fillMaxSize(),
@@ -595,46 +597,87 @@ fun MovableListDetailContainer(
     primaryContent: @Composable (Modifier) -> Unit,
     detailContent: @Composable (Modifier) -> Unit,
 ) {
+    val wantSheet = !useTwoPane && showDetail
+    var slotInSheet by remember { mutableStateOf(wantSheet) }
+    var mountSheetHost by remember { mutableStateOf(wantSheet) }
+    var wasShowingDetail by remember { mutableStateOf(showDetail) }
+
+    if (!showDetail) {
+        slotInSheet = false
+        mountSheetHost = false
+    } else if (!wasShowingDetail) {
+        slotInSheet = wantSheet
+        mountSheetHost = wantSheet
+    }
+    SideEffect {
+        wasShowingDetail = showDetail
+    }
+
+    LaunchedEffect(wantSheet, slotInSheet, showDetail) {
+        if (!showDetail) {
+            slotInSheet = false
+            mountSheetHost = false
+        } else if (wantSheet) {
+            if (!mountSheetHost) {
+                mountSheetHost = true
+            }
+        } else if (slotInSheet) {
+            slotInSheet = false
+        } else if (mountSheetHost) {
+            mountSheetHost = false
+        }
+    }
+
+    val showInlineDetail = showDetail && !slotInSheet
+
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = detailContent,
-        layoutKey = useTwoPane to showDetail,
+        layoutKey = layoutKey,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {
-            if (useTwoPane) {
-                if (showDetail) {
-                    Row(Modifier.fillMaxSize()) {
-                        movablePrimary(primaryTwoPaneModifier())
-                        if (showVerticalDivider) {
-                            ThemedVerticalDivider()
-                        }
-                        Box(modifier = detailTwoPaneModifier()) {
-                            movableDetail(Modifier)
-                        }
+            if (showInlineDetail) {
+                Row(Modifier.fillMaxSize()) {
+                    movablePrimary(primaryTwoPaneModifier())
+                    if (showVerticalDivider) {
+                        ThemedVerticalDivider()
                     }
-                } else if (wrapExpandedEmptyListInResponsiveContainer) {
-                    ResponsiveScreenContainer(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(),
-                        contentModifier = expandedEmptyListContentModifier,
-                    ) {
-                        movablePrimary(primarySinglePaneModifier)
+                    Box(modifier = detailTwoPaneModifier()) {
+                        movableDetail(Modifier)
                     }
-                } else {
+                }
+            } else if (useTwoPane && wrapExpandedEmptyListInResponsiveContainer) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(),
+                    contentModifier = expandedEmptyListContentModifier,
+                ) {
                     movablePrimary(primarySinglePaneModifier)
                 }
             } else {
                 movablePrimary(primarySinglePaneModifier)
-                if (showDetail) {
-                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                    ThemedBottomSheet(
-                        onDismissRequest = onDismissDetail,
-                        paneTitleText = detailSheetTitle,
-                        sheetState = sheetState,
-                        delegateHeaderFocus = sheetDelegateHeaderFocus,
-                        compactHeightScrollAdaptive = sheetCompactHeightScrollAdaptive,
-                        archetype = sheetArchetype,
-                    ) {
+            }
+
+            if (mountSheetHost) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {
+                        if (slotInSheet) {
+                            onDismissDetail()
+                        }
+                    },
+                    paneTitleText = detailSheetTitle,
+                    sheetState = sheetState,
+                    delegateHeaderFocus = sheetDelegateHeaderFocus,
+                    compactHeightScrollAdaptive = sheetCompactHeightScrollAdaptive,
+                    archetype = sheetArchetype,
+                ) {
+                    LaunchedEffect(wantSheet) {
+                        if (wantSheet && !slotInSheet) {
+                            slotInSheet = true
+                        }
+                    }
+                    if (slotInSheet && showDetail) {
                         movableDetail(detailSheetContentModifier)
                     }
                 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,7 +109,7 @@ fun LanguagePickerSheet(
             modifier = Modifier
                 .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .fillMaxHeight(0.72f)
+                .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
                 .testTag("language_picker_sheet"),
         ) {
             Row(

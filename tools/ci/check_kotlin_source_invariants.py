@@ -247,6 +247,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
         "app.linkpoint.viewer.data.OutfitAppearanceSnapshot",
         "app.linkpoint.viewer.data.SafDocumentReadResult",
         "app.linkpoint.viewer.data.SnapshotAttachment",
+        "app.linkpoint.viewer.world.ContactSheetTile",
         "app.linkpoint.viewer.world.ReplayMicroVideoClip",
     }
 )
@@ -1596,6 +1597,7 @@ _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
 _LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
+_ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptiveSheetListHeight\s*\(")
 
 
 def _extract_function_body(masked: str, func_name: str) -> str | None:
@@ -1620,7 +1622,7 @@ def _body_declares_explicit_vertical_scroll(
     *,
     embedded_in_sheet_true: bool = False,
 ) -> bool:
-    """Return True if a sheet body sets ThemedToolPanel scrollableBody=true (or embeddedInSheet when true), verticalScroll, or weighted LazyColumn."""
+    """Return True if a sheet body sets ThemedToolPanel scrollableBody=true (or embeddedInSheet when true), verticalScroll, or weighted/adaptive LazyColumn."""
     if _VERTICAL_SCROLL_CALL_RE.search(masked_body):
         return True
     for panel_match in _THEMED_TOOL_PANEL_CALL_RE.finditer(masked_body):
@@ -1638,7 +1640,8 @@ def _body_declares_explicit_vertical_scroll(
         if open_paren < 0:
             continue
         end_paren = _skip_balanced_parens(masked_body, open_paren)
-        if _WEIGHT_1F_RE.search(masked_body[open_paren:end_paren]):
+        lazy_args = masked_body[open_paren:end_paren]
+        if _WEIGHT_1F_RE.search(lazy_args) or _ADAPTIVE_SHEET_LIST_HEIGHT_RE.search(lazy_args):
             return True
     return False
 

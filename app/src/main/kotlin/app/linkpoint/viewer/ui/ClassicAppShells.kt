@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossWeights
@@ -511,7 +512,6 @@ private fun WinampTransportTabButton(
             labelFontWeight = FontWeight.Bold,
             labelMaxLines = if (useRailLabel) 2 else 1,
             labelSoftWrap = useRailLabel || !isScrollable,
-            badgedIconStartOffset = 0.dp,
         )
     }
 }
@@ -1646,6 +1646,14 @@ internal fun PspXmbShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val isTabletopPosture = LocalWindowPosture.current.isTabletop ||
+        LocalWindowPosture.current.kind == DevicePostureKind.TABLETOP
+    val renderedNavChromeMode = state.renderedNavChromeMode ?: resolveRenderedNavChromeMode(
+        effectiveNavChrome = NavChrome.PSP_XMB,
+        useStartRail = compactPolicy.useStartRail,
+        isUltraCompact = state.isUltraCompact,
+        suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || isTabletopPosture,
+    )
     val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
@@ -1663,7 +1671,7 @@ internal fun PspXmbShell(
         XmbSilkWaveBackdrop(animate = glassEnabled && state.selectedDestination != NavDestination.WORLD)
 
         Row(modifier = Modifier.fillMaxSize()) {
-            if (compactPolicy.useStartRail) {
+            if (renderedNavChromeMode == RenderedNavChromeMode.START_RAIL) {
                 DecoratedScrollableShellRail(
                     color = cs.surfaceContainerLow,
                     contentColor = chromeColors.primaryForeground,
@@ -1765,7 +1773,6 @@ internal fun PspXmbShell(
                 containerColor = Color.Transparent,
                 topBar = {
                     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
-                    val isTabletopPosture = LocalWindowPosture.current.kind == DevicePostureKind.TABLETOP
                     val xmbHeaderHorizontalPadding = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp)
                     ShellTopBarFrame(
                         host = state.host,
@@ -1784,7 +1791,7 @@ internal fun PspXmbShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = compactPolicy.collapseHeaderToSingleLine,
                             rule = {
-                                if (!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine && !isTabletopPosture) {
+                                if (renderedNavChromeMode == RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT) {
                                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                                         viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                                     )
@@ -1923,67 +1930,71 @@ internal fun PspXmbShell(
                         }
                     }
                 },
-                bottomBar = {
-                    ShellBottomBarContainer(
-                        minHeight = dockBarHeight,
-                        color = cs.surfaceContainerLow,
-                        border = chromeBorder,
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                        applySurfaceTreatment = true,
-                        modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
-                    ) {
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.accentForeground.copy(alpha = 0.30f))
-                        AdaptiveCompactNavBar(
-                            items = state.navLayout.compactItems,
-                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                            overflowFadeColor = cs.surfaceContainerLow,
-                            contentPadding = LocalLinkpointDensity.current.compactContentPadding,
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
-                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            Column(
-                                modifier = itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                                    .clip(navShape)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    )
-                                    .padding(vertical = 3.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (active) 32.dp else 24.dp)
-                                        .clip(activeHaloShape)
-                                        .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
-                                    contentAlignment = Alignment.Center,
+                bottomBar = if (renderedNavChromeMode == RenderedNavChromeMode.START_RAIL) {
+                    null
+                } else {
+                    {
+                        ShellBottomBarContainer(
+                            minHeight = dockBarHeight,
+                            color = cs.surfaceContainerLow,
+                            border = chromeBorder,
+                            tonalElevation = chromeElevation,
+                            shadowElevation = chromeElevation,
+                            applySurfaceTreatment = true,
+                            modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
+                        ) {
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.accentForeground.copy(alpha = 0.30f))
+                            AdaptiveCompactNavBar(
+                                items = state.navLayout.compactItems,
+                                selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                                overflowFadeColor = cs.surfaceContainerLow,
+                                contentPadding = LocalLinkpointDensity.current.compactContentPadding,
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
+                                verticalAlignment = Alignment.CenterVertically,
+                                overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            ) { dest, itemModifier, isScrollable ->
+                                val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                                Column(
+                                    modifier = itemModifier
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                        .clip(navShape)
+                                        .shellTabSelectable(
+                                            selected = active,
+                                            shape = navShape,
+                                            onClick = { state.onSelectDestination(dest) },
+                                        )
+                                        .padding(vertical = 3.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
-                                        iconSize = if (active) 22.dp else 18.dp,
-                                        active = active,
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (active) 32.dp else 24.dp)
+                                            .clip(activeHaloShape)
+                                            .background(if (active) cs.primary.copy(alpha = 0.24f) else Color.Transparent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ShellBadgedTabIcon(
+                                            destination = dest,
+                                            badgeCount = state.badgeCount(dest),
+                                            tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
+                                            iconSize = if (active) 22.dp else 18.dp,
+                                            active = active,
+                                        )
+                                    }
+                                    Text(
+                                        text = localizedTabLabel(dest),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
+                                        color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
+                                        maxLines = 1,
+                                        softWrap = !isScrollable,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                     )
                                 }
-                                Text(
-                                    text = localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                    color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
-                                    maxLines = 1,
-                                    softWrap = !isScrollable,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
                             }
                         }
                     }

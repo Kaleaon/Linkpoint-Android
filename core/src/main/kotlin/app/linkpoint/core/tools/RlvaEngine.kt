@@ -624,7 +624,7 @@ class RlvaEngine(
         }
     }
 
-    private fun isSphereParamBehaviour(behaviour: String): Boolean = behaviour in SPHERE_PARAM_BEHAVIOURS
+    private fun isSphereParamBehaviour(behaviour: String): Boolean = behaviour in RLVA_SPHERE_PARAM_BEHAVIOURS
 
     private fun isVisionSphereActivationKey(key: String): Boolean = key == "setsphere" ||
         key.startsWith("camdrawmin:") ||
@@ -987,6 +987,24 @@ class RlvaEngine(
     fun canViewNote(): Boolean = !isRestricted("viewnote")
     fun canViewScript(): Boolean = !isRestricted("viewscript")
 
+    /** True if general world interaction is permitted (`@interact=n` inactive). */
+    fun canInteract(): Boolean {
+        if (!enabled) return true
+        return !isRestricted("interact")
+    }
+
+    /** True if paying objects or residents is permitted (`@pay=n` and `@interact=n` inactive). */
+    fun canPay(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("pay")
+    }
+
+    /** True if buying in-world objects is permitted (`@buy=n` and `@interact=n` inactive). */
+    fun canBuy(): Boolean {
+        if (!enabled) return true
+        return canInteract() && !isRestricted("buy")
+    }
+
     /**
      * True if inventory sharing is unrestricted (`@share=n` inactive) or if at least one
      * per-resident `@share:<uuid>=add` exception is active so the user can still choose an
@@ -1014,21 +1032,26 @@ class RlvaEngine(
      * is active without a matching `@touchhud:<uuid>=add` exception.
      */
     fun canTouchHud(hudObjectId: UUID? = null): Boolean = !enabled || (
-        canShowHud() &&
+        canInteract() &&
+            canShowHud() &&
+            canTouchMe(hudObjectId) &&
             canTouchThis(hudObjectId) &&
             canPerformExceptable("touchhud", hudObjectId, compositeRestrictBehaviours = listOf("touchall"))
         )
 
     /**
      * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
-     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n` and `@touchthis:<uuid>=n` restrictions
-     * targeting either prim before evaluating `@touchhud` / `@touchall` (and `*_sec`) locks and
-     * `@touchhud:<uuid>=add` exceptions.
+     * [rootId]. Rejects exact per-HUD `@touchhud:<uuid>=n`, `@touchthis:<uuid>=n`, and
+     * `@touchme=n` restrictions targeting either prim before evaluating `@interact=n`,
+     * `@touchhud` / `@touchall` (and `*_sec`) locks, and `@touchhud:<uuid>=add` exceptions.
      */
     fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
         if (!enabled) return true
+        if (!canInteract()) return false
         if (!canShowHud()) return false
         val hasDistinctRoot = rootId != null && rootId != childId
+        if (!canTouchMe(childId)) return false
+        if (hasDistinctRoot && !canTouchMe(rootId)) return false
         if (!canTouchThis(childId)) return false
         if (hasDistinctRoot && !canTouchThis(rootId)) return false
         val targets = buildList(2) {
@@ -1036,6 +1059,12 @@ class RlvaEngine(
             if (hasDistinctRoot) add(rootId.toString())
         }
         return store.canPerformExceptable("touchhud", targets, compositeRestrictBehaviours = listOf("touchall"))
+    }
+
+    /** True if [objectId] is not self-locked against touch via `@touchme=n`. */
+    fun canTouchMe(objectId: UUID?): Boolean {
+        if (!enabled || objectId == null) return true
+        return !store.hasRestrictionKeyForObject(objectId, "touchme")
     }
 
     /**
@@ -1048,26 +1077,34 @@ class RlvaEngine(
 
     /**
      * True if the user may touch an in-world (non-attachment) object identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n` (and `*_sec`), honoring
-     * explicit `@touchworld:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`
+     * (and `*_sec`), honoring explicit `@touchworld:<uuid>=add` exceptions.
      */
     fun canTouchWorld(objectId: UUID? = null): Boolean = !enabled || (
-        canTouchThis(objectId) &&
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
             canPerformExceptable("touchworld", objectId, compositeRestrictBehaviours = listOf("touchall"))
         )
 
     /**
-     * True if touching attachments is globally permitted (`@touchattach` and `@touchall` inactive).
+     * True if touching attachments is globally permitted (`@interact`, `@touchattach`, and `@touchall` inactive).
      */
-    fun canTouchAttach(): Boolean = canPerformExceptable("touchattach", null, compositeRestrictBehaviours = listOf("touchall"))
+    fun canTouchAttach(): Boolean = !enabled || (
+        canInteract() &&
+            canPerformExceptable("touchattach", null, compositeRestrictBehaviours = listOf("touchall"))
+        )
 
     /**
      * True if the user may touch a self-worn (non-HUD) attachment identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachself=n`
-     * (and `*_sec`), honoring `@touchattachself:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`,
+     * and `@touchattachself=n` (and `*_sec`), honoring `@touchattachself:<uuid>=add` and
+     * `@touchattach:<uuid>=add` exceptions.
      */
     fun canTouchAttachSelf(objectId: UUID? = null): Boolean = !enabled || (
-        canTouchThis(objectId) &&
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
             canPerformExceptable(
                 behaviour = "touchattachself",
                 targetId = objectId,
@@ -1078,11 +1115,14 @@ class RlvaEngine(
 
     /**
      * True if the user may touch an attachment worn by another avatar identified by [objectId].
-     * Enforces `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`, and `@touchattachother=n`
-     * (and `*_sec`), honoring `@touchattachother:<uuid>=add` and `@touchattach:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, `@touchattach=n`,
+     * and `@touchattachother=n` (and `*_sec`), honoring `@touchattachother:<uuid>=add` and
+     * `@touchattach:<uuid>=add` exceptions.
      */
     fun canTouchAttachOther(objectId: UUID? = null): Boolean = !enabled || (
-        canTouchThis(objectId) &&
+        canInteract() &&
+            canTouchMe(objectId) &&
+            canTouchThis(objectId) &&
             canPerformExceptable(
                 behaviour = "touchattachother",
                 targetId = objectId,
@@ -1091,16 +1131,38 @@ class RlvaEngine(
             )
         )
 
-    /** True if global object editing is permitted (`@edit=n` and `@edit_sec=n` inactive). */
-    fun canEdit(): Boolean = canPerformExceptable("edit", null)
+    /** True if global object editing is permitted (`@edit=n`, `@edit_sec=n`, and `@interact=n` inactive). */
+    fun canEdit(): Boolean = !enabled || (canInteract() && canPerformExceptable("edit", null))
+
+    /**
+     * True if the user may edit an in-world (non-attachment) object identified by [objectId].
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editworld`,
+     * honoring explicit `@edit:<uuid>=add` and `@editworld:<uuid>=add` exceptions.
+     */
+    fun canEditWorld(objectId: UUID? = null): Boolean = canEditScoped(objectId, "editworld")
+
+    /**
+     * True if the user may edit a worn attachment identified by [objectId].
+     * Enforces `@interact=n`, `@editobj:<uuid>=n`, `@edit` / `@edit_sec`, and `@editattach`,
+     * honoring explicit `@edit:<uuid>=add` and `@editattach:<uuid>=add` exceptions.
+     */
+    fun canEditAttach(objectId: UUID? = null): Boolean = canEditScoped(objectId, "editattach")
+
+    private fun canEditScoped(objectId: UUID?, scopeBehaviour: String): Boolean = !enabled || (
+        canInteract() &&
+            (objectId == null || !isRestricted("editobj", objectId.toString())) &&
+            canPerformExceptable("edit", objectId) &&
+            canPerformExceptable(scopeBehaviour, objectId)
+        )
 
     /**
      * True if the user may edit the object identified by [objectId].
-     * Enforces per-object `@editobj:<uuid>=n` and `@edit` / `@edit_sec`, honoring explicit
-     * `@edit:<uuid>=add` exceptions.
+     * Enforces `@interact=n`, per-object `@editobj:<uuid>=n`, and `@edit` / `@edit_sec`, honoring
+     * explicit `@edit:<uuid>=add` exceptions.
      */
     fun canEditObject(objectId: UUID? = null): Boolean = !enabled || (
-        (objectId == null || !isRestricted("editobj", objectId.toString())) &&
+        canInteract() &&
+            (objectId == null || !isRestricted("editobj", objectId.toString())) &&
             canPerformExceptable("edit", objectId)
         )
 
@@ -1648,21 +1710,7 @@ class RlvaEngine(
         inv: InventoryState,
         items: List<InventoryItem>,
         wornItemIds: Set<UUID>,
-    ): Int {
-        if (items.isEmpty()) return 0
-        var wornCount = 0
-        for (item in items) {
-            val targetId = inv.linkTargetId(item)
-            if (item.id in wornItemIds || targetId in wornItemIds) {
-                wornCount++
-            }
-        }
-        return when {
-            wornCount == 0 -> 1
-            wornCount == items.size -> 3
-            else -> 2
-        }
-    }
+    ): Int = rlvaWornStateDigit(inv, items, wornItemIds)
 
     /** Format `#RLV` folder responses for `@getinv` and `@getinvworn`. */
     fun formatSharedFolderReply(
@@ -1670,14 +1718,7 @@ class RlvaEngine(
         includeWornState: Boolean,
         selfWornMask: String = "00",
         childWornMasks: Map<String, String> = emptyMap(),
-    ): String {
-        val clean = subFolderNames.map { it.trim() }.filter { !isHiddenRlvFolderName(it) }.distinct().sorted()
-        return if (!includeWornState) {
-            clean.joinToString(",")
-        } else {
-            (listOf("|$selfWornMask") + clean.map { "$it|${childWornMasks[it] ?: "00"}" }).joinToString(",")
-        }
-    }
+    ): String = formatRlvaSharedFolderReply(subFolderNames, includeWornState, selfWornMask, childWornMasks)
 
     /** Snapshot of all active restrictions and exceptions for the Settings / HUD RLVa audit sheet. */
     fun activeRestrictions(): List<RlvaRestriction> {
@@ -1712,34 +1753,10 @@ class RlvaEngine(
             behaviour: String,
             param: String,
             ownerAuthorized: Boolean = true,
-        ): Boolean {
-            val b = behaviour.trim().lowercase()
-            if (b == "clear") {
-                return true
-            }
-            if (b == "version" || b == "versionnew" || b == "versionnum" || b == "getstatus" || b == "getstatusall") {
-                return ownerAuthorized
-            }
-            val p = param.trim().lowercase()
-            return p == "y" || p == "rem"
-        }
+        ): Boolean = isRlvaPolicyExemptCommand(behaviour, param, ownerAuthorized)
 
         /** Parse an RLVa `(attachpt)` folder-name suffix into its numeric attachment point ID, or null. */
         fun parseAttachPointFromFolderPath(folderPath: String): Int? = parseAttachPointSuffixFromFolderPath(folderPath)
-
-        private val SPHERE_PARAM_BEHAVIOURS = setOf(
-            "setsphere_distmin",
-            "setsphere_distmax",
-            "setsphere_valuemin",
-            "setsphere_valuemax",
-            "setsphere_tint",
-            "setsphere_mode",
-            "camdrawmin",
-            "camdrawmax",
-            "camdrawalphamin",
-            "camdrawalphamax",
-            "camdrawcolor",
-        )
 
         /**
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
@@ -1765,56 +1782,19 @@ class RlvaEngine(
             WearableType.UNIVERSAL,
         )
 
-        /**
-         * Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`).
-         * When [pointName] is empty, returns a 56-character binary mask across point IDs `0..55` (index 0 is always `'0'`).
-         * When [pointName] is non-empty, returns `"1"` if the named point is occupied or `"0"` otherwise.
-         */
+        /** Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`). */
         fun formatGetAttachReply(
             wornPointIds: Set<Int>,
             pointName: String = "",
-        ): String {
-            if (pointName.isNotEmpty()) {
-                val pt = WornAttachmentTracker.pointIdForName(pointName) ?: return "0"
-                return if (pt in wornPointIds) "1" else "0"
-            }
-            val sb = StringBuilder(MAX_ATTACHMENT_POINT_ID + 1)
-            for (pt in 0..MAX_ATTACHMENT_POINT_ID) {
-                sb.append(if (pt > 0 && pt in wornPointIds) '1' else '0')
-            }
-            return sb.toString()
-        }
+        ): String = formatRlvaGetAttachReply(wornPointIds, pointName, MAX_ATTACHMENT_POINT_ID)
 
-        /**
-         * Format an RLVa `@getoutfit[:<layer>]` reply from the set of currently worn [WearableType] slots.
-         * When [layerName] is empty, returns a binary mask in [RLVA_OUTFIT_ORDER].
-         * When [layerName] is non-empty, returns `"1"` if that layer is worn or `"0"` otherwise.
-         */
+        /** Format an RLVa `@getoutfit[:<layer>]` reply from the set of currently worn [WearableType] slots. */
         fun formatGetOutfitReply(
             wornTypes: Set<WearableType>,
             layerName: String = "",
-        ): String {
-            if (layerName.isNotEmpty()) {
-                val target = WearableType.entries.firstOrNull { it.rlvaName == layerName.trim().lowercase() } ?: return "0"
-                return if (target in wornTypes) "1" else "0"
-            }
-            val sb = StringBuilder(RLVA_OUTFIT_ORDER.size)
-            for (type in RLVA_OUTFIT_ORDER) {
-                sb.append(if (type in wornTypes) '1' else '0')
-            }
-            return sb.toString()
-        }
+        ): String = formatRlvaGetOutfitReply(wornTypes, layerName, RLVA_OUTFIT_ORDER)
 
         /** Wrap an angle in radians into `[-PI, PI]`. */
-        internal fun wrapAngle(angle: Float): Float {
-            val twoPi = (2.0 * PI).toFloat()
-            var wrapped = angle % twoPi
-            if (wrapped > PI) {
-                wrapped -= twoPi
-            } else if (wrapped < -PI) {
-                wrapped += twoPi
-            }
-            return wrapped
-        }
+        internal fun wrapAngle(angle: Float): Float = wrapRlvaAngle(angle)
     }
 }

@@ -454,7 +454,9 @@ class ViewerHost private constructor(
     internal fun trackInventorySnapshotWriteJob(accountScope: String, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, block)
 
     @JvmName("clearSessionTransientState")
-    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated, clearOutboundChat: Boolean = true) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
+    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
+    @JvmName("clearSessionTransientState")
+    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean, clearOutboundChat: Boolean) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()
     internal fun mapTileMaxDimensionPx(tier: DeviceTier): Int = runtime.mapTileMaxDimensionPx(tier)
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()

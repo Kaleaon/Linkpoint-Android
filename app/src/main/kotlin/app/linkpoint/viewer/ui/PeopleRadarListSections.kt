@@ -960,8 +960,8 @@ private fun RadarAvatarCard(
                 }
             }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackStatusBadgesBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
-                    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+                val stackStatusBadgesBelow = maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH ||
+                    (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT && fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SafeListItem(
                         leadingContent = {
