@@ -462,7 +462,7 @@ internal fun ObjectsDetailActionRow(
                 Text(stringResource(R.string.world_area_search_action_owner_profile))
             }
         }
-        if (selectedFullId != null) {
+        if (selectedFullId != null && !isSelfAvatar) {
             ThemedButton(
                 onClick = {
                     if (isConnected) {
@@ -472,7 +472,7 @@ internal fun ObjectsDetailActionRow(
                             host.session.muteEntity(
                                 id = muteId,
                                 name = muteName,
-                                isObject = true,
+                                isObject = !selected.isAvatar,
                             )
                             actionCoordinator.showUndo(
                                 message = ctx.getString(

@@ -969,7 +969,7 @@ class ResponsiveModifierOrderContractTest {
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(720f, tabletopPosture))
         assertEquals(SplitCockpitMode.TABLETOP, resolveNonWorldSplitMode(960f, tabletopPosture))
 
-        // Detail destinations (RADAR and MAP route directly through PersistentRadarMapPane)
+        // Detail destinations (RADAR shows avatar detail inspector when selected or complementary Map pane; MAP routes directly through PersistentRadarMapPane)
         val expectedDetail = setOf(
             NavDestination.CHAT,
             NavDestination.INVENTORY,
@@ -978,6 +978,7 @@ class ResponsiveModifierOrderContractTest {
             NavDestination.PARCEL,
             NavDestination.TRANSACTIONS,
             NavDestination.MUTE_LIST,
+            NavDestination.RADAR,
         )
         for (dest in NavDestination.entries) {
             assertEquals(dest in expectedDetail, dest.isDetailSplitDestination())
@@ -1208,11 +1209,12 @@ class ResponsiveModifierOrderContractTest {
             NavDestination.PARCEL,
             NavDestination.TRANSACTIONS,
             NavDestination.MUTE_LIST,
+            NavDestination.RADAR,
         )
         for (dest in NavDestination.entries) {
             assertEquals(dest in expectedDetail, dest.isDetailSplitDestination())
         }
-        assertFalse(NavDestination.RADAR.isDetailSplitDestination())
+        assertTrue(NavDestination.RADAR.isDetailSplitDestination())
         assertFalse(NavDestination.MAP.isDetailSplitDestination())
 
         assertEquals(listOf(PersistentSidePaneMode.MAP), allowedSidePaneModesFor(NavDestination.RADAR))

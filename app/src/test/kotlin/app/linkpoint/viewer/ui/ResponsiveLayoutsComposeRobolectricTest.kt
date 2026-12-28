@@ -1101,10 +1101,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
 
-        assertTrue(
-            "Expected NavDestination.RADAR to route directly to PersistentRadarMapPane without NonWorldDetailSidePane wrapper",
-            composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
-        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_pane_header_title").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_pane_header_count").assertIsDisplayed()

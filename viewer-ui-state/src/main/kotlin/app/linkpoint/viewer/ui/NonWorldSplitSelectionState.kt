@@ -26,6 +26,12 @@ import java.util.UUID
 sealed interface ChatDetailSelection {
     data object Local : ChatDetailSelection
 
+    /** User is browsing the IM/conference inbox list with no active thread selected. */
+    data object BrowsingImList : ChatDetailSelection
+
+    /** User is browsing the Group chat list with no active group thread selected. */
+    data object BrowsingGroupList : ChatDetailSelection
+
     data class Im(
         val peerId: UUID,
         val peerName: String,
@@ -45,6 +51,8 @@ sealed interface ChatDetailSelection {
 /** Stable per-thread storage key for scoping composer drafts to the active [ChatDetailSelection]. */
 fun ChatDetailSelection.draftStorageKey(): String = when (this) {
     ChatDetailSelection.Local -> "local"
+    ChatDetailSelection.BrowsingImList -> "browsing:im"
+    ChatDetailSelection.BrowsingGroupList -> "browsing:group"
     is ChatDetailSelection.Im -> "im:$peerId"
     is ChatDetailSelection.Conference -> "conference:$sessionId"
     is ChatDetailSelection.Group -> "group:$groupId"
@@ -78,6 +86,10 @@ fun selectChatDetailMessages(
 ): List<ChatDetailMessage> {
     if (maxMessages <= 0) return emptyList()
     return when (selection) {
+        ChatDetailSelection.BrowsingImList,
+        ChatDetailSelection.BrowsingGroupList,
+        -> emptyList()
+
         ChatDetailSelection.Local ->
             chat
                 .asSequence()
@@ -178,6 +190,18 @@ class NonWorldSplitSelectionState {
 
     var selectedChatThread: ChatDetailSelection by mutableStateOf(ChatDetailSelection.Local)
         private set
+
+    /**
+     * True while the primary [ChatScreen] is rendering the full Local Chat transcript and composer,
+     * signalling [ChatDetailInspector] not to render a duplicate Local Chat transcript or composer.
+     */
+    var isPrimaryLocalChatActive: Boolean by mutableStateOf(false)
+
+    /**
+     * True while the primary [GroupsChat] pane is rendering an open Group chat transcript and
+     * composer, signalling [ChatDetailInspector] not to duplicate them side-by-side.
+     */
+    var isPrimaryGroupChatActive: Boolean by mutableStateOf(false)
 
     var selectedInventoryItemId: UUID? by mutableStateOf(null)
         private set
@@ -300,6 +324,8 @@ class NonWorldSplitSelectionState {
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
+        isPrimaryLocalChatActive = false
+        isPrimaryGroupChatActive = false
         selectedInventoryItemId = null
         pendingInventoryOpenRequest = null
         selectedOutfitFolderId = null

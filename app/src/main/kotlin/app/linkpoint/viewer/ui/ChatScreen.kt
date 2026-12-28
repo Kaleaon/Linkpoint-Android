@@ -173,12 +173,27 @@ fun ChatScreen(host: ViewerHost) {
     val dragDropState = remember { ChatDragDropState() }
     var isImOrConferenceThreadOpen by rememberSaveable { mutableStateOf(chatNavState.hasOpenImOrConference) }
     var isGroupThreadOpen by rememberSaveable { mutableStateOf(chatNavState.activeGroup != null) }
-    val isThreadOpen = when (activeSubView) {
-        "local" -> false
-        "im" -> chatNavState.hasOpenImOrConference || isImOrConferenceThreadOpen || target != null || conferenceTarget != null
-        else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
-    }
     val splitSelection = LocalNonWorldSplitSelection.current
+    val deferThreadToDetailPane = splitSelection?.isSplitDetailPaneActive == true
+    val isThreadOpen = if (deferThreadToDetailPane) {
+        false
+    } else {
+        when (activeSubView) {
+            "local" -> false
+            "im" -> chatNavState.hasOpenImOrConference || isImOrConferenceThreadOpen || target != null || conferenceTarget != null
+            else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
+        }
+    }
+    DisposableEffect(splitSelection, deferThreadToDetailPane, activeSubView) {
+        if (splitSelection != null) {
+            splitSelection.isPrimaryLocalChatActive = deferThreadToDetailPane && activeSubView == "local"
+        }
+        onDispose {
+            if (splitSelection != null) {
+                splitSelection.isPrimaryLocalChatActive = false
+            }
+        }
+    }
     LaunchedEffect(
         splitSelection,
         splitSelection?.isSplitDetailPaneActive,
@@ -197,7 +212,7 @@ fun ChatScreen(host: ViewerHost) {
                 when {
                     peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
                     confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
-                    else -> ChatDetailSelection.Local
+                    else -> ChatDetailSelection.BrowsingImList
                 }
             }
 
@@ -206,7 +221,7 @@ fun ChatScreen(host: ViewerHost) {
                 if (grp != null) {
                     ChatDetailSelection.Group(grp.groupId, grp.groupName)
                 } else {
-                    ChatDetailSelection.Local
+                    ChatDetailSelection.BrowsingGroupList
                 }
             }
 
@@ -489,6 +504,7 @@ fun ChatScreen(host: ViewerHost) {
                             target = target,
                             isConnected = isConnected,
                             conferenceTarget = conferenceTarget,
+                            deferOpenThreadToDetailPane = deferThreadToDetailPane,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
                             onActiveImChanged = { activeImThreadName = it },
@@ -503,6 +519,12 @@ fun ChatScreen(host: ViewerHost) {
 
                 else -> {
                     val residentFallback = stringResource(R.string.notif_fallback_resident)
+                    DisposableEffect(splitSelection, isGroupThreadOpen) {
+                        splitSelection?.isPrimaryGroupChatActive = isGroupThreadOpen
+                        onDispose {
+                            splitSelection?.isPrimaryGroupChatActive = false
+                        }
+                    }
                     GroupsChat(
                         host = host,
                         groupTarget = groupTarget,
@@ -1436,6 +1458,7 @@ private fun Messages(
     onActiveConferenceIdChanged: ((UUID?) -> Unit)? = null,
     onThreadOpenChanged: ((Boolean) -> Unit)? = null,
     compactHeaderContent: (@Composable () -> Unit)? = null,
+    deferOpenThreadToDetailPane: Boolean = false,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
@@ -1899,7 +1922,7 @@ private fun Messages(
             ThemedHorizontalDivider()
         }
 
-        if (activeConfId != null) {
+        if (activeConfId != null && !deferOpenThreadToDetailPane) {
             val activeConf = conferenceSessions[activeConfId]
             if (activeConf != null) {
                 val confUnread = unreadConferences[activeConfId] ?: 0
@@ -1939,7 +1962,7 @@ private fun Messages(
             }
         }
 
-        if (id == null) {
+        if (id == null || deferOpenThreadToDetailPane) {
             if (endedConferenceId != null) {
                 compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {

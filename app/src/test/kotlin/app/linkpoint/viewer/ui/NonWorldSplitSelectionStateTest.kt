@@ -625,6 +625,50 @@ class NonWorldSplitSelectionStateTest {
     }
 
     @Test
+    fun chatDetailSelection_browsingStatesExposeDistinctDraftKeysAndEmptyMessages() {
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val chat = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.LOCAL,
+                fromId = UUID.randomUUID(),
+                fromName = "Alice",
+                text = "Local chat should not leak into browsing states",
+                timestampMs = 1000L,
+            ),
+        )
+
+        assertEquals("browsing:im", ChatDetailSelection.BrowsingImList.draftStorageKey())
+        assertEquals("browsing:group", ChatDetailSelection.BrowsingGroupList.draftStorageKey())
+        assertTrue(
+            selectChatDetailMessages(
+                selection = ChatDetailSelection.BrowsingImList,
+                chat = chat,
+                conferenceChat = emptyMap(),
+                groupChat = emptyMap(),
+                selfId = selfId,
+            ).isEmpty(),
+        )
+        assertTrue(
+            selectChatDetailMessages(
+                selection = ChatDetailSelection.BrowsingGroupList,
+                chat = chat,
+                conferenceChat = emptyMap(),
+                groupChat = emptyMap(),
+                selfId = selfId,
+            ).isEmpty(),
+        )
+
+        val state = NonWorldSplitSelectionState()
+        state.isPrimaryLocalChatActive = true
+        state.selectChatThread(ChatDetailSelection.BrowsingImList)
+        assertEquals(ChatDetailSelection.BrowsingImList, state.selectedChatThread)
+        state.clearAll()
+        assertEquals(ChatDetailSelection.Local, state.selectedChatThread)
+        assertEquals(false, state.isPrimaryLocalChatActive)
+    }
+
+    @Test
     fun inventoryDetailPrimaryActionLabelRes_mapsViewableTypesAndLeavesWearablesPrimary() {
         assertEquals(
             R.string.notecard_action_teleport,

@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,7 +182,7 @@ private fun DetailHydratingSkeleton(
 }
 
 @Composable
-private fun DetailEmptySummaryCard(
+internal fun DetailEmptySummaryCard(
     message: String,
     metrics: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
@@ -213,164 +212,6 @@ private fun DetailEmptySummaryCard(
                         DetailMetadataRow(label = label, value = value)
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ChatDetailInspector(
-    host: ViewerHost,
-    selectionState: NonWorldSplitSelectionState,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    val chat by host.session.chat.collectAsStateWithLifecycle()
-    val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
-    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
-    val connState by host.session.state.collectAsStateWithLifecycle()
-    val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
-    val isConnected = connState == ConnectionState.CONNECTED
-    val selfId = host.session.selfId
-    val thread = selectionState.selectedChatThread
-    val draftKey = remember(thread) { thread.draftStorageKey() }
-    var replyDraft by rememberSaveable(draftKey) { mutableStateOf("") }
-
-    val threadTitle = when (thread) {
-        ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
-        is ChatDetailSelection.Im -> thread.peerName.ifBlank { "—" }
-        is ChatDetailSelection.Conference -> thread.name.ifBlank { "—" }
-        is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
-    }
-
-    val recentMessages = remember(thread, chat, conferenceChat, groupChat, selfId) {
-        selectChatDetailMessages(thread, chat, conferenceChat, groupChat, selfId)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("detail_inspector_chat"),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-        ) {
-            ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_summary_card")) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = threadTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("detail_chat_thread_title"),
-                    )
-                    DetailMetadataRow(
-                        label = stringResource(R.string.split_detail_label_region),
-                        value = region?.name ?: "—",
-                    )
-                    DetailMetadataRow(
-                        label = stringResource(R.string.inventory_share_tab_nearby),
-                        value = LocaleFormatters.formatInteger(nearby.size),
-                    )
-                }
-            }
-            ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_messages_card")) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    if (recentMessages.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.split_detail_chat_no_messages),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        recentMessages.forEach { msg ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-                            ) {
-                                Text(
-                                    text = msg.fromName.ifBlank { "—" },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = cs.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = msg.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding()),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedTextField(
-                value = replyDraft,
-                onValueChange = { replyDraft = it },
-                accessibilityLabel = stringResource(R.string.split_detail_chat_reply_hint),
-                placeholder = { Text(stringResource(R.string.split_detail_chat_reply_hint)) },
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("detail_chat_reply_input"),
-            )
-            ThemedButton(
-                onClick = {
-                    val text = replyDraft.trim()
-                    if (text.isNotEmpty() && isConnected) {
-                        when (thread) {
-                            ChatDetailSelection.Local -> host.session.sendChat(text)
-
-                            is ChatDetailSelection.Im -> host.session.sendInstantMessage(
-                                toId = thread.peerId,
-                                text = text,
-                                peerName = thread.peerName,
-                            )
-
-                            is ChatDetailSelection.Conference -> host.session.sendConferenceChat(
-                                conferenceSessionId = thread.sessionId,
-                                text = text,
-                            )
-
-                            is ChatDetailSelection.Group -> host.session.sendGroupChat(
-                                groupId = thread.groupId,
-                                text = text,
-                            )
-                        }
-                        replyDraft = ""
-                    }
-                },
-                enabled = isConnected && replyDraft.isNotBlank(),
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("detail_chat_reply_send"),
-            ) {
-                Text(stringResource(R.string.quick_reply_send))
             }
         }
     }
@@ -1422,6 +1263,13 @@ internal fun ParcelDetailInspector(
     val region by host.session.region.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+    val allowedList by host.session.parcelAllowedList.collectAsStateWithLifecycle()
+    val bannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
+    val activeParcelTab = remember(selectionState.selectedParcelTabKey) {
+        ParcelAdminTab.entries.firstOrNull {
+            it.name.equals(selectionState.selectedParcelTabKey, ignoreCase = true)
+        } ?: ParcelAdminTab.GENERAL
+    }
 
     Column(
         modifier = modifier
@@ -1495,6 +1343,11 @@ internal fun ParcelDetailInspector(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("detail_parcel_name"),
                     )
+                    ThemedStatusBadge(
+                        label = stringResource(activeParcelTab.labelRes),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("detail_parcel_tab_context"),
+                    )
                     DetailMetadataRow(
                         label = stringResource(R.string.inventory_properties_owner),
                         value = ownerText,
@@ -1507,10 +1360,30 @@ internal fun ParcelDetailInspector(
                         label = stringResource(R.string.split_detail_label_prims),
                         value = primText,
                     )
-                    DetailMetadataRow(
-                        label = stringResource(R.string.parcel_audio_stream_card_title),
-                        value = audioStreamText,
-                    )
+                    if (activeParcelTab == ParcelAdminTab.MEDIA || currentParcel.musicUrl.isNotBlank()) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.parcel_audio_stream_card_title),
+                            value = audioStreamText,
+                        )
+                    }
+                    if (activeParcelTab == ParcelAdminTab.MEDIA && currentParcel.mediaUrl.isNotBlank()) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.enum_parcel_admin_tab_media),
+                            value = currentParcel.mediaUrl,
+                        )
+                    }
+                    if (activeParcelTab == ParcelAdminTab.ACCESS) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.enum_parcel_admin_tab_access),
+                            value = "${LocaleFormatters.formatInteger(allowedList.size)} / ${LocaleFormatters.formatInteger(bannedList.size)}",
+                        )
+                    }
+                    if (activeParcelTab == ParcelAdminTab.OBJECTS) {
+                        DetailMetadataRow(
+                            label = stringResource(R.string.split_detail_label_nearby_objects),
+                            value = LocaleFormatters.formatInteger(objectOwners.size),
+                        )
+                    }
                     if (currentParcel.description.isNotBlank()) {
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_description),
@@ -1715,6 +1588,8 @@ internal fun MuteListDetailInspector(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
     val blacklist by host.assetBlacklist.collectAsStateWithLifecycle()
 
@@ -1807,6 +1682,7 @@ internal fun MuteListDetailInspector(
                     ) {
                         ThemedButton(
                             onClick = {
+                                if (!isConnected) return@ThemedButton
                                 val entrySnapshot = liveEntry
                                 if (entrySnapshot == null) {
                                     selectionState.clearMuteSelection()
@@ -1824,6 +1700,13 @@ internal fun MuteListDetailInspector(
                                         undoLabel = ctx.getString(R.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
+                                        if (host.session.state.value != ConnectionState.CONNECTED) {
+                                            actionCoordinator.showError(
+                                                ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                                                clearOnNullSelection = false,
+                                            )
+                                            return@showUndo
+                                        }
                                         try {
                                             host.session.muteEntity(
                                                 id = entrySnapshot.id,
@@ -1870,6 +1753,7 @@ internal fun MuteListDetailInspector(
                                     )
                                 }
                             },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

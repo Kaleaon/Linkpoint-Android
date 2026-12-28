@@ -138,6 +138,7 @@ enum class PersistentSidePaneMode {
 internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
     NavDestination.CHAT,
     NavDestination.INVENTORY,
+    NavDestination.RADAR,
     NavDestination.OUTFITS,
     NavDestination.OBJECTS,
     NavDestination.PARCEL,
@@ -899,9 +900,10 @@ internal fun NonWorldDetailSidePane(
     val activeSelectionKey: Any? = when (destination) {
         NavDestination.CHAT -> selectionState.selectedChatThread
         NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
+        NavDestination.RADAR -> selectionState.selectedRadarAvatarId
         NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
         NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
-        NavDestination.PARCEL -> selectionState.selectedParcelTabKey
+        NavDestination.PARCEL -> selectionState.selectedParcelTabKey to selectionState.selectedParcelObjectOwnerId
         NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
         NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
         else -> null
@@ -1008,13 +1010,21 @@ internal fun NonWorldDetailSidePane(
             val currentOnSelectPaneMode = rememberUpdatedState(onSelectPaneMode)
             val currentOnCollapseSidePane = rememberUpdatedState(onCollapseSidePane)
             val currentCollapseIcon = rememberUpdatedState(collapseIcon)
-            val movablePersistentRadarMapPane = remember(host) {
+            var showRadarMapOverride by remember(selectionState.selectedRadarAvatarId) {
+                mutableStateOf(false)
+            }
+            val showRadarAvatarInspector = destination == NavDestination.RADAR &&
+                selectionState.selectedRadarAvatarId != null &&
+                !showRadarMapOverride
+            val movablePersistentRadarMapPane = remember(host, destination) {
                 movableContentOf<Boolean> { useCompactChrome ->
                     PersistentRadarMapPane(
                         host = host,
                         paneMode = currentPaneMode.value,
                         onCyclePaneMode = currentOnCyclePaneMode.value,
                         onSelectPaneMode = currentOnSelectPaneMode.value,
+                        destination = destination,
+                        selectionState = selectionState,
                         compactChrome = useCompactChrome,
                         onCollapseSidePane = if (useCompactChrome) currentOnCollapseSidePane.value else null,
                         collapseIcon = currentCollapseIcon.value,
@@ -1022,7 +1032,7 @@ internal fun NonWorldDetailSidePane(
                     )
                 }
             }
-            if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
+            if (compactChrome && (destination == NavDestination.MAP || (destination == NavDestination.RADAR && !showRadarAvatarInspector))) {
                 val detailTag = if (destination == NavDestination.RADAR) {
                     "detail_inspector_radar"
                 } else {
@@ -1088,12 +1098,35 @@ internal fun NonWorldDetailSidePane(
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
-                                        NavDestination.RADAR -> Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("detail_inspector_radar"),
-                                        ) {
-                                            movablePersistentRadarMapPane(compactChrome)
+                                        NavDestination.RADAR -> if (showRadarAvatarInspector) {
+                                            RadarDetailInspector(
+                                                host = host,
+                                                selectionState = selectionState,
+                                                onShowMapView = { showRadarMapOverride = true },
+                                                actionCoordinator = actionCoordinator,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .testTag("detail_inspector_radar"),
+                                                verticalArrangement = Arrangement.spacedBy(bodySpacing),
+                                            ) {
+                                                if (selectionState.selectedRadarAvatarId != null) {
+                                                    ThemedChip(
+                                                        selected = false,
+                                                        onClick = { showRadarMapOverride = false },
+                                                        label = { Text(stringResource(R.string.tab_radar)) },
+                                                        modifier = Modifier
+                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                            .testTag("detail_radar_toggle_inspector"),
+                                                    )
+                                                }
+                                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                                    movablePersistentRadarMapPane(compactChrome)
+                                                }
+                                            }
                                         }
 
                                         NavDestination.MAP -> Box(

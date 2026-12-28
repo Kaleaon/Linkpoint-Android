@@ -10,11 +10,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
@@ -25,6 +29,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
@@ -40,6 +45,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -730,6 +736,234 @@ class TabletDetailInspectorsReactiveStateRobolectricTest {
         } finally {
             setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
             setSessionFlow(session, "_knownNames", emptyMap<UUID, String>())
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_browsingImAndGroupListsShowEmptyStateAndPrimaryLocalSuppressesDuplicateComposer() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selectionState = NonWorldSplitSelectionState()
+        val peerId = UUID.randomUUID()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ChatDetailInspector(
+                        host = host,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            // Browsing IM list renders neutral empty card without Local chat composer.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.BrowsingImList)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_empty").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+
+            // Browsing Group list renders neutral empty card without Local chat composer.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.BrowsingGroupList)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inspector_empty").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+
+            // Active primary Local chat suppresses duplicate transcript/composer in detail pane.
+            composeRule.runOnUiThread {
+                selectionState.isPrimaryLocalChatActive = true
+                selectionState.selectChatThread(ChatDetailSelection.Local)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_chat_summary_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_chat_messages_card").assertDoesNotExist()
+            composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
+
+            // Selecting an IM thread renders composer synced to host.chatDrafts.
+            composeRule.runOnUiThread {
+                selectionState.isPrimaryLocalChatActive = false
+                selectionState.selectChatThread(ChatDetailSelection.Im(peerId, "Dana Resident"))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_chat_reply_input").performTextInput("Hello from detail pane")
+            composeRule.waitForIdle()
+            assertEquals("Hello from detail pane", host.chatDrafts.draftFlow(ChatDraftKey.Im(peerId)).value)
+        } finally {
+            host.chatDrafts.clear(ChatDraftKey.Im(peerId))
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun muteListDetailInspector_disablesUnblockWhenDisconnectedAndPreservesSelection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val selectionState = NonWorldSplitSelectionState()
+        val mutedId = UUID.randomUUID()
+        val entry = MuteEntry(
+            id = mutedId,
+            name = "Muted Resident",
+            type = MuteType.AGENT,
+            flags = MuteFlags.DEFAULT,
+        )
+
+        setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(session, "_muteList", listOf(entry))
+        selectionState.selectMuteEntry(entry)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    MuteListDetailInspector(
+                        host = app.host,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_mute_action_unblock").assertIsNotEnabled()
+            assertEquals(mutedId, (selectionState.selectedMuteEntry as? MuteDetailSelection.Mute)?.id)
+
+            setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_mute_action_unblock").assertIsEnabled()
+        } finally {
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
+        }
+    }
+
+    @Test
+    fun parcelDetailInspector_surfacesActiveTabContextAndUpdatesWhenTabChanges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val selectionState = NonWorldSplitSelectionState()
+        val ownerId = UUID.randomUUID()
+
+        setSessionFlow(
+            session,
+            "_parcel",
+            ParcelInfo(
+                localId = 17,
+                name = "Sunset Plaza",
+                description = "Community plaza",
+                areaSqm = 2048,
+                ownerId = ownerId,
+                maxPrims = 750,
+                totalPrims = 120,
+                musicUrl = "https://stream.example.com/live",
+                mediaUrl = "https://media.example.com/screen",
+            ),
+        )
+        selectionState.selectParcelContext(tabKey = "general", objectOwnerId = null)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.PARCEL,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        selectionState = selectionState,
+                    ) {
+                        Text("Parcel Primary")
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_parcel_tab_context").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("https://stream.example.com/live").assertExists()
+            composeRule.onNodeWithText("https://media.example.com/screen").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                selectionState.selectParcelContext(tabKey = "media", objectOwnerId = null)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("https://media.example.com/screen").assertExists()
+        } finally {
+            setSessionFlow(session, "_parcel", null as ParcelInfo?)
+        }
+    }
+
+    @Test
+    fun radarDetailInspector_showsSelectedAvatarAndTogglesToComplementaryMap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val selectionState = NonWorldSplitSelectionState()
+        val avatarId = UUID.randomUUID()
+        val avatar = NearbyAvatar(
+            id = avatarId,
+            name = "Aria Resident",
+            x = 128,
+            y = 140,
+            z = 24,
+            distance = 12.5,
+        )
+
+        setSessionFlow(session, "_nearby", listOf(avatar))
+        selectionState.selectRadarAvatar(avatarId)
+
+        fun advanceFrames() {
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.RADAR,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        selectionState = selectionState,
+                    ) {
+                        Text("Radar Primary")
+                    }
+                }
+            }
+            advanceFrames()
+            val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_radar_avatar_name").assertTextContains("Aria Resident")
+            val _ = composeRule.onNodeWithTag("detail_radar_action_profile").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_radar_action_im").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_radar_action_focus").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_radar_action_mute").assertIsDisplayed()
+
+            // Toggle from contextual avatar inspector to complementary Map view.
+            val _ = composeRule.onNodeWithTag("detail_radar_toggle_map").assertIsDisplayed().performClick()
+            advanceFrames()
+            val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_radar_toggle_inspector").assertIsDisplayed().performClick()
+            advanceFrames()
+            val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithTag("persistent_radar_map_pane").fetchSemanticsNodes().isEmpty(),
+            )
+        } finally {
+            setSessionFlow(session, "_nearby", emptyList<NearbyAvatar>())
         }
     }
 }

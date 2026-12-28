@@ -20,6 +20,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -43,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -560,6 +563,118 @@ class ObjectsDetailInspectorRobolectricTest {
         } finally {
             setSessionFlow(session, "_taskInventoryStates", emptyMap<UUID, TaskInventoryLoadState>())
             setSessionFlow(session, "_objectProperties", emptyMap<UUID, ObjectPropertiesInfo>())
+            session.scene.clear()
+            detachTestCircuit(session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun objectsDetailActionRow_hidesMuteForSelfAvatarAndUsesAgentMuteTypeForOtherAvatars() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val (circuitScope, circuit) = attachTestCircuit(session)
+        val selfId = UUID.randomUUID()
+        val otherAvatarId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+        val selectionState = NonWorldSplitSelectionState()
+
+        setSessionField(session, "agentIdBacking", selfId)
+        setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
+        session.scene.putForTest(SimObject(localId = 301L, fullId = selfId))
+        session.scene.putForTest(SimObject(localId = 302L, fullId = otherAvatarId))
+        session.scene.putForTest(SimObject(localId = 303L, fullId = objectId))
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.OBJECTS,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        selectionState = selectionState,
+                    ) {
+                        Text("Objects Primary")
+                    }
+                }
+            }
+
+            // Self avatar must never expose Mute action.
+            composeRule.runOnUiThread {
+                selectionState.selectObject(
+                    AreaSearchItem(
+                        localId = 301L,
+                        fullId = selfId,
+                        name = "Self Resident",
+                        hoverText = null,
+                        ownerName = null,
+                        isAvatar = true,
+                        isAttachment = false,
+                        isScripted = false,
+                        isLight = false,
+                        worldPos = Vec3(10f, 10f, 20f),
+                        distanceMeters = 0f,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_object_action_mute").assertDoesNotExist()
+
+            // Another avatar exposes Mute and records MuteType.AGENT (isObject = false).
+            composeRule.runOnUiThread {
+                selectionState.selectObject(
+                    AreaSearchItem(
+                        localId = 302L,
+                        fullId = otherAvatarId,
+                        name = "Other Resident",
+                        hoverText = null,
+                        ownerName = null,
+                        isAvatar = true,
+                        isAttachment = false,
+                        isScripted = false,
+                        isLight = false,
+                        worldPos = Vec3(14f, 10f, 20f),
+                        distanceMeters = 4f,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val avatarMute = session.muteList.value.firstOrNull { it.id == otherAvatarId }
+            assertEquals(MuteType.AGENT, avatarMute?.type)
+
+            // Non-avatar object exposes Mute and records MuteType.OBJECT (isObject = true).
+            composeRule.runOnUiThread {
+                selectionState.selectObject(
+                    AreaSearchItem(
+                        localId = 303L,
+                        fullId = objectId,
+                        name = "Loud Radio",
+                        hoverText = null,
+                        ownerName = "Owner",
+                        isAvatar = false,
+                        isAttachment = false,
+                        isScripted = true,
+                        isLight = false,
+                        worldPos = Vec3(16f, 10f, 20f),
+                        distanceMeters = 6f,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_object_action_mute").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val objectMute = session.muteList.value.firstOrNull { it.id == objectId }
+            assertEquals(MuteType.OBJECT, objectMute?.type)
+        } finally {
+            setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
             session.scene.clear()
             detachTestCircuit(session, circuitScope, circuit)
         }

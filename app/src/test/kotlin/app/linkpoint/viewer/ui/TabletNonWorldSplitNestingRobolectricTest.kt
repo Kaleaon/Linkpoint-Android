@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -47,6 +48,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -899,7 +901,7 @@ class TabletNonWorldSplitNestingRobolectricTest {
             val _ = onInspectorText("Local plaza hello").assertIsDisplayed()
             onInspectorText("Incoming group notice").assertDoesNotExist()
 
-            // Switching back to the IM thread restores its messages without leaking other threads.
+            // Switching back to the IM thread restores its messages and host.chatDrafts preserves its draft without leaking other threads.
             composeRule.runOnUiThread {
                 selectionState.selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
             }
@@ -907,8 +909,12 @@ class TabletNonWorldSplitNestingRobolectricTest {
             val _ = onInspectorText("Incoming IM from Alice").assertIsDisplayed()
             val _ = onInspectorText("Outgoing IM reply to Alice").assertIsDisplayed()
             onInspectorText("Local plaza hello").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsEnabled()
         } finally {
+            host.chatDrafts.clear(ChatDraftKey.Im(peerA))
+            host.chatDrafts.clear(ChatDraftKey.Conference(confId))
+            host.chatDrafts.clear(ChatDraftKey.Group(groupId))
+            host.chatDrafts.clear(ChatDraftKey.Local)
             setSessionAgentId(host.session, null)
             setSessionFlow(host.session, "_chat", emptyList<ChatEntry>())
             setSessionFlow(host.session, "_conferenceChat", emptyMap<UUID, List<ConferenceChatEntry>>())
