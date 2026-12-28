@@ -74,6 +74,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.linkpoint.core.MediaNavigateResult
 import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
@@ -1191,7 +1192,7 @@ fun SharedMediaSheet(
         }
         if (targetId != null) {
             when (val res = session.onMediaLocationChanged(targetId, activeFaceIndex, normalized, isOwner, isGroupMember)) {
-                ViewerSession.MediaNavigateResult.Allowed -> {
+                MediaNavigateResult.Allowed -> {
                     lastBounceBackUrl = null
                     activeStatus = null
                     activeUrl = normalized
@@ -1201,11 +1202,11 @@ fun SharedMediaSheet(
                     refreshImpl()
                 }
 
-                is ViewerSession.MediaNavigateResult.BounceBack -> {
+                is MediaNavigateResult.BounceBack -> {
                     handleBounceBack(res.url)
                 }
 
-                ViewerSession.MediaNavigateResult.Failed -> {
+                MediaNavigateResult.Failed -> {
                     activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
                     stopAllPlayback()
                     refreshImpl()
@@ -1396,7 +1397,7 @@ fun SharedMediaSheet(
                             }
                             if (targetId == null) return@SharedMediaWebViewCanvas false
                             when (val result = session.onMediaLocationChanged(targetId, activeFaceIndex, candidateUrl, isOwner, isGroupMember)) {
-                                ViewerSession.MediaNavigateResult.Allowed -> {
+                                MediaNavigateResult.Allowed -> {
                                     activeStatus = null
                                     activeUrl = candidateUrl
                                     urlInput = candidateUrl
@@ -1404,12 +1405,12 @@ fun SharedMediaSheet(
                                     false
                                 }
 
-                                is ViewerSession.MediaNavigateResult.BounceBack -> {
+                                is MediaNavigateResult.BounceBack -> {
                                     handleBounceBack(result.url)
                                     true
                                 }
 
-                                ViewerSession.MediaNavigateResult.Failed -> {
+                                MediaNavigateResult.Failed -> {
                                     activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
                                     stopAllPlayback()
                                     refreshImpl()

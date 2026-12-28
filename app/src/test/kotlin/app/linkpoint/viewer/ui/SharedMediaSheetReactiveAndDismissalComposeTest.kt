@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MediaNavigateResult
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AttachmentPoint
@@ -245,7 +246,7 @@ class SharedMediaSheetReactiveAndDismissalComposeTest {
             isOwner = isOwnerAfter,
             isGroupMember = isGroupAfter,
         )
-        assertTrue(navResult is ViewerSession.MediaNavigateResult.BounceBack)
+        assertTrue(navResult is MediaNavigateResult.BounceBack)
     }
 
     @Test
