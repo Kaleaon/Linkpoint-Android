@@ -63,6 +63,8 @@ class McpOkHttpRelayClientTest {
 
         @Volatile var lastMessageLatch: CountDownLatch? = null
 
+        @Volatile var onMessageSent: ((String) -> Unit)? = null
+
         @Volatile var closed = false
 
         @Volatile var cancelled = false
@@ -71,6 +73,7 @@ class McpOkHttpRelayClientTest {
         override fun queueSize(): Long = 0L
         override fun send(text: String): Boolean {
             sentMessages += text
+            onMessageSent?.invoke(text)
             lastMessageLatch?.countDown()
             return true
         }
@@ -389,9 +392,10 @@ class McpOkHttpRelayClientTest {
             assertTrue(
                 "HTTP 302 failure must carry a typed reconnecting status",
                 states.any {
-                    it.status is McpRelayStatus.ReconnectingRetry &&
-                        it.status.detail == "HTTP 302" &&
-                        it.statusText == it.status.englishText()
+                    val status = it.status
+                    status is McpRelayStatus.ReconnectingRetry &&
+                        status.detail == "HTTP 302" &&
+                        it.statusText == status.englishText()
                 },
             )
         } finally {
@@ -723,12 +727,16 @@ class McpOkHttpRelayClientTest {
                     releaseWorkers.countDown()
                     assertTrue("Expected queued tasks to drain", allDrained.await(5, TimeUnit.SECONDS))
                     val pongLatch = CountDownLatch(1)
-                    socket.lastMessageLatch = pongLatch
-                    listener.onMessage(socket, """{"type":"ping"}""")
-                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-                    while (!socket.sentMessages.contains("""{"type":"pong"}""") && System.nanoTime() < deadline) {
-                        val _ = pongLatch.await(50, TimeUnit.MILLISECONDS)
+                    socket.onMessageSent = { text ->
+                        if (text == """{"type":"pong"}""") {
+                            pongLatch.countDown()
+                        }
                     }
+                    listener.onMessage(socket, """{"type":"ping"}""")
+                    assertTrue(
+                        "Expected pong frame in sent messages",
+                        pongLatch.await(5, TimeUnit.SECONDS),
+                    )
                     assertTrue(
                         "Expected pong frame in sent messages",
                         socket.sentMessages.contains("""{"type":"pong"}"""),

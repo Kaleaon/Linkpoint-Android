@@ -16,6 +16,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.setTosAccepted
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.security.CredentialGetResult
 import app.linkpoint.viewer.security.CredentialSaveResult
 import app.linkpoint.viewer.security.LoginCredentialGateway

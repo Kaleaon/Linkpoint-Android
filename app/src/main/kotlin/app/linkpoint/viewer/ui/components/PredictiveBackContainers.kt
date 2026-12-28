@@ -21,8 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionResolver
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -276,6 +280,7 @@ fun PredictiveBackDrawerContainer(
         }
     }
 
+    // ui-audio-quiet: drawer container delegates dismissal audio to caller's onDismiss callback (e.g. AccessibleModalOverlayHost)
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -367,6 +372,7 @@ fun PredictiveBackSheetContainer(
         }
     }
 
+    // ui-audio-quiet: sheet container delegates dismissal audio to caller's onDismiss callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -407,12 +413,31 @@ fun PredictiveBackContentHost(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     previewEnabled: Boolean = true,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val motion = LocalLinkpointMotion.current
     val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
     val previewState = rememberPredictiveBackPreviewState()
     val currentOnBack by rememberUpdatedState(onBack)
+    val defaultCenterSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val defaultBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            onInvoke = { currentOnBack() },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 
     LaunchedEffect(enabled, previewEnabled) {
         if (!enabled || !previewEnabled) {
@@ -420,6 +445,7 @@ fun PredictiveBackContentHost(
         }
     }
 
+    // ui-audio-quiet: navigation content host delegates back transition audio to caller's onBack callback
     PredictiveBackHandler(enabled = enabled) { progressFlow ->
         try {
             progressFlow.collect { event ->

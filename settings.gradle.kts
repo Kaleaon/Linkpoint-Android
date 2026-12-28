@@ -36,11 +36,16 @@ val hasLocalTestSuites =
         file("world/src/test").isDirectory ||
         file("viewer-data/src/test").isDirectory ||
         file("media-audio/src/test").isDirectory ||
+        file("viewer-host/src/test").isDirectory ||
+        file("viewer-theme/src/test").isDirectory ||
+        file("viewer-ui-state/src/test").isDirectory ||
+        file("wear-contract/src/test").isDirectory ||
         file("core/src/test").isDirectory ||
         file("mockgrid").isDirectory
 val isImportBuild =
     providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
         !hasLocalTestSuites
+include(":wear-contract")
 include(":core")
 if (!isImportBuild && file("mockgrid/build.gradle.kts").isFile) {
     include(":mockgrid")
@@ -50,6 +55,9 @@ if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":world")
     include(":viewer-data")
     include(":media-audio")
+    include(":viewer-host")
+    include(":viewer-theme")
+    include(":viewer-ui-state")
     include(":app")
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")

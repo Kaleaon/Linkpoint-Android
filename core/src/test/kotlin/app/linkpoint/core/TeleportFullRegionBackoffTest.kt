@@ -1,9 +1,12 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -132,5 +135,94 @@ class TeleportFullRegionBackoffTest {
             listOf(15_000L, 30_000L, 45_000L, 60_000L, 60_000L),
             fresh.fullRegionAutoRetryDelaysMs,
         )
+    }
+
+    @Test
+    fun manualRetryBlockedByTplocEmitsLocationNoticeWithoutRestartingSession() = runTest {
+        val session = createSession()
+        val notices = session.notices.recordIn(backgroundScope)
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+
+        val initial = session.startTeleportSession("LockedRegion")
+        session.preservedFailedTeleportRequest = Messages.teleportLocationRequest(agentId, sessionId, 1_000L shl 32, 128f, 128f, 30f)
+        session.preservedFailedTeleportDestination = "LockedRegion"
+        session.preservedFailedTeleportIsLandmark = false
+        session.handleTeleportFailedForTest("region_full")
+        runCurrent()
+
+        session.setRlvaEnabled(true)
+        val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@tploc=n")
+
+        session.retryTeleport()
+        runCurrent()
+
+        val st = session.teleportSession.value
+        assertNotNull(st)
+        assertEquals(TeleportPhase.FAILED, st!!.phase)
+        assertEquals(initial.attemptId, st.attemptId)
+        val err = notices.value.filterIsInstance<ViewerNotice.Error>().lastOrNull()
+        assertNotNull("Expected RLVa location restriction notice on manual retry", err)
+        assertEquals(SessionNoticeReason.RlvaTeleportLocationRestricted, err!!.typedReason)
+    }
+
+    @Test
+    fun manualRetryBlockedByTplmEmitsLandmarkNoticeWithoutRestartingSession() = runTest {
+        val session = createSession()
+        val notices = session.notices.recordIn(backgroundScope)
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+
+        val initial = session.startTeleportSession("Favorite Landmark")
+        session.preservedFailedTeleportRequest = Messages.teleportLandmark(agentId, sessionId, UUID.randomUUID())
+        session.preservedFailedTeleportDestination = "Favorite Landmark"
+        session.preservedFailedTeleportIsLandmark = true
+        session.handleTeleportFailedForTest("region_full")
+        runCurrent()
+
+        session.setRlvaEnabled(true)
+        val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@tplm=n")
+
+        session.retryTeleport()
+        runCurrent()
+
+        val st = session.teleportSession.value
+        assertNotNull(st)
+        assertEquals(TeleportPhase.FAILED, st!!.phase)
+        assertEquals(initial.attemptId, st.attemptId)
+        val err = notices.value.filterIsInstance<ViewerNotice.Error>().lastOrNull()
+        assertNotNull("Expected RLVa landmark restriction notice on manual retry", err)
+        assertEquals(SessionNoticeReason.RlvaTeleportLandmarkRestricted, err!!.typedReason)
+    }
+
+    @Test
+    fun manualRetryForHomeBlockedByEitherTplocOrTplmEmitsHomeNotice() = runTest {
+        for (command in listOf("@tploc=n", "@tplm=n")) {
+            val session = createSession()
+            val notices = session.notices.recordIn(backgroundScope)
+            val agentId = UUID.randomUUID()
+            val sessionId = UUID.randomUUID()
+
+            val initial = session.startTeleportSession("Home")
+            session.preservedFailedTeleportRequest = Messages.teleportHome(agentId, sessionId)
+            session.preservedFailedTeleportDestination = "Home"
+            session.preservedFailedTeleportIsLandmark = false
+            session.handleTeleportFailedForTest("region_full")
+            runCurrent()
+
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", command)
+
+            session.retryTeleport()
+            runCurrent()
+
+            val st = session.teleportSession.value
+            assertNotNull(st)
+            assertEquals("Expected Home retry to remain FAILED under $command", TeleportPhase.FAILED, st!!.phase)
+            assertEquals("Expected Home retry not to start a new attempt under $command", initial.attemptId, st.attemptId)
+            val err = notices.value.filterIsInstance<ViewerNotice.Error>().lastOrNull()
+            assertNotNull("Expected RLVa home restriction notice under $command", err)
+            assertEquals(SessionNoticeReason.RlvaTeleportHomeRestricted, err!!.typedReason)
+        }
     }
 }

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults

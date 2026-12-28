@@ -15,6 +15,7 @@ import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.ViewerNotice
@@ -28,11 +29,12 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaAuditOutcome
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -177,22 +179,125 @@ class RlvaSharedFolderAndVisionTest {
         assertEquals(RlvaEffect.AttachSharedFolder("Outfits/Casual", recursive = false, replaceExisting = false), effects[2])
         assertEquals(RlvaEffect.DetachSharedFolder("Outfits/Formal", recursive = false), effects[3])
 
-        // Folder locks propagate from parent folder to nested subfolders.
+        // Exact-folder @detach and @attach lock only the targeted folder; recursive @detachall / @attachall propagate to subfolders.
         assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=n,attach:Outfits/Casual=n")
         assertFalse(rlva.canDetachSharedFolder("Outfits"))
-        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
-        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.canAttachSharedFolder("Outfits/Casual"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
 
-        // Clearing unlocks immediately.
+        // Recursive @detachall locks both parent and nested subfolders.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=n")
+        assertFalse(rlva.canDetachSharedFolder("Outfits"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertTrue(rlva.isFolderLocked("Outfits/Formal"))
+
+        // Clearing exact @detach:Outfits=y must NOT clear recursive @detachall:Outfits=n.
         rlva.processCommand(collarId, "Collar", "@detach:Outfits=y,attach:Outfits/Casual=y")
-        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
+        assertFalse(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/Casual"))
+
+        // Clearing @detachall:Outfits=y unlocks immediately.
+        rlva.processCommand(collarId, "Collar", "@detachall:Outfits=y")
+        assertTrue(rlva.canDetachSharedFolder("Outfits/Formal"))
         assertFalse(rlva.isFolderLocked("Outfits/Formal"))
+    }
+
+    @Test
+    fun `reverse shared folder ancestry resolves paths ignores dot folders and guards against cycles`() {
+        val (inv, folders, items) = buildSampleSharedInventory()
+        val rlva = RlvaEngine(enabled = true)
+
+        assertEquals("", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("rlv")))
+        assertEquals("Outfits", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("outfits")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("formal")))
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(inv, items.getValue("shirt")))
+        assertEquals("Outfits/Casual", rlva.resolveSharedFolderPathForItem(inv, items.getValue("cuff")))
+
+        // Dot-folders and items inside dot-folders are invisible to #RLV.
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("dot")))
+        assertNull(rlva.resolveSharedFolderPathForItem(inv, items.getValue("hidden")))
+        assertNull(rlva.resolveSharedFolderPathForFolder(inv, folders.getValue("root")))
+
+        // Link outside #RLV pointing to target inside #RLV resolves to the target's #RLV path.
+        val cofId = UUID(0, 99)
+        val cofLinkId = UUID(9, 1)
+        val outsideItemId = UUID(9, 2)
+        val invWithCof = inv.copy(
+            folders = inv.folders + (cofId to InventoryFolder(cofId, folders.getValue("root"), "Current Outfit", typeDefault = 46, version = 1)),
+            items = inv.items + (
+                cofId to listOf(
+                    InventoryItem(cofLinkId, cofId, "Silk Shirt Link", assetType = 24, invType = 18, description = "", assetId = items.getValue("shirt")),
+                    InventoryItem(outsideItemId, cofId, "Plain Hat", assetType = 6, invType = 6, description = "", assetId = UUID(9, 3)),
+                )
+                ),
+        )
+        assertEquals("Outfits/Formal", rlva.resolveSharedFolderPathForItem(invWithCof, cofLinkId))
+        assertNull(rlva.resolveSharedFolderPathForItem(invWithCof, outsideItemId))
+
+        // Cyclic folder parent pointers terminate cleanly with null.
+        val cycA = UUID(8, 1)
+        val cycB = UUID(8, 2)
+        val cycInv = inv.copy(
+            folders = inv.folders + mapOf(
+                cycA to InventoryFolder(cycA, cycB, "CycleA", typeDefault = -1, version = 1),
+                cycB to InventoryFolder(cycB, cycA, "CycleB", typeDefault = -1, version = 1),
+            ),
+        )
+        assertNull(rlva.resolveSharedFolderPathForFolder(cycInv, cycA))
+    }
+
+    @Test
+    fun `non-force attachover attachall attachallover and detachall keys stay isolated and bare attach locks shared folders`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+
+        // Bare @attach=n blocks attaching from any #RLV folder (including root).
+        rlva.processCommand(collarId, "Collar", "@attach=n")
+        assertFalse(rlva.canAttachSharedFolder(""))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Clearing @attach:<folder>=y must not clear @attachover:<folder>=n or @attachall:<folder>=n.
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=n,attachover:Outfits=n,attachall:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachall:Outfits=y")
+        assertFalse("Exact @attachover:Outfits=n must still lock Outfits", rlva.canAttachSharedFolder("Outfits"))
+        assertTrue("Exact @attachover:Outfits=n must not lock child Outfits/Formal", rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        rlva.processCommand(collarId, "Collar", "@attachover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits"))
+
+        // Recursive @attachallover locks parent and children and clears independently.
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=n")
+        assertFalse(rlva.canAttachSharedFolder("Outfits"))
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attach:Outfits=y")
+        assertFalse(rlva.canAttachSharedFolder("Outfits/Formal"))
+        rlva.processCommand(collarId, "Collar", "@attachallover:Outfits=y")
+        assertTrue(rlva.canAttachSharedFolder("Outfits/Formal"))
+
+        // Cross-object detach helpers ignore only excludedObjectIds.
+        rlva.processCommand(collarId, "Collar", "@detach:neck=n,detachall:Outfits=n")
+        assertTrue(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(otherId)))
+        assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(otherId)))
+
+        rlva.processCommand(otherId, "Other", "@remattach:neck=n,detach:Outfits/Formal=n")
+        assertFalse(rlva.canDetachPointExcluding("neck", setOf(collarId)))
+        assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/Formal", setOf(collarId)))
     }
 
     @Test
@@ -320,7 +425,7 @@ class RlvaSharedFolderAndVisionTest {
     fun `viewer session enforces fartouch tplure teleportHome and setenv gates end to end`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -355,17 +460,22 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(session.touchObject(2L, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
 
                 // 2. Non-exempt teleport lure is blocked (no TeleportLureRequest sent).
+                // Seed each lure as a pending offer first: acceptOffer claims the
+                // exact pending lure once (cec4eb79), so an unseeded lure is
+                // dropped as a stale callback regardless of the RLVa gate.
                 val luresBefore = grid.lureAccepted.size
-                val blockedLureId = UUID.randomUUID()
-                session.acceptOffer(PendingOffer.Lure(id = blockedLureId, fromName = "Stranger", text = "Come here", fromAgentId = blockedSender))
+                val blockedLure = PendingOffer.Lure(id = UUID.randomUUID(), fromName = "Stranger", text = "Come here", fromAgentId = blockedSender)
+                session._offers.value = session._offers.value + blockedLure
+                session.acceptOffer(blockedLure)
                 delay(50)
                 assertEquals(luresBefore, grid.lureAccepted.size)
 
                 // Exempt sender's lure IS allowed.
-                val exemptLureId = UUID.randomUUID()
-                session.acceptOffer(PendingOffer.Lure(id = exemptLureId, fromName = "Trusted", text = "Come here", fromAgentId = exemptSender))
+                val exemptLure = PendingOffer.Lure(id = UUID.randomUUID(), fromName = "Trusted", text = "Come here", fromAgentId = exemptSender)
+                session._offers.value = session._offers.value + exemptLure
+                session.acceptOffer(exemptLure)
                 grid.awaitCondition(timeoutMs = 3_000L, what = "exempt lure accepted") {
-                    exemptLureId in it.lureAccepted
+                    exemptLure.id in it.lureAccepted
                 }
 
                 // 3. teleportHome is blocked by @tploc=n.
@@ -470,7 +580,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -567,7 +677,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -639,7 +749,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -755,7 +865,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -883,7 +993,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1028,7 +1138,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1131,7 +1241,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1180,7 +1290,7 @@ class RlvaSharedFolderAndVisionTest {
     fun `viewer session blocks manual teleports and lures while seated under unsit restriction but allows force teleport`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1203,6 +1313,7 @@ class RlvaSharedFolderAndVisionTest {
                         it.packetsReceived.count { p -> p == Msg.RegionHandshakeReply } > handshakesBeforeInitialTp
                 }
                 assertTrue(session.teleportHistory.value.backStack.isNotEmpty())
+                val _ = session.teleportSession.awaitState(timeoutMs = 5_000L, what = "initial teleport settled") { it == null }
 
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 val noticeCollector = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1294,15 +1405,16 @@ class RlvaSharedFolderAndVisionTest {
                             ),
                         ),
                     )
-                    val blockedLureId = UUID.randomUUID()
-                    session.acceptOffer(
-                        PendingOffer.Lure(
-                            id = blockedLureId,
-                            fromName = "Friend",
-                            text = "Come here",
-                            fromAgentId = UUID.randomUUID(),
-                        ),
+                    // Seed as pending so the seated gate (not the claim-once
+                    // guard) is what blocks it; see exempt-lure test note.
+                    val blockedLure = PendingOffer.Lure(
+                        id = UUID.randomUUID(),
+                        fromName = "Friend",
+                        text = "Come here",
+                        fromAgentId = UUID.randomUUID(),
                     )
+                    session._offers.value = session._offers.value + blockedLure
+                    session.acceptOffer(blockedLure)
 
                     delay(100)
                     assertEquals(locBefore, grid.packetsReceived.count { it == Msg.TeleportLocationRequest })
@@ -1344,17 +1456,16 @@ class RlvaSharedFolderAndVisionTest {
 
                     // Clear in-flight state from MockGrid's silent TeleportLocationRequest so acceptOffer(Lure) does not block in settleChildren().
                     session.cancelTeleportSession()
-                    val allowedLureId = UUID.randomUUID()
-                    session.acceptOffer(
-                        PendingOffer.Lure(
-                            id = allowedLureId,
-                            fromName = "Friend",
-                            text = "Come here",
-                            fromAgentId = UUID.randomUUID(),
-                        ),
+                    val allowedLure = PendingOffer.Lure(
+                        id = UUID.randomUUID(),
+                        fromName = "Friend",
+                        text = "Come here",
+                        fromAgentId = UUID.randomUUID(),
                     )
+                    session._offers.value = session._offers.value + allowedLure
+                    session.acceptOffer(allowedLure)
                     grid.awaitCondition(timeoutMs = 3_000L, what = "unseated lure allowed under @unsit=n") {
-                        allowedLureId in it.lureAccepted
+                        allowedLure.id in it.lureAccepted
                     }
                 } finally {
                     noticeCollector.cancel()
@@ -1463,7 +1574,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1592,7 +1703,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1672,7 +1783,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1759,7 +1870,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -1845,7 +1956,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2014,7 +2125,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2183,7 +2294,7 @@ class RlvaSharedFolderAndVisionTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -2381,6 +2492,137 @@ class RlvaSharedFolderAndVisionTest {
     }
 
     @Test
+    fun `shared detach bounds stalled COF link removal with rlvaCofSyncTimeoutMs, releases outfit lock, replies to next query, and clears layer-order guards`(): Unit = runBlocking {
+        val cofId = UUID(0, 224)
+        val rlvRootId = UUID(0, 225)
+        val outfitsId = UUID(0, 226)
+        val timeoutFolderId = UUID(0, 227)
+
+        val shapeId = UUID(104, 1)
+        val shapeAssetId = UUID(105, 1)
+        val baseShirtId = UUID(104, 2)
+        val baseShirtAssetId = UUID(105, 2)
+        val outerShirtId = UUID(104, 3)
+        val outerShirtAssetId = UUID(105, 3)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(timeoutFolderId, outfitsId, "DetachTimeout", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(106, 1), cofId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = WearableType.SHAPE.code),
+                MockGrid.MockInventoryItemSpec(UUID(106, 2), cofId, "Base Shirt", assetType = 24, invType = 18, assetId = baseShirtId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(UUID(106, 3), cofId, "Outer Shirt", assetType = 24, invType = 18, assetId = outerShirtId, flags = WearableType.SHIRT.code),
+            )
+            extraFolderItems[timeoutFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(outerShirtId, timeoutFolderId, "Outer Shirt", assetType = 5, invType = 18, assetId = outerShirtAssetId, flags = WearableType.SHIRT.code),
+            )
+        }
+
+        val enteredCofRemoval = kotlinx.coroutines.CompletableDeferred<String>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                val _ = enteredCofRemoval.complete(itemId)
+                kotlinx.coroutines.awaitCancellation()
+            }
+
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-cof-timeout-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.rlvaCofSyncTimeoutMs = 150L
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                // Sync two shirts so removing Outer Shirt leaves Base Shirt in a stackable slot,
+                // engaging the pendingLayerOrderMutations guard during COF link removal.
+                grid.sendAgentWearablesUpdate(
+                    listOf(
+                        WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape"),
+                        WornWearable(WearableType.SHIRT, baseShirtId, baseShirtAssetId, "Base Shirt"),
+                        WornWearable(WearableType.SHIRT, outerShirtId, outerShirtAssetId, "Outer Shirt"),
+                    ),
+                )
+                grid.awaitState(timeoutMs = 5_000L, what = "wearables synced with two shirts") {
+                    session.wornWearables.value[WearableType.SHIRT]?.size == 2
+                }
+
+                // Override inventory repository so COF link deletion stalls indefinitely unless bounded by timeoutMs.
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource())
+                ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply { isAccessible = true }.set(session, repo)
+
+                val relayId = UUID.randomUUID()
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/DetachTimeout=force,getinvworn:Outfits=501")
+                val stalledLinkId = kotlinx.coroutines.withTimeout(5_000L) { enteredCofRemoval.await() }
+                assertEquals(UUID(106, 3).toString(), stalledLinkId)
+                assertTrue(
+                    "Layer-order mutation guard must be held while COF link removal is in flight",
+                    session.pendingLayerOrderMutations.isNotEmpty(),
+                )
+
+                // Subsequent RLVa query on the sequential effects loop must reply promptly after rlvaCofSyncTimeoutMs.
+                // Because remote COF link deletion timed out, the stale COF link remains until a later sync (reporting |30),
+                // while local wornWearables has already removed Outer Shirt.
+                val reply = awaitReply(501)
+                assertEquals("|03,DetachTimeout|30", reply)
+
+                // Outfit mutation lock must be released after timeout.
+                val acquiredLock = kotlinx.coroutines.withTimeout(2_000L) {
+                    session.withOutfitMutationLock { true }
+                }
+                assertTrue("withOutfitMutationLock must be released after COF sync timeout", acquiredLock)
+
+                // Layer-order guard must be cleared in finally after timeout.
+                assertTrue(
+                    "pendingLayerOrderMutations must clear after rlvaCofSyncTimeoutMs timeout",
+                    session.pendingLayerOrderMutations.isEmpty(),
+                )
+                assertEquals(
+                    listOf(baseShirtId),
+                    session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `shared detach prefetches unloaded zero-flag AT_LINK wearables and fails closed on broken zero-flag links`(): Unit = runBlocking {
         val cofId = UUID(0, 230)
         val clothingId = UUID(0, 231)
@@ -2567,6 +2809,298 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue("Attachment-only detach must not block on rlvaWearablesSyncTimeoutMs (elapsed=${elapsedMs}ms)", elapsedMs < 3_000L)
                 val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
                 assertFalse("Cuff COF link must be removed", cuffId in cofTargets)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `setsphere params support y rem clears getstatus reporting deterministic merge camdraw mapping and unsupported audit`() {
+        val rlva = RlvaEngine(enabled = true)
+        val collarId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+
+        // =n sphere parameters appear in @getstatus and configure visionSphereState.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@setsphere=n,setsphere_distmin:1.5=n,setsphere_distmax:4.5=add,setsphere_valuemin:0.2=n,setsphere_valuemax:0.9=n,setsphere_tint:0.5/0.25/0.1=n,setsphere_mode:2=n",
+        )
+        val statusEffects = rlva.processCommand(collarId, "Collar", "@getstatus=77")
+        val statusReply = (statusEffects.single() as RlvaEffect.ReplyOnChannel).message
+        assertTrue(statusReply.contains("setsphere"))
+        assertTrue(statusReply.contains("setsphere_distmin:1.5"))
+        assertTrue(statusReply.contains("setsphere_distmax:4.5"))
+        assertTrue(statusReply.contains("setsphere_tint:0.5/0.25/0.1"))
+        assertTrue(statusReply.contains("setsphere_mode:2"))
+
+        val configured = rlva.visionSphereState()
+        assertTrue(configured.active)
+        assertEquals(1.5f, configured.distMinMeters, 1e-4f)
+        assertEquals(4.5f, configured.distMaxMeters, 1e-4f)
+        assertEquals(0.2f, configured.valueMin, 1e-4f)
+        assertEquals(0.9f, configured.valueMax, 1e-4f)
+        assertEquals(0.5f, configured.tintRed, 1e-4f)
+        assertEquals(0.25f, configured.tintGreen, 1e-4f)
+        assertEquals(0.1f, configured.tintBlue, 1e-4f)
+        assertEquals(2, configured.mode)
+
+        // =y and =rem reset individual sphere parameters and remove them from @getstatus.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@setsphere_distmax:4.5=y,setsphere_tint=rem,setsphere_mode:2=y,setsphere_valuemin=rem",
+        )
+        val afterClear = rlva.visionSphereState()
+        assertTrue(afterClear.active)
+        assertEquals(1.5f, afterClear.distMinMeters, 1e-4f)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterClear.distMaxMeters, 1e-4f)
+        assertEquals(0f, afterClear.valueMin, 1e-4f)
+        assertEquals(0.9f, afterClear.valueMax, 1e-4f)
+        assertEquals(0f, afterClear.tintRed, 1e-4f)
+        assertEquals(0f, afterClear.tintGreen, 1e-4f)
+        assertEquals(0f, afterClear.tintBlue, 1e-4f)
+        assertEquals(0, afterClear.mode)
+
+        val updatedStatus = (rlva.processCommand(collarId, "Collar", "@getstatus=78").single() as RlvaEffect.ReplyOnChannel).message
+        assertFalse(updatedStatus.contains("setsphere_distmax"))
+        assertFalse(updatedStatus.contains("setsphere_tint"))
+        assertFalse(updatedStatus.contains("setsphere_mode"))
+        assertFalse(updatedStatus.contains("setsphere_valuemin"))
+        assertTrue(updatedStatus.contains("setsphere_distmin:1.5"))
+
+        // Multi-object visionSphereState merging is deterministic regardless of insertion order.
+        val objLow = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val objHigh = UUID.fromString("ffffffff-0000-4000-8000-000000000002")
+        val engineA = RlvaEngine(enabled = true)
+        val _ = engineA.processCommand(objLow, "Low", "@setsphere=n,setsphere_tint:1/0/0=n,setsphere_mode:1=n")
+        val _ = engineA.processCommand(objHigh, "High", "@setsphere=n,setsphere_tint:0/0/1=n,setsphere_mode:2=n")
+
+        val engineB = RlvaEngine(enabled = true)
+        val _ = engineB.processCommand(objHigh, "High", "@setsphere=n,setsphere_tint:0/0/1=n,setsphere_mode:2=n")
+        val _ = engineB.processCommand(objLow, "Low", "@setsphere=n,setsphere_tint:1/0/0=n,setsphere_mode:1=n")
+
+        assertEquals(engineA.visionSphereState(), engineB.visionSphereState())
+        assertEquals(0f, engineA.visionSphereState().tintRed, 1e-4f)
+        assertEquals(1f, engineA.visionSphereState().tintBlue, 1e-4f)
+        assertEquals(2, engineA.visionSphereState().mode)
+
+        // Legacy @camdraw* commands map into visionSphereState with =n/=add/=y/=rem.
+        val camDrawEngine = RlvaEngine(enabled = true)
+        val hoodId = UUID.randomUUID()
+        val _ = camDrawEngine.processCommand(
+            hoodId,
+            "Hood",
+            "@camdrawmin:1.0=n,camdrawmax:6.0=add,camdrawalphamin:0.15=n,camdrawalphamax:0.75=add,camdrawcolor:0.2;0.4;0.6=n",
+        )
+        val camDrawState = camDrawEngine.visionSphereState()
+        assertTrue(camDrawState.active)
+        assertEquals(1.0f, camDrawState.distMinMeters, 1e-4f)
+        assertEquals(6.0f, camDrawState.distMaxMeters, 1e-4f)
+        assertEquals(0.15f, camDrawState.valueMin, 1e-4f)
+        assertEquals(0.75f, camDrawState.valueMax, 1e-4f)
+        assertEquals(0.2f, camDrawState.tintRed, 1e-4f)
+        assertEquals(0.4f, camDrawState.tintGreen, 1e-4f)
+        assertEquals(0.6f, camDrawState.tintBlue, 1e-4f)
+
+        val _ = camDrawEngine.processCommand(
+            hoodId,
+            "Hood",
+            "@camdrawmin=y,camdrawmax=rem,camdrawalphamin=y,camdrawalphamax=rem,camdrawcolor=y",
+        )
+        assertFalse(camDrawEngine.visionSphereState().active)
+
+        // Unbacked CAMERA_AND_VISION commands log UNSUPPORTED without entering byObject.
+        val unsupportedEngine = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+        val _ = unsupportedEngine.processCommand(relayId, "Relay", "@camavdist:5=n,camtextures=n,setcam=n")
+        assertTrue("Unsupported commands must not enter activeRestrictions", unsupportedEngine.activeRestrictions().isEmpty())
+        val audit = unsupportedEngine.auditLog()
+        assertEquals(3, audit.size)
+        assertTrue(audit.all { it.outcome == RlvaAuditOutcome.UNSUPPORTED })
+    }
+
+    @Test
+    fun `bulk wear and attach preserve RLV link UUIDs under attach attachall and sharedwear locks`(): Unit = runBlocking {
+        val cofId = UUID(0, 260)
+        val clothingId = UUID(0, 261)
+        val objectsId = UUID(0, 262)
+        val rlvRootId = UUID(0, 263)
+        val outfitsId = UUID(0, 264)
+        val lockedId = UUID(0, 265)
+
+        val shapeId = UUID(131, 1)
+        val shapeAssetId = UUID(132, 1)
+        val shirtTargetId = UUID(131, 2)
+        val shirtAssetId = UUID(132, 2)
+        val cuffTargetId = UUID(131, 3)
+        val cuffAssetId = UUID(132, 3)
+
+        val shirtLinkId = UUID(133, 2)
+        val cuffLinkId = UUID(133, 3)
+
+        val rezAttachmentPackets = java.util.Collections.synchronizedList(mutableListOf<UUID>())
+        val wornPackets = java.util.Collections.synchronizedList(mutableListOf<List<Pair<UUID, Int>>>())
+
+        val grid = MockGrid().apply {
+            onUdpPacket = { pkt ->
+                when (pkt.messageId) {
+                    Msg.AgentIsNowWearing -> wornPackets += decodeAgentIsNowWearing(pkt.body)
+
+                    Msg.RezSingleAttachmentFromInv -> {
+                        val r = WireReader(pkt.body)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        rezAttachmentPackets += r.uuid() // ItemID
+                    }
+                }
+            }
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(clothingId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5),
+                MockGrid.MockInventoryFolderSpec(objectsId, MockGrid.INV_ROOT, "Objects", typeDefault = 6),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, outfitsId, "Locked", typeDefault = -1),
+            )
+            // Target items live outside #RLV (in Clothing and Objects).
+            extraFolderItems[clothingId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtTargetId,
+                    parentId = clothingId,
+                    name = "Silk Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = shirtAssetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+            )
+            extraFolderItems[objectsId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffTargetId,
+                    parentId = objectsId,
+                    name = "Wrist Cuff",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = cuffAssetId,
+                ),
+            )
+            // Links live inside #RLV/Outfits/Locked and point to targets outside #RLV.
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = shirtLinkId,
+                    parentId = lockedId,
+                    name = "Silk Shirt",
+                    assetType = 24,
+                    invType = 18,
+                    assetId = shirtTargetId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = cuffLinkId,
+                    parentId = lockedId,
+                    name = "Wrist Cuff",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = cuffTargetId,
+                ),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-bulk-link-lock-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.agentPosition.awaitStateValue(timeoutMs = 5_000L, what = "agent position") { it }
+                grid.sendAgentWearablesUpdate(
+                    listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
+                )
+                val _ = session.wornWearables.awaitState(timeoutMs = 5_000L, what = "initial wearables synced") {
+                    WearableType.SHAPE in it
+                }
+                session.setRlvaEnabled(true)
+
+                // Load both the #RLV folder containing the links and the target folders outside #RLV.
+                session.fetchInventoryFolder(clothingId)
+                session.fetchInventoryFolder(objectsId)
+                session.fetchInventoryFolder(lockedId)
+                val lockedItems = session.inventory.value.items[lockedId].orEmpty()
+                val shirtLink = lockedItems.first { it.id == shirtLinkId }
+                val cuffLink = lockedItems.first { it.id == cuffLinkId }
+
+                val collarId = UUID.randomUUID()
+                val lockCommands = listOf(
+                    "@attach:Outfits/Locked=n",
+                    "@attachall:Outfits=n",
+                    "@sharedwear=n",
+                )
+
+                for (lockCmd in lockCommands) {
+                    val _ = session.rlva.processCommand(collarId, "Collar", "@clear")
+                    val _ = session.rlva.processCommand(collarId, "Collar", lockCmd)
+                    val wornBefore = wornPackets.size
+                    val rezBefore = rezAttachmentPackets.size
+
+                    // 1. Bulk wear/attach of both links must be blocked by the #RLV folder lock.
+                    val bulkResult = session.wearOrAddItemsBulkAsync(listOf(shirtLink, cuffLink))
+                    assertEquals("Bulk wear should allow 0 items under $lockCmd", 0, bulkResult.succeeded)
+                    assertEquals("Bulk wear should block both links under $lockCmd", 2, bulkResult.failed)
+                    assertEquals(setOf(shirtLinkId, cuffLinkId), bulkResult.failedIds)
+                    assertTrue(
+                        "All bulk failures must be BlockedByRlva under $lockCmd: ${bulkResult.outfitFailures}",
+                        bulkResult.outfitFailures.all { it is OutfitActionResult.BlockedByRlva },
+                    )
+
+                    // 2. Direct attachInventoryItemResult on a wearable link must be blocked by the #RLV folder lock.
+                    val attachWearableResult = session.attachInventoryItemResult(shirtLink, attachmentPt = 0, add = true)
+                    assertTrue(
+                        "attachInventoryItemResult on wearable link must be BlockedByRlva under $lockCmd, got $attachWearableResult",
+                        attachWearableResult is OutfitActionResult.BlockedByRlva,
+                    )
+
+                    // 3. Direct wearItemResult on an attachment link must also preserve sourceItemId and be blocked.
+                    val wearAttachmentResult = session.wearItemResult(cuffLink, replace = false)
+                    assertTrue(
+                        "wearItemResult on attachment link must be BlockedByRlva under $lockCmd, got $wearAttachmentResult",
+                        wearAttachmentResult is OutfitActionResult.BlockedByRlva,
+                    )
+
+                    assertEquals("No AgentIsNowWearing packet may be sent under $lockCmd", wornBefore, wornPackets.size)
+                    assertEquals("No RezSingleAttachmentFromInv packet may be sent under $lockCmd", rezBefore, rezAttachmentPackets.size)
+                    assertNull("Shirt must not be worn under $lockCmd", session.wornWearables.value[WearableType.SHIRT])
+                }
+
+                // 4. Clearing the RLVa lock restores normal bulk wear, wearable-link attach, and attachment-link wear.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@clear")
+                val unlockedBulk = session.wearOrAddItemsBulkAsync(listOf(shirtLink, cuffLink))
+                assertEquals("Unlocked bulk wear should succeed for both links", 2, unlockedBulk.succeeded)
+                assertEquals(0, unlockedBulk.failed)
+                assertTrue(
+                    "Unlocked wearable link must update wornWearables",
+                    session.wornWearables.value[WearableType.SHIRT]?.any { it.itemId == shirtTargetId } == true,
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "RezSingleAttachmentFromInv for cuff target") {
+                    cuffTargetId.takeIf { it in rezAttachmentPackets }
+                }
+
+                val unlockedAttachWearable = session.attachInventoryItemResult(shirtLink, attachmentPt = 0, add = true)
+                assertTrue(
+                    "Unlocked attachInventoryItemResult on wearable link should succeed, got $unlockedAttachWearable",
+                    unlockedAttachWearable.isSuccess,
+                )
+                val unlockedWearAttachment = session.wearItemResult(cuffLink, replace = false)
+                assertTrue(
+                    "Unlocked wearItemResult on attachment link should succeed, got $unlockedWearAttachment",
+                    unlockedWearAttachment.isSuccess,
+                )
 
                 session.logout()
             } finally {
