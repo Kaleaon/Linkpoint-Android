@@ -3702,6 +3702,7 @@
     <string name="world_local_mesh_unnamed_attachment">Attachment #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">Prim #%1$s</string>
     <string name="world_local_mesh_upload_action">Upload</string>
+    <string name="world_lsl_console_title">Script &amp; LSL Console</string>
     <string name="world_lsl_preproc_button">Preprocessor</string>
     <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
     <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
@@ -5032,16 +5033,55 @@
     <string name="world_script_debug_action_mute">Mute</string>
     <string name="world_script_debug_all_tab" tools:ignore="PluralsCandidate">All (%1$d)</string>
     <string name="world_script_debug_badge_cd" tools:ignore="PluralsCandidate">%1$s script error (%2$d)</string>
+    <string name="world_script_debug_channel_dialog_apply">Apply</string>
+    <string name="world_script_debug_channel_dialog_cancel">Cancel</string>
+    <string name="world_script_debug_channel_dialog_hint">Signed 32-bit integer (e.g. 99 or -420)</string>
+    <string name="world_script_debug_channel_dialog_title">Set LSL Channel</string>
+    <string name="world_script_debug_channel_pill">Ch %1$d</string>
+    <string name="world_script_debug_channel_pill_cd">Edit LSL channel (%1$d)</string>
+    <string name="world_script_debug_chat_type_cd">Chat range: %1$s</string>
+    <string name="world_script_debug_chat_type_say">Say</string>
+    <string name="world_script_debug_chat_type_shout">Shout</string>
+    <string name="world_script_debug_chat_type_whisper">Whisper</string>
     <string name="world_script_debug_clear_on_close">Clear on close</string>
+    <string name="world_script_debug_command_input_cd">LSL channel command input</string>
+    <string name="world_script_debug_command_placeholder">Command on ch %1$d...</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
     <string name="world_script_debug_copy_line_cd">Copy error line</string>
     <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
+    <string name="world_script_debug_empty_filtered_body">No messages match the selected filter.</string>
     <string name="world_script_debug_empty_title">No script errors</string>
+    <string name="world_script_debug_filter_all">All</string>
+    <string name="world_script_debug_filter_errors">Errors</string>
+    <string name="world_script_debug_filter_objects">Objects</string>
+    <string name="world_script_debug_filter_owner_say">OwnerSay</string>
+    <string name="world_script_debug_filter_sent">Sent</string>
+    <string name="world_script_debug_history_next_cd">Next channel command</string>
+    <string name="world_script_debug_history_prev_cd">Previous channel command</string>
     <string name="world_script_debug_hud_chip">Script Debug</string>
     <string name="world_script_debug_hud_chip_cd" tools:ignore="PluralsCandidate">Script Debug (%1$d)</string>
+    <plurals name="world_script_debug_line_count">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <string name="world_script_debug_macro_delete_action">Delete macro</string>
+    <string name="world_script_debug_macro_deleted_feedback">Macro deleted</string>
+    <string name="world_script_debug_macro_dialog_title">Save LSL Macro</string>
+    <string name="world_script_debug_macro_label_hint">Label (optional)</string>
+    <string name="world_script_debug_macro_payload_hint">Command payload</string>
+    <string name="world_script_debug_macro_save">+ Save</string>
+    <string name="world_script_debug_macro_save_cd">Save LSL command macro</string>
+    <string name="world_script_debug_macro_save_confirm">Save</string>
+    <string name="world_script_debug_macro_send_action">Send macro</string>
     <string name="world_script_debug_mirror_local_chat">Mirror to local chat</string>
+    <string name="world_script_debug_mirror_object_chat">Mirror object chat to local chat</string>
     <string name="world_script_debug_out_of_scene_hint">Object is no longer in the active scene</string>
+    <string name="world_script_debug_outbound_prefix">You -&gt; /%1$d</string>
+    <string name="world_script_debug_send_cd">Send channel command</string>
+    <string name="world_script_debug_tag_error">[Error]</string>
+    <string name="world_script_debug_tag_object">[Object]</string>
+    <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
     <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
