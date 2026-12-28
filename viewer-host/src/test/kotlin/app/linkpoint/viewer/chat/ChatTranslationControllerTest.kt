@@ -29,16 +29,30 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
     var failTranslationWith: String? = null
     var failModelDownloadWith: String? = null
     var detectedLanguage: String = "es"
+    var identifyLanguageCalls = 0
     var translateCalls = 0
     var clearCacheCalls = 0
     var releaseTranslatorsCalls = 0
     val trimMemoryCalls = mutableListOf<Boolean>()
     val updateLimitsCalls = mutableListOf<Pair<Int, Int>>()
+    val recordedSourceHints = mutableListOf<String?>()
+    val recordedExcludeSlashCommands = mutableListOf<Boolean>()
     var lastAllowDownload: Boolean? = null
     var lastRequireWifi: Boolean? = null
     var onTranslate: (suspend (text: String, targetLanguage: String, allowDownload: Boolean) -> TranslationResult?)? = null
 
-    override suspend fun identifyLanguage(text: String): String? = detectedLanguage
+    override suspend fun identifyLanguage(text: String): String? {
+        identifyLanguageCalls++
+        return detectedLanguage
+    }
+
+    override suspend fun identifyLanguage(
+        text: String,
+        excludeSlashCommands: Boolean,
+    ): String? {
+        identifyLanguageCalls++
+        return detectedLanguage
+    }
 
     override suspend fun isModelDownloaded(languageCode: String): Boolean = languageCode in downloadedModels
 
@@ -48,10 +62,28 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
         sourceLanguageHint: String?,
         allowDownload: Boolean,
         requireWifi: Boolean,
+    ): TranslationResult = translate(
+        text = text,
+        targetLanguage = targetLanguage,
+        sourceLanguageHint = sourceLanguageHint,
+        allowDownload = allowDownload,
+        requireWifi = requireWifi,
+        excludeSlashCommands = true,
+    )
+
+    override suspend fun translate(
+        text: String,
+        targetLanguage: String,
+        sourceLanguageHint: String?,
+        allowDownload: Boolean,
+        requireWifi: Boolean,
+        excludeSlashCommands: Boolean,
     ): TranslationResult {
         translateCalls++
         lastAllowDownload = allowDownload
         lastRequireWifi = requireWifi
+        recordedSourceHints += sourceLanguageHint
+        recordedExcludeSlashCommands += excludeSlashCommands
         onTranslate?.invoke(text, targetLanguage, allowDownload)?.let { return it }
         failTranslationWith?.let { return TranslationResult.Error(it) }
         val src = sourceLanguageHint ?: detectedLanguage
@@ -912,5 +944,168 @@ class ChatTranslationControllerTest {
         assertEquals(10, controller.currentMaxMessageStates)
         assertEquals(listOf(2 to 64, 4 to 128), engine.updateLimitsCalls)
         assertEquals(2, controller.messageStates.value.size)
+    }
+
+    @Test
+    fun translateContentToggleOriginalAndClearStateWorkByStringKey() = runTest {
+        val engine = FakeChatTranslationEngine()
+        val controller = createController(engine, this)
+
+        controller.translateContent(
+            contentKey = "profile_about:avatar-1",
+            rawText = "Hola, soy residente en Second Life.",
+        )
+        advanceUntilIdle()
+
+        val state = controller.contentStates.value["profile_about:avatar-1"] as? MessageTranslationState.Translated
+        assertNotNull(state)
+        assertEquals("[es->en] Hola, soy residente en Second Life.", state?.translatedText)
+        assertEquals("es", state?.sourceLanguage)
+        assertFalse(state?.showingOriginal ?: true)
+        assertEquals(listOf(false), engine.recordedExcludeSlashCommands)
+
+        controller.toggleContentOriginal("profile_about:avatar-1")
+        val showingOrig = controller.contentStates.value["profile_about:avatar-1"] as? MessageTranslationState.Translated
+        assertTrue(showingOrig?.showingOriginal == true)
+
+        // Calling translateContent again while showing original flips back without calling engine.
+        val callsBefore = engine.translateCalls
+        controller.translateContent(
+            contentKey = "profile_about:avatar-1",
+            rawText = "Hola, soy residente en Second Life.",
+        )
+        advanceUntilIdle()
+        assertEquals(callsBefore, engine.translateCalls)
+        val flippedBack = controller.contentStates.value["profile_about:avatar-1"] as? MessageTranslationState.Translated
+        assertFalse(flippedBack?.showingOriginal ?: true)
+
+        controller.clearContentState("profile_about:avatar-1")
+        assertNull(controller.contentStates.value["profile_about:avatar-1"])
+    }
+
+    @Test
+    fun translateContentChunksMultiParagraphNotecardWithSingleLanguageIdAndPreservesSlurlsAndSlashPrefix() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            detectedLanguage = "es"
+        }
+        val controller = createController(engine, this)
+        val notecardBody = listOf(
+            "secondlife://Ahern/128/128/24",
+            "/ Bienvenidos al evento nocturno",
+            "Trae a tus amigos a la fiesta.",
+        ).joinToString("\n\n")
+
+        controller.translateContent(
+            contentKey = "notecard:event-1",
+            rawText = notecardBody,
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, engine.identifyLanguageCalls)
+        assertEquals(2, engine.translateCalls)
+        assertEquals(listOf("es", "es"), engine.recordedSourceHints)
+        assertEquals(listOf(false, false), engine.recordedExcludeSlashCommands)
+
+        val state = controller.contentStates.value["notecard:event-1"] as? MessageTranslationState.Translated
+        assertNotNull(state)
+        assertEquals(
+            "secondlife://Ahern/128/128/24\n\n[es->en] / Bienvenidos al evento nocturno\n\n[es->en] Trae a tus amigos a la fiesta.",
+            state?.translatedText,
+        )
+    }
+
+    @Test
+    fun translateContentMeteredPromptIncludesContentKeyAndRetriesOnConfirm() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            detectedLanguage = "ja"
+            requireModelDownload = true
+        }
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            wifiOnly = { true },
+            isMetered = { true },
+        )
+
+        controller.translateContent(
+            contentKey = "script_dialog:obj-1:10",
+            rawText = "メニューを選択してください",
+        )
+        advanceUntilIdle()
+
+        assertNull(controller.contentStates.value["script_dialog:obj-1:10"])
+        val prompt = controller.pendingDownloadPrompt.value
+        assertNotNull(prompt)
+        assertEquals("script_dialog:obj-1:10", prompt?.contentKey)
+        assertNull(prompt?.messageId)
+        assertEquals("ja", prompt?.sourceLanguage)
+        assertEquals("en", prompt?.targetLanguage)
+        assertTrue(prompt?.isMeteredConnection == true)
+        assertTrue(prompt?.wifiOnlyEnabled == true)
+
+        controller.confirmPendingModelDownload(allowMetered = true)
+        advanceUntilIdle()
+
+        assertNull(controller.pendingDownloadPrompt.value)
+        val state = controller.contentStates.value["script_dialog:obj-1:10"] as? MessageTranslationState.Translated
+        assertNotNull(state)
+        assertEquals("[ja->en] メニューを選択してください", state?.translatedText)
+    }
+
+    @Test
+    fun resetSessionStateCancelsInFlightContentJobsAndClearsContentStates() = runTest {
+        val gate = CompletableDeferred<TranslationResult>()
+        val engine = FakeChatTranslationEngine()
+        val controller = createController(engine, this)
+
+        controller.translateContent(
+            contentKey = "profile_about:resident-1",
+            rawText = "Hola mundo",
+        )
+        advanceUntilIdle()
+        assertTrue(controller.contentStates.value["profile_about:resident-1"] is MessageTranslationState.Translated)
+
+        engine.onTranslate = { text, _, _ ->
+            if (text == "Segunda biografía") gate.await() else null
+        }
+        controller.translateContent(
+            contentKey = "profile_fl_about:resident-1",
+            rawText = "Segunda biografía",
+        )
+        runCurrent()
+        assertTrue(controller.contentStates.value["profile_fl_about:resident-1"] is MessageTranslationState.Loading)
+
+        controller.resetSessionState()
+        assertTrue(controller.contentStates.value.isEmpty())
+
+        val _ = gate.complete(TranslationResult.Translated("[es->en] Segunda biografía", "es", "en"))
+        advanceUntilIdle()
+        assertTrue(
+            "Stale in-flight content job must not repopulate contentStates after resetSessionState",
+            controller.contentStates.value.isEmpty(),
+        )
+    }
+
+    @Test
+    fun translateContentSurfacesGracefulErrorWhenLanguageDetectionUnavailable() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            onTranslate = { _, _, _ ->
+                TranslationResult.Error(
+                    message = ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage,
+                    kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+                )
+            }
+        }
+        val controller = createController(engine, this)
+
+        controller.translateContent(
+            contentKey = "notecard:offline-1",
+            rawText = "Bonjour tout le monde",
+        )
+        advanceUntilIdle()
+
+        val error = controller.contentStates.value["notecard:offline-1"] as? MessageTranslationState.Error
+        assertNotNull(error)
+        assertEquals(ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE.defaultMessage, error?.message)
     }
 }

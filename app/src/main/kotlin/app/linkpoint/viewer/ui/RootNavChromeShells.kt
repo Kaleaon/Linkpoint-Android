@@ -1108,7 +1108,10 @@ internal fun RuleAndRailShell(
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
-                val allowCompressedTwoLines = fitMetrics.itemHeight >= 58.dp
+                val allowCompressedTwoLines = canWrapCompressedLabel(
+                    iconHeight = 18.dp,
+                    verticalPadding = 6.dp,
+                )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,

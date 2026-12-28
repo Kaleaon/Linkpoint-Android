@@ -12,10 +12,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.sendScriptConsoleCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.addLslChannelMacro
+import app.linkpoint.viewer.lslChannelMacros
+import app.linkpoint.viewer.removeLslChannelMacro
+import app.linkpoint.viewer.scriptDebugMirrorObjectChat
+import app.linkpoint.viewer.setScriptDebugMirrorObjectChat
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -62,8 +69,11 @@ internal fun WorldScriptDebugSheetHost(
     modifier: Modifier = Modifier,
 ) {
     val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val mirrorToLocalChat by host.scriptDebugMirrorToLocalChat.collectAsStateWithLifecycle()
+    val mirrorObjectChat by host.scriptDebugMirrorObjectChat.collectAsStateWithLifecycle()
     val clearOnClose by host.scriptDebugClearOnClose.collectAsStateWithLifecycle()
+    val macros by host.lslChannelMacros.collectAsStateWithLifecycle()
 
     LaunchedEffect(selectedObjectId, state.unreadCount) {
         if (state.unreadCount > 0) {
@@ -94,8 +104,19 @@ internal fun WorldScriptDebugSheetHost(
         },
         mirrorToLocalChat = mirrorToLocalChat,
         onToggleMirrorToLocalChat = host::setScriptDebugMirrorToLocalChat,
+        mirrorObjectChatToLocalChat = mirrorObjectChat,
+        onToggleMirrorObjectChatToLocalChat = host::setScriptDebugMirrorObjectChat,
         clearOnClose = clearOnClose,
         onToggleClearOnClose = host::setScriptDebugClearOnClose,
+        macros = macros,
+        onAddMacro = { label, channel, payload, chatType ->
+            val _ = host.addLslChannelMacro(label, channel, payload, chatType)
+        },
+        onRemoveMacro = host::removeLslChannelMacro,
+        onSendCommand = { channel, payload, chatType ->
+            host.session.sendScriptConsoleCommand(channel = channel, text = payload, chatType = chatType)
+        },
+        canSendCommands = connectionState == ConnectionState.CONNECTED,
         onClose = {
             if (clearOnClose) {
                 host.session.clearAllScriptDebug()
