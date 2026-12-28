@@ -925,8 +925,8 @@ private fun RadarAvatarCard(
                 }
             }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackStatusBadgesBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
-                    fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+                val stackStatusBadgesBelow = maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH ||
+                    (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT && fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SafeListItem(
                         leadingContent = {
@@ -1038,6 +1038,38 @@ private fun RadarAvatarCard(
                     if (!conferenceSelectMode && isSelected) {
                         var moreActionsExpanded by remember(a.id) { mutableStateOf(false) }
                         var markPickerExpanded by remember(a.id) { mutableStateOf(false) }
+                        val followAction: @Composable () -> Unit = {
+                            val followLabel =
+                                if (isFollowingThis) {
+                                    stringResource(R.string.social_people_stop)
+                                } else {
+                                    stringResource(R.string.social_people_follow)
+                                }
+                            val stoppedFollowingMessage =
+                                stringResource(R.string.social_people_stopped_following)
+                            ThemedChip(
+                                label = followLabel,
+                                icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
+                                checked = isFollowingThis,
+                                enabled = isConnected || isFollowingThis,
+                                accent = if (isFollowingThis) cs.error else cs.primary,
+                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    followLabel,
+                                    residentDisplayName,
+                                    stringResource(R.string.social_people_resident_fallback),
+                                ),
+                                onClick = {
+                                    if (isFollowingThis) {
+                                        host.session.stopAutoPilot(stoppedFollowingMessage)
+                                    } else {
+                                        val _ = runConnectedSessionAction(host.session) {
+                                            host.session.startFollowAvatar(a.id, a.name)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("radar_action_follow"),
+                            )
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1136,6 +1168,9 @@ private fun RadarAvatarCard(
                                     },
                                     modifier = Modifier.testTag("radar_action_offer"),
                                 )
+                                if (isFollowingThis) {
+                                    followAction()
+                                }
                                 val moreActionsLabel = stringResource(R.string.tab_more)
                                 ThemedChip(
                                     label = moreActionsLabel,
@@ -1197,36 +1232,9 @@ private fun RadarAvatarCard(
                                         },
                                         modifier = Modifier.testTag("radar_action_request"),
                                     )
-                                    val followLabel =
-                                        if (isFollowingThis) {
-                                            stringResource(R.string.social_people_stop)
-                                        } else {
-                                            stringResource(R.string.social_people_follow)
-                                        }
-                                    val stoppedFollowingMessage =
-                                        stringResource(R.string.social_people_stopped_following)
-                                    ThemedChip(
-                                        label = followLabel,
-                                        icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
-                                        checked = isFollowingThis,
-                                        enabled = isConnected || isFollowingThis,
-                                        accent = if (isFollowingThis) cs.error else cs.primary,
-                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                                            followLabel,
-                                            residentDisplayName,
-                                            stringResource(R.string.social_people_resident_fallback),
-                                        ),
-                                        onClick = {
-                                            if (isFollowingThis) {
-                                                host.session.stopAutoPilot(stoppedFollowingMessage)
-                                            } else {
-                                                val _ = runConnectedSessionAction(host.session) {
-                                                    host.session.startFollowAvatar(a.id, a.name)
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("radar_action_follow"),
-                                    )
+                                    if (!isFollowingThis) {
+                                        followAction()
+                                    }
                                     val lookAtLabel = stringResource(R.string.social_people_look_at)
                                     ThemedChip(
                                         label = lookAtLabel,
