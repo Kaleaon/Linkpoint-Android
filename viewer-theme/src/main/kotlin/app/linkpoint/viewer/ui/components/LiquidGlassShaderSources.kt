@@ -169,8 +169,6 @@ object LiquidGlassShaderSources {
     """
 }
 
-const val LIQUID_GLASS_MAX_CORNER_RADIUS_PX: Float = 128f
-
 /**
  * Logical four-corner radius specification for surface shaders and chrome decorations.
  * Resolves to physical left/right corners according to [LayoutDirection] without allocations.
@@ -227,9 +225,10 @@ internal fun hasAsymmetricCorners(
     topLeftRadiusPx != bottomLeftRadiusPx
 
 /**
- * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(min(w, h) * 0.5, 128)]`
- * so pill call sites (e.g. `999.dp`) stay within the `skin-contracts.v1.json` 128px uniform bound
- * and degenerate zero/negative dimensions never produce `NaN` in `sdRoundBox`.
+ * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(w, h) * 0.5]`
+ * so pill call sites (e.g. `999.dp`) and circular overlays clamp to half the shortest side,
+ * matching Compose `drawRoundRect` and `REFRACTIVE_GLASS_AGSL`, while degenerate zero,
+ * negative, or non-finite dimensions never produce `NaN` in `sdRoundBox`.
  */
 fun clampLiquidGlassCornerRadiusPx(
     radiusPx: Float,
@@ -238,7 +237,7 @@ fun clampLiquidGlassCornerRadiusPx(
 ): Float {
     val safeWidth = if (widthPx.isFinite()) widthPx.coerceAtLeast(1f) else 1f
     val safeHeight = if (heightPx.isFinite()) heightPx.coerceAtLeast(1f) else 1f
-    val maxAllowed = minOf(minOf(safeWidth, safeHeight) * 0.5f, LIQUID_GLASS_MAX_CORNER_RADIUS_PX)
+    val maxAllowed = minOf(safeWidth, safeHeight) * 0.5f
     if (radiusPx.isNaN()) return 0f
     return radiusPx.coerceIn(0f, maxAllowed)
 }

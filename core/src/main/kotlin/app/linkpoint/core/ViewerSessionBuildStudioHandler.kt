@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
@@ -315,6 +316,7 @@ fun ViewerSession.duplicateObjects(
         )
         return false
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     circuit!!.send(Messages.objectDuplicate(agentId, sessionId, ids, offset, dupFlags = dupFlags, groupId = activeGroup))
     system(if (ids.size == 1) "Duplicated object #${ids.first()}" else "Duplicated ${ids.size} object(s)")
@@ -344,6 +346,7 @@ fun ViewerSession.duplicateObjectsOnRay(
         )
         return false
     }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     circuit!!.send(
         Messages.objectDuplicateOnRay(
@@ -1669,6 +1672,7 @@ internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
     allowEveryoneCopy: Boolean,
     packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS,
     inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS,
+    inventoryFetchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     onProgress: (BulkContentPermissionsProgress) -> Unit = {},
 ): BulkContentPermissionsResult = executeBulkUpdateTaskInventoryPermissions(
     selectedLocalId = selectedLocalId,
@@ -1679,6 +1683,7 @@ internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
     allowEveryoneCopy = allowEveryoneCopy,
     packetDelayMs = packetDelayMs,
     inventoryFetchTimeoutMs = inventoryFetchTimeoutMs,
+    inventoryFetchConcurrency = inventoryFetchConcurrency,
     onProgress = onProgress,
 )
 
@@ -1707,8 +1712,9 @@ internal fun ViewerSession.queryScriptRunningImpl(objectId: UUID, itemId: UUID) 
     activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
 }
 
-internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean) {
+internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, running: Boolean): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     val expectedCircuit = circuit!!
     val reqAgentId = agentId
@@ -1727,13 +1733,16 @@ internal fun ViewerSession.setScriptRunningImpl(objectId: UUID, itemId: UUID, ru
             expectedCircuit.send(Messages.getScriptRunning(reqAgentId, reqSessionId, objectId, itemId))
         }
     }
+    return true
 }
 
-internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID) {
+internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolean {
     requireConnected()
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
     system("Reset script")
+    return true
 }
 
 /**

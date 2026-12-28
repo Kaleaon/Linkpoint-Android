@@ -51,6 +51,7 @@ import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.OutfitCategoryFolderNode
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
@@ -200,6 +201,7 @@ private fun OutfitsAndWornTab(
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || busyOutfitId != null
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var currentCategoryIdRaw by rememberSaveable { mutableStateOf<String?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
@@ -219,6 +221,12 @@ private fun OutfitsAndWornTab(
     val cofId = outfitsSnapshot.cofId
     val myOutfitsId = outfitsSnapshot.myOutfitsId
     val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
+    val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
+        resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
+    }
+    val breadcrumbTrail = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
+        outfitsSnapshot.breadcrumbTrail(currentCategoryId)
+    }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
     val updateInPlaceFallbackMsg = stringResource(R.string.outfits_update_in_place_fallback_success)
     val removeAllClothesFallbackMsg = stringResource(R.string.outfits_remove_all_clothes_fallback_success)
@@ -370,6 +378,7 @@ private fun OutfitsAndWornTab(
                 scope.launch {
                     loading = true
                     val toRefreshExpanded = expandedOutfitIds.filter { it !in loadingOutfitIds }.toSet()
+                    val categoryFolderIds = breadcrumbTrail.map { it.folder.id }.ifEmpty { listOfNotNull(currentCategoryId) }
                     failedOutfitIds = failedOutfitIds - toRefreshExpanded
                     loadingOutfitIds = loadingOutfitIds + toRefreshExpanded
                     try {
@@ -379,6 +388,7 @@ private fun OutfitsAndWornTab(
                                 myOutfitsId = myOutfitsId,
                                 loadedFolders = null,
                                 expandedOutfitIds = toRefreshExpanded,
+                                categoryFolderIds = categoryFolderIds,
                                 fallbackError = ctx.getString(R.string.settings_outfits_error_refresh_outfit_folders),
                                 context = ctx,
                                 fetchFolders = host.session::fetchInventoryFolders,
@@ -497,6 +507,9 @@ private fun OutfitsAndWornTab(
             onExpandedOutfitIdsChange = { transform -> expandedOutfitIds = transform(expandedOutfitIds) },
             onLoadingOutfitIdsChange = { transform -> loadingOutfitIds = transform(loadingOutfitIds) },
             onFailedOutfitIdsChange = { transform -> failedOutfitIds = transform(failedOutfitIds) },
+            currentCategoryId = currentCategoryId,
+            breadcrumbTrail = breadcrumbTrail,
+            onCurrentCategoryIdRawChange = { currentCategoryIdRaw = it },
             onEditTags = { editTagsTarget = it },
             onRename = { renameTarget = it },
             onDelete = { deleteTarget = it },
@@ -778,6 +791,9 @@ private fun OutfitsSavedSubView(
     onEditTags: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onRename: (app.linkpoint.core.model.InventoryFolder) -> Unit,
     onDelete: (app.linkpoint.core.model.InventoryFolder) -> Unit,
+    currentCategoryId: UUID?,
+    breadcrumbTrail: List<OutfitCategoryFolderNode>,
+    onCurrentCategoryIdRawChange: (String?) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
     showStarterOnboardingBanner: Boolean,
     onOpenStartersSubView: () -> Unit,
@@ -799,15 +815,11 @@ private fun OutfitsSavedSubView(
     var showColorMatcher by remember { mutableStateOf(false) }
     var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
-    var currentCategoryIdRaw by rememberSaveable { mutableStateOf<String?>(null) }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
     val myOutfitsId = outfitsSnapshot.myOutfitsId
     val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
     val outfitFolders = outfitsSnapshot.savedOutfitFolders
-    val currentCategoryId = remember(currentCategoryIdRaw, outfitsSnapshot.outfitCategoryFolders) {
-        resolveEffectiveOutfitCategoryId(currentCategoryIdRaw, outfitsSnapshot)
-    }
     LaunchedEffect(isConnected, currentCategoryId, outfitsSnapshot.loadedOutfitCategoryFolderIds) {
         val catId = currentCategoryId ?: return@LaunchedEffect
         if (isConnected && catId !in outfitsSnapshot.loadedOutfitCategoryFolderIds) {
@@ -816,9 +828,6 @@ private fun OutfitsSavedSubView(
             }
             if (err != null) onStatus(OutfitStatusMessage(err, isError = true))
         }
-    }
-    val breadcrumbTrail = remember(currentCategoryId, outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
-        outfitsSnapshot.breadcrumbTrail(currentCategoryId)
     }
     val topLevelCategories = remember(outfitsSnapshot.outfitCategoryFolders, myOutfitsId) {
         outfitsSnapshot.directChildCategories(null)
@@ -1053,7 +1062,7 @@ private fun OutfitsSavedSubView(
     )
     PredictiveBackContentHost(
         enabled = currentCategoryId != null,
-        onBack = { currentCategoryIdRaw = outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString() },
+        onBack = { onCurrentCategoryIdRawChange(outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()) },
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -1090,9 +1099,9 @@ private fun OutfitsSavedSubView(
                     item(key = "outfits_breadcrumb_bar", span = { GridItemSpan(maxLineSpan) }) {
                         OutfitsBreadcrumbBar(
                             breadcrumbTrail = breadcrumbTrail,
-                            onNavigateRoot = { currentCategoryIdRaw = null },
-                            onNavigateUp = { currentCategoryIdRaw = outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString() },
-                            onNavigateToCategory = { currentCategoryIdRaw = it.toString() },
+                            onNavigateRoot = { onCurrentCategoryIdRawChange(null) },
+                            onNavigateUp = { onCurrentCategoryIdRawChange(outfitsSnapshot.parentCategoryFolderId(currentCategoryId)?.toString()) },
+                            onNavigateToCategory = { onCurrentCategoryIdRawChange(it.toString()) },
                             testTagPrefix = "outfits",
                         )
                     }
@@ -1102,8 +1111,8 @@ private fun OutfitsSavedSubView(
                         OutfitsCategoryQuickChipsRow(
                             topLevelCategories = topLevelCategories,
                             activeTopLevelCategoryId = breadcrumbTrail.firstOrNull()?.folder?.id,
-                            onSelectRoot = { currentCategoryIdRaw = null },
-                            onSelectCategory = { currentCategoryIdRaw = it.toString() },
+                            onSelectRoot = { onCurrentCategoryIdRawChange(null) },
+                            onSelectCategory = { onCurrentCategoryIdRawChange(it.toString()) },
                             testTagPrefix = "outfits",
                         )
                     }
@@ -1119,7 +1128,7 @@ private fun OutfitsSavedSubView(
                     ) { catNode ->
                         OutfitCategoryFolderCard(
                             node = catNode,
-                            onOpenFolder = { currentCategoryIdRaw = catNode.folder.id.toString() },
+                            onOpenFolder = { onCurrentCategoryIdRawChange(catNode.folder.id.toString()) },
                             testTagPrefix = "outfits",
                         )
                     }

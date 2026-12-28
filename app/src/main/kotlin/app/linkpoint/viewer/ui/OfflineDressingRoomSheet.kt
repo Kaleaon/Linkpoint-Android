@@ -265,6 +265,10 @@ internal fun OfflineDressingRoomSheet(
             null to false
         } else {
             try {
+                val _ = host.prepareForOverlayRenderEngine(
+                    deviceTier = host.deviceTier,
+                    profile = host.memoryBudgetProfile,
+                )
                 val created = if (rendererFactory != null) {
                     rendererFactory(context, activeSnapshot, preFlight) { audit -> liveAudit = audit }
                 } else {

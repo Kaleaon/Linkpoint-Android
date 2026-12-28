@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -799,48 +800,48 @@ internal fun LslScriptDiagnosticsList(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     if (showingLocalLint) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.BadgeAlert,
-                    contentDescription = null,
-                    tint = cs.error,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.world_lsl_script_editor_local_lint_banner_title,
-                        lintDiagnostics.size,
-                        lintDiagnostics.size,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.error,
-                )
-            }
-            if (pendingUploadConfirm && !readOnly && isConnected && canSave) {
-                ThemedButton(
-                    onClick = onPerformSimulatorSave,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lsl_upload_anyway_button"),
+        AdaptiveContentActionRow(
+            content = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
                 ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.BadgeAlert,
+                        contentDescription = null,
+                        tint = cs.error,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = stringResource(R.string.world_lsl_script_editor_upload_anyway),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = pluralStringResource(
+                            R.plurals.world_lsl_script_editor_local_lint_banner_title,
+                            lintDiagnostics.size,
+                            lintDiagnostics.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.error,
                     )
                 }
-            }
-        }
+            },
+            actions = {
+                if (pendingUploadConfirm && !readOnly && isConnected && canSave) {
+                    ThemedButton(
+                        onClick = onPerformSimulatorSave,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("lsl_upload_anyway_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_lsl_script_editor_upload_anyway),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+        )
         lintDiagnostics.forEachIndexed { index, diag ->
             val jumpLabel = stringResource(
                 R.string.world_lsl_script_editor_jump_to_error_action,

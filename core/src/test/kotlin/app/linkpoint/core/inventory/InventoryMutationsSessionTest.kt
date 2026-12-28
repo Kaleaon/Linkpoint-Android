@@ -12,6 +12,7 @@ import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.ensureInventoryFoldersLoaded
 import app.linkpoint.core.folderFetchCapWaitTimeoutMs
 import app.linkpoint.core.inventoryHttpFetchRetryBaseDelayMs
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -316,7 +317,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun aisV3MutationsPersistOverHttpAndRefreshInventoryStateWithoutUdpPackets(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -424,7 +425,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun openSimWithoutAisV3FallsBackToRealUdpPacketsAndUpdatesState(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
@@ -481,7 +482,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun refreshingFolderRemovesStaleSubtreesAndTheirCachedContents(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 var hiddenFolders = emptySet<UUID>()
                 val http = buildTestHttp(
@@ -516,7 +517,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveOutfitUsesTheServerAssignedFolderId(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000dd")
@@ -586,7 +587,7 @@ class InventoryMutationsSessionTest {
     fun saveOutfitFallsBackToUdpWhenAisV3Returns405Or501WithoutDuplicateLinks(): Unit = runBlocking {
         for (status in listOf(405, 501)) {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                     val http = buildTestHttp(
@@ -634,7 +635,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveOutfitWithoutCurrentOutfitFolderSavesWornWearablesSafely(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ee")
@@ -741,7 +742,7 @@ class InventoryMutationsSessionTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val baseHttp = buildTestHttp(
@@ -852,7 +853,7 @@ class InventoryMutationsSessionTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val baseHttp = buildTestHttp(
@@ -974,7 +975,7 @@ class InventoryMutationsSessionTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 var chunkIndex = 0
@@ -1098,7 +1099,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun outfitFoldersAreMutableWhileSystemOutfitFoldersStayProtected(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
@@ -1149,7 +1150,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun aisV3Http405AutomaticallyFallsBackToUdpPackets(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 405, calls = calls)
@@ -1170,7 +1171,7 @@ class InventoryMutationsSessionTest {
     fun aisV3Http415FallsBackToUdpWhileHttp400PropagatesWithoutFallback(): Unit = runBlocking {
         // HTTP 415 falls back to UDP
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 415, calls = calls)
@@ -1188,7 +1189,7 @@ class InventoryMutationsSessionTest {
 
         // HTTP 400 is a resource error: propagates without falling back to UDP
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 400, calls = calls)
@@ -1212,7 +1213,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun protectedSystemFoldersAndCyclicMovesAreBlocked(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -1260,7 +1261,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun landmarkTeleportAndNotecardAssetReaderWorkEndToEnd(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -1373,7 +1374,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun copyInventoryItemRoutesDirectlyToUdpWithoutDisablingAisV3(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverUdpCopiedId = UUID.fromString("10000000-0000-4000-8000-000000000199")
@@ -1455,7 +1456,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun createInventoryFolderSucceedsWithoutThrowingWhenInventoryApiV3IsActive(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ee")
@@ -1651,7 +1652,7 @@ class InventoryMutationsSessionTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = foldersWithOutfit))
@@ -1709,7 +1710,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun customOutfitFoldersAreMutableWhileSystemFoldersRemainProtected(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
@@ -1749,7 +1750,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun cachedInventoryRepositoryFallsBackPerRequestWithoutPermanentlyDisablingAis(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 500, calls = calls)
@@ -1786,7 +1787,7 @@ class InventoryMutationsSessionTest {
     fun fetchInventoryFolderFallsBackToUdpWhenCapMissingOrHttpFails(): Unit = runBlocking {
         // 1. FetchInventoryDescendents2 capability is absent -> falls back to UDP FetchInventoryDescendents
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -1842,7 +1843,7 @@ class InventoryMutationsSessionTest {
 
         // 2. FetchInventoryDescendents2 returns HTTP 500 -> falls back to UDP FetchInventoryDescendents
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(500, ByteArray(0))
@@ -1957,7 +1958,7 @@ class InventoryMutationsSessionTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = folders))
@@ -1989,7 +1990,7 @@ class InventoryMutationsSessionTest {
     fun createInventoryLinkUsesAisV3AndFallsBackToUdpAndRejectsLinks(): Unit = runBlocking {
         // 1. AISv3 path
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000000077")
@@ -2041,7 +2042,7 @@ class InventoryMutationsSessionTest {
         // 2. UDP fallback path when AISv3 returns 405 correlates UpdateCreateInventoryItem by callbackId
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverUdpLinkId = UUID.fromString("10000000-0000-4000-8000-000000000177")
@@ -2103,7 +2104,7 @@ class InventoryMutationsSessionTest {
     fun copyAndLinkFailWithoutPhantomItemsWhenAisOmitsIdOrUdpReplyTimesOut(): Unit = runBlocking {
         // 1. AIS copy omitting a new ID refreshes target folder and throws IOException with zero phantom items
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val baseHttp = buildTestHttp(includeAis = true, calls = calls)
@@ -2151,7 +2152,7 @@ class InventoryMutationsSessionTest {
         // 2. UDP copy and link timeouts refresh target folder and throw IOException with zero phantom items
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
@@ -2191,7 +2192,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun localGridServerPersistsUdpInventoryMutationsInLocalFolderTree(): Unit = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("linkpoint-local-inv-mutations").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             app.linkpoint.core.sim.LocalGridServer(
                 storageFile = dir.resolve("residents.properties"),
@@ -2276,7 +2277,7 @@ class InventoryMutationsSessionTest {
 
         suspend fun runCase(includeAis: Boolean, aisStatusOverride: Int?): List<UUID> {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                     val baseHttp = buildTestHttp(
@@ -2376,7 +2377,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun restoreFromTrashMovesItemsToDefaultFolderAndFoldersToRootOrMyOutfits(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
@@ -2431,7 +2432,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultBatches35WornItemsInSingleAisPostAndUpdatesCof(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
@@ -2550,7 +2551,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultRollsBackEmptyFolderOnTotalFailureAndPreservesCofBaseOutfit(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
@@ -2660,7 +2661,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultAbortsWithoutCreatingFolderWhenCofFetchFails(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val calls = CopyOnWriteArrayList<RecordedHttpCall>()
             val baseHttp = buildTestHttp(
                 includeAis = true,
@@ -2754,7 +2755,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultDoesNotThrowWhenRollbackAlsoFails(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
@@ -2802,7 +2803,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultReportsPartialFailureWithoutUpdatingCofBaseOutfit(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f4")
@@ -2906,7 +2907,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultPreservesPartialUdpLinksWithoutRollingBackFolder(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f6")
@@ -3069,7 +3070,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultAppliesVersionsAndRollsBackWhenPartialExceptionHasZeroLinks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f7")
@@ -3176,7 +3177,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultAcceptsEmptyBody2xxAisResponseWithoutFalseFailure(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f5")
@@ -3393,7 +3394,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun deleteInventoryFolderResultRemovesMatchingCofBaseOutfitLink(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val activeOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f6")
@@ -4289,7 +4290,7 @@ class InventoryMutationsSessionTest {
         val folders = skeletonFolders() + InventoryFolder(outfitFolderId, myOutfitsId, "Large Outfit", -1, 1)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val baseHttp = buildTestHttp(includeAis = true, calls = calls)
@@ -4403,7 +4404,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun udpInventoryDescendentsDeduplicatesRetransmittedPacketsAndWaitsForUniqueCount(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -4496,7 +4497,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun destinationGuardrailsRejectCurrentOutfitTrashAndMissingFoldersWithoutMutatingState(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val cofSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
                 val missingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000999")
@@ -4560,7 +4561,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun fetchInventoryFolderViaUdpPersistsMetadataAndMarksCofVersionFresh(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -4620,7 +4621,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun copyInventoryItemAsyncRejectsNoCopyItemsLinksAndTrashedItemsWithoutMutatingState(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
@@ -4697,7 +4698,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun activeItemSessionEntryPointsRejectTrashedItemsWithClearErrors(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = buildTestHttp(includeAis = false, calls = CopyOnWriteArrayList())
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -4780,7 +4781,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun rawInventoryMutationsRejectCurrentOutfitSourcesAndDestinationsWithoutRepositoryCalls(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -4894,7 +4895,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun wearOutfitFolderResultRejectsCurrentOutfitAndTrashFolders(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -4955,7 +4956,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun activeItemSessionEntryPointsRejectLinksTargetingTrashedItems(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = buildTestHttp(includeAis = false, calls = CopyOnWriteArrayList())
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -5075,7 +5076,7 @@ class InventoryMutationsSessionTest {
         val tempDir = kotlin.io.path.createTempDirectory("notecard-cache-test").toFile()
         try {
             FakeSim().use { sim ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                     val http = object : Http {
@@ -5304,7 +5305,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun udpMoveAndDeleteMutationsIncrementSourceAndTargetParentFolderVersions(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
@@ -5360,7 +5361,7 @@ class InventoryMutationsSessionTest {
 
     @Test
     fun udpInventoryPacketSenderFireAndForgetMethodsThrowWhenCircuitIsNull(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val calls = CopyOnWriteArrayList<RecordedHttpCall>()
             val http = buildTestHttp(includeAis = false, calls = calls)
@@ -5409,7 +5410,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun saveCurrentOutfitResultReturnsRolledBackFalseWhenUdpRollbackHasNullCircuit(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val serverFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f9")
@@ -5468,7 +5469,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun ensurePlacesFoldersLoadedHydratesViaUdpWhenFetchInventoryDescendents2Missing(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val favoritesId = UUID.fromString("00000000-0000-4000-8000-000000000023")
                 val favoriteLandmark = InventoryItem(
@@ -5550,7 +5551,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun ensureCurrentOutfitAndRlvaSharedFolderHydrateViaUdpWhenFetchInventoryDescendents2Missing(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val rlvRootId = UUID.fromString("00000000-0000-4000-8000-000000000901")
                 val rlvOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000902")
@@ -5677,7 +5678,7 @@ class InventoryMutationsSessionTest {
     fun ensureInventoryFoldersLoadedRoutesLibraryThroughFetchLibDescendents2AndRecoversFromUdpTimeout(): Unit = runBlocking {
         // 1. Library folder routes through FetchLibDescendents2 when FetchInventoryDescendents2 is absent.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000a00")
                 val libOwnerId = UUID.fromString("ba2a564a-f0f1-4b82-9c61-b7520bfcd09f")
@@ -5755,7 +5756,7 @@ class InventoryMutationsSessionTest {
         // 2. When neither HTTP cap is present and UDP never replies, ensureInventoryFoldersLoaded
         // times out safely, returns false, and keeps the session connected.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val http = object : Http {
                     override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -5789,7 +5790,7 @@ class InventoryMutationsSessionTest {
     fun secondLifeHttpFetchRetriesTransientErrorsAndRecovers(): Unit = runBlocking {
         // 1. Transient HTTP 500 twice then HTTP 200 succeeds on the same capability URL without UDP fallback.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val attempts = java.util.concurrent.atomic.AtomicInteger(0)
             val recoveredItemId = UUID.fromString("10000000-0000-4000-8000-00000000a501")
             val recoveredAssetId = UUID.fromString("20000000-0000-4000-8000-00000000a501")
@@ -5854,7 +5855,7 @@ class InventoryMutationsSessionTest {
 
         // 2. Transient IOException then HTTP 429 then HTTP 200 succeeds without UDP fallback.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val attempts = java.util.concurrent.atomic.AtomicInteger(0)
             val recoveredItemId = UUID.fromString("10000000-0000-4000-8000-00000000a502")
             val recoveredAssetId = UUID.fromString("20000000-0000-4000-8000-00000000a502")
@@ -5924,7 +5925,7 @@ class InventoryMutationsSessionTest {
     fun secondLifeHttpFetchFailsFastWithoutUdpFallbackOnPersistent5xx4xxAndMissingCap(): Unit = runBlocking {
         // 1. Persistent HTTP 503 exhausts bounded retries, sends 0 UDP packets, throws retryable InventoryFetchException.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val attempts = java.util.concurrent.atomic.AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -5967,7 +5968,7 @@ class InventoryMutationsSessionTest {
 
         // 2. Non-retryable HTTP 403 makes only 1 HTTP attempt, sends 0 UDP packets, throws non-retryable InventoryFetchException.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val attempts = java.util.concurrent.atomic.AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -6010,7 +6011,7 @@ class InventoryMutationsSessionTest {
 
         // 3. Missing FetchInventoryDescendents2 on Second Life throws InventoryFetchException without UDP fallback.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "https://sim.test/seed") {
@@ -6055,7 +6056,7 @@ class InventoryMutationsSessionTest {
     fun openSimAndLocalGridFallBackToUdpWhenCapMissingOrHttpRetriesExhausted(): Unit = runBlocking {
         // 1. OpenSim retries transient HTTP 500 first, then falls back to UDP FetchInventoryDescendents.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val attempts = java.util.concurrent.atomic.AtomicInteger(0)
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -6115,7 +6116,7 @@ class InventoryMutationsSessionTest {
 
         // 2. LocalGrid falls back to UDP FetchInventoryDescendents when FetchInventoryDescendents2 is absent.
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
                 override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url == "https://sim.test/seed") {
@@ -6169,7 +6170,7 @@ class InventoryMutationsSessionTest {
         for (emptyItemsReply in listOf(false, true)) {
             FakeSim().use { sim ->
                 sim.suppressLinkInventoryReply = true
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = false, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -6573,7 +6574,7 @@ class InventoryMutationsSessionTest {
     fun saveCurrentOutfitResultFailsAndRollsBackOnDroppedUdpLinkMissingFromRefresh(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val calls = CopyOnWriteArrayList<RecordedHttpCall>()
             val http = buildTestHttp(includeAis = false, calls = calls)
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -6599,7 +6600,7 @@ class InventoryMutationsSessionTest {
     fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksOnUdpRejection(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val staleLinkId = UUID.fromString("41000000-0000-4000-8000-000000000001")
@@ -6711,7 +6712,7 @@ class InventoryMutationsSessionTest {
         for (includeNewLinkInRefresh in listOf(false, true)) {
             FakeSim().use { sim ->
                 sim.suppressLinkInventoryReply = true
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 try {
                     val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                     val staleLinkId = UUID.fromString("42000000-0000-4000-8000-000000000001")
@@ -6821,7 +6822,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun createInventoryLinkWithMetadataSucceedsForUnloadedTargetAndRecordsLink(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009901")
@@ -6901,7 +6902,7 @@ class InventoryMutationsSessionTest {
     fun createInventoryLinkWithMetadataRefreshesDestinationFolderWhenServerOmitsLinkId(): Unit = runBlocking {
         FakeSim().use { sim ->
             sim.suppressLinkInventoryReply = true
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009911")
@@ -6985,7 +6986,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun createInventoryLinkWithMetadataEnforcesLoadedGuardrailsAndRejectsInvalidInputs(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009921")
@@ -7134,7 +7135,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun updateInventoryItemThumbnailAsyncDelegatesToUpdateItemThumbnailAndPreservesStateWhenAisUnavailable(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val http = buildTestHttp(includeAis = true, calls = calls)
@@ -7266,7 +7267,7 @@ class InventoryMutationsSessionTest {
     @Test
     fun createAndReplaceInventoryLinksRejectLoadedLibraryTargetsWithReadOnlyNoticeAndNoNetworkCalls(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000300")
                 val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000301")

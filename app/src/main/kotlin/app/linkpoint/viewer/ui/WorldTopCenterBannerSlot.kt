@@ -336,10 +336,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     }
 
                     TopCenterBannerKind.TRY_ON_SANDBOX -> {
-                        TryOnSandboxBannerHost(
-                            host = host,
-                            maxWidth = effectiveMaxWidth,
-                        )
+                        if (!rememberRlvaInventoryLocked(host)) {
+                            TryOnSandboxBannerHost(
+                                host = host,
+                                maxWidth = effectiveMaxWidth,
+                            )
+                        }
                     }
 
                     TopCenterBannerKind.CAMERA_RESET -> {

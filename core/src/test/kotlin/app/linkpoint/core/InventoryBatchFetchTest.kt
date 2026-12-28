@@ -14,9 +14,7 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -97,7 +95,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -160,7 +158,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -216,7 +214,7 @@ class InventoryBatchFetchTest {
 
         grid.start().use {
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     http,
@@ -254,7 +252,7 @@ class InventoryBatchFetchTest {
         val dir = Files.createTempDirectory("linkpoint-local-inv-batch").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val login = LoginClient.login(
                 http,
@@ -322,7 +320,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -402,7 +400,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -555,7 +553,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -664,7 +662,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -760,7 +758,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -868,7 +866,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -970,7 +968,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1057,7 +1055,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val baseLogin = LoginClient.login(
                     baseHttp,
@@ -1301,7 +1299,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1385,7 +1383,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1506,7 +1504,7 @@ class InventoryBatchFetchTest {
         val grid = MockGrid()
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,
@@ -1599,7 +1597,7 @@ class InventoryBatchFetchTest {
         }
         grid.start().use {
             val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val login = LoginClient.login(
                     baseHttp,

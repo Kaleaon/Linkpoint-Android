@@ -1211,6 +1211,9 @@ internal fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): St
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.RlvaEditRestricted ->
+        stringResource(R.string.world_drop_err_rlva_edit)
+
     StudioPlanPreflightBlocker.AnchorUnavailable ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 

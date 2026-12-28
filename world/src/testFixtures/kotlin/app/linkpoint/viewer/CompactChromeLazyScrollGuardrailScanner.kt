@@ -28,7 +28,10 @@ object CompactChromeLazyScrollGuardrailScanner {
     }
 
     private val SHELL_CALL_RE = Regex("""\b(ThemedToolPanel|ThemedBottomSheet)\s*\(""")
-    private val LAZY_CALL_RE = Regex("""\b(LazyColumn|LazyVerticalGrid)\s*\(""")
+    private val MODAL_WINDOW_CALL_RE = Regex(
+        """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet)\s*\(""",
+    )
+    private val LAZY_CALL_RE = Regex("""\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn)\s*\(""")
     private val ADAPTIVE_DISABLED_RE = Regex("""\bcompactHeightScrollAdaptive\s*=\s*false\b""")
     private val GUARDED_LAZY_ARGS_RE = Regex(
         """\b(?:adaptiveSheetListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
@@ -37,7 +40,7 @@ object CompactChromeLazyScrollGuardrailScanner {
         """\bLocalCompactChromeUnifiedScroll\b""",
     )
     private val COMPOSABLE_FUN_RE = Regex(
-        """(?:@Composable\s+)(?:(?:private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
+        """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
     )
     private val CALL_NAME_RE = Regex("""\b([A-Z][A-Za-z0-9_]*)\s*\(""")
 
@@ -155,12 +158,78 @@ object CompactChromeLazyScrollGuardrailScanner {
     /**
      * Scans a single Kotlin UI source file for `ThemedToolPanel` or `ThemedBottomSheet` shells
      * (with default or explicit `compactHeightScrollAdaptive = true`) that wrap unguarded
-     * `LazyColumn` or `LazyVerticalGrid` calls directly or via same-file `@Composable` helpers.
+     * `LazyColumn`, `LazyVerticalGrid`, or `ResponsiveLazyColumn` calls directly or via same-file
+     * `@Composable` helpers.
      */
     fun scanUiSource(fileName: String, source: String): List<String> {
         if (fileName in EXCLUDED_INFRA_FILES) return emptyList()
         val masked = maskCommentsAndStrings(source)
-        val helperBodies = indexComposableFunctions(masked)
+        val helperBodies = indexComposableFunctions(fileName, masked)
+        return scanMaskedSource(
+            fileName = fileName,
+            masked = masked,
+            localHelpers = helperBodies,
+            crossFileHelpers = emptyMap(),
+        )
+    }
+
+    /**
+     * Scans a set of Kotlin UI source files keyed by relative path, resolving `@Composable` helper
+     * call chains across files up to depth 3.
+     */
+    fun scanUiSources(sourcesByRelativePath: Map<String, String>): List<String> {
+        val maskedByPath = LinkedHashMap<String, String>(sourcesByRelativePath.size)
+        val localHelpersByPath = LinkedHashMap<String, Map<String, HelperBody>>(sourcesByRelativePath.size)
+        val crossFileHelpers = mutableMapOf<String, MutableList<HelperBody>>()
+
+        for ((relPath, source) in sourcesByRelativePath.entries.sortedBy { it.key }) {
+            val baseName = relPath.substringAfterLast('/')
+            if (baseName in EXCLUDED_INFRA_FILES) continue
+            val masked = maskCommentsAndStrings(source)
+            maskedByPath[relPath] = masked
+            val localHelpers = indexComposableFunctions(relPath, masked)
+            localHelpersByPath[relPath] = localHelpers
+            for ((name, helper) in localHelpers) {
+                if (!helper.isPrivate) {
+                    crossFileHelpers.getOrPut(name) { mutableListOf() }.add(helper)
+                }
+            }
+        }
+
+        val violations = mutableListOf<String>()
+        for ((relPath, masked) in maskedByPath) {
+            violations += scanMaskedSource(
+                fileName = relPath,
+                masked = masked,
+                localHelpers = localHelpersByPath[relPath].orEmpty(),
+                crossFileHelpers = crossFileHelpers,
+            )
+        }
+        return violations
+    }
+
+    fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
+        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
+        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
+
+        val sourcesByRelativePath = LinkedHashMap<String, String>()
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiDir).invariantSeparatorsPath }
+            .forEach { file ->
+                val relName = file.relativeTo(uiDir).invariantSeparatorsPath
+                sourcesByRelativePath[relName] = file.readText()
+            }
+
+        return ScanReport(violations = scanUiSources(sourcesByRelativePath))
+    }
+
+    private fun scanMaskedSource(
+        fileName: String,
+        masked: String,
+        localHelpers: Map<String, HelperBody>,
+        crossFileHelpers: Map<String, List<HelperBody>>,
+    ): List<String> {
         val violations = mutableListOf<String>()
 
         for (shellMatch in SHELL_CALL_RE.findAll(masked)) {
@@ -172,38 +241,54 @@ object CompactChromeLazyScrollGuardrailScanner {
 
             val shellLine = lineNumberAt(masked, shellMatch.range.first)
 
+            val inlineBody = maskModalWindowSubtrees(body)
+
             // 1. Direct lazy children inside the shell body.
             scanBodyForUnguardedLazy(
-                fileName = fileName,
+                shellFileName = fileName,
                 shellName = shellName,
                 shellLine = shellLine,
-                body = body,
+                targetFileName = fileName,
+                body = inlineBody,
                 bodyStartOffset = bodyStart,
                 fullMaskedSource = masked,
                 viaHelper = null,
                 violations = violations,
             )
 
-            // 2. Transitive same-file @Composable helper calls (up to depth 3).
+            // 2. Transitive same-file and cross-file @Composable helper calls (up to depth 3).
             val visitedHelpers = mutableSetOf<String>()
-            var frontier = collectCalledUpperCamelNames(body)
+            var frontier = collectCalledUpperCamelNames(inlineBody)
             var depth = 0
             while (frontier.isNotEmpty() && depth < 3) {
                 val nextFrontier = mutableSetOf<String>()
                 for (callee in frontier) {
-                    if (!visitedHelpers.add(callee)) continue
-                    val helper = helperBodies[callee] ?: continue
-                    scanBodyForUnguardedLazy(
-                        fileName = fileName,
-                        shellName = shellName,
-                        shellLine = shellLine,
-                        body = helper.body,
-                        bodyStartOffset = helper.bodyStart,
-                        fullMaskedSource = masked,
-                        viaHelper = callee,
-                        violations = violations,
-                    )
-                    nextFrontier += collectCalledUpperCamelNames(helper.body)
+                    val candidates = buildList {
+                        localHelpers[callee]?.let { add(it) }
+                        crossFileHelpers[callee]?.forEach { candidate ->
+                            if (candidate.fileName != fileName) {
+                                add(candidate)
+                            }
+                        }
+                    }
+                    for (helper in candidates) {
+                        val visitKey = "${helper.fileName}#$callee"
+                        if (!visitedHelpers.add(visitKey)) continue
+                        val viaLabel = if (helper.fileName == fileName) callee else "${helper.fileName}#$callee"
+                        val inlineHelperBody = maskModalWindowSubtrees(helper.body)
+                        scanBodyForUnguardedLazy(
+                            shellFileName = fileName,
+                            shellName = shellName,
+                            shellLine = shellLine,
+                            targetFileName = helper.fileName,
+                            body = inlineHelperBody,
+                            bodyStartOffset = helper.bodyStart,
+                            fullMaskedSource = helper.maskedSource,
+                            viaHelper = viaLabel,
+                            violations = violations,
+                        )
+                        nextFrontier += collectCalledUpperCamelNames(inlineHelperBody)
+                    }
                 }
                 frontier = nextFrontier
                 depth++
@@ -213,33 +298,19 @@ object CompactChromeLazyScrollGuardrailScanner {
         return violations.distinct()
     }
 
-    fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
-        val violations = mutableListOf<String>()
-
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiDir).path }
-            .forEach { file ->
-                val relName = file.relativeTo(uiDir).path
-                violations += scanUiSource(file.name, file.readText()).map { msg ->
-                    if (relName.contains('/')) msg.replaceFirst(file.name, relName) else msg
-                }
-            }
-
-        return ScanReport(violations = violations)
-    }
-
     private data class HelperBody(
+        val fileName: String,
         val bodyStart: Int,
         val body: String,
+        val maskedSource: String,
+        val isPrivate: Boolean,
     )
 
     private fun scanBodyForUnguardedLazy(
-        fileName: String,
+        shellFileName: String,
         shellName: String,
         shellLine: Int,
+        targetFileName: String,
         body: String,
         bodyStartOffset: Int,
         fullMaskedSource: String,
@@ -254,7 +325,12 @@ object CompactChromeLazyScrollGuardrailScanner {
 
             val lazyLine = lineNumberAt(fullMaskedSource, bodyStartOffset + lazyMatch.range.first)
             val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
-            violations += "$fileName:$lazyLine nests unguarded $lazyName inside $shellName " +
+            val locationPrefix = if (targetFileName == shellFileName) {
+                "$shellFileName:$lazyLine"
+            } else {
+                "$shellFileName:$shellLine -> $targetFileName:$lazyLine"
+            }
+            violations += "$locationPrefix nests unguarded $lazyName inside $shellName " +
                 "(line $shellLine)$helperSuffix without CompactChromeAdaptiveList, " +
                 "CompactChromeAdaptiveGrid, Modifier.adaptiveSheetListHeight, or explicit heightIn/height bounds."
         }
@@ -273,10 +349,11 @@ object CompactChromeLazyScrollGuardrailScanner {
         return betweenElseAndLazy.contains("{")
     }
 
-    private fun indexComposableFunctions(masked: String): Map<String, HelperBody> {
+    private fun indexComposableFunctions(fileName: String, masked: String): Map<String, HelperBody> {
         val result = mutableMapOf<String, HelperBody>()
         for (match in COMPOSABLE_FUN_RE.findAll(masked)) {
-            val name = match.groupValues[1]
+            val visibility = match.groupValues[1]
+            val name = match.groupValues[2]
             val openParenIdx = match.range.last
             val closeParenIdx = findMatchingDelimiter(masked, openParenIdx, '(', ')')
             if (closeParenIdx < 0) continue
@@ -288,8 +365,11 @@ object CompactChromeLazyScrollGuardrailScanner {
                 val closeBraceIdx = findMatchingDelimiter(masked, i, '{', '}')
                 if (closeBraceIdx > i) {
                     result[name] = HelperBody(
+                        fileName = fileName,
                         bodyStart = i,
                         body = masked.substring(i, closeBraceIdx + 1),
+                        maskedSource = masked,
+                        isPrivate = visibility == "private",
                     )
                 }
             }
@@ -299,7 +379,13 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     private fun collectCalledUpperCamelNames(body: String): Set<String> = CALL_NAME_RE.findAll(body)
         .map { it.groupValues[1] }
-        .filter { it != "ThemedToolPanel" && it != "ThemedBottomSheet" && it != "LazyColumn" && it != "LazyVerticalGrid" }
+        .filter {
+            it != "ThemedToolPanel" &&
+                it != "ThemedBottomSheet" &&
+                it != "LazyColumn" &&
+                it != "LazyVerticalGrid" &&
+                it != "ResponsiveLazyColumn"
+        }
         .toSet()
 
     private fun extractCallArgsAndTrailingLambda(
@@ -342,6 +428,38 @@ object CompactChromeLazyScrollGuardrailScanner {
             i++
         }
         return -1
+    }
+
+    /**
+     * Masks arguments and trailing lambda bodies of modal window calls (e.g. `ThemedModalDialog`,
+     * `ThemedDialog`, `ThemedBottomSheet`) with spaces while preserving newlines, since modal
+     * windows mount in a separate window root and do not inherit an enclosing shell's vertical
+     * scroll constraints.
+     */
+    private fun maskModalWindowSubtrees(body: String): String {
+        val matches = MODAL_WINDOW_CALL_RE.findAll(body).toList()
+        if (matches.isEmpty()) return body
+        val chars = body.toCharArray()
+        for (match in matches) {
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingDelimiter(body, openParenIdx, '(', ')')
+            if (closeParenIdx < 0) continue
+            var endIdx = closeParenIdx
+            var j = closeParenIdx + 1
+            while (j < body.length && body[j].isWhitespace()) {
+                j++
+            }
+            if (j < body.length && body[j] == '{') {
+                val closeBraceIdx = findMatchingDelimiter(body, j, '{', '}')
+                if (closeBraceIdx > j) {
+                    endIdx = closeBraceIdx
+                }
+            }
+            for (k in match.range.first..endIdx) {
+                if (chars[k] != '\n') chars[k] = ' '
+            }
+        }
+        return String(chars)
     }
 
     private fun lineNumberAt(code: String, offset: Int): Int {

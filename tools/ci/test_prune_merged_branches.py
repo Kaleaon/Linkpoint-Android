@@ -2574,7 +2574,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
             )
             self.assertIn("Processed 2/2 clean post-merge branch(es) (failed=0) (1 deferred by --max-recoveries=2).", out_buf.getvalue())
 
-    def test_branch_hygiene_workflow_uses_four_hour_schedule_and_bounded_defaults(self) -> None:
+    def test_branch_hygiene_workflow_uses_twelve_hour_schedule_and_bounded_defaults(self) -> None:
         self.assertEqual(prune_merged_branches.DEFAULT_MIN_COMMITS_BEHIND, 250)
         self.assertEqual(prune_merged_branches.DEFAULT_MAX_POST_MERGE_RECOVERIES, 25)
         self.assertEqual(prune_merged_branches.DEFAULT_STALE_PRLESS_MAX_AGE_DAYS, 7)
@@ -2583,7 +2583,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertEqual(prune_merged_branches.DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS, 1000)
 
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '0 */4 * * *'", hygiene_wf)
+        self.assertIn("cron: '0 */12 * * *'", hygiene_wf)
+        self.assertNotIn("cron: '0 */4 * * *'", hygiene_wf)
         self.assertNotIn("cron: '0 3 * * *'", hygiene_wf)
         self.assertIn("MAX_POST_MERGE_RECOVERIES: '25'", hygiene_wf)
         self.assertIn('--max-recoveries "${MAX_POST_MERGE_RECOVERIES:-25}"', hygiene_wf)

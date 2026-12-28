@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -102,7 +100,7 @@ fun ThemedUndoRedoHeaderActions(
                 .testTag(redoTestTag),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Redo,
+                imageVector = LinkpointIcons.Action.Refresh,
                 contentDescription = redoContentDescription,
             )
         }

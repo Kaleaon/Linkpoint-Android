@@ -278,14 +278,13 @@ class GroupNoticeDigestCacheStoreTest {
         for ((index, victimScope) in listOf(scopeAgniA, "LegacyResident@custom").withIndex()) {
             val root = tempFolder.newFolder("reclaim_epoch_$index")
             val store = GroupNoticeDigestCacheStore(rootDir = root)
-            fun save(scope: String, epoch: GroupNoticeDigestCacheStore.WriteEpoch? = null): Boolean =
-                store.saveDigest(
-                    accountScope = scope,
-                    liveNotices = emptyList(),
-                    archivedByGroup = mapOf(groupId to listOf(summary)),
-                    groupNames = mapOf(groupId to "Group"),
-                    expectedEpoch = epoch,
-                )
+            fun save(scope: String, epoch: GroupNoticeDigestCacheStore.WriteEpoch? = null): Boolean = store.saveDigest(
+                accountScope = scope,
+                liveNotices = emptyList(),
+                archivedByGroup = mapOf(groupId to listOf(summary)),
+                groupNames = mapOf(groupId to "Group"),
+                expectedEpoch = epoch,
+            )
 
             assertTrue(save(victimScope))
             val victimDir = if (victimScope == scopeAgniA) {

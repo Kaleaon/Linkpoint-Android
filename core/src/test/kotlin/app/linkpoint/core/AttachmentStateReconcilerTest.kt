@@ -275,7 +275,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
@@ -401,7 +401,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 150L
                 try {
@@ -461,7 +461,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -611,7 +611,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 200L
                 try {
@@ -800,7 +800,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -886,7 +886,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -959,7 +959,7 @@ class AttachmentStateReconcilerTest {
 
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
@@ -1137,7 +1137,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
@@ -1289,7 +1289,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
@@ -1401,7 +1401,7 @@ class AttachmentStateReconcilerTest {
 
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -1658,7 +1658,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             val handoffGate = kotlinx.coroutines.CompletableDeferred<Unit>()
             try {
@@ -1816,7 +1816,7 @@ class AttachmentStateReconcilerTest {
 
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
@@ -2056,7 +2056,7 @@ class AttachmentStateReconcilerTest {
         }
 
         TestSim(agentId).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))

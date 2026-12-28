@@ -995,8 +995,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             s for s in steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
         ]
-        self.assertEqual(len(config_cache_restores), 1)
-        self.assertEqual(config_cache_restores[0]["with"]["scope"], "emulator-smoke-apk")
+        self.assertEqual(len(config_cache_restores), 0)
 
         gradle_steps = [
             str(s.get("run") or "")
