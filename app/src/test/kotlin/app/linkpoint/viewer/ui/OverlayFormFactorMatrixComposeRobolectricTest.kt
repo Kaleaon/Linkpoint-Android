@@ -47,7 +47,9 @@ object OverlayFormFactorMatrixSpec {
     const val CONFIG_FONT_SCALE_1_5X_TABLET_1024DP = "overlay_matrix_font_scale_1.5x_tablet_1024dp"
     const val CONFIG_FONT_SCALE_2_0X_TABLET_1024DP = "overlay_matrix_font_scale_2.0x_tablet_1024dp"
     const val CONFIG_FOLDABLE_BOOK_600DP = "overlay_matrix_foldable_book_600dp"
+    const val CONFIG_FOLDABLE_BOOK_840DP = "overlay_matrix_foldable_book_840dp"
     const val CONFIG_FOLDABLE_TABLETOP_600DP = "overlay_matrix_foldable_tabletop_600dp"
+    const val CONFIG_FOLDABLE_TABLETOP_840DP = "overlay_matrix_foldable_tabletop_840dp"
 
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
         CONFIG_PHONE_320DP,
@@ -66,7 +68,9 @@ object OverlayFormFactorMatrixSpec {
         CONFIG_FONT_SCALE_1_5X_TABLET_1024DP,
         CONFIG_FONT_SCALE_2_0X_TABLET_1024DP,
         CONFIG_FOLDABLE_BOOK_600DP,
+        CONFIG_FOLDABLE_BOOK_840DP,
         CONFIG_FOLDABLE_TABLETOP_600DP,
+        CONFIG_FOLDABLE_TABLETOP_840DP,
     )
 }
 
@@ -453,6 +457,32 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_600DP,
                 viewportWidthDp = 600f,
                 viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook840dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_840DP,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop840dp() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_840DP,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
                 postureKind = DevicePostureKind.TABLETOP,
             ),
         )

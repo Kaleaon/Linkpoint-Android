@@ -1983,6 +1983,39 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpAll23CanonicalScreensRespectVerticalHingeAndStartRail() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_840dp",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpCollapsedAll23CanonicalScreensRespectVerticalHingeAndStartRail() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_840dp_collapsed",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = false,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun foldableTabletop840dpAll23CanonicalScreensRespectHorizontalHingeAndShellChrome() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
@@ -2023,6 +2056,40 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 name = "foldable_book_600dp_polished_glass",
                 viewportWidthDp = 600f,
                 viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.POLISHED,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpOrbitalHudFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_840dp_orbital_hud",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpPolishedGlassFloatingChromeClearsVerticalHinge() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_840dp_polished_glass",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
                 postureKind = DevicePostureKind.BOOK,
                 fontScale = 1.0f,
                 useSplitHost = true,
@@ -2785,6 +2852,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_book_840dp_shell_chrome_pack",
+            viewportWidthDp = 840f,
+            viewportHeightDp = 1200f,
+            postureKind = DevicePostureKind.BOOK,
+            screenIds = listOf("chat", "world", "inventory", "more"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun foldableTabletop840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
         runAll21NavChromePacksOnFoldablePosture(
             configNamePrefix = "foldable_tabletop_840dp_shell_chrome_pack",
@@ -2803,6 +2882,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 name = "foldable_book_600dp_shell_chrome_ime_open",
                 viewportWidthDp = 600f,
                 viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableBook840dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_840dp_shell_chrome_ime_open",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
                 postureKind = DevicePostureKind.BOOK,
                 fontScale = 1.0f,
                 useSplitHost = true,
@@ -3391,6 +3487,10 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_book_600dp_font_scale_1.5x",
             "foldable_book_600dp_orbital_hud",
             "foldable_book_600dp_polished_glass",
+            "foldable_book_840dp",
+            "foldable_book_840dp_collapsed",
+            "foldable_book_840dp_orbital_hud",
+            "foldable_book_840dp_polished_glass",
             "foldable_tabletop_600dp",
             "foldable_tabletop_600dp_font_scale_1.5x",
             "foldable_tabletop_600dp_collapsed",
@@ -3431,6 +3531,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
             "foldable_book_600dp_shell_chrome_ime_open",
+            "foldable_book_840dp_shell_chrome_ime_open",
             "foldable_tabletop_600dp_shell_chrome_ime_open",
             "foldable_tabletop_840dp_shell_chrome_ime_open",
         )

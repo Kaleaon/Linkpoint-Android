@@ -325,4 +325,62 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             listDetailViolations.any { it.contains("MovableListDetailContainer") && it.contains("layoutKey") },
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedNonDefaultTwoColumnSpecBranch() {
+        val directSheetSpecSource =
+            """
+            @Composable
+            fun ContactSheetDirectSplit(sheetSpec: AdaptiveSheetSpec) {
+                if (sheetSpec.twoColumn) {
+                    Row(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.weight(1f))
+                        ControlsPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.fillMaxWidth())
+                        ControlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val flagSheetSpecSource =
+            """
+            @Composable
+            fun ContactSheetFlagSplit(sheetSpec: AdaptiveSheetSpec) {
+                val useTwoColumns = sheetSpec.twoColumn
+                if (useTwoColumns) {
+                    Row(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.weight(1f))
+                        ControlsPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.fillMaxWidth())
+                        ControlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val directViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "ContactSheetDirectSplit.kt",
+            directSheetSpecSource,
+        )
+        assertFalse(
+            "Expected direct if (sheetSpec.twoColumn) split without movable primitives to fail guardrail",
+            directViolations.isEmpty(),
+        )
+
+        val flagViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "ContactSheetFlagSplit.kt",
+            flagSheetSpecSource,
+        )
+        assertFalse(
+            "Expected val flag = sheetSpec.twoColumn split without movable primitives to fail guardrail",
+            flagViolations.isEmpty(),
+        )
+    }
 }

@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -253,7 +254,18 @@ fun OverlayMatrixHost(
                             .fillMaxSize()
                             .let { if (config.imeBottomDp > 0f) it.padding(bottom = config.imeBottomDp.dp) else it },
                     ) {
-                        content()
+                        if (config.postureKind == DevicePostureKind.BOOK ||
+                            config.postureKind == DevicePostureKind.TABLETOP
+                        ) {
+                            HingeSafeOverlayFrame(
+                                modifier = Modifier.fillMaxSize(),
+                                paneTestTag = "hinge_safe_overlay_matrix_pane",
+                            ) {
+                                content()
+                            }
+                        } else {
+                            content()
+                        }
                     }
                     if (config.imeBottomDp > 0f) {
                         Box(

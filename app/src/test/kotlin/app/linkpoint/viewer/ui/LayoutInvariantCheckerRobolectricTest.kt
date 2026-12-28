@@ -790,4 +790,266 @@ class LayoutInvariantCheckerRobolectricTest {
             },
         )
     }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun verifyPortraitStackedSplitInvariantsChecksImeVisibleHeight() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}stacked_ime_test"),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(400.dp)
+                            .testTag("non_world_split_primary_pane"),
+                    ) {
+                        Text("Primary", modifier = Modifier.testTag("stacked_ime_primary_root"))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(500.dp)
+                            .testTag("non_world_split_secondary_pane"),
+                    ) {
+                        Text("Secondary extending behind IME")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "stacked_ime_test",
+            displayName = "Stacked IME Test",
+            tier = "core",
+            composableName = "StackedImeTest",
+            primaryRootTag = "stacked_ime_primary_root",
+            splitDestination = NavDestination.CHAT,
+            content = {},
+        )
+
+        val violations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "unfolded_foldable_768dp_shell_chrome_ime_open",
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+                postureKind = DevicePostureKind.FLAT,
+                useSplitHost = true,
+                useShellChrome = false,
+                imeBottomDp = 280f,
+            ),
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING when PORTRAIT_STACKED secondary pane (bottom=900dp) exceeds IME visible height (744dp), got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor == "tag='non_world_split_secondary_pane'" &&
+                    it.detail.contains("PORTRAIT_STACKED secondary pane overflows visible height")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyNonSplitBookScreenChecksShellChromeAgainstHinge() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}non_split_book_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 260.dp, y = 16.dp)
+                        .size(width = 80.dp, height = 48.dp)
+                        .testTag("shell_winamp_titlebar"),
+                ) {
+                    Text("Titlebar crossing hinge")
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 80.dp)
+                        .size(width = 200.dp, height = 100.dp)
+                        .testTag("non_split_primary_root"),
+                ) {
+                    Text("Non-split content")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "non_split_book_test",
+            displayName = "Non-Split BOOK Test",
+            tier = "android_only",
+            composableName = "NonSplitBookTest",
+            primaryRootTag = "non_split_primary_root",
+            splitDestination = null,
+            content = {},
+        )
+
+        val violations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for shell_winamp_titlebar crossing BOOK hinge on non-split screen, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='shell_winamp_titlebar'" &&
+                    it.detail.contains("BOOK shell chrome 'shell_winamp_titlebar' intersects vertical hinge")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyCollapsedBookUsesCustomHingeBoundsPxAndKeepsCenteredFallback() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}collapsed_book_hinge_test"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 160.dp, y = 16.dp)
+                        .size(width = 80.dp, height = 48.dp)
+                        .testTag("shell_pipboy_rail_telemetry"),
+                ) {
+                    Text("Telemetry")
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 80.dp)
+                        .size(width = 120.dp, height = 100.dp)
+                        .testTag("non_world_split_primary_pane"),
+                ) {
+                    Text("Primary", modifier = Modifier.testTag("collapsed_book_primary_root"))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val entry = CatalogScreenEntry(
+            id = "collapsed_book_hinge_test",
+            displayName = "Collapsed BOOK Hinge Test",
+            tier = "core",
+            composableName = "CollapsedBookHingeTest",
+            primaryRootTag = "collapsed_book_primary_root",
+            splitDestination = NavDestination.CHAT,
+            content = {},
+        )
+        val density = composeRule.density.density
+        val customHingePx = HingeBoundsPx(
+            left = (190f * density).toInt(),
+            top = 0,
+            right = (210f * density).toInt(),
+            bottom = (900f * density).toInt(),
+        )
+
+        val customHingeViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_collapsed_custom_hinge",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = false,
+                hingeBoundsPx = customHingePx,
+            ),
+        )
+        assertTrue(
+            "Expected custom hingeBoundsPx [190..210]dp to flag shell_pipboy_rail_telemetry [160..240]dp, got: $customHingeViolations",
+            customHingeViolations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='shell_pipboy_rail_telemetry'" &&
+                    it.detail.contains("BOOK shell chrome 'shell_pipboy_rail_telemetry' intersects vertical hinge")
+            },
+        )
+
+        val centeredFallbackViolations = LayoutInvariantChecker.collectViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = FormFactorMatrixConfig(
+                name = "foldable_book_600dp_collapsed_centered_fallback",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = false,
+                hingeBoundsPx = null,
+            ),
+        )
+        assertTrue(
+            "Expected centered fallback [290..310]dp to accept shell_pipboy_rail_telemetry at [160..240]dp, got: $centeredFallbackViolations",
+            centeredFallbackViolations.none { it.nodeDescriptor == "tag='shell_pipboy_rail_telemetry'" },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun verifyNonDialogOverlayInOverlayMatrixHostChecksHinge() {
+        composeRule.setContent {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("${OverlayRegistry.HOST_ROOT_TAG_PREFIX}non_dialog_overlay_test"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 240.dp, y = 80.dp)
+                            .size(width = 160.dp, height = 120.dp)
+                            .testTag("non_dialog_overlay_card"),
+                    ) {
+                        Text("Inline overlay crossing hinge")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "non_dialog_overlay_test",
+            surfaceDisplayName = "Non-Dialog Overlay Test",
+            configName = "overlay_matrix_foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            useDialogRootIfPresent = true,
+            postureKind = DevicePostureKind.BOOK,
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when non-dialog overlay inside OverlayMatrixHost crosses BOOK hinge, got: $violations",
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor == "tag='non_dialog_overlay_card'" &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge")
+            },
+        )
+    }
 }

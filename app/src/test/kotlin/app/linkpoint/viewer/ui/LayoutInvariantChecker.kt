@@ -475,6 +475,13 @@ object LayoutInvariantChecker {
         } else {
             SplitCockpitMode.NONE
         }
+        val hostNode = hostNodes.first()
+        val pxPerDp = if (hostBounds.width.value > 0f && hostNode.size.width > 0) {
+            hostNode.size.width / hostBounds.width.value
+        } else {
+            1f
+        }
+
         if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
             val isCollapsedWorldBook = isWorldSplitHost && !config.sidePaneVisible
             val bookPrimaryPaneTag = if (isCollapsedWorldBook) entry.primaryRootTag else primaryPaneTag
@@ -487,6 +494,8 @@ object LayoutInvariantChecker {
                 useShellChrome = if (isLoginSplitHost) false else config.useShellChrome,
                 primaryPaneTag = bookPrimaryPaneTag,
                 secondaryPaneTag = secondaryPaneTag,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = config.hingeBoundsPx,
                 addViolation = ::addViolation,
             )
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
@@ -507,6 +516,23 @@ object LayoutInvariantChecker {
                 primaryPaneTag = tabletopTopPaneTag,
                 secondaryPaneTag = tabletopBottomPaneTag,
                 expectToggleBar = !isWorldSplitHost && !isLoginSplitHost,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = config.hingeBoundsPx,
+                addViolation = ::addViolation,
+            )
+        } else if (!usesSplit &&
+            (config.postureKind == DevicePostureKind.BOOK || config.postureKind == DevicePostureKind.TABLETOP)
+        ) {
+            verifyNonSplitFoldableHingeInvariants(
+                composeRule = composeRule,
+                hostNode = hostNode,
+                postureKind = config.postureKind,
+                viewportWidthDp = config.viewportWidthDp,
+                viewportHeightDp = config.viewportHeightDp,
+                imeBottomDp = config.imeBottomDp,
+                useShellChrome = config.useShellChrome,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = config.hingeBoundsPx,
                 addViolation = ::addViolation,
             )
         } else if (flatSplitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
@@ -521,6 +547,7 @@ object LayoutInvariantChecker {
             verifyPortraitStackedSplitInvariants(
                 composeRule = composeRule,
                 viewportHeightDp = config.viewportHeightDp,
+                imeBottomDp = config.imeBottomDp,
                 primaryPaneTag = primaryPaneTag,
                 secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
@@ -538,13 +565,6 @@ object LayoutInvariantChecker {
                     detail = "compact-height landscape phone unexpectedly mounted 'non_world_side_pane_toggle'",
                 )
             }
-        }
-
-        val hostNode = hostNodes.first()
-        val pxPerDp = if (hostBounds.width.value > 0f && hostNode.size.width > 0) {
-            hostNode.size.width / hostBounds.width.value
-        } else {
-            1f
         }
 
         val visibleHeightDp = (config.viewportHeightDp - config.imeBottomDp).coerceAtLeast(0f)
@@ -1606,6 +1626,7 @@ object LayoutInvariantChecker {
         "shell_metro_appbar",
         // LEFT_RAIL (Rule Rail)
         "shell_rule_rail_rail",
+        "shell_rule_rail_header_row",
         "shell_rule_rail_bar",
         // BOTTOM_EDITORIAL (Press)
         "shell_press_rail",
@@ -1620,6 +1641,7 @@ object LayoutInvariantChecker {
         "shell_compact_bar",
         // PIP_BOY (Pip-Boy)
         "shell_pipboy_rail",
+        "shell_pipboy_rail_telemetry",
         "shell_pipboy_bottom_dock",
         "shell_pipboy_bottom_subview_bar",
         "shell_pipboy_telemetry_bar",
@@ -1637,6 +1659,8 @@ object LayoutInvariantChecker {
         "shell_m3_expressive_dock",
         // WINAMP_CLASSIC (Winamp)
         "shell_winamp_rail",
+        "shell_winamp_titlebar",
+        "shell_winamp_desktop_menu_bar",
         "shell_winamp_top_bar",
         "shell_winamp_dock",
         // WIN95_CLASSIC (Win95)
@@ -1649,6 +1673,7 @@ object LayoutInvariantChecker {
         "shell_frutiger_aero_dock",
         // PSP_XMB (PSP XMB)
         "shell_psp_xmb_rail",
+        "shell_psp_xmb_pivot_strip",
         "shell_psp_xmb_crossbar",
         // MAC_AQUA (Mac Aqua)
         "shell_mac_aqua_rail",
@@ -1664,8 +1689,261 @@ object LayoutInvariantChecker {
         "shell_skeuomorph_dock",
         // CYBERPUNK (Cyberpunk)
         "shell_cyberpunk_rail",
+        "shell_cyberpunk_rail_telemetry",
         "shell_cyberpunk_bar",
     )
+
+    private fun resolveFallbackBookHingeBoundsDp(
+        viewportWidthDp: Float,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx?,
+    ): Pair<Float, Float> = if (hingeBoundsPx != null && pxPerDp > 0f) {
+        (hingeBoundsPx.left / pxPerDp) to (hingeBoundsPx.right / pxPerDp)
+    } else {
+        val expectedHingeMidDp = viewportWidthDp * 0.5f
+        (expectedHingeMidDp - 10f) to (expectedHingeMidDp + 10f)
+    }
+
+    private fun resolveFallbackTabletopHingeBoundsDp(
+        viewportHeightDp: Float,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx?,
+    ): Pair<Float, Float> = if (hingeBoundsPx != null && pxPerDp > 0f) {
+        (hingeBoundsPx.top / pxPerDp) to (hingeBoundsPx.bottom / pxPerDp)
+    } else {
+        val expectedHingeMidDp = viewportHeightDp * 0.5f
+        (expectedHingeMidDp - 10f) to (expectedHingeMidDp + 10f)
+    }
+
+    private fun verifyBookShellChromeTags(
+        composeRule: ComposeContentTestRule,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        imeBottomDp: Float,
+        visibleHeightDp: Float,
+        useShellChrome: Boolean,
+        hingeLeftDp: Float,
+        hingeRightDp: Float,
+        addViolation: (LayoutInvariantRule, String, String) -> Unit,
+    ) {
+        if (!useShellChrome) return
+        for (tag in SHELL_CHROME_HINGE_TAGS) {
+            val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+            if (nodes.isEmpty()) continue
+            val chromeBounds = composeRule
+                .onAllNodesWithTag(tag, useUnmergedTree = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+            val horizontalOverlap = minOf(chromeBounds.right.value, hingeRightDp) -
+                maxOf(chromeBounds.left.value, hingeLeftDp)
+            if (horizontalOverlap > OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    "tag='$tag'",
+                    "BOOK shell chrome '$tag' intersects vertical hinge (chrome=$chromeBounds, hinge=[$hingeLeftDp..$hingeRightDp])",
+                )
+            }
+            if (chromeBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+                chromeBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
+            ) {
+                addViolation(
+                    LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    "tag='$tag'",
+                    "BOOK shell chrome '$tag' overflows viewport (chrome=$chromeBounds, viewportWidthDp=$viewportWidthDp)",
+                )
+            }
+            if (chromeBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+                chromeBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
+            ) {
+                addViolation(
+                    LayoutInvariantRule.VERTICAL_CLIPPING,
+                    "tag='$tag'",
+                    "BOOK shell chrome '$tag' overflows visible height (chrome=$chromeBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
+                )
+            }
+        }
+    }
+
+    private fun verifyTabletopShellChromeTags(
+        composeRule: ComposeContentTestRule,
+        viewportHeightDp: Float,
+        imeBottomDp: Float,
+        visibleHeightDp: Float,
+        useShellChrome: Boolean,
+        hingeTopDp: Float,
+        hingeBottomDp: Float,
+        addViolation: (LayoutInvariantRule, String, String) -> Unit,
+    ) {
+        if (!useShellChrome) return
+        for (tag in SHELL_CHROME_HINGE_TAGS) {
+            val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+            if (nodes.isEmpty()) continue
+            val chromeBounds = composeRule
+                .onAllNodesWithTag(tag, useUnmergedTree = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+            val chromeIntersectsHinge = minOf(chromeBounds.bottom.value, hingeBottomDp) -
+                maxOf(chromeBounds.top.value, hingeTopDp) > OVERFLOW_TOLERANCE_DP
+            if (chromeIntersectsHinge) {
+                addViolation(
+                    LayoutInvariantRule.VERTICAL_CLIPPING,
+                    "tag='$tag'",
+                    "TABLETOP shell chrome '$tag' intersects horizontal hinge " +
+                        "(chrome=$chromeBounds, hinge=[$hingeTopDp..$hingeBottomDp])",
+                )
+            }
+            if (chromeBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+                chromeBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
+            ) {
+                addViolation(
+                    LayoutInvariantRule.VERTICAL_CLIPPING,
+                    "tag='$tag'",
+                    "TABLETOP shell chrome '$tag' overflows viewport (chrome=$chromeBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
+                )
+            }
+        }
+    }
+
+    private fun verifyNonSplitFoldableHingeInvariants(
+        composeRule: ComposeContentTestRule,
+        hostNode: SemanticsNode,
+        postureKind: DevicePostureKind,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        imeBottomDp: Float,
+        useShellChrome: Boolean,
+        pxPerDp: Float,
+        hingeBoundsPx: HingeBoundsPx?,
+        addViolation: (LayoutInvariantRule, String, String) -> Unit,
+    ) {
+        val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
+        val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
+        val (hingeStartDp, hingeEndDp) = if (hingeNodes.isNotEmpty()) {
+            val hingeBounds = composeRule
+                .onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+            when (postureKind) {
+                DevicePostureKind.BOOK -> {
+                    if (hingeBounds.width.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
+                        addViolation(
+                            LayoutInvariantRule.STRUCTURAL,
+                            "tag='posture_hinge_spacer'",
+                            "BOOK hinge spacer narrower than minimum crease gap ($hingeBounds)",
+                        )
+                    }
+                    hingeBounds.left.value to hingeBounds.right.value
+                }
+
+                DevicePostureKind.TABLETOP -> {
+                    if (hingeBounds.height.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
+                        addViolation(
+                            LayoutInvariantRule.STRUCTURAL,
+                            "tag='posture_hinge_spacer'",
+                            "TABLETOP hinge spacer shorter than minimum crease gap ($hingeBounds)",
+                        )
+                    }
+                    hingeBounds.top.value to hingeBounds.bottom.value
+                }
+
+                DevicePostureKind.FLAT -> return
+            }
+        } else {
+            when (postureKind) {
+                DevicePostureKind.BOOK -> resolveFallbackBookHingeBoundsDp(
+                    viewportWidthDp = viewportWidthDp,
+                    pxPerDp = pxPerDp,
+                    hingeBoundsPx = hingeBoundsPx,
+                )
+
+                DevicePostureKind.TABLETOP -> resolveFallbackTabletopHingeBoundsDp(
+                    viewportHeightDp = viewportHeightDp,
+                    pxPerDp = pxPerDp,
+                    hingeBoundsPx = hingeBoundsPx,
+                )
+
+                DevicePostureKind.FLAT -> return
+            }
+        }
+
+        when (postureKind) {
+            DevicePostureKind.BOOK -> verifyBookShellChromeTags(
+                composeRule = composeRule,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                imeBottomDp = imeBottomDp,
+                visibleHeightDp = visibleHeightDp,
+                useShellChrome = useShellChrome,
+                hingeLeftDp = hingeStartDp,
+                hingeRightDp = hingeEndDp,
+                addViolation = addViolation,
+            )
+
+            DevicePostureKind.TABLETOP -> verifyTabletopShellChromeTags(
+                composeRule = composeRule,
+                viewportHeightDp = viewportHeightDp,
+                imeBottomDp = imeBottomDp,
+                visibleHeightDp = visibleHeightDp,
+                useShellChrome = useShellChrome,
+                hingeTopDp = hingeStartDp,
+                hingeBottomDp = hingeEndDp,
+                addViolation = addViolation,
+            )
+
+            DevicePostureKind.FLAT -> return
+        }
+
+        val hingeSafePanes = mutableListOf<SemanticsNode>()
+        fun collectHingeSafePanes(node: SemanticsNode) {
+            val tag = node.config.getOrNull(SemanticsProperties.TestTag)
+            if (tag != null && ((tag.startsWith("hinge_safe_") && tag.endsWith("_pane")) || tag.endsWith("_hinge_pane"))) {
+                hingeSafePanes += node
+                return
+            }
+            for (child in node.children) {
+                collectHingeSafePanes(child)
+            }
+        }
+        collectHingeSafePanes(hostNode)
+        for ((idx, pane) in hingeSafePanes.withIndex()) {
+            val bounds = pane.boundsInRoot
+            val leftDp = bounds.left / pxPerDp
+            val rightDp = bounds.right / pxPerDp
+            val topDp = bounds.top / pxPerDp
+            val bottomDp = bounds.bottom / pxPerDp
+            if (rightDp - leftDp <= 0f || bottomDp - topDp <= 0f) continue
+            val descriptor = describeSemanticsNode(pane, siblingIndex = idx)
+            when (postureKind) {
+                DevicePostureKind.BOOK -> {
+                    val overlap = minOf(rightDp, hingeEndDp) - maxOf(leftDp, hingeStartDp)
+                    if (overlap > OVERFLOW_TOLERANCE_DP) {
+                        addViolation(
+                            LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                            descriptor,
+                            "BOOK non-split pane intersects vertical hinge " +
+                                "(bounds=[${formatDp(leftDp)}..${formatDp(rightDp)}]dp, " +
+                                "hinge=[${formatDp(hingeStartDp)}..${formatDp(hingeEndDp)}]dp)",
+                        )
+                    }
+                }
+
+                DevicePostureKind.TABLETOP -> {
+                    val overlap = minOf(bottomDp, hingeEndDp) - maxOf(topDp, hingeStartDp)
+                    if (overlap > OVERFLOW_TOLERANCE_DP) {
+                        addViolation(
+                            LayoutInvariantRule.VERTICAL_CLIPPING,
+                            descriptor,
+                            "TABLETOP non-split pane intersects horizontal hinge " +
+                                "(bounds=[${formatDp(topDp)}..${formatDp(bottomDp)}]dp, " +
+                                "hinge=[${formatDp(hingeStartDp)}..${formatDp(hingeEndDp)}]dp)",
+                        )
+                    }
+                }
+
+                DevicePostureKind.FLAT -> Unit
+            }
+        }
+    }
 
     private fun verifyBookHingeInvariants(
         composeRule: ComposeContentTestRule,
@@ -1676,6 +1954,8 @@ object LayoutInvariantChecker {
         useShellChrome: Boolean,
         primaryPaneTag: String,
         secondaryPaneTag: String,
+        pxPerDp: Float = 1f,
+        hingeBoundsPx: HingeBoundsPx? = null,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
         val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
@@ -1721,43 +2001,17 @@ object LayoutInvariantChecker {
         val secondaryNodes = composeRule.onAllNodesWithTag(secondaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
 
         fun verifyBookShellChrome(hingeLeftDp: Float, hingeRightDp: Float) {
-            if (!useShellChrome) return
-            for (tag in SHELL_CHROME_HINGE_TAGS) {
-                val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
-                if (nodes.isEmpty()) continue
-                val chromeBounds = composeRule
-                    .onAllNodesWithTag(tag, useUnmergedTree = true)
-                    .onFirst()
-                    .getUnclippedBoundsInRoot()
-                val horizontalOverlap = minOf(chromeBounds.right.value, hingeRightDp) -
-                    maxOf(chromeBounds.left.value, hingeLeftDp)
-                val chromeIntersectsHinge = horizontalOverlap > OVERFLOW_TOLERANCE_DP
-                if (chromeIntersectsHinge) {
-                    addViolation(
-                        LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                        "tag='$tag'",
-                        "BOOK shell chrome '$tag' intersects vertical hinge (chrome=$chromeBounds, hinge=[$hingeLeftDp..$hingeRightDp])",
-                    )
-                }
-                if (chromeBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
-                    chromeBounds.right.value > viewportWidthDp + OVERFLOW_TOLERANCE_DP
-                ) {
-                    addViolation(
-                        LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                        "tag='$tag'",
-                        "BOOK shell chrome '$tag' overflows viewport (chrome=$chromeBounds, viewportWidthDp=$viewportWidthDp)",
-                    )
-                }
-                if (chromeBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
-                    chromeBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
-                ) {
-                    addViolation(
-                        LayoutInvariantRule.VERTICAL_CLIPPING,
-                        "tag='$tag'",
-                        "BOOK shell chrome '$tag' overflows visible height (chrome=$chromeBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
-                    )
-                }
-            }
+            verifyBookShellChromeTags(
+                composeRule = composeRule,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                imeBottomDp = imeBottomDp,
+                visibleHeightDp = visibleHeightDp,
+                useShellChrome = useShellChrome,
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                addViolation = addViolation,
+            )
         }
 
         if (!sidePaneVisible) {
@@ -1793,10 +2047,14 @@ object LayoutInvariantChecker {
                     hingeRightDp = hingeBounds.right.value,
                 )
             } else {
-                val expectedHingeMidDp = viewportWidthDp * 0.5f
+                val (hingeLeftDp, hingeRightDp) = resolveFallbackBookHingeBoundsDp(
+                    viewportWidthDp = viewportWidthDp,
+                    pxPerDp = pxPerDp,
+                    hingeBoundsPx = hingeBoundsPx,
+                )
                 verifyBookShellChrome(
-                    hingeLeftDp = expectedHingeMidDp - 10f,
-                    hingeRightDp = expectedHingeMidDp + 10f,
+                    hingeLeftDp = hingeLeftDp,
+                    hingeRightDp = hingeRightDp,
                 )
             }
             return
@@ -1989,21 +2247,6 @@ object LayoutInvariantChecker {
             return hingeSafePanes
         }
 
-        // Bare inline sheet-body entries hosted directly inside OverlayMatrixHost (without a
-        // Dialog, Popup, or HingeSafeModalFrame/HingeSafeOverlayFrame) rely on their production
-        // coordinator host (e.g. WorldOverlaySheetHost's ThemedBottomSheet) for foldable pane
-        // framing, so do not flag the unwrapped test host root as a hinge violation.
-        val isDialogOrPopupRoot = rootNode.config.contains(SemanticsProperties.IsDialog) ||
-            rootNode.config.contains(SemanticsProperties.IsPopup)
-        fun containsOverlayMatrixHostRoot(node: SemanticsNode): Boolean {
-            val tag = node.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
-            if (tag.startsWith(OverlayRegistry.HOST_ROOT_TAG_PREFIX)) return true
-            return node.children.any { containsOverlayMatrixHostRoot(it) }
-        }
-        if (!isDialogOrPopupRoot && containsOverlayMatrixHostRoot(rootNode)) {
-            return emptyList()
-        }
-
         fun isFullViewportNode(node: SemanticsNode): Boolean {
             val widthDp = node.size.width / pxPerDp
             val heightDp = node.size.height / pxPerDp
@@ -2053,6 +2296,8 @@ object LayoutInvariantChecker {
         primaryPaneTag: String,
         secondaryPaneTag: String,
         expectToggleBar: Boolean,
+        pxPerDp: Float = 1f,
+        hingeBoundsPx: HingeBoundsPx? = null,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
         val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
@@ -2118,34 +2363,16 @@ object LayoutInvariantChecker {
             .fetchSemanticsNodes()
 
         fun verifyTabletopShellChrome(hingeTopDp: Float, hingeBottomDp: Float) {
-            if (!useShellChrome) return
-            for (tag in SHELL_CHROME_HINGE_TAGS) {
-                val nodes = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
-                if (nodes.isEmpty()) continue
-                val chromeBounds = composeRule
-                    .onAllNodesWithTag(tag, useUnmergedTree = true)
-                    .onFirst()
-                    .getUnclippedBoundsInRoot()
-                val chromeIntersectsHinge = minOf(chromeBounds.bottom.value, hingeBottomDp) -
-                    maxOf(chromeBounds.top.value, hingeTopDp) > OVERFLOW_TOLERANCE_DP
-                if (chromeIntersectsHinge) {
-                    addViolation(
-                        LayoutInvariantRule.VERTICAL_CLIPPING,
-                        "tag='$tag'",
-                        "TABLETOP shell chrome '$tag' intersects horizontal hinge " +
-                            "(chrome=$chromeBounds, hinge=[$hingeTopDp..$hingeBottomDp])",
-                    )
-                }
-                if (chromeBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
-                    chromeBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
-                ) {
-                    addViolation(
-                        LayoutInvariantRule.VERTICAL_CLIPPING,
-                        "tag='$tag'",
-                        "TABLETOP shell chrome '$tag' overflows viewport (chrome=$chromeBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
-                    )
-                }
-            }
+            verifyTabletopShellChromeTags(
+                composeRule = composeRule,
+                viewportHeightDp = viewportHeightDp,
+                imeBottomDp = imeBottomDp,
+                visibleHeightDp = visibleHeightDp,
+                useShellChrome = useShellChrome,
+                hingeTopDp = hingeTopDp,
+                hingeBottomDp = hingeBottomDp,
+                addViolation = addViolation,
+            )
         }
 
         if (!sidePaneVisible) {
@@ -2170,10 +2397,14 @@ object LayoutInvariantChecker {
                     "collapsed TABLETOP primary pane overlaps toggle bar (primary=$primaryBounds, toggle=$toggleBounds)",
                 )
             }
-            val expectedHingeMidDp = viewportHeightDp * 0.5f
+            val (hingeTopDp, hingeBottomDp) = resolveFallbackTabletopHingeBoundsDp(
+                viewportHeightDp = viewportHeightDp,
+                pxPerDp = pxPerDp,
+                hingeBoundsPx = hingeBoundsPx,
+            )
             verifyTabletopShellChrome(
-                hingeTopDp = expectedHingeMidDp - 10f,
-                hingeBottomDp = expectedHingeMidDp + 10f,
+                hingeTopDp = hingeTopDp,
+                hingeBottomDp = hingeBottomDp,
             )
             return
         }
@@ -2334,10 +2565,12 @@ object LayoutInvariantChecker {
     private fun verifyPortraitStackedSplitInvariants(
         composeRule: ComposeContentTestRule,
         viewportHeightDp: Float,
+        imeBottomDp: Float = 0f,
         primaryPaneTag: String,
         secondaryPaneTag: String,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
+        val visibleHeightDp = (viewportHeightDp - imeBottomDp).coerceAtLeast(0f)
         val primaryNodes = composeRule.onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
         if (primaryNodes.isEmpty()) {
             addViolation(
@@ -2380,21 +2613,21 @@ object LayoutInvariantChecker {
             )
         }
         if (primaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
-            primaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP
+            primaryBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
         ) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
                 "tag='$primaryPaneTag'",
-                "PORTRAIT_STACKED primary pane overflows viewport (primary=$primaryBounds, viewportHeightDp=$viewportHeightDp)",
+                "PORTRAIT_STACKED primary pane overflows visible height (primary=$primaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
             )
         }
         if (secondaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
-            secondaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP
+            secondaryBounds.bottom.value > visibleHeightDp + OVERFLOW_TOLERANCE_DP
         ) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
                 "tag='$secondaryPaneTag'",
-                "PORTRAIT_STACKED secondary pane overflows viewport (secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)",
+                "PORTRAIT_STACKED secondary pane overflows visible height (secondary=$secondaryBounds, visibleHeightDp=$visibleHeightDp, viewportHeightDp=$viewportHeightDp, imeBottomDp=$imeBottomDp)",
             )
         }
     }
