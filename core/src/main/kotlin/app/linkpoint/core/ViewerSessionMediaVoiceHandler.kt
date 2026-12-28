@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.MediaNavigateResult
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.RegionEnvironment
