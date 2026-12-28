@@ -2252,6 +2252,7 @@
         <item quantity="other">%1$d of %2$d visible · %3$s</item>
     </plurals>
     <string name="settings_nav_layout_panel_title">Navigation Layout</string>
+    <string name="settings_nav_layout_pivot_preview_title">Pivot Preview</string>
     <string name="settings_nav_layout_preset_builder">Builder</string>
     <string name="settings_nav_layout_preset_custom">Custom</string>
     <string name="settings_nav_layout_preset_default">Default</string>
@@ -2265,12 +2266,16 @@
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
+    <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
+    <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
+    <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
+    <string name="settings_nav_layout_wide_rail_preview_title">Wide Rail Preview</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
     <string name="settings_notifications_allow_button">Allow Notifications</string>
