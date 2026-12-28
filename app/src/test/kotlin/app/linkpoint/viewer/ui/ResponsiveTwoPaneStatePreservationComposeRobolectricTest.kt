@@ -163,6 +163,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertTextContains("Linkpoint")
+        val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_secondary_box").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("movable_secondary_count", useUnmergedTree = true).assertTextEquals("clicks:2")
@@ -171,6 +172,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.runOnUiThread { useTwoPane = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("movable_primary_input").assertTextContains("Linkpoint")
+        val _ = composeRule.onNodeWithTag("movable_primary_input").assertIsFocused()
         val _ = composeRule.onNodeWithTag("movable_secondary_count", useUnmergedTree = true).assertTextEquals("clicks:2")
 
         assertEquals("Primary slot must never dispose across mode transitions", 0, primaryDisposals)
@@ -252,7 +254,8 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         assertEquals(0, primaryDisposals)
         assertSame(primaryTokens.first(), primaryTokens.last())
         assertTrue("Expected detail slot to compose across inline and sheet transitions", detailTokens.isNotEmpty())
-        assertTrue(detailDisposals >= 0)
+        assertEquals("Detail slot must never dispose across inline and sheet transitions", 0, detailDisposals)
+        assertSame(detailTokens.first(), detailTokens.last())
     }
 
     @Test
