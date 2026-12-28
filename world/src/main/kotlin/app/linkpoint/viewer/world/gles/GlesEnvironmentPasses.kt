@@ -591,6 +591,7 @@ class GlesEnvironmentPasses(
         skyIbl: GlesSkyIblManager? = null,
         iblAmbiance: Float = 1f,
         waterClipZ: Float = GlesUniformBuffers.NO_WATER_CLIP_Z,
+        suppressUnderwaterCamFog: Boolean = false,
     ) = drawTerrainImpl(
         program = program,
         viewProj = viewProj,
@@ -610,6 +611,7 @@ class GlesEnvironmentPasses(
         skyIbl = skyIbl,
         iblAmbiance = iblAmbiance,
         waterClipZ = waterClipZ,
+        suppressUnderwaterCamFog = suppressUnderwaterCamFog,
     )
 
     fun renderSunShadowMap(
@@ -762,6 +764,7 @@ class GlesEnvironmentPasses(
         planarReflectionMaxLod: Float = 0f,
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
+        underwaterCameraZ: Float = cameraPos[2],
     ) = drawWaterImpl(
         program = program,
         viewProj = viewProj,
@@ -784,6 +787,7 @@ class GlesEnvironmentPasses(
         planarReflectionMaxLod = planarReflectionMaxLod,
         regionDisplacers = regionDisplacers,
         counters = counters,
+        underwaterCameraZ = underwaterCameraZ,
     )
 
     fun drawParticlesAndBeacon(

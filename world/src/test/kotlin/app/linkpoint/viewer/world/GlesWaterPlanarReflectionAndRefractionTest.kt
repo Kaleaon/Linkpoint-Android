@@ -1442,4 +1442,137 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(waterEs2.fragmentSource.contains("uPlanarReflectionParams"))
         assertFalse(waterEs2.fragmentSource.contains("shoreFoam"))
     }
+
+    @Test
+    fun waterReflectionSuppressesUnderwaterCameraFogAndPacksFrameUniformSlot43() {
+        val waterHeight = 20f
+
+        // Above-water viewer + mirrored reflection camera below water -> suppress underwater fog.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 25f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Exact waterline passCameraZ with above-water viewer -> suppress underwater fog.
+        assertTrue(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 20.1f,
+                passCameraZ = 20f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Main pass above water -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 25f,
+                passCameraZ = 25f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Truly submerged viewer -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 18f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // Viewer at waterline -> do not suppress.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = 20f,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+        // NaN inputs fail closed to false.
+        assertFalse(
+            GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(
+                viewerCameraZ = Float.NaN,
+                passCameraZ = 15f,
+                waterHeight = waterHeight,
+            ),
+        )
+
+        // FrameUniforms UBO packs suppressUnderwaterCamFog into slot 43 (uLightColorPad.w).
+        val packed = FloatArray(GlesShaderCatalog.FRAME_UBO_FLOATS)
+        val ident = FloatArray(16)
+        val v3 = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val lights = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
+
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 15f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+        )
+        assertEquals(0f, packed[43], 1e-6f)
+
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 15f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+            waterClipZ = 19.97f,
+            suppressUnderwaterCamFog = true,
+        )
+        assertEquals(1f, packed[43], 1e-6f)
+
+        // Restoring main pass resets slot 43 back to 0f.
+        GlesUniformBuffers.packFrameArray(
+            out = packed,
+            viewProj = ident,
+            fogColor = v3,
+            waterHeight = waterHeight,
+            fogDensity = 0.01f,
+            fogHeightFalloff = 0.01f,
+            bloomStrength = 0.2f,
+            toneMapEnabled = 1f,
+            fogInscatter = v3,
+            waterFogColor = v3,
+            waterFogDensity = 1f,
+            waterFogKS = 1f,
+            camPos = floatArrayOf(128f, 128f, 25f),
+            lightCount = 0,
+            lightDir = v3,
+            lightColor = v3,
+            ambientColor = v3,
+            lightPosRange = lights,
+            lightColorInt = lights,
+            suppressUnderwaterCamFog = false,
+        )
+        assertEquals(0f, packed[43], 1e-6f)
+    }
 }

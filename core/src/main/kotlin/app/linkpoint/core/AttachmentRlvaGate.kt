@@ -7,6 +7,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import java.util.UUID
 
 /**
@@ -44,20 +45,20 @@ internal class AttachmentRlvaGate(
      * is permitted by RLVa (`@addattach`, `@attach:<point>`, `@defaultwear`, `@remattach`,
      * `@detach:<point>`, and per-object `@detach=n` self-locks on displaced attachments).
      *
-     * When [ignoreGlobalAddAttach] is `true`, global manual `@addattach=n` and `@defaultwear=n`
-     * locks are bypassed while per-point `@addattach:<point>=n` and `@attach:<point>=n` locks
-     * remain enforced.
+     * When [origin] is [RlvaMutationOrigin.SCRIPT], manual-only global locks (`@addattach=n`,
+     * `@defaultwear=n`, `@remattach=n`, `@unsharedunwear=n`, and `@sharedunwear`) are bypassed
+     * while per-point, per-object `@detach=n`, and explicit `#RLV` folder locks remain enforced.
      */
     fun canAttach(
         attachmentPt: Int,
         add: Boolean,
         excludeItemIds: Set<UUID> = emptySet(),
-        ignoreGlobalRemAttach: Boolean = false,
-        ignoreGlobalAddAttach: Boolean = false,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
         val basePt = attachmentPt and ATTACHMENT_POINT_MASK
-        if (basePt == 0 && !ignoreGlobalAddAttach && !rlva.canDefaultWear()) {
+        if (basePt == 0 && enforceManualGlobalLocks && !rlva.canDefaultWear()) {
             return Decision.Blocked(
                 reason = "Attaching to default point is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaAttachDefaultPointRestricted,
@@ -69,7 +70,7 @@ internal class AttachmentRlvaGate(
         } else {
             emptyList()
         }
-        if (!ignoreGlobalAddAttach && !rlva.canAddAttach()) {
+        if (enforceManualGlobalLocks && !rlva.canAddAttach()) {
             return Decision.Blocked(
                 reason = "Attaching objects is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaAttachObjectsRestricted,
@@ -83,7 +84,7 @@ internal class AttachmentRlvaGate(
             )
         }
         if (!add) {
-            if (!ignoreGlobalRemAttach && !rlva.canRemoveAttach()) {
+            if (enforceManualGlobalLocks && !rlva.canRemoveAttach()) {
                 return Decision.Blocked(
                     reason = "Replacing attachments is restricted by RLVa",
                     typedReason = SessionNoticeReason.RlvaReplaceAttachmentsRestricted,
@@ -109,9 +110,9 @@ internal class AttachmentRlvaGate(
                             typedReason = SessionNoticeReason.RlvaReplaceLockedAttachmentOnPointRestricted(label),
                         )
                     }
-                    val sharedDetach = canDetachSharedFolderItem(objectIds)
+                    val sharedDetach = canDetachSharedFolderItem(objectIds, origin = origin)
                     if (!sharedDetach.isAllowed) return sharedDetach
-                    if (!ignoreGlobalRemAttach) {
+                    if (enforceManualGlobalLocks) {
                         val unsharedDetach = canDetachUnsharedItem(objectIds)
                         if (!unsharedDetach.isAllowed) return unsharedDetach
                     }
@@ -130,9 +131,9 @@ internal class AttachmentRlvaGate(
                                 typedReason = SessionNoticeReason.RlvaReplaceLockedAttachmentOnPointRestricted(label),
                             )
                         }
-                        val sharedDetach = canDetachSharedFolderItem(rootIds)
+                        val sharedDetach = canDetachSharedFolderItem(rootIds, origin = origin)
                         if (!sharedDetach.isAllowed) return sharedDetach
-                        if (!ignoreGlobalRemAttach) {
+                        if (enforceManualGlobalLocks) {
                             val unsharedDetach = canDetachUnsharedItem(rootIds)
                             if (!unsharedDetach.isAllowed) return unsharedDetach
                         }
@@ -141,7 +142,7 @@ internal class AttachmentRlvaGate(
             } else {
                 // Default-point (0) replace: target point cannot be resolved locally.
                 // Block if any worn attachment holds a self-lock or point lock that could be displaced.
-                if (hasUnresolvableReplaceLock(expandedExclude, checkUnshared = !ignoreGlobalRemAttach)) {
+                if (hasUnresolvableReplaceLock(expandedExclude, origin = origin)) {
                     return Decision.Blocked(
                         reason = "Replacing at default point is restricted by RLVa",
                         typedReason = SessionNoticeReason.RlvaReplaceDefaultPointRestricted,
@@ -174,18 +175,20 @@ internal class AttachmentRlvaGate(
         attachmentPt: Int = 0,
         add: Boolean,
         excludeItemIds: Set<UUID> = emptySet(),
-        ignoreGlobalRemAttach: Boolean = false,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val seedIds = listOf(targetId, itemId)
         val itemAliases = collectObjectIdsForItems(seedIds, includeNameFallback = false)
-        val sharedAttachDecision = canAttachSharedFolderItem(itemAliases)
+        val sharedAttachDecision = canAttachSharedFolderItem(itemAliases, origin = origin)
         if (!sharedAttachDecision.isAllowed) {
             return sharedAttachDecision
         }
-        val unsharedAttachDecision = canAttachUnsharedItem(itemAliases, isWearable = false)
-        if (!unsharedAttachDecision.isAllowed) {
-            return unsharedAttachDecision
+        if (origin == RlvaMutationOrigin.USER) {
+            val unsharedAttachDecision = canAttachUnsharedItem(itemAliases, isWearable = false)
+            if (!unsharedAttachDecision.isAllowed) {
+                return unsharedAttachDecision
+            }
         }
         val effectiveExclude = if (excludeItemIds.isEmpty()) itemAliases else itemAliases + excludeItemIds
         val currentPt = resolveKnownPointIdForItems(seedIds, itemAliases)
@@ -210,7 +213,7 @@ internal class AttachmentRlvaGate(
                 itemId = itemId,
                 targetId = targetId,
                 rawPointName = currentPt?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty(),
-                ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+                origin = origin,
             )
             if (!detachDecision.isAllowed) {
                 return detachDecision
@@ -220,7 +223,7 @@ internal class AttachmentRlvaGate(
             attachmentPt = resolvedPt,
             add = add,
             excludeItemIds = effectiveExclude,
-            ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+            origin = origin,
         )
     }
 
@@ -241,15 +244,17 @@ internal class AttachmentRlvaGate(
         worldObj: SimObject? = null,
         attachmentPt: Int = 0,
         add: Boolean,
-        ignoreGlobalRemAttach: Boolean = false,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val obj = worldObj ?: scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val objectIds = collectObjectIdsForSceneObject(obj, root)
-        val unsharedAttachDecision = canAttachUnsharedItem(objectIds, isWearable = false)
-        if (!unsharedAttachDecision.isAllowed) {
-            return unsharedAttachDecision
+        if (origin == RlvaMutationOrigin.USER) {
+            val unsharedAttachDecision = canAttachUnsharedItem(objectIds, isWearable = false)
+            if (!unsharedAttachDecision.isAllowed) {
+                return unsharedAttachDecision
+            }
         }
         val selfId = selfIdProvider()
         val currentPt =
@@ -274,7 +279,7 @@ internal class AttachmentRlvaGate(
             val detachDecision = canDetachSceneObject(
                 localId = root?.localId ?: localId,
                 rawPointName = currentPt?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty(),
-                ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+                origin = origin,
                 worldObj = root ?: obj,
             )
             if (!detachDecision.isAllowed) {
@@ -285,23 +290,25 @@ internal class AttachmentRlvaGate(
             attachmentPt = resolvedPt,
             add = add,
             excludeItemIds = objectIds,
-            ignoreGlobalRemAttach = ignoreGlobalRemAttach,
+            origin = origin,
         )
     }
 
     /**
      * Evaluate whether detaching an attachment identified by inventory [itemId] / [targetId] is
-     * permitted by global `@remattach=n` (unless [ignoreGlobalRemAttach] is true), per-object
-     * `@detach=n` self-locks, and per-point `@remattach:<point>=n` / `@detach:<point>=n` locks.
+     * permitted for [origin] by global `@remattach=n` (manual [RlvaMutationOrigin.USER] only),
+     * per-object `@detach=n` self-locks, per-point `@remattach:<point>=n` / `@detach:<point>=n`
+     * locks, `#RLV` folder locks, and `@unsharedunwear=n` (manual only).
      */
     fun canDetachInventoryItem(
         itemId: UUID,
         targetId: UUID,
         rawPointName: String = "",
-        ignoreGlobalRemAttach: Boolean = false,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!ignoreGlobalRemAttach && !rlva.canRemoveAttach()) {
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
+        if (enforceManualGlobalLocks && !rlva.canRemoveAttach()) {
             return Decision.Blocked(
                 reason = "Detaching is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaDetachRestricted,
@@ -337,9 +344,9 @@ internal class AttachmentRlvaGate(
                 )
             }
         }
-        val sharedDetach = canDetachSharedFolderItem(objectIds)
+        val sharedDetach = canDetachSharedFolderItem(objectIds, origin = origin)
         if (!sharedDetach.isAllowed) return sharedDetach
-        if (!ignoreGlobalRemAttach) {
+        if (enforceManualGlobalLocks) {
             val unsharedDetach = canDetachUnsharedItem(objectIds)
             if (!unsharedDetach.isAllowed) return unsharedDetach
         }
@@ -348,18 +355,20 @@ internal class AttachmentRlvaGate(
 
     /**
      * Evaluate whether detaching a scene attachment by [localId] (resolving linkset children to
-     * their attachment root) is permitted by global `@remattach=n` (unless
-     * [ignoreGlobalRemAttach] is true), per-object `@detach=n` self-locks, and per-point
-     * `@remattach:<point>=n` / `@detach:<point>=n` locks.
+     * their attachment root) is permitted for [origin] by global `@remattach=n` (manual
+     * [RlvaMutationOrigin.USER] only), per-object `@detach=n` self-locks, per-point
+     * `@remattach:<point>=n` / `@detach:<point>=n` locks, `#RLV` folder locks, and
+     * `@unsharedunwear=n` (manual only).
      */
     fun canDetachSceneObject(
         localId: Long,
         rawPointName: String = "",
-        ignoreGlobalRemAttach: Boolean = false,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
         worldObj: SimObject? = null,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!ignoreGlobalRemAttach && !rlva.canRemoveAttach()) {
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
+        if (enforceManualGlobalLocks && !rlva.canRemoveAttach()) {
             return Decision.Blocked(
                 reason = "Detaching is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaDetachRestricted,
@@ -398,9 +407,9 @@ internal class AttachmentRlvaGate(
                 )
             }
         }
-        val sharedDetach = canDetachSharedFolderItem(objectIds)
+        val sharedDetach = canDetachSharedFolderItem(objectIds, origin = origin)
         if (!sharedDetach.isAllowed) return sharedDetach
-        if (!ignoreGlobalRemAttach) {
+        if (enforceManualGlobalLocks) {
             val unsharedDetach = canDetachUnsharedItem(objectIds)
             if (!unsharedDetach.isAllowed) return unsharedDetach
         }
@@ -408,11 +417,13 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Early-abort check for `detachAllAttachmentsResult`: aborts only on global `@remattach=n`,
-     * never on per-object `@detach=n` self-locks.
+     * Early-abort check for `detachAllAttachmentsResult`: aborts only on global `@remattach=n`
+     * for [RlvaMutationOrigin.USER], never on per-object `@detach=n` self-locks.
      */
-    fun canDetachAllGlobal(): Decision {
-        if (!rlva.enabled) return Decision.Allowed
+    fun canDetachAllGlobal(
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Decision {
+        if (!rlva.enabled || origin == RlvaMutationOrigin.SCRIPT) return Decision.Allowed
         return if (rlva.canRemoveAttach()) {
             Decision.Allowed
         } else {
@@ -427,17 +438,19 @@ internal class AttachmentRlvaGate(
      * Evaluate whether `#RLV` forced attach of an attachment item in [folderPath] identified by
      * [itemIds] is permitted. Resolves any known attachment point internally before enforcing
      * folder locks, per-point `@addattach:<point>` / `@attach:<point>`, and item/point locks on
-     * replace while allowing scripted `#RLV` actions under global manual `@addattach=n`,
-     * `@defaultwear=n`, and `@remattach=n`.
+     * replace while allowing [RlvaMutationOrigin.SCRIPT] `#RLV` actions under manual-only locks
+     * (`@addattach=n`, `@defaultwear=n`, `@remattach=n`, `@sharedwear`, `@sharedunwear`,
+     * `@unsharedunwear=n`).
      */
     fun canAttachSharedItem(
         folderPath: String,
         itemIds: Collection<UUID>,
         replaceExisting: Boolean,
         explicitAttachmentPt: Int? = null,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.SCRIPT,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!rlva.canAttachSharedFolder(folderPath)) {
+        if (!rlva.canAttachSharedFolder(folderPath, origin = origin)) {
             return Decision.Blocked(
                 reason = "Attaching from #RLV/$folderPath is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaAttachSharedFolderRestricted(folderPath),
@@ -451,24 +464,25 @@ internal class AttachmentRlvaGate(
             attachmentPt = resolvedPt,
             add = !replaceExisting,
             excludeItemIds = objectIds,
-            ignoreGlobalRemAttach = true,
-            ignoreGlobalAddAttach = true,
+            origin = origin,
         )
     }
 
     /**
      * Evaluate whether `#RLV` forced detach of an attachment item in [folderPath] is permitted.
-     * Enforces folder locks (`@sharedunwear`, `@detach:<folder>`), per-object `@detach=n`
+     * Enforces folder locks (`@detach:<folder>`, `@detachall`), per-object `@detach=n`
      * self-locks, and per-point `@remattach:<point>=n` / `@detach:<point>=n` locks while allowing
-     * scripted `#RLV` detach under global manual `@remattach=n`.
+     * [RlvaMutationOrigin.SCRIPT] `#RLV` detach under manual-only locks (`@remattach=n`,
+     * `@sharedunwear`, `@unsharedunwear=n`).
      */
     fun canDetachSharedItem(
         folderPath: String,
         itemId: UUID,
         targetId: UUID,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.SCRIPT,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!rlva.canDetachSharedFolder(folderPath)) {
+        if (!rlva.canDetachSharedFolder(folderPath, origin = origin)) {
             return Decision.Blocked(
                 reason = "Detaching from #RLV/$folderPath is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaDetachSharedFolderRestricted(folderPath),
@@ -478,19 +492,23 @@ internal class AttachmentRlvaGate(
             itemId = itemId,
             targetId = targetId,
             rawPointName = "",
-            ignoreGlobalRemAttach = true,
+            origin = origin,
         )
     }
 
     /**
-     * Evaluate whether attaching/wearing any inventory item in [itemIds] is permitted by `#RLV`
-     * folder attach locks (`@sharedwear`, bare `@attach=n`, exact `@attach` / `@attachover`,
-     * recursive `@attachall` / `@attachallover`). Items outside `#RLV` are unaffected.
+     * Evaluate whether attaching/wearing any inventory item in [itemIds] is permitted for [origin]
+     * by `#RLV` folder attach locks (bare `@attach=n`, exact `@attach` / `@attachover`, recursive
+     * `@attachall` / `@attachallover`, and for [RlvaMutationOrigin.USER] only, `@sharedwear`).
+     * Items outside `#RLV` are unaffected.
      */
-    fun canAttachSharedFolderItem(itemIds: Collection<UUID>): Decision {
+    fun canAttachSharedFolderItem(
+        itemIds: Collection<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Decision {
         if (!rlva.enabled || itemIds.isEmpty()) return Decision.Allowed
         for (path in resolveSharedFolderPathsForItems(itemIds)) {
-            if (!rlva.canAttachSharedFolder(path)) {
+            if (!rlva.canAttachSharedFolder(path, origin = origin)) {
                 val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
                 return Decision.Blocked(
                     reason = "Attaching from $displayPath is restricted by RLVa",
@@ -502,14 +520,17 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether detaching/unwearing any inventory item in [itemIds] is permitted by `#RLV`
-     * folder detach locks (`@sharedunwear`, exact `@detach`, recursive `@detachall`). Items outside
-     * `#RLV` are unaffected.
+     * Evaluate whether detaching/unwearing any inventory item in [itemIds] is permitted for
+     * [origin] by `#RLV` folder detach locks (exact `@detach`, recursive `@detachall`, and for
+     * [RlvaMutationOrigin.USER] only, `@sharedunwear`). Items outside `#RLV` are unaffected.
      */
-    fun canDetachSharedFolderItem(itemIds: Collection<UUID>): Decision {
+    fun canDetachSharedFolderItem(
+        itemIds: Collection<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
+    ): Decision {
         if (!rlva.enabled || itemIds.isEmpty()) return Decision.Allowed
         for (path in resolveSharedFolderPathsForItems(itemIds)) {
-            if (!rlva.canDetachSharedFolder(path)) {
+            if (!rlva.canDetachSharedFolder(path, origin = origin)) {
                 val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
                 return Decision.Blocked(
                     reason = "Detaching from $displayPath is restricted by RLVa",
@@ -521,74 +542,117 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether manually wearing a wearable in [slot] (with [incomingItemIds] and optional
-     * [replacedItemIds]) is permitted by `@addoutfit`, `@remoutfit`, and `#RLV` folder locks.
+     * Evaluate whether wearing a wearable in [slot] (with [incomingItemIds] and optional
+     * [replacedItemIds]) is permitted for [origin] by `@addoutfit`, `@remoutfit`, and `#RLV`
+     * folder locks.
      */
     fun canWearWearable(
         slot: WearableType,
         incomingItemIds: Collection<UUID>,
         replacedItemIds: Collection<UUID> = emptySet(),
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
         val layerName = slot.rlvaName
-        if (!rlva.canAddOutfit(layerName) || (replacedItemIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+        val addAllowed = if (enforceManualGlobalLocks) {
+            rlva.canAddOutfit(layerName)
+        } else {
+            rlva.canAddOutfitLayer(layerName)
+        }
+        val removeAllowed = if (replacedItemIds.isEmpty()) {
+            true
+        } else if (enforceManualGlobalLocks) {
+            rlva.canRemoveOutfit(layerName)
+        } else {
+            rlva.canRemoveOutfitLayer(layerName)
+        }
+        if (!addAllowed || !removeAllowed) {
             return Decision.Blocked(
                 reason = "Outfit changes are restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaOutfitRestricted,
             )
         }
-        val attachDecision = canAttachSharedFolderItem(incomingItemIds)
+        val attachDecision = canAttachSharedFolderItem(incomingItemIds, origin = origin)
         if (!attachDecision.isAllowed) return attachDecision
-        val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
-        if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+        if (enforceManualGlobalLocks) {
+            val unsharedAttachDecision = canAttachUnsharedItem(incomingItemIds, isWearable = true)
+            if (!unsharedAttachDecision.isAllowed) return unsharedAttachDecision
+        }
         if (replacedItemIds.isNotEmpty()) {
-            val detachDecision = canDetachSharedFolderItem(replacedItemIds)
+            val detachDecision = canDetachSharedFolderItem(replacedItemIds, origin = origin)
             if (!detachDecision.isAllowed) return detachDecision
-            val unsharedDetachDecision = canDetachUnsharedItem(replacedItemIds, slot = slot)
-            if (!unsharedDetachDecision.isAllowed) return unsharedDetachDecision
+            if (enforceManualGlobalLocks) {
+                val unsharedDetachDecision = canDetachUnsharedItem(replacedItemIds, slot = slot)
+                if (!unsharedDetachDecision.isAllowed) return unsharedDetachDecision
+            }
         }
         return Decision.Allowed
     }
 
     /**
-     * Evaluate whether manually removing a wearable in [slot] identified by [itemIds] is permitted
-     * by `@remoutfit`, `#RLV` folder detach locks, and `@unsharedunwear`.
+     * Evaluate whether removing a wearable in [slot] identified by [itemIds] is permitted for
+     * [origin] by `@remoutfit`, `#RLV` folder detach locks, and (for [RlvaMutationOrigin.USER]
+     * only) `@unsharedunwear`.
      */
     fun canRemoveWearable(
         slot: WearableType,
         itemIds: Collection<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
-        if (!rlva.canRemoveOutfit(slot.rlvaName)) {
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
+        val removeAllowed = if (enforceManualGlobalLocks) {
+            rlva.canRemoveOutfit(slot.rlvaName)
+        } else {
+            rlva.canRemoveOutfitLayer(slot.rlvaName)
+        }
+        if (!removeAllowed) {
             return Decision.Blocked(
                 reason = "Removing ${slot.label} is restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaRemoveWearableRestricted(slot),
             )
         }
-        val sharedDecision = canDetachSharedFolderItem(itemIds)
+        val sharedDecision = canDetachSharedFolderItem(itemIds, origin = origin)
         if (!sharedDecision.isAllowed) return sharedDecision
-        return canDetachUnsharedItem(itemIds, slot = slot)
+        return if (enforceManualGlobalLocks) {
+            canDetachUnsharedItem(itemIds, slot = slot)
+        } else {
+            Decision.Allowed
+        }
     }
 
     /**
      * Evaluate whether modifying or reordering an already-worn wearable in [slot] identified by
-     * [itemIds] is permitted by `@addoutfit`, `@remoutfit`, `#RLV` folder detach locks, and `@unsharedunwear`.
+     * [itemIds] is permitted for [origin] by `@addoutfit`, `@remoutfit`, `#RLV` folder detach
+     * locks, and (for [RlvaMutationOrigin.USER] only) `@unsharedunwear`.
      */
     fun canModifyWearable(
         slot: WearableType,
         itemIds: Collection<UUID>,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
+        val enforceManualGlobalLocks = origin == RlvaMutationOrigin.USER
         val layerName = slot.rlvaName
-        if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(layerName) || !rlva.canRemoveOutfit(layerName)) {
+        val outfitAllowed = if (enforceManualGlobalLocks) {
+            rlva.canModifyOutfit() && rlva.canAddOutfit(layerName) && rlva.canRemoveOutfit(layerName)
+        } else {
+            rlva.canAddOutfitLayer(layerName) && rlva.canRemoveOutfitLayer(layerName)
+        }
+        if (!outfitAllowed) {
             return Decision.Blocked(
                 reason = "Outfit changes are restricted by RLVa",
                 typedReason = SessionNoticeReason.RlvaOutfitRestricted,
             )
         }
-        val sharedDecision = canDetachSharedFolderItem(itemIds)
+        val sharedDecision = canDetachSharedFolderItem(itemIds, origin = origin)
         if (!sharedDecision.isAllowed) return sharedDecision
-        return canDetachUnsharedItem(itemIds, slot = slot)
+        return if (enforceManualGlobalLocks) {
+            canDetachUnsharedItem(itemIds, slot = slot)
+        } else {
+            Decision.Allowed
+        }
     }
 
     /**
@@ -646,16 +710,17 @@ internal class AttachmentRlvaGate(
     /** Partition [layers] into `#RLV`-locked / `@unsharedunwear`-locked vs detachable wearables in a single pass. */
     fun partitionDetachableWearables(
         layers: List<WornWearable>,
-        checkUnshared: Boolean = true,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): WearableDetachPartition {
         if (!rlva.enabled || layers.isEmpty()) {
             return WearableDetachPartition(emptyList(), layers, null)
         }
+        val checkUnshared = origin == RlvaMutationOrigin.USER
         val locked = ArrayList<WornWearable>()
         val removable = ArrayList<WornWearable>(layers.size)
         var firstBlocked: Decision.Blocked? = null
         for (worn in layers) {
-            val sharedDecision = canDetachSharedFolderItem(listOf(worn.itemId))
+            val sharedDecision = canDetachSharedFolderItem(listOf(worn.itemId), origin = origin)
             val decision = if (sharedDecision.isAllowed && checkUnshared) {
                 canDetachUnsharedItem(listOf(worn.itemId), slot = worn.wearableType)
             } else {
@@ -672,10 +737,10 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether `@detachme=force` issued by [issuingObjectId] is permitted. Bypasses only
-     * restrictions owned by the issuing object (and its linkset/item aliases) while enforcing
-     * attachment point locks (`@detach:<point>=n` / `@remattach:<point>=n`) and `#RLV` folder
-     * detach locks held by other objects.
+     * Evaluate whether `@detachme=force` issued by [issuingObjectId] is permitted for [origin].
+     * Bypasses only restrictions owned by the issuing object (and its linkset/item aliases) while
+     * enforcing attachment point locks (`@detach:<point>=n` / `@remattach:<point>=n`) and `#RLV`
+     * folder detach locks held by other objects.
      */
     fun canForceDetachSelf(
         issuingObjectId: UUID,
@@ -683,6 +748,7 @@ internal class AttachmentRlvaGate(
         rootObj: SimObject? = null,
         itemId: UUID? = null,
         targetId: UUID? = null,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.SCRIPT,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
         val excludedIds = LinkedHashSet<UUID>()
@@ -720,7 +786,7 @@ internal class AttachmentRlvaGate(
             }
         }
         for (path in resolveSharedFolderPathsForItems(excludedIds)) {
-            if (!rlva.canDetachSharedFolderExcluding(path, excludedIds)) {
+            if (!rlva.canDetachSharedFolderExcluding(path, excludedIds, origin = origin)) {
                 val displayPath = if (path.isEmpty()) RlvaEngine.SHARED_ROOT_NAME else "${RlvaEngine.SHARED_ROOT_NAME}/$path"
                 return Decision.Blocked(
                     reason = "Detaching from $displayPath is restricted by RLVa",
@@ -880,8 +946,9 @@ internal class AttachmentRlvaGate(
 
     private fun hasUnresolvableReplaceLock(
         excludedIds: Set<UUID>,
-        checkUnshared: Boolean = true,
+        origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Boolean {
+        val checkUnshared = origin == RlvaMutationOrigin.USER
         val selfLockedIds = rlva.selfDetachLockedObjectIds()
         if (selfLockedIds.any { it !in excludedIds }) {
             return true
@@ -897,7 +964,7 @@ internal class AttachmentRlvaGate(
                 if (rootIds.any { it in excludedIds }) continue
                 root.attachItemId?.let { seenItemIds += it }
                 if (rlva.isAnyObjectDetachLocked(rootIds)) return true
-                if (!canDetachSharedFolderItem(rootIds).isAllowed) return true
+                if (!canDetachSharedFolderItem(rootIds, origin = origin).isAllowed) return true
                 if (checkUnshared && !canDetachUnsharedItem(rootIds).isAllowed) return true
                 val pt = root.attachmentPoint
                 if (pt > 0) {
@@ -914,7 +981,7 @@ internal class AttachmentRlvaGate(
             val ids = collectObjectIdsForItem(attachedId, attachedId, includeNameFallback = false)
             if (ids.any { it in excludedIds }) continue
             if (rlva.isAnyObjectDetachLocked(ids)) return true
-            if (!canDetachSharedFolderItem(ids).isAllowed) return true
+            if (!canDetachSharedFolderItem(ids, origin = origin).isAllowed) return true
             if (checkUnshared && !canDetachUnsharedItem(ids).isAllowed) return true
             val pt = wornAttachmentTracker.resolvePointId(attachedId, scene, selfId)
             if (pt != null && pt > 0) {

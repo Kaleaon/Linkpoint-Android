@@ -21,7 +21,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.MapCartographicPalette
-import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import java.util.UUID
 
 internal fun resolveMiniMapPipColor(
@@ -137,18 +136,19 @@ internal fun resolveMinimapRadarContrastColors(
 }
 
 /**
- * Resolves a contrast-verified Pip-Boy minimap shout ring color that preserves the dimmed
- * phosphor alpha where headroom permits while guaranteeing at least [ColorContrast.chromeFloor]
- * (`3.0:1` standard, `4.5:1` High Contrast) over both [shoutRingHalo] and [minimapBackdrop].
+ * Resolves a contrast-verified Pip-Boy minimap range ring color that preserves [preferredAlpha]
+ * where headroom permits while guaranteeing at least [ColorContrast.chromeFloor] (`3.0:1`
+ * standard, `4.5:1` High Contrast) over both [ringHalo] and [minimapBackdrop].
  */
-internal fun resolvePipBoyMinimapShoutRingColor(
-    shoutRingColor: Color,
-    shoutRingHalo: Color,
+internal fun resolvePipBoyMinimapRingColor(
+    ringColor: Color,
+    preferredAlpha: Float,
+    ringHalo: Color,
     minimapBackdrop: Color,
     highContrast: Boolean,
 ): Color = ColorContrast.resolveInteractiveBorderColor(
-    borderColor = shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA),
-    backgrounds = listOf(shoutRingHalo.copy(alpha = 1f), minimapBackdrop.copy(alpha = 1f)),
+    borderColor = ringColor.copy(alpha = preferredAlpha.coerceIn(0f, 1f)),
+    backgrounds = listOf(ringHalo.copy(alpha = 1f), minimapBackdrop.copy(alpha = 1f)),
     minRatio = ColorContrast.chromeFloor(highContrast),
     clampOpaque = true,
 )

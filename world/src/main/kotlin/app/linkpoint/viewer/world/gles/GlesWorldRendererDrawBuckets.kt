@@ -26,6 +26,7 @@ internal fun GlesWorldRenderer.activateBucketProgram(
     tex: GlesTextureCache,
     env: GlesEnvironmentPasses,
     aurora: AuroraAtmosphereFrame,
+    suppressUnderwaterCamFog: Boolean = false,
 ) {
     prog.use()
     drawShadowState.reset()
@@ -132,6 +133,10 @@ internal fun GlesWorldRenderer.activateBucketProgram(
             GLES20.glUniform3fv(prog.uniform("uWaterFogColor"), 1, lighting.fogColor, 0)
             GLES20.glUniform1f(prog.uniform("uWaterFogDensity"), lighting.fogDensity)
             GLES20.glUniform1f(prog.uniform("uWaterFogKS"), lighting.fogKS)
+            val suppressLoc = prog.uniform("uSuppressUnderwaterCamFog")
+            if (suppressLoc >= 0) {
+                GLES20.glUniform1f(suppressLoc, if (suppressUnderwaterCamFog) 1f else 0f)
+            }
         }
         if (isLitProg) {
             GLES20.glUniform3fv(prog.uniform("uLightDir"), 1, lighting.lightDir, 0)
@@ -582,6 +587,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
     viewProj: FloatArray,
     counters: GlesFrameCounters?,
     wireframe: Boolean = false,
+    suppressUnderwaterCamFog: Boolean = false,
 ): GlesProgram? {
     val progId = GlesDrawListPlanner.resolveProgramId(item)
     val prog = lib[progId] ?: return activeProg
@@ -606,6 +612,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
             tex = tex,
             env = env,
             aurora = aurora,
+            suppressUnderwaterCamFog = suppressUnderwaterCamFog,
         )
         currentProg = prog
     }
@@ -728,6 +735,7 @@ internal fun GlesWorldRenderer.drawBucket(
     batches: List<GlesInstanceBatch<GlesMeshBuffer>> = emptyList(),
     counters: GlesFrameCounters? = null,
     wireframe: Boolean = false,
+    suppressUnderwaterCamFog: Boolean = false,
 ) {
     val entryCullEnabled = true
     val entryCullFaceMode = GLES20.GL_BACK
@@ -776,6 +784,7 @@ internal fun GlesWorldRenderer.drawBucket(
                         tex = tex,
                         env = env,
                         aurora = aurora,
+                        suppressUnderwaterCamFog = suppressUnderwaterCamFog,
                     )
                     activeProg = instProg
                 }
@@ -821,6 +830,7 @@ internal fun GlesWorldRenderer.drawBucket(
                         viewProj = viewProj,
                         counters = counters,
                         wireframe = wireframe,
+                        suppressUnderwaterCamFog = suppressUnderwaterCamFog,
                     )
             }
         }
@@ -846,6 +856,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     viewProj = viewProj,
                     counters = counters,
                     wireframe = wireframe,
+                    suppressUnderwaterCamFog = suppressUnderwaterCamFog,
                 )
         }
     }
