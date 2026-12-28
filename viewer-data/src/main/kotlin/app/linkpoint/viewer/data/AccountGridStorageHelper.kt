@@ -84,13 +84,7 @@ object AccountGridStorageHelper {
     fun fallbackAccountDirName(accountScope: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(accountScope.toByteArray(Charsets.UTF_8))
-        val hex = StringBuilder(32)
-        for (i in 0 until 16) {
-            val value = digest[i].toInt() and 0xFF
-            if (value < 16) hex.append('0')
-            hex.append(value.toString(16))
-        }
-        return hex.toString()
+        return digest.toHexString(0, 16)
     }
 
     /**

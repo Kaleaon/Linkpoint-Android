@@ -283,6 +283,7 @@ fun ThemedButton(
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+            containerBackgroundColor = containerBackgroundColor,
         )
     } else if (variant == ThemedButtonVariant.TEXT && containerContrastColor != null) {
         val (textContent, textDisabledContent) = resolveThemedContainerTextButtonColors(
@@ -336,6 +337,7 @@ fun ThemedButton(
             look = look,
             colorScheme = cs,
             stateTokens = stateTokens,
+            containerBackgroundColor = containerBackgroundColor,
         )
     } else {
         border
@@ -797,6 +799,26 @@ internal fun ProvidePanelHeaderActionContrast(
     )
 }
 
+internal fun resolveThemedContainerOutlinedButtonColors(
+    contentColor: Color,
+    stateTokens: ThemedControlStateTokens,
+    containerBackgroundColor: Color? = null,
+): Pair<Color, Color> {
+    val hostBg = containerBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f)
+    val disabledContent = if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(contentColor.copy(alpha = 1f), hostBg, 0.32f),
+            bg = hostBg,
+            minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+        )
+    } else {
+        stateTokens.buttonOutlinedDisabledContentColor
+    }
+    return contentColor to disabledContent
+}
+
 @Composable
 internal fun themedContainerOutlinedButtonColors(
     contentColor: Color,
@@ -807,12 +829,20 @@ internal fun themedContainerOutlinedButtonColors(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
-): ButtonColors = ButtonDefaults.outlinedButtonColors(
-    containerColor = Color.Transparent,
-    contentColor = contentColor,
-    disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
-    disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
-)
+    containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
+): ButtonColors {
+    val (enabledContent, disabledContent) = resolveThemedContainerOutlinedButtonColors(
+        contentColor = contentColor,
+        stateTokens = stateTokens,
+        containerBackgroundColor = containerBackgroundColor,
+    )
+    return ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.Transparent,
+        contentColor = enabledContent,
+        disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+        disabledContentColor = disabledContent,
+    )
+}
 
 internal fun resolveThemedContainerOutlinedButtonBorder(
     borderColor: Color,
@@ -820,16 +850,27 @@ internal fun resolveThemedContainerOutlinedButtonBorder(
     isRetroBevel: Boolean,
     look: ResolvedLook,
     stateTokens: ThemedControlStateTokens,
+    containerBackgroundColor: Color? = null,
 ): BorderStroke? = if (isRetroBevel) {
     null
 } else {
+    val hostBg = containerBackgroundColor?.takeIf {
+        it != Color.Transparent && it != Color.Unspecified && it.alpha >= 1f
+    }?.copy(alpha = 1f)
+    val resolvedColor = if (enabled) {
+        borderColor
+    } else if (hostBg != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(borderColor.copy(alpha = 1f), hostBg, 0.32f),
+            bg = hostBg,
+            minRatio = ColorContrast.chromeFloor(stateTokens.highContrast),
+        )
+    } else {
+        stateTokens.buttonOutlinedDisabledBorderColor
+    }
     BorderStroke(
         width = look.controlBorderWidth,
-        color = if (enabled) {
-            borderColor
-        } else {
-            stateTokens.buttonOutlinedDisabledBorderColor
-        },
+        color = resolvedColor,
     )
 }
 
@@ -844,12 +885,14 @@ internal fun themedContainerOutlinedButtonBorder(
         colorScheme = colorScheme,
         highContrast = LocalHighContrastEnabled.current,
     ),
+    containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
     borderColor = borderColor,
     enabled = enabled,
     isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC,
     look = look,
     stateTokens = stateTokens,
+    containerBackgroundColor = containerBackgroundColor,
 )
 
 /**
