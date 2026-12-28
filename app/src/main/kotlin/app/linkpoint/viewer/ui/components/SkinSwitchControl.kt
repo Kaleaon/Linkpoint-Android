@@ -72,6 +72,7 @@ fun SkinSwitchIndicator(
     SkinSwitchIndicatorContent(
         checked = checked,
         enabled = enabled,
+        pressed = pressed,
         modifier = modifier.themedInteractiveStateOverlay(
             tokens = stateTokens,
             shape = resolved.controlTrackShape,
@@ -80,6 +81,7 @@ fun SkinSwitchIndicator(
             pressed = pressed,
             dragged = dragged,
             borderWidth = resolved.controlBorderWidth,
+            drawBorder = resolved.shouldDrawInteractiveBorder(),
         ),
         stateTokens = stateTokens,
     )
@@ -101,6 +103,7 @@ internal fun resolveTerminalSwitchForegroundColor(
 private fun SkinSwitchIndicatorContent(
     checked: Boolean,
     enabled: Boolean,
+    pressed: Boolean,
     modifier: Modifier,
     stateTokens: ThemedControlStateTokens,
 ) {
@@ -318,7 +321,7 @@ private fun SkinSwitchIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .bevel3DFrame(
-                        raised = !checked,
+                        raised = !checked && !(enabled && pressed),
                         thickness = retroBevel.thickness,
                         doubleBevel = retroBevel.doubleBevel,
                     )

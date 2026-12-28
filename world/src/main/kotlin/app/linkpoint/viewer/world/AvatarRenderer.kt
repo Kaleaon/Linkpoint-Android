@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -272,6 +273,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -302,6 +304,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
+        secondaryVisibility = secondaryVisibility,
     )
 
     fun updatePoses(
@@ -335,6 +338,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -366,6 +370,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
+        secondaryVisibility = secondaryVisibility,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)

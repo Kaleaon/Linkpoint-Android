@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.viewer.world.shared.PresentationPacingPolicy
+
 /**
  * Pure-Kotlin on-demand frame scheduler with pause/resume battery discipline for
  * [OfflineBuildStudioRenderer].
@@ -9,6 +11,7 @@ internal class BuildStudioFramePacer(
     private val scheduleFrame: () -> Unit,
     private val cancelFrame: () -> Unit,
     initialVSyncDecision: VSyncDecision = defaultVSyncDecision(capTo30Fps),
+    val presentationPacing: PresentationPacingPolicy = PresentationPacingPolicy(),
 ) {
     @Volatile
     var capTo30Fps: Boolean = capTo30Fps
@@ -39,12 +42,30 @@ internal class BuildStudioFramePacer(
 
     fun updateCapTo30Fps(capTo30Fps: Boolean) {
         this.capTo30Fps = capTo30Fps
-        this.vsyncDecision = defaultVSyncDecision(capTo30Fps)
+        val decision = defaultVSyncDecision(capTo30Fps)
+        this.vsyncDecision = decision
+        presentationPacing.onVSyncDecisionChanged(decision)
     }
 
     fun updateVSyncDecision(decision: VSyncDecision) {
         this.vsyncDecision = decision
         this.capTo30Fps = decision.targetFps <= 30.5f
+        presentationPacing.onVSyncDecisionChanged(decision)
+    }
+
+    fun computePresentationTimeNanos(
+        frameTimeNanos: Long,
+        telemetry: DisplayPowerTelemetry,
+        bypassForCapture: Boolean = false,
+    ): Long? = presentationPacing.computePresentationTimeNanos(
+        frameTimeNanos = frameTimeNanos,
+        decision = vsyncDecision,
+        telemetry = telemetry,
+        bypassForCapture = bypassForCapture,
+    )
+
+    fun resetPresentationPacing() {
+        presentationPacing.reset()
     }
 
     fun setPaused(paused: Boolean, started: Boolean, destroyed: Boolean) {
@@ -52,6 +73,7 @@ internal class BuildStudioFramePacer(
         isPaused = paused
         if (paused) {
             isFrameScheduled = false
+            presentationPacing.reset()
             cancelFrame()
         } else {
             requestFrameIfDirty(started = started, destroyed = destroyed)
@@ -79,6 +101,7 @@ internal class BuildStudioFramePacer(
     ): Boolean {
         isFrameScheduled = false
         if (destroyed || !started || isPaused || !isFrameDirty || !hasSurface) {
+            presentationPacing.reset()
             return false
         }
         if (!AdaptiveVSyncController.shouldRenderFrame(
@@ -91,6 +114,11 @@ internal class BuildStudioFramePacer(
             scheduleFrame()
             return false
         }
+        val _ = presentationPacing.resetIfIdleGap(
+            frameTimeNanos = frameTimeNanos,
+            lastRenderedFrameNanos = lastRenderedFrameNanos,
+            decision = vsyncDecision,
+        )
 
         isFrameDirty = false
         val rendered = renderFrame()
@@ -114,6 +142,7 @@ internal class BuildStudioFramePacer(
 
     fun cancelAll() {
         isFrameScheduled = false
+        presentationPacing.reset()
         cancelFrame()
     }
 

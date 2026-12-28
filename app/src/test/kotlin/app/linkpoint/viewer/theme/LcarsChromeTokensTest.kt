@@ -1025,7 +1025,7 @@ class LcarsChromeTokensTest {
                 )
                 assertEquals(
                     "${palette.key}($mode) transparent header must preserve default disabled close tint",
-                    stdStyle.closeIconTint.copy(alpha = stdStateTokens.disabledAlpha),
+                    stdStateTokens.iconButtonDisabledContentColor,
                     resolveToolPanelCloseIconTint(
                         tint = stdStyle.closeIconTint,
                         closeEnabled = false,

@@ -140,6 +140,7 @@ fun SkinSlider(
             thumb = {
                 Box(
                     modifier = Modifier
+                        .testTag("skin_slider_thumb_overlay")
                         .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
@@ -149,6 +150,7 @@ fun SkinSlider(
                             pressed = isPressed,
                             dragged = isDragged,
                             borderWidth = resolved.controlBorderWidth,
+                            drawBorder = resolved.shouldDrawInteractiveBorder(),
                         ),
                 ) {
                     when (profile.sliderThumbStyle) {
@@ -460,7 +462,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.5.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_polished"),
                             )
                         }
                     }
