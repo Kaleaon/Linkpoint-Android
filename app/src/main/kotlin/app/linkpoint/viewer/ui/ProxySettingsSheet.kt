@@ -48,8 +48,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.launch
@@ -246,10 +247,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_socks5_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_socks5_section),
+                        fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_proxy_socks5_enable_title),
@@ -309,7 +309,7 @@ internal fun ProxySettingsSheet(
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_proxy_auth_none),
                                 selected = socks5AuthKey == Socks5AuthMode.NONE.storageKey,
                                 accent = cs.primary,
@@ -317,7 +317,7 @@ internal fun ProxySettingsSheet(
                                 onClick = { socks5AuthKey = Socks5AuthMode.NONE.storageKey },
                                 modifier = Modifier.testTag("proxy_socks5_auth_none"),
                             )
-                            ThemedHudChip(
+                            ThemedChip(
                                 label = stringResource(R.string.settings_proxy_auth_user_pass),
                                 selected = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey,
                                 accent = cs.primary,
@@ -386,10 +386,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_http_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_http_section),
+                        fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
                         title = stringResource(R.string.settings_proxy_http_enable_title),
@@ -450,10 +449,9 @@ internal fun ProxySettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_proxy_other_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_proxy_other_section),
+                        fillMaxWidth = true,
                     )
                     Text(
                         text = stringResource(R.string.settings_proxy_other_summary),
@@ -467,7 +465,7 @@ internal fun ProxySettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_direct),
                             selected = otherHttpKey == OtherHttpProxyMode.DIRECT.storageKey,
                             accent = cs.primary,
@@ -475,7 +473,7 @@ internal fun ProxySettingsSheet(
                             onClick = { otherHttpKey = OtherHttpProxyMode.DIRECT.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_direct"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_http),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_HTTP_PROXY.storageKey,
                             accent = cs.primary,
@@ -483,7 +481,7 @@ internal fun ProxySettingsSheet(
                             onClick = { otherHttpKey = OtherHttpProxyMode.USE_HTTP_PROXY.storageKey },
                             modifier = Modifier.testTag("proxy_other_http_http"),
                         )
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.settings_proxy_other_socks5),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_SOCKS5_PROXY.storageKey,
                             accent = cs.primary,

@@ -575,6 +575,7 @@ class InventoryHeaderAndFilterSheetUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW.prefValue
         val emptyFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val state = InventoryState(
             rootId = rootId,
@@ -1059,5 +1060,110 @@ class InventoryHeaderAndFilterSheetUiTest {
         }
         composeRule.onNodeWithText("Summer Jacket Link").assertIsDisplayed()
         composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
+
+    @Test
+    fun filterSheetEmptyFolderVisibilityChipsPersistPruneLiveAndSurviveReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000210")
+        val emptyCustomId = UUID.fromString("00000000-0000-4000-8000-000000000211")
+        val unloadedCustomId = UUID.fromString("00000000-0000-4000-8000-000000000212")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+                unloadedCustomId to InventoryFolder(unloadedCustomId, rootId, "Pending Crawl", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(clothingItem),
+            ),
+            loaded = setOf(rootId, emptySystemId, emptyCustomId, folderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default SHOW_EMPTY_SYSTEM shows Textures (system), My Favorite Outfits (non-empty), and Pending Crawl (unloaded),
+        // while pruning Empty Custom (loaded empty custom folder).
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+
+        // Open filter sheet and verify Empty folders heading, helper copy, and 3 chips (>= 48dp).
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Empty folders").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Choose how empty folders appear while browsing or filtering.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_show_empty_system")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotSelected()
+
+        // Select Hide empty -> persists in Prefs and survives Reset of transient item filters.
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_clothing")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty").performScrollTo().assertIsSelected()
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Hide empty hides Textures and Empty Custom while keeping My Favorite Outfits and Pending Crawl.
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+
+        // Switch to Always show -> persists and displays Empty Custom and Textures too.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
     }
 }

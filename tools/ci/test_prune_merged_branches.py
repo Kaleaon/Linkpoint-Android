@@ -4842,8 +4842,490 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(mutated, [])
 
+    def test_classify_automated_pr_expiry_severe_drift_fast_track(self) -> None:
+        sha = "a" * 40
+        conflict_eval = prune_merged_branches.TreeMergeEvaluation(status="conflict", detail="CONFLICT")
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="b" * 40)
+        base_kwargs: dict[str, object] = {
+            "current_sha": sha,
+            "automated_prefixes": prune_merged_branches.DEFAULT_AUTOMATED_PR_EXPIRY_PREFIXES,
+            "base_branch": "main",
+            "tree_eval": conflict_eval,
+            "min_commits_behind": 250,
+            "ttl_days": 7,
+            "grace_hours": 48.0,
+            "severe_drift_commits": 1000,
+            "severe_drift_ttl_days": 1.0,
+            "severe_drift_grace_hours": 12.0,
+        }
+
+        def make_pr(**overrides: object) -> prune_merged_branches.PullRequestInfo:
+            defaults: dict[str, object] = {
+                "number": 6200,
+                "state": "open",
+                "head_ref": "dot/severe-drift-pr",
+                "head_sha": sha,
+                "head_repo_full_name": "Kaleaon/Linkpoint-Android",
+                "base_repo_full_name": "Kaleaon/Linkpoint-Android",
+                "is_draft": False,
+                "labels": (),
+                "base_ref": "main",
+                "in_merge_queue": False,
+            }
+            defaults.update(overrides)
+            return prune_merged_branches.PullRequestInfo(**defaults)  # type: ignore[arg-type]
+
+        self.assertEqual(prune_merged_branches.DEFAULT_AUTOMATED_PR_EXPIRY_MAX_CLOSURES, 50)
+        self.assertEqual(prune_merged_branches.DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS, 1000)
+        self.assertEqual(prune_merged_branches.DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS, 1.0)
+        self.assertEqual(prune_merged_branches.DEFAULT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS, 12.0)
+
+        # Non-draft dot/ and codex/ PRs >= 1000 commits behind and >= 1.0d old transition warn -> wait_grace -> close on 12h grace.
+        for branch_name, eval_result in (
+            ("dot/severe-conflict", conflict_eval),
+            ("codex/severe-clean", clean_eval),
+        ):
+            warn_dec = prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref=branch_name),
+                commits_behind=1000,
+                commit_age_days=1.0,
+                **{**base_kwargs, "tree_eval": eval_result},  # type: ignore[arg-type]
+            )
+            self.assertEqual(warn_dec.action, "warn")
+            self.assertEqual(warn_dec.expiry_path, "severe_drift")
+            self.assertEqual(warn_dec.effective_grace_hours, 12.0)
+
+            wait_dec = prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref=branch_name),
+                commits_behind=1500,
+                commit_age_days=2.5,
+                warning_comment=prune_merged_branches.AutomatedPrExpiryWarningInfo(exists=True, age_hours=11.9),
+                **{**base_kwargs, "tree_eval": eval_result},  # type: ignore[arg-type]
+            )
+            self.assertEqual(wait_dec.action, "wait_grace")
+            self.assertEqual(wait_dec.expiry_path, "severe_drift")
+            self.assertEqual(wait_dec.effective_grace_hours, 12.0)
+
+            close_dec = prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref=branch_name),
+                commits_behind=1500,
+                commit_age_days=2.5,
+                warning_comment=prune_merged_branches.AutomatedPrExpiryWarningInfo(exists=True, age_hours=12.0),
+                **{**base_kwargs, "tree_eval": eval_result},  # type: ignore[arg-type]
+            )
+            self.assertEqual(close_dec.action, "close")
+            self.assertEqual(close_dec.expiry_path, "severe_drift")
+            self.assertEqual(close_dec.effective_grace_hours, 12.0)
+
+        # Boundary checks: < 1000 commits behind or < 1.0d old stay on 7-day TTL and 48-hour grace path.
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref="dot/moderate-drift"),
+                commits_behind=999,
+                commit_age_days=2.0,
+                **base_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_within_ttl",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref="codex/too-young"),
+                commits_behind=2000,
+                commit_age_days=0.99,
+                **base_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_within_ttl",
+        )
+        # Simulated active stitch/ PR (371 commits behind, 0.72 days old) stays untouched.
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref="stitch/active-pr"),
+                commits_behind=371,
+                commit_age_days=0.72,
+                **base_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_within_ttl",
+        )
+        # Standard-path PR (>= 7d old, < 1000 commits behind) uses 48h grace window.
+        std_wait = prune_merged_branches.classify_automated_pr_expiry(
+            pr=make_pr(head_ref="stitch/moderate-old"),
+            commits_behind=500,
+            commit_age_days=7.5,
+            warning_comment=prune_merged_branches.AutomatedPrExpiryWarningInfo(exists=True, age_hours=24.0),
+            **base_kwargs,  # type: ignore[arg-type]
+        )
+        self.assertEqual(std_wait.action, "wait_grace")
+        self.assertEqual(std_wait.expiry_path, "standard")
+        self.assertEqual(std_wait.effective_grace_hours, 48.0)
+
+        # Existing opt-out and safety checks still block severe-drift fast-track.
+        severe_kwargs = {**base_kwargs, "commits_behind": 2500, "commit_age_days": 3.0}
+        for label in ("keep-open", "Keep-Open", "keep-draft", "KEEP-DRAFT"):
+            self.assertEqual(
+                prune_merged_branches.classify_automated_pr_expiry(
+                    pr=make_pr(labels=(label,)),
+                    **severe_kwargs,  # type: ignore[arg-type]
+                ).action,
+                "skip_keep_label",
+            )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(is_draft=True),
+                **severe_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_draft",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(in_merge_queue=True),
+                **severe_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_in_merge_queue",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_repo_full_name="forker/Linkpoint-Android"),
+                **severe_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_fork",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(head_ref="stitch/pr-assets"),
+                **severe_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_protected",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_automated_pr_expiry(
+                pr=make_pr(),
+                **{**severe_kwargs, "current_sha": "f" * 40},  # type: ignore[arg-type]
+            ).action,
+            "skip_sha_mismatch",
+        )
+
+        # Warning comments reflect per-decision grace hours and expiry path.
+        fast_body = prune_merged_branches.build_automated_pr_expiry_warning_comment(
+            pr_number=6200,
+            branch="dot/severe-drift-pr",
+            sha=sha,
+            commits_behind=1500,
+            commit_age_days=2.0,
+            tree_eval=conflict_eval,
+            grace_hours=12.0,
+            expiry_path="severe_drift",
+        )
+        self.assertIn("scheduled for expiry in 12 hours", fast_body)
+        self.assertIn("`12` hours", fast_body)
+        self.assertIn("`severe_drift`", fast_body)
+        std_body = prune_merged_branches.build_automated_pr_expiry_warning_comment(
+            pr_number=6201,
+            branch="stitch/moderate-old",
+            sha=sha,
+            commits_behind=500,
+            commit_age_days=8.0,
+            tree_eval=conflict_eval,
+            grace_hours=48.0,
+            expiry_path="standard",
+        )
+        self.assertIn("scheduled for expiry in 48 hours", std_body)
+        self.assertIn("`48` hours", std_body)
+        self.assertIn("`standard`", std_body)
+
+    def test_run_automated_pr_expiry_severe_drift_fast_track_lifecycle_and_validation(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        now_pass1 = prune_merged_branches._parse_iso8601_timestamp("2026-12-27T12:00:00Z")
+        now_pass2_6h = prune_merged_branches._parse_iso8601_timestamp("2026-12-27T18:00:00Z")
+        now_pass3_12h = prune_merged_branches._parse_iso8601_timestamp("2026-12-28T00:00:00Z")
+        assert now_pass1 is not None and now_pass2_6h is not None and now_pass3_12h is not None
+
+        self._git(work, "checkout", "main")
+        (work / "shared.txt").write_text("base\n", encoding="utf-8")
+        self._git(work, "add", "shared.txt")
+        self._git(work, "commit", "-m", "add shared.txt")
+        self._git(work, "push", "origin", "main")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        def make_branch(name: str, content: str, commit_iso: str) -> str:
+            self._git(work, "checkout", "-b", name, base_sha)
+            (work / "shared.txt").write_text(content, encoding="utf-8")
+            self._git(work, "add", "shared.txt")
+            subprocess.run(
+                ["git", "commit", "-m", f"commit on {name}"],
+                cwd=work,
+                env={
+                    **os.environ,
+                    "GIT_AUTHOR_DATE": commit_iso,
+                    "GIT_COMMITTER_DATE": commit_iso,
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self._git(work, "push", "origin", name)
+            sha = self._git(work, "rev-parse", name)
+            self._git(work, "checkout", "main")
+            return sha
+
+        # 2.0 days old at pass1
+        sha_dot_severe = make_branch("dot/severe-1", "dot-severe\n", "2026-12-25T12:00:00Z")
+        # 1.0 day old at pass1
+        sha_codex_severe = make_branch("codex/severe-2", "codex-severe\n", "2026-12-26T12:00:00Z")
+        # 0.72 days old at pass1 (~17.28h ago)
+        sha_stitch_active = make_branch("stitch/active-1", "stitch-active\n", "2026-12-26T18:45:00Z")
+        # 8.0 days old at pass1 (standard path)
+        sha_dot_standard = make_branch("dot/standard-old", "dot-standard\n", "2026-12-19T12:00:00Z")
+        # 3.0 days old with keep-open
+        sha_dot_keep = make_branch("dot/severe-keep", "dot-keep\n", "2026-12-24T12:00:00Z")
+
+        (work / "shared.txt").write_text("main-updated\n", encoding="utf-8")
+        self._git(work, "add", "shared.txt")
+        self._git(work, "commit", "-m", "advance main")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        behind_by_ref = {
+            "origin/dot/severe-1": 1500,
+            "origin/codex/severe-2": 1000,
+            "origin/stitch/active-1": 371,
+            "origin/dot/standard-old": 400,
+            "origin/dot/severe-keep": 2000,
+        }
+
+        open_prs_payload = [
+            {
+                "number": 7001,
+                "state": "open",
+                "draft": False,
+                "labels": [],
+                "head": {"ref": "dot/severe-1", "sha": sha_dot_severe, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 7002,
+                "state": "open",
+                "draft": False,
+                "labels": [],
+                "head": {"ref": "codex/severe-2", "sha": sha_codex_severe, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 7003,
+                "state": "open",
+                "draft": False,
+                "labels": [],
+                "head": {"ref": "stitch/active-1", "sha": sha_stitch_active, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 7004,
+                "state": "open",
+                "draft": False,
+                "labels": [],
+                "head": {"ref": "dot/standard-old", "sha": sha_dot_standard, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 7005,
+                "state": "open",
+                "draft": False,
+                "labels": [{"name": "keep-open"}],
+                "head": {"ref": "dot/severe-keep", "sha": sha_dot_keep, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+        ]
+
+        comments_by_pr: dict[int, list[dict[str, str]]] = {}
+        closed_prs: list[int] = []
+        deleted_refs: list[str] = []
+        live_shas = {
+            "dot/severe-1": sha_dot_severe,
+            "codex/severe-2": sha_codex_severe,
+            "stitch/active-1": sha_stitch_active,
+            "dot/standard-old": sha_dot_standard,
+        }
+        current_iso_clock = ["2026-12-27T12:00:00Z"]
+
+        class _FakeResp:
+            def __init__(self, payload: object) -> None:
+                self._body = json.dumps(payload).encode("utf-8") if payload is not None else b""
+                self.headers: dict[str, str] = {}
+                self.status = 200
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> "_FakeResp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        def fake_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            url = req.full_url
+            method = req.get_method()
+            if method == "GET" and "/pulls?state=open" in url:
+                return _FakeResp(open_prs_payload)
+            m_comments = re.search(r"/issues/(\d+)/comments", url)
+            if m_comments:
+                pr_num = int(m_comments.group(1))
+                if method == "GET":
+                    return _FakeResp(comments_by_pr.get(pr_num, []))
+                if method == "POST":
+                    body = json.loads(req.data.decode("utf-8"))["body"]  # type: ignore[union-attr]
+                    comments_by_pr.setdefault(pr_num, []).append(
+                        {"body": body, "created_at": current_iso_clock[0]}
+                    )
+                    return _FakeResp({"id": len(comments_by_pr[pr_num])})
+            m_ref = re.search(r"/git/ref/heads/(.+)$", url)
+            if method == "GET" and m_ref:
+                branch = urllib.parse.unquote(m_ref.group(1))
+                return _FakeResp({"object": {"sha": live_shas[branch]}})
+            m_close = re.search(r"/pulls/(\d+)$", url)
+            if method == "PATCH" and m_close:
+                closed_prs.append(int(m_close.group(1)))
+                return _FakeResp({"state": "closed"})
+            m_del = re.search(r"/git/refs/heads/(.+)$", url)
+            if method == "DELETE" and m_del:
+                deleted_refs.append(urllib.parse.unquote(m_del.group(1)))
+                return _FakeResp(None)
+            raise AssertionError(f"Unexpected request: {method} {url}")
+
+        def fake_commits_behind(base_ref: str, branch_ref: str, *, cwd: Path | None = None) -> int:
+            return behind_by_ref[branch_ref]
+
+        # Pass 1: warns dot/severe-1 (12h), codex/severe-2 (12h), dot/standard-old (48h); stitch/active-1 untouched.
+        pass1_report = work / "fast-pass1.json"
+        with (
+            mock.patch.object(prune_merged_branches, "count_commits_behind", side_effect=fake_commits_behind),
+            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc1 = prune_merged_branches.run_automated_pr_expiry(
+                repo="Kaleaon/Linkpoint-Android",
+                remote="origin",
+                base_branch="main",
+                archive_ref_prefix="archive/post-merge/",
+                report_json=pass1_report,
+                token="gh-tok",
+                dry_run=False,
+                now=now_pass1,
+                cwd=work,
+            )
+        self.assertEqual(rc1, 0)
+        self.assertEqual(closed_prs, [])
+        self.assertNotIn(7003, comments_by_pr)
+        self.assertNotIn(7005, comments_by_pr)
+        self.assertIn("scheduled for expiry in 12 hours", comments_by_pr[7001][0]["body"])
+        self.assertIn("`severe_drift`", comments_by_pr[7001][0]["body"])
+        self.assertIn("scheduled for expiry in 12 hours", comments_by_pr[7002][0]["body"])
+        self.assertIn("scheduled for expiry in 48 hours", comments_by_pr[7004][0]["body"])
+        self.assertIn("`standard`", comments_by_pr[7004][0]["body"])
+        r1 = json.loads(pass1_report.read_text(encoding="utf-8"))
+        self.assertEqual(r1["severe_drift_commits"], 1000)
+        self.assertEqual(r1["severe_drift_ttl_days"], 1.0)
+        self.assertEqual(r1["severe_drift_grace_hours"], 12.0)
+        self.assertEqual(r1["max_closures"], 50)
+        self.assertEqual(r1["skipped_counts"]["skip_within_ttl"], 1)
+        self.assertEqual(r1["skipped_counts"]["skip_keep_label"], 1)
+        warn_by_pr = {entry["pr_number"]: entry for entry in r1["warn_candidates"]}
+        self.assertEqual(warn_by_pr[7001]["expiry_path"], "severe_drift")
+        self.assertEqual(warn_by_pr[7001]["effective_grace_hours"], 12.0)
+        self.assertEqual(warn_by_pr[7004]["expiry_path"], "standard")
+        self.assertEqual(warn_by_pr[7004]["effective_grace_hours"], 48.0)
+
+        # Pass 2 (6h later): all 3 warned PRs still waiting grace (6h < 12h and 6h < 48h).
+        with (
+            mock.patch.object(prune_merged_branches, "count_commits_behind", side_effect=fake_commits_behind),
+            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc2 = prune_merged_branches.run_automated_pr_expiry(
+                repo="Kaleaon/Linkpoint-Android",
+                remote="origin",
+                base_branch="main",
+                archive_ref_prefix="archive/post-merge/",
+                token="gh-tok",
+                dry_run=False,
+                now=now_pass2_6h,
+                cwd=work,
+            )
+        self.assertEqual(rc2, 0)
+        self.assertEqual(closed_prs, [])
+        self.assertEqual(len(comments_by_pr[7001]), 1)
+
+        # Pass 3 (12h later): dot/severe-1 closes; codex/severe-2 has live SHA mismatch and is skipped; dot/standard-old still waits (12h < 48h).
+        live_shas["codex/severe-2"] = "9" * 40
+        pass3_report = work / "fast-pass3.json"
+        with (
+            mock.patch.object(prune_merged_branches, "count_commits_behind", side_effect=fake_commits_behind),
+            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            rc3 = prune_merged_branches.run_automated_pr_expiry(
+                repo="Kaleaon/Linkpoint-Android",
+                remote="origin",
+                base_branch="main",
+                archive_ref_prefix="archive/post-merge/",
+                report_json=pass3_report,
+                token="gh-tok",
+                dry_run=False,
+                now=now_pass3_12h,
+                cwd=work,
+            )
+        self.assertEqual(rc3, 0)
+        self.assertEqual(closed_prs, [7001])
+        self.assertEqual(deleted_refs, ["dot/severe-1"])
+        r3 = json.loads(pass3_report.read_text(encoding="utf-8"))
+        self.assertEqual(r3["closed"], 1)
+        self.assertEqual(r3["wait_grace_count"], 1)
+        self.assertEqual(r3["sha_mismatch_skipped_live"], 1)
+        self.assertEqual(r3["closed_prs"][0]["expiry_path"], "severe_drift")
+        self.assertEqual(r3["closed_prs"][0]["effective_grace_hours"], 12.0)
+
+        # Validation: negative or non-finite severe-drift inputs fail closed in both run_automated_pr_expiry and CLI.
+        for bad_kwargs in (
+            {"severe_drift_commits": -1},
+            {"severe_drift_ttl_days": -0.5},
+            {"severe_drift_ttl_days": float("nan")},
+            {"severe_drift_ttl_days": float("inf")},
+            {"severe_drift_grace_hours": -1.0},
+            {"severe_drift_grace_hours": float("nan")},
+            {"severe_drift_grace_hours": float("inf")},
+        ):
+            with self.assertRaises(prune_merged_branches.PruneError):
+                prune_merged_branches.run_automated_pr_expiry(
+                    repo="Kaleaon/Linkpoint-Android",
+                    dry_run=True,
+                    cwd=work,
+                    **bad_kwargs,  # type: ignore[arg-type]
+                )
+
+        for bad_cli_args in (
+            ["--automated-pr-severe-drift-commits", "-1"],
+            ["--automated-pr-severe-drift-ttl-days", "-1"],
+            ["--automated-pr-severe-drift-ttl-days", "nan"],
+            ["--automated-pr-severe-drift-grace-hours", "inf"],
+            ["--automated-pr-severe-drift-grace-hours", "-0.1"],
+        ):
+            cli = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools/ci/prune_merged_branches.py"),
+                    "--expire-stale-automated-prs",
+                    "--dry-run",
+                    *bad_cli_args,
+                ],
+                cwd=work,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(cli.returncode, 2, f"Expected exit 2 for {bad_cli_args}, got {cli.returncode}: {cli.stderr}")
+
     def test_branch_hygiene_workflow_wires_automated_pr_expiry_safely(self) -> None:
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
+        self.assertNotIn("pull_request_target", hygiene_wf)
         self.assertIn("--expire-stale-automated-prs", hygiene_wf)
         self.assertIn("--automated-pr-prefix dot/", hygiene_wf)
         self.assertIn("--automated-pr-prefix codex/", hygiene_wf)
@@ -4852,9 +5334,22 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("automated_pr_ttl_days:", hygiene_wf)
         self.assertIn("automated_pr_grace_hours:", hygiene_wf)
         self.assertIn("automated_pr_max_closures:", hygiene_wf)
+        self.assertIn("automated_pr_severe_drift_commits:", hygiene_wf)
+        self.assertIn("automated_pr_severe_drift_ttl_days:", hygiene_wf)
+        self.assertIn("automated_pr_severe_drift_grace_hours:", hygiene_wf)
+        self.assertIn('AUTOMATED_PR_MAX_CLOSURES="${INPUT_AUTOMATED_PR_MAX_CLOSURES:-50}"', hygiene_wf)
+        self.assertIn('AUTOMATED_PR_SEVERE_DRIFT_COMMITS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_COMMITS:-1000}"', hygiene_wf)
+        self.assertIn('AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS:-1}"', hygiene_wf)
+        self.assertIn('AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS="${INPUT_AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS:-12}"', hygiene_wf)
         self.assertIn('--automated-pr-ttl-days "${AUTOMATED_PR_TTL_DAYS}"', hygiene_wf)
         self.assertIn('--automated-pr-grace-hours "${AUTOMATED_PR_GRACE_HOURS}"', hygiene_wf)
         self.assertIn('--automated-pr-max-closures "${AUTOMATED_PR_MAX_CLOSURES}"', hygiene_wf)
+        self.assertIn('--automated-pr-severe-drift-commits "${AUTOMATED_PR_SEVERE_DRIFT_COMMITS}"', hygiene_wf)
+        self.assertIn('--automated-pr-severe-drift-ttl-days "${AUTOMATED_PR_SEVERE_DRIFT_TTL_DAYS}"', hygiene_wf)
+        self.assertIn('--automated-pr-severe-drift-grace-hours "${AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS}"', hygiene_wf)
+        self.assertIn("severe_drift_commits={automated_pr_severe_drift_commits}", hygiene_wf)
+        self.assertIn("severe_drift_ttl_days={automated_pr_severe_drift_ttl_days}", hygiene_wf)
+        self.assertIn("severe_drift_grace_hours={automated_pr_severe_drift_grace_hours}", hygiene_wf)
         self.assertIn("extract_recovery_commands(automated_pr_text)", hygiene_wf)
 
 

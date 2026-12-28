@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -103,5 +104,24 @@ class SoundUiSoundsTabRobolectricTest {
         composeRule.waitForIdle()
         assertNull(app.host.audioSettings.value.customSoundUuidFor(UiSoundEffect.MONEY_INCREASE))
         assertFalse(UiSoundEffect.MONEY_INCREASE in app.host.audioSettings.value.mutedUiSoundEffects)
+    }
+
+    @Test
+    fun uiSoundInventoryPickerDialogUsesLinkpointStateBlockForEmptyState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                UiSoundInventoryPickerDialog(
+                    host = app.host,
+                    effect = UiSoundEffect.MONEY_INCREASE,
+                    onSelectSound = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_ui_picker_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("linkpoint_state_block_empty").assertIsDisplayed()
     }
 }

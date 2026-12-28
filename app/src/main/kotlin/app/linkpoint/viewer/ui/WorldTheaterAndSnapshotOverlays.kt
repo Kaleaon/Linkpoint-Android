@@ -136,6 +136,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     camMode = camMode,
                     movementControlStyle = movementControlStyle,
                     joystickHorizontalMode = joystickHorizontalMode,
+                    thumbstickPlacement = thumbstickPlacement,
                     parcelAllowsFly = parcelAllowsFly,
                     rlvaCanFly = rlvaCanFly,
                     rlvaCanAlwaysRun = rlvaCanAlwaysRun,
