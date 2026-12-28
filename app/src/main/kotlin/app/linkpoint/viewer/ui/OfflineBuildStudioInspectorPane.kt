@@ -180,27 +180,31 @@ internal fun OfflineBuildStudioInspectorPane(
                         canUndo = undoRedoUi.canUndo,
                         canRedo = undoRedoUi.canRedo,
                         onUndo = {
-                            snack.currentSnackbarData?.dismiss()
-                            val entry = state.undo()
-                            if (entry != null) {
-                                onStatusBannerChange(
-                                    BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
-                                        isError = false,
-                                    ),
-                                )
+                            runGuardedAction {
+                                snack.currentSnackbarData?.dismiss()
+                                val entry = state.undo()
+                                if (entry != null) {
+                                    onStatusBannerChange(
+                                        BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                            isError = false,
+                                        ),
+                                    )
+                                }
                             }
                         },
                         onRedo = {
-                            snack.currentSnackbarData?.dismiss()
-                            val entry = state.redo()
-                            if (entry != null) {
-                                onStatusBannerChange(
-                                    BuildStudioStatus(
-                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
-                                        isError = false,
-                                    ),
-                                )
+                            runGuardedAction {
+                                snack.currentSnackbarData?.dismiss()
+                                val entry = state.redo()
+                                if (entry != null) {
+                                    onStatusBannerChange(
+                                        BuildStudioStatus(
+                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                            isError = false,
+                                        ),
+                                    )
+                                }
                             }
                         },
                         undoTestTag = "offline_build_undo_button",
@@ -488,12 +492,14 @@ internal fun OfflineBuildStudioInspectorPane(
                 ) {
                     ThemedButton(
                         onClick = {
-                            val created = state.createPrim(preset = createPreset)
-                            onFocusCamera(
-                                created.position,
-                                OfflineBuildStudioState.computePrimFocusRadius(created),
-                            )
-                            onStatusBannerChange(null)
+                            runGuardedAction {
+                                val created = state.createPrim(preset = createPreset)
+                                onFocusCamera(
+                                    created.position,
+                                    OfflineBuildStudioState.computePrimFocusRadius(created),
+                                )
+                                onStatusBannerChange(null)
+                            }
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -745,7 +751,7 @@ internal fun OfflineBuildStudioInspectorPane(
                         }
                     }
                     ThemedButton(
-                        onClick = handleDeleteSelectedPrims,
+                        onClick = { runGuardedAction(handleDeleteSelectedPrims) },
                         enabled = canDelete,
                         variant = ThemedButtonVariant.OUTLINED,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -892,33 +898,35 @@ internal fun OfflineBuildStudioInspectorPane(
                     }
                 },
                 onRequestDelete = {
-                    val deleteResult = state.deleteSelectedPrimsWithResult()
-                    val removed = deleteResult.deletedCount
-                    val skippedLocked = deleteResult.skippedLockedCount
-                    onStatusBannerChange(
-                        when {
-                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_blocked_locked,
-                                    skippedLocked,
-                                    skippedLocked,
-                                ),
-                                isError = true,
-                            )
+                    runGuardedAction {
+                        val deleteResult = state.deleteSelectedPrimsWithResult()
+                        val removed = deleteResult.deletedCount
+                        val skippedLocked = deleteResult.skippedLockedCount
+                        onStatusBannerChange(
+                            when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
 
-                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                message = resources.getQuantityString(
-                                    R.plurals.offline_build_delete_partial_locked,
-                                    removed,
-                                    removed,
-                                    skippedLocked,
-                                ),
-                                isError = false,
-                            )
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
+                                        removed,
+                                        removed,
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
 
-                            else -> null
-                        },
-                    )
+                                else -> null
+                            },
+                        )
+                    }
                 },
                 onOpenRezStudioPlan = openQueueOutboxDialog,
                 canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
@@ -970,6 +978,7 @@ internal fun OfflineBuildStudioInspectorPane(
                     onBufferedMetadataDirtyChange = objectEditGuard.onBufferedMetadataDirtyChange,
                     transformClipboard = activeTransformClipboard,
                     onTransformClipboardChange = onTransformClipboardChange,
+                    resetRevision = objectEditGuard.discardRevision,
                 )
             }
 
@@ -987,10 +996,10 @@ internal fun OfflineBuildStudioInspectorPane(
             }
 
             BuildStudioTab.SHAPE -> if (selectedPrim != null) {
-                var offlineShapeParams by remember(selectedPrim.localId, state.revision) {
+                var offlineShapeParams by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
                     mutableStateOf(selectedPrim.params)
                 }
-                var offlineSculptInfo by remember(selectedPrim.localId, state.revision) {
+                var offlineSculptInfo by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
                     mutableStateOf(selectedPrim.sculpt)
                 }
                 BuildStudioShapeTab(
@@ -1006,8 +1015,10 @@ internal fun OfflineBuildStudioInspectorPane(
                     assetDisplayNames = assetDisplayNames,
                     historyRevision = state.revision.toInt(),
                     onOpenAssetPicker = onOpenAssetPicker,
-                    onRecordShapeEdit = { _, _ -> },
+                    onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
                     onStatus = setStatus,
+                    onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
+                    resetRevision = objectEditGuard.discardRevision,
                 )
             }
 
@@ -1042,6 +1053,10 @@ internal fun OfflineBuildStudioInspectorPane(
                     onClose = {},
                     materialEnv = offlineMaterialEnv,
                     onSceneVersionRefresh = { state.notifySceneVersionChanged() },
+                    onBufferedEditsDirtyChange = objectEditGuard.onBufferedTextureDirtyChange,
+                    onBufferedMediaDirtyChange = objectEditGuard.onBufferedMediaDirtyChange,
+                    onGuardAction = runGuardedAction,
+                    resetRevision = objectEditGuard.discardRevision,
                 )
             }
 
@@ -1138,30 +1153,5 @@ internal fun OfflineBuildStudioInspectorPane(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun OfflineBuildStudioEditLinkedBarHost(
-    state: OfflineBuildStudioState,
-    selectedPrim: SimObject?,
-    runGuardedAction: (() -> Unit) -> Unit,
-) {
-    if (selectedPrim == null) return
-    val linksetMembers = remember(selectedPrim.localId, state.revision) {
-        state.scene.linksetMembers(selectedPrim)
-    }
-    if (linksetMembers.size >= 2) {
-        BuildStudioEditLinkedBar(
-            liveSelectedObject = selectedPrim,
-            linksetMembers = linksetMembers,
-            editLinkedEnabled = state.editLinkedEnabled,
-            onToggleEditLinked = { enabled ->
-                runGuardedAction { state.toggleEditLinked(enabled) }
-            },
-            onSelectObject = { next ->
-                runGuardedAction { state.selectPrim(next.localId) }
-            },
-        )
     }
 }

@@ -112,7 +112,10 @@ internal fun rememberOfflineBuildStudioFileLaunchers(
                                         taskInventoryByLocalId = restored.taskInventoryByLocalId,
                                         faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
                                         faceLegacyMaterialsByLocalId = restored.faceLegacyMaterialsByLocalId,
+                                        linkOrderByLocalId = restored.linkOrderByLocalId,
+                                        primNameByLocalId = restored.primNameByLocalId,
                                     )
+                                    state.restoreWorkspaceSettings(parsed.project.workspaceSettings)
                                 }
                                 parsed
                             }

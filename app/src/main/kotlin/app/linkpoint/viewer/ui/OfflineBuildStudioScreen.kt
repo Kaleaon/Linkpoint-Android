@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,9 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -996,9 +992,11 @@ internal fun OfflineBuildStudioScreen(
                     copySelectionEnabled = state.copySelectionEnabled,
                     selectedCount = state.selectedLocalIds.size,
                     onMarqueeSelect = { ids ->
-                        val applied = state.applyMarqueeSelection(ids)
-                        if (applied.isEmpty()) {
-                            setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                        runGuardedAction {
+                            val applied = state.applyMarqueeSelection(ids)
+                            if (applied.isEmpty()) {
+                                setStatus(resources.getString(R.string.world_build_studio_marquee_none_found), false)
+                            }
                         }
                     },
                     onGroundTap = if (state.copySelectionEnabled && state.selectedLocalIds.isNotEmpty()) {
@@ -1102,7 +1100,7 @@ internal fun OfflineBuildStudioScreen(
                 is2DMode = force2DFallback,
                 editLinkedEnabled = state.editLinkedEnabled,
                 multiSelectEnabled = state.multiSelectEnabled,
-                onToggleEditLinked = { enabled -> state.toggleEditLinked(enabled) },
+                onToggleEditLinked = { enabled -> runGuardedAction { state.toggleEditLinked(enabled) } },
                 onToggleMultiSelect = { enabled -> state.toggleMultiSelect(enabled) },
                 onResetCamera = {
                     val (targetCenter, targetRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = false)
@@ -1333,47 +1331,6 @@ internal fun OfflineBuildStudioScreen(
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
     )
-}
-
-private class BuildStudioFocusCoordinator {
-    var activeFocusRequester: FocusRequester? = null
-    var activeFocusKey: Any? = null
-    var isLayoutTransitioning: Boolean = false
-}
-
-private val LocalBuildStudioFocusCoordinator = compositionLocalOf<BuildStudioFocusCoordinator?> { null }
-
-@Composable
-internal fun Modifier.preserveBuildStudioFocus(focusKey: Any? = null): Modifier {
-    val coordinator = LocalBuildStudioFocusCoordinator.current ?: return this
-    val requester = remember { FocusRequester() }
-    DisposableEffect(coordinator, requester, focusKey) {
-        if (focusKey != null && coordinator.activeFocusKey == focusKey) {
-            coordinator.activeFocusRequester = requester
-            val _ = runCatching { requester.requestFocus() }
-        }
-        onDispose {
-            if (coordinator.activeFocusRequester === requester) {
-                coordinator.activeFocusRequester = null
-            }
-            if (focusKey != null && coordinator.activeFocusKey == focusKey && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusKey = null
-            }
-        }
-    }
-    return this
-        .focusRequester(requester)
-        .onFocusChanged { focusState ->
-            if (focusState.isFocused) {
-                coordinator.activeFocusRequester = requester
-                coordinator.activeFocusKey = focusKey
-            } else if (coordinator.activeFocusRequester === requester && !coordinator.isLayoutTransitioning) {
-                coordinator.activeFocusRequester = null
-                if (coordinator.activeFocusKey == focusKey) {
-                    coordinator.activeFocusKey = null
-                }
-            }
-        }
 }
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {

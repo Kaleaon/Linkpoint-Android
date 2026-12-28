@@ -552,19 +552,29 @@ class VoiceTelecomCoordinator internal constructor(
     }
 
     /**
-     * Requests a Telecom audio endpoint change matching [deviceType].
+     * Requests a Telecom audio endpoint change matching [endpointId] (when non-blank) or [deviceType].
      * Returns `true` when a matching endpoint is available and the switch request was dispatched.
+     * When a specific [endpointId] is requested and no longer available, returns `false` without
+     * silently switching to an unrelated endpoint.
      */
-    fun requestEndpointChange(deviceType: Int): Boolean {
+    fun requestEndpointChange(
+        deviceType: Int,
+        endpointId: String? = null,
+    ): Boolean {
         val current = synchronized(lock) {
             activeSession?.takeIf { !it.disconnected.get() }
                 ?: pendingIncomingSession?.takeIf { !it.disconnected.get() }
         } ?: return false
-        val hearingAidNames = runCatching { bridge.getHearingAidProductNames() }.getOrDefault(emptySet())
-        val usbHeadsetNames = runCatching { bridge.getUsbHeadsetProductNames() }.getOrDefault(emptySet())
-        val target = latestEndpoints.firstOrNull { endpoint ->
-            projectEndpoint(endpoint, hearingAidNames, usbHeadsetNames)?.deviceType == deviceType
-        } ?: return false
+        val normalizedEndpointId = endpointId?.trim()?.takeIf { it.isNotEmpty() }
+        val target = if (normalizedEndpointId != null) {
+            latestEndpoints.firstOrNull { it.id.trim() == normalizedEndpointId } ?: return false
+        } else {
+            val hearingAidNames = runCatching { bridge.getHearingAidProductNames() }.getOrDefault(emptySet())
+            val usbHeadsetNames = runCatching { bridge.getUsbHeadsetProductNames() }.getOrDefault(emptySet())
+            latestEndpoints.firstOrNull { endpoint ->
+                projectEndpoint(endpoint, hearingAidNames, usbHeadsetNames)?.deviceType == deviceType
+            } ?: return false
+        }
         scope.launch {
             val handle = awaitHandleOrNull(current) ?: return@launch
             if (!current.disconnected.get()) {
@@ -1074,22 +1084,25 @@ class VoiceTelecomCoordinator internal constructor(
         @SuppressLint("InlinedApi")
         override fun getHearingAidProductNames(): Set<String> = queryDeviceProductNames(AudioDeviceInfo.TYPE_HEARING_AID)
 
-        override fun getUsbHeadsetProductNames(): Set<String> = queryDeviceProductNames(AudioDeviceInfo.TYPE_USB_HEADSET)
+        override fun getUsbHeadsetProductNames(): Set<String> = queryDeviceProductNames(
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+        )
 
-        private fun queryDeviceProductNames(targetType: Int): Set<String> {
+        private fun queryDeviceProductNames(vararg targetTypes: Int): Set<String> {
             val am = audioManager ?: return emptySet()
             val names = LinkedHashSet<String>()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching { am.availableCommunicationDevices }.getOrDefault(emptyList())
                     .asSequence()
-                    .filter { it.type == targetType }
+                    .filter { it.type in targetTypes }
                     .mapNotNull { it.productName?.toString()?.trim()?.takeIf { n -> n.isNotEmpty() } }
                     .forEach { val _ = names.add(it) }
             }
             runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }
                 .getOrDefault(emptyList())
                 .asSequence()
-                .filter { it.type == targetType }
+                .filter { it.type in targetTypes }
                 .mapNotNull { it.productName?.toString()?.trim()?.takeIf { n -> n.isNotEmpty() } }
                 .forEach { val _ = names.add(it) }
             return names
@@ -1187,17 +1200,20 @@ class VoiceTelecomCoordinator internal constructor(
             usbHeadsetProductNames: Set<String> = emptySet(),
         ): VoiceAudioRoute? {
             val cleanName = endpoint.name.trim().takeIf { it.isNotEmpty() }
+            val cleanEndpointId = endpoint.id.trim().takeIf { it.isNotEmpty() }
             return when (endpoint.type) {
                 CallEndpointCompat.TYPE_SPEAKER -> VoiceAudioRoute(
                     deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
                     kind = VoiceAudioRouteKind.SPEAKER,
                     productName = null,
+                    endpointId = cleanEndpointId,
                 )
 
                 CallEndpointCompat.TYPE_EARPIECE -> VoiceAudioRoute(
                     deviceType = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
                     kind = VoiceAudioRouteKind.EARPIECE,
                     productName = null,
+                    endpointId = cleanEndpointId,
                 )
 
                 CallEndpointCompat.TYPE_WIRED_HEADSET -> {
@@ -1208,12 +1224,14 @@ class VoiceTelecomCoordinator internal constructor(
                             deviceType = AudioDeviceInfo.TYPE_USB_HEADSET,
                             kind = VoiceAudioRouteKind.USB_HEADSET,
                             productName = cleanName,
+                            endpointId = cleanEndpointId,
                         )
                     } else {
                         VoiceAudioRoute(
                             deviceType = AudioDeviceInfo.TYPE_WIRED_HEADSET,
                             kind = VoiceAudioRouteKind.WIRED_HEADSET,
                             productName = cleanName,
+                            endpointId = cleanEndpointId,
                         )
                     }
                 }
@@ -1224,12 +1242,14 @@ class VoiceTelecomCoordinator internal constructor(
                             deviceType = AudioDeviceInfo.TYPE_HEARING_AID,
                             kind = VoiceAudioRouteKind.HEARING_AID,
                             productName = cleanName,
+                            endpointId = cleanEndpointId,
                         )
                     } else {
                         VoiceAudioRoute(
                             deviceType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
                             kind = VoiceAudioRouteKind.BLUETOOTH,
                             productName = cleanName,
+                            endpointId = cleanEndpointId,
                         )
                     }
                 }
@@ -1244,22 +1264,30 @@ class VoiceTelecomCoordinator internal constructor(
             hearingAidProductNames: Set<String> = emptySet(),
             usbHeadsetProductNames: Set<String> = emptySet(),
         ): VoiceAudioRoutingState {
-            val routesByType = LinkedHashMap<Int, VoiceAudioRoute>()
+            val routesByKey = LinkedHashMap<String, VoiceAudioRoute>()
             for (endpoint in availableEndpoints) {
                 val route = projectEndpoint(endpoint, hearingAidProductNames, usbHeadsetProductNames)
                     ?: continue
-                val existing = routesByType[route.deviceType]
+                val key = route.endpointId?.takeIf { it.isNotBlank() }?.let { "id:$it" }
+                    ?: "type:${route.deviceType}"
+                val existing = routesByKey[key]
                 if (existing == null || (existing.productName == null && route.productName != null)) {
-                    routesByType[route.deviceType] = route
+                    routesByKey[key] = route
                 }
             }
+            val routes = routesByKey.values.toList()
             val activeRoute = currentEndpoint?.let { current ->
                 projectEndpoint(current, hearingAidProductNames, usbHeadsetProductNames)?.let { projected ->
-                    routesByType[projected.deviceType] ?: projected
+                    val projectedId = projected.endpointId?.takeIf { it.isNotBlank() }
+                    if (projectedId != null) {
+                        routesByKey["id:$projectedId"] ?: projected
+                    } else {
+                        routes.firstOrNull { it.deviceType == projected.deviceType } ?: projected
+                    }
                 }
             }
             return VoiceAudioRoutingState(
-                availableRoutes = routesByType.values.toList(),
+                availableRoutes = routes,
                 activeRoute = activeRoute,
             )
         }
