@@ -284,6 +284,7 @@ internal fun MyLandScreenContent(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
+                        accessibilityLabel = stringResource(R.string.my_land_parcels_search_placeholder),
                         placeholder = {
                             Text(stringResource(R.string.my_land_parcels_search_placeholder))
                         },

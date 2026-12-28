@@ -411,6 +411,7 @@ internal fun OutfitsStartersSubView(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.outfits_starters_search_placeholder),
                     placeholder = { Text(stringResource(R.string.outfits_starters_search_placeholder)) },
                     leadingIcon = {
                         Icon(

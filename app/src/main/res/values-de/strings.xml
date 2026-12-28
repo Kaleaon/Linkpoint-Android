@@ -902,6 +902,7 @@
         <item quantity="other">+%1$d weitere</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Berechtigungssuche leeren</string>
+    <string name="group_role_abilities_search_label">Rollenfähigkeiten durchsuchen</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">%1$d Berechtigung durchsuchen…</item>
         <item quantity="other">%1$d Berechtigungen durchsuchen…</item>

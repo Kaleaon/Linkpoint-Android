@@ -181,6 +181,7 @@
     <string name="chat_im_compose_meta_friend_offline">好友 · 离线</string>
     <string name="chat_im_compose_meta_friend_online">好友 · 在线</string>
     <string name="chat_im_compose_meta_nearby_resident">附近居民</string>
+    <string name="chat_im_compose_search_people_label">搜索居民</string>
     <string name="chat_im_compose_search_people_placeholder">居民名称（至少 2 个字符）</string>
     <string name="chat_im_compose_searching">正在搜索网格目录…</string>
     <string name="chat_im_compose_subtitle">选择好友、附近居民或搜索网格目录</string>

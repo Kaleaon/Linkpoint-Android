@@ -192,6 +192,7 @@
     <string name="chat_im_compose_meta_friend_offline">Freund · Offline</string>
     <string name="chat_im_compose_meta_friend_online">Freund · Online</string>
     <string name="chat_im_compose_meta_nearby_resident">Bewohner in der Nähe</string>
+    <string name="chat_im_compose_search_people_label">Bewohner suchen</string>
     <string name="chat_im_compose_search_people_placeholder">Bewohnername (mind. 2 Zeichen)</string>
     <string name="chat_im_compose_searching">Grid-Verzeichnis wird durchsucht…</string>
     <string name="chat_im_compose_subtitle">Wähle einen Freund, einen Bewohner in der Nähe oder durchsuche das Grid-Verzeichnis</string>

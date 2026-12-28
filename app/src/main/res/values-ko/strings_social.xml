@@ -181,6 +181,7 @@
     <string name="chat_im_compose_meta_friend_offline">친구 · 오프라인</string>
     <string name="chat_im_compose_meta_friend_online">친구 · 온라인</string>
     <string name="chat_im_compose_meta_nearby_resident">주변 주민</string>
+    <string name="chat_im_compose_search_people_label">주민 검색</string>
     <string name="chat_im_compose_search_people_placeholder">주민 이름 (최소 2자)</string>
     <string name="chat_im_compose_searching">그리드 디렉터리 검색 중…</string>
     <string name="chat_im_compose_subtitle">친구, 주변 주민을 선택하거나 그리드 디렉터리에서 검색하세요</string>
