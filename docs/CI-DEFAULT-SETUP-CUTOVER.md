@@ -85,17 +85,20 @@ done
 
 ---
 
-## Step 4: Prune Stale Non-Main `*-temurin-gradle-*` Caches
+## Step 4: Prune Stale Non-Main `*-temurin-gradle-*` Caches & Run the Drift Check
 
-`tools/ci/prune_actions_caches.py` already enforces the 7,168 MiB cache budget and deletes non-main `*-temurin-gradle-*` caches created by `dynamic/dependency-graph/auto-submission`. Trigger it once the queue drains (or run it locally):
+`tools/ci/prune_actions_caches.py` enforces the 7,168 MiB cache budget, deletes non-main `*-temurin-gradle-*` caches created by `dynamic/dependency-graph/auto-submission`, and supports an automated drift check (`--check-legacy-auto-submission`, `--fail-on-legacy-auto-submission`, and `--non-main-temurin-drift-mib`, default `512` MiB). Cache pruning always executes first so active drift never blocks emergency cache cleanup. Trigger it once the queue drains (or run it locally):
 
 ```sh
 # Option A: Dispatch the repository cache-pruning workflow on main:
 gh workflow run prune-actions-caches.yml --repo Kaleaon/Linkpoint-Android --ref main -f dry_run=false
 
-# Option B: Preview and execute locally with gh-authenticated credentials:
-python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --dry-run
-python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android
+# Option B: Preview pruning and drift status locally (warn-only, no deletions):
+python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --dry-run --check-legacy-auto-submission
+
+# Option C: Prune locally and fail if dynamic/dependency-graph/auto-submission is still active
+# or pruned non-main-temurin-gradle caches exceed the MiB threshold:
+python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --check-legacy-auto-submission --fail-on-legacy-auto-submission
 ```
 
 ---
@@ -134,9 +137,10 @@ python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android
    gh api "repos/Kaleaon/Linkpoint-Android/actions/cache/usage" --jq '{active_caches_count, active_caches_size_mib: ((.active_caches_size_in_bytes / 1048576) | floor)}'
    ```
 
-4. **Confirm core & scheduled workflows are completing:**
+4. **Confirm core & scheduled workflows are completing (including hourly drift monitoring):**
    - `.github/workflows/ci.yml` completes on `main` pushes and ready pull requests instead of cancelling in a backlog.
    - `.github/workflows/pr-audit.yml`, `.github/workflows/prune-actions-caches.yml`, `.github/workflows/publish.yml`, and `.github/workflows/branch-hygiene.yml` start within 15 minutes of schedule.
+   - `.github/workflows/prune-actions-caches.yml` passes its hourly `--check-legacy-auto-submission --fail-on-legacy-auto-submission` drift check and reports `dynamic/dependency-graph/auto-submission` as disabled/not found with `0.0 MiB` of `non-main-temurin-gradle` caches in `GITHUB_STEP_SUMMARY`. If Automatic Dependency Submission is ever re-enabled, the hourly run still prunes stale caches first, prints these cutover steps in `GITHUB_STEP_SUMMARY`, and fails to alert maintainers.
 
 ---
 
