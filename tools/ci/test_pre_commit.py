@@ -59,7 +59,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
         # tests stay fast and never recurse into the real repository test suite.
         self._write_executable(
             repo / "tools/ci/check_repo_guardrails.sh",
-            "#!/usr/bin/env bash\nexit 0\n",
+            '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> .guardrails-calls.log\nexit 0\n',
         )
         self._write_stub_python_test(repo / "tools/ci/test_stub.py", suite="tools/ci", passing=True)
         self._write_stub_python_test(repo / "tools/opensim/test_stub.py", suite="tools/opensim", passing=True)
@@ -527,6 +527,8 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                     msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
                 )
                 self.assertIn("Docs-only changes staged", result.stdout)
+                guardrail_calls = (repo / ".guardrails-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(guardrail_calls, ["--docs-only"])
                 self.assertFalse((repo / ".python-test-runs.log").exists())
                 self.assertFalse((repo / ".gradlew-calls.log").exists())
 
@@ -727,53 +729,37 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                 self.assertEqual(len(gradle_calls), 2)
                 self.assertNotIn("-PspotlessRatchetFrom=none", gradle_calls[0].split())
 
-    def test_unsorted_wear_string_catalog_fails_pre_commit_even_without_app_res(self) -> None:
-        repo = self._create_git_fixture()
-        sort_dest = repo / "tools/ci/sort_string_catalogs.py"
-        shutil.copy2(REPO_ROOT / "tools/ci/sort_string_catalogs.py", sort_dest)
+    def test_non_doc_commit_and_direct_run_invoke_full_guardrails_without_duplicate_string_sort(self) -> None:
+        # Place a failing stub at tools/ci/sort_string_catalogs.py to prove .githooks/pre-commit
+        # does not invoke it redundantly (check_repo_guardrails.sh owns sort_string_catalogs.py --check).
+        for stage_non_doc in (True, False):
+            with self.subTest(stage_non_doc=stage_non_doc):
+                repo = self._create_git_fixture()
+                self._write_executable(
+                    repo / "tools/ci/sort_string_catalogs.py",
+                    "#!/usr/bin/env python3\nimport sys\nprint('DUPLICATE_SORT_CALL', file=sys.stderr)\nsys.exit(1)\n",
+                )
+                wear_strings = repo / "wear/src/main/res/values/strings.xml"
+                wear_strings.parent.mkdir(parents=True, exist_ok=True)
+                wear_strings.write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    '    <string name="wear_a">A</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+                if stage_non_doc:
+                    self._git(repo, "add", "wear/src/main/res/values/strings.xml")
 
-        wear_strings = repo / "wear/src/main/res/values/strings.xml"
-        wear_strings.parent.mkdir(parents=True, exist_ok=True)
-        wear_strings.write_text(
-            '<?xml version="1.0" encoding="utf-8"?>\n'
-            "<resources>\n"
-            '    <string name="wear_z">Z</string>\n'
-            '    <string name="wear_a">A</string>\n'
-            "</resources>\n",
-            encoding="utf-8",
-        )
-        self._git(repo, "add", "wear/src/main/res/values/strings.xml")
-
-        result = self._run_pre_commit_without_matc(repo)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not alphabetically sorted", result.stderr)
-        self.assertIn("wear/src/main/res/values/strings.xml", result.stderr)
-        self.assertFalse((repo / ".gradlew-calls.log").exists())
-
-    def test_sorted_wear_string_catalog_passes_pre_commit_without_app_res(self) -> None:
-        repo = self._create_git_fixture()
-        sort_dest = repo / "tools/ci/sort_string_catalogs.py"
-        shutil.copy2(REPO_ROOT / "tools/ci/sort_string_catalogs.py", sort_dest)
-
-        wear_strings = repo / "wear/src/main/res/values/strings.xml"
-        wear_strings.parent.mkdir(parents=True, exist_ok=True)
-        wear_strings.write_text(
-            '<?xml version="1.0" encoding="utf-8"?>\n'
-            "<resources>\n"
-            '    <string name="wear_a">A</string>\n'
-            '    <string name="wear_z">Z</string>\n'
-            "</resources>\n",
-            encoding="utf-8",
-        )
-        self._git(repo, "add", "wear/src/main/res/values/strings.xml")
-
-        result = self._run_pre_commit_without_matc(repo)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
-        )
-        self.assertIn("all 1 string catalog(s) are alphabetically sorted", result.stdout)
+                result = self._run_pre_commit_without_matc(repo)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertNotIn("DUPLICATE_SORT_CALL", result.stderr)
+                guardrail_calls = (repo / ".guardrails-calls.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(guardrail_calls, [""])
 
     def test_roborazzi_runs_for_ui_theme_layout_res_test_snapshot_build_or_empty_staging(self) -> None:
         trigger_paths = (

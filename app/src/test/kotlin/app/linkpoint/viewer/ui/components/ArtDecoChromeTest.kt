@@ -196,8 +196,14 @@ class ArtDecoChromeTest {
                 fallbackAccent = gold,
                 highContrast = highContrast,
             )
+            assertNull("Uncalibrated style without surfaceBackground must not set perimeterColor", raw.perimeterColor)
             for (surface in listOf(gold, gold.copy(alpha = 0.96f), Color.Black, Color.White)) {
-                val calibrated = calibrateArtDecoFramePerimeter(raw, surface, highContrast)
+                val calibrated = resolveArtDecoMetallicStyle(
+                    metallic = metallic,
+                    fallbackAccent = gold,
+                    highContrast = highContrast,
+                    surfaceBackground = surface,
+                )
                 val perimeter = requireNotNull(calibrated.perimeterColor)
                 assertEquals(1f, perimeter.alpha, 0.0001f)
                 for (scene in listOf(Color.Black, Color.White)) {
@@ -209,10 +215,12 @@ class ArtDecoChromeTest {
                 }
                 if (highContrast) {
                     assertEquals(perimeter, calibrated.solidColor)
+                    assertEquals(perimeter, calibrated.subtleColor)
+                    assertEquals(listOf(perimeter), calibrated.gradientStops)
                     assertFalse(calibrated.useGradient)
                 } else {
-                    assertEquals(raw.gradientStops, calibrated.gradientStops)
                     assertEquals(raw.useGradient, calibrated.useGradient)
+                    assertEquals(raw.gradientStops.size, calibrated.gradientStops.size)
                 }
             }
         }

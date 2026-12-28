@@ -53,8 +53,15 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         var initialized = false
         var prevOnline = emptyMap<UUID, Boolean?>()
         session.friends.collect { friends ->
-            if (session.state.value == ConnectionState.CONNECTED) {
-                scheduleAppSearchFriendsSync(friends = friends)
+            if (session.state.value == ConnectionState.CONNECTED && !session.isTearingDown) {
+                val persistenceScope = connectedPersistenceScope()
+                if (persistenceScope != null && isPersistenceScopeActive(persistenceScope)) {
+                    scheduleAppSearchFriendsSync(
+                        accountScope = persistenceScope.accountKey,
+                        friends = friends,
+                        persistenceScope = persistenceScope,
+                    )
+                }
             }
             if (friends.isEmpty()) {
                 if (session.state.value == ConnectionState.DISCONNECTED) {
@@ -289,6 +296,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                 accountScope = persistenceScope.accountKey,
                 gridKey = sessionGridKey,
                 residentName = persistenceScope.residentName,
+                persistenceScope = persistenceScope,
             )
         }
     }
@@ -314,6 +322,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
                 accountScope = persistenceScope.accountKey,
                 gridKey = persistenceScope.gridKey,
                 residentName = persistenceScope.residentName,
+                persistenceScope = persistenceScope,
             )
         }
     }
