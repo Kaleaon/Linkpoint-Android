@@ -1277,7 +1277,7 @@ private fun CameraTrackpadPane(
             driveState = driveState,
             driveCallbacks = driveCallbacks,
             driveInteractions = driveInteractions,
-            borderWidth = layout.borderWidth.coerceAtLeast(1.dp),
+            borderWidth = look.controlBorderWidth,
         )
 
         ThemedFlowActionRow {
@@ -1445,7 +1445,6 @@ private fun TouchCockpitDrivePadColumn(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = LocalGlassEffectsEnabled.current,
@@ -1478,7 +1477,7 @@ private fun TouchCockpitDrivePadColumn(
             val movementStyleBorderModifier = if (drawExplicitBorder) {
                 Modifier.themedBorder(
                     color = cs.outlineVariant,
-                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    width = look.controlBorderWidth,
                     shape = look.buttonShape,
                 )
             } else {
@@ -1519,7 +1518,7 @@ private fun TouchCockpitDrivePadColumn(
             val horizontalModeBorderModifier = if (drawExplicitBorder) {
                 Modifier.themedBorder(
                     color = if (isStrafe) cs.primary else cs.outlineVariant,
-                    width = layout.borderWidth.coerceAtLeast(1.dp),
+                    width = look.controlBorderWidth,
                     shape = look.buttonShape,
                 )
             } else {

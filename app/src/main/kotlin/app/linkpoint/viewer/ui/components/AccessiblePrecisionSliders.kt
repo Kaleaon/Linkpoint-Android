@@ -284,16 +284,23 @@ fun ThemedLabeledSlider(
                                     }
                                 },
                         ) {
+                            val pillColors = rememberSliderNumericValueChipColors(
+                                enabled = enabled,
+                                colorScheme = cs,
+                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
+                                containerColor = cs.surfaceContainerLowest,
+                            )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
                                 shape = pillShape,
-                                containerColor = cs.surfaceContainerLowest,
-                                borderColor = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
+                                containerColor = pillColors.containerColor,
+                                contentColor = pillColors.contentColor,
+                                border = pillColors.border,
                             ) {
                                 Text(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                                    color = if (enabled) cs.primary else pillColors.contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),

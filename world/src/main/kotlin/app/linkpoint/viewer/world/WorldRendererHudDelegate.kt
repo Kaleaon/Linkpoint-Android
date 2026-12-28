@@ -178,6 +178,7 @@ internal class WorldRendererHudDelegate(
                     setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
                     setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
+                    setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, visionSphereOverlay.isActive)
                 }
                 hdrView = builtView
 
@@ -728,6 +729,9 @@ internal class WorldRendererHudDelegate(
             }
             if (environmentRenderer.isGodRaysSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
                 bindGodRaysSceneDepthMap(null)
+            }
+            if (visionSphereOverlay.isSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
+                visionSphereOverlay.bindSceneDepthMap(null)
             }
             if (sceneDepthPass.isReady) {
                 sceneDepthPass.releaseTarget()

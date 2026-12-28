@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,18 +81,22 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -150,6 +152,10 @@ internal fun AlphaBodyMapSheet(
             itemId = itemId,
         )
     },
+    canOverwriteWornAlpha: (UUID) -> Boolean = { itemId ->
+        host.session.canModifyWearable(WearableType.ALPHA, itemId) &&
+            host.session.canSaveWearableInPlace(WearableType.ALPHA, itemId)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -163,17 +169,16 @@ internal fun AlphaBodyMapSheet(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
 
-    val modifiableWornAlpha = remember(wornWearables, isConnected) {
+    val modifiableWornAlpha = remember(wornWearables, isConnected, canOverwriteWornAlpha) {
         wornWearables[WearableType.ALPHA]
             .orEmpty()
             .lastOrNull { worn ->
-                isConnected &&
-                    host.session.canModifyWearable(WearableType.ALPHA, worn.itemId) &&
-                    host.session.canSaveWearableInPlace(WearableType.ALPHA, worn.itemId)
+                isConnected && canOverwriteWornAlpha(worn.itemId)
             }
     }
 
     var state by remember { mutableStateOf(initialState) }
+    var zonesSectionExpanded by remember { mutableStateOf(false) }
     var focusedZone by remember {
         mutableStateOf(SecondLifeAlphaZoneMap.coerceZoneForView(initialState.activeView, AlphaBodyZone.HEAD))
     }
@@ -182,6 +187,11 @@ internal fun AlphaBodyMapSheet(
     val isCanvasFocused by canvasInteractionSource.collectIsFocusedAsState()
     val performUiAudio = rememberUiAudioPerformer()
     var updatingPreview by remember { mutableStateOf(false) }
+    val zonesByChannel = remember {
+        listOf(AlphaMaskChannel.HEAD, AlphaMaskChannel.UPPER, AlphaMaskChannel.LOWER).map { channel ->
+            channel to AlphaBodyZone.entries.filter { it.channel == channel }
+        }
+    }
     var showConfirmSaveDialog by remember { mutableStateOf(false) }
     var wearableNameDraft by remember { mutableStateOf("") }
     var overwriteWornAlpha by remember { mutableStateOf(false) }
@@ -294,6 +304,9 @@ internal fun AlphaBodyMapSheet(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .linkpointHeading()
+                            .testTag("alpha_body_map_title"),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,15 +361,15 @@ internal fun AlphaBodyMapSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = look.densityTokens.listSpacing,
+                    verticalSpacing = look.densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
@@ -404,7 +417,7 @@ internal fun AlphaBodyMapSheet(
 
                     Row(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
                             .toggleable(
                                 value = state.mirrorLR,
@@ -432,7 +445,20 @@ internal fun AlphaBodyMapSheet(
                 }
 
                 // 2D Anatomical Body Silhouette Canvas
-                val canvasCd = stringResource(R.string.alpha_body_map_canvas_cd)
+                val hiddenZonesSummary = if (state.hiddenZones.isEmpty()) {
+                    stringResource(R.string.alpha_body_map_no_channels)
+                } else {
+                    pluralStringResource(
+                        R.plurals.alpha_body_map_zones_hidden_summary,
+                        state.hiddenZones.size,
+                        state.hiddenZones.size,
+                    )
+                }
+                val canvasCd = stringResource(
+                    R.string.alpha_body_map_canvas_cd,
+                    stringResource(state.activeView.labelRes()),
+                    hiddenZonesSummary,
+                )
                 val visibleFill = cs.surfaceContainer
                 val visibleStroke = cs.outlineVariant
                 val hiddenFill = cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
@@ -670,6 +696,53 @@ internal fun AlphaBodyMapSheet(
                     }
                 }
 
+                val zoneHiddenStateLabel = stringResource(R.string.alpha_body_map_chip_state_hidden)
+                val zoneVisibleStateLabel = stringResource(R.string.alpha_body_map_chip_state_visible)
+
+                // Keyboard, Switch Access, and TalkBack-accessible zone toggles grouped by channel
+                ThemedAccordionSection(
+                    title = stringResource(R.string.alpha_body_map_zones_section_title),
+                    expanded = zonesSectionExpanded,
+                    onToggle = { zonesSectionExpanded = !zonesSectionExpanded },
+                    summary = hiddenZonesSummary,
+                    activeCount = state.hiddenZones.size,
+                    modifier = Modifier.testTag("alpha_body_map_zones_accordion_header"),
+                    containerModifier = Modifier.testTag("alpha_body_map_zones_accordion"),
+                ) {
+                    zonesByChannel.forEach { (channel, channelZones) ->
+                        Text(
+                            text = stringResource(channel.labelRes()),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .linkpointHeading()
+                                .testTag("alpha_body_map_zone_group_${channel.name.lowercase()}"),
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            channelZones.forEach { zone ->
+                                val isHidden = zone in state.hiddenZones
+                                ThemedChip(
+                                    label = stringResource(zone.labelRes()),
+                                    checked = isHidden,
+                                    role = Role.Checkbox,
+                                    labelMaxLines = 2,
+                                    enabled = !saving,
+                                    stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
+                                    onClick = { state = state.toggleZone(zone) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("alpha_body_map_zone_${zone.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Full-channel toggle chips for EYES_ALPHA and HAIR_ALPHA
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -677,11 +750,15 @@ internal fun AlphaBodyMapSheet(
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     listOf(AlphaMaskChannel.EYES, AlphaMaskChannel.HAIR).forEach { channel ->
+                        val isHidden = channel in state.hiddenFullChannels
                         ThemedChip(
-                            selected = channel in state.hiddenFullChannels,
-                            enabled = !saving,
-                            onClick = { state = state.toggleFullChannel(channel) },
                             label = stringResource(channel.labelRes()),
+                            checked = isHidden,
+                            role = Role.Checkbox,
+                            labelMaxLines = 2,
+                            enabled = !saving,
+                            stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
+                            onClick = { state = state.toggleFullChannel(channel) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("alpha_body_map_channel_${channel.name.lowercase()}"),
@@ -935,39 +1012,56 @@ internal fun AlphaBodyMapSheet(
                     color = cs.onSurface,
                     modifier = Modifier.testTag("alpha_body_map_confirm_channels"),
                 )
-                if (checkingQuote) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    ) {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                val activeQuoteStatus = if (checkingQuote) {
+                    stringResource(R.string.alpha_body_map_upload_cost_loading)
+                } else {
+                    stringResource(
+                        R.string.alpha_body_map_upload_cost_summary,
+                        totalFee,
+                        channelSummaryText,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus(announcement = activeQuoteStatus, mergeDescendants = true)
+                        .testTag("alpha_body_map_confirm_cost_status"),
+                ) {
+                    if (checkingQuote) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Text(
+                                text = activeQuoteStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
                         Text(
-                            text = stringResource(R.string.alpha_body_map_upload_cost_loading),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            text = activeQuoteStatus,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("alpha_body_map_confirm_cost"),
                         )
                     }
-                } else {
-                    Text(
-                        text = stringResource(
-                            R.string.alpha_body_map_upload_cost_summary,
-                            totalFee,
-                            channelSummaryText,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.primary,
-                        modifier = Modifier.testTag("alpha_body_map_confirm_cost"),
-                    )
                 }
 
                 if (modifiableWornAlpha != null) {
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .testTag("alpha_body_map_save_mode_group"),
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
                         ThemedChip(
                             selected = !overwriteWornAlpha,
+                            role = Role.RadioButton,
+                            labelMaxLines = 2,
                             onClick = { overwriteWornAlpha = false },
                             label = stringResource(R.string.alpha_body_map_save_mode_new_copy),
                             modifier = Modifier
@@ -976,6 +1070,8 @@ internal fun AlphaBodyMapSheet(
                         )
                         ThemedChip(
                             selected = overwriteWornAlpha,
+                            role = Role.RadioButton,
+                            labelMaxLines = 2,
                             onClick = { overwriteWornAlpha = true },
                             label = stringResource(
                                 R.string.alpha_body_map_save_mode_overwrite,
