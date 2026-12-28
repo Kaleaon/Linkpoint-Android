@@ -1109,7 +1109,7 @@
     <string name="social_info_add_stack_desc">Joindre sans remplacer les points existants sur le même point</string>
     <string name="social_info_add_to_client_side_ao">Ajouter à l\'aide client AO…</string>
     <string name="social_info_add_to_outfit">Ajouter à la combinaison</string>
-    <string name="social_info_add_to_outfit_desc">Ajoute des usures et des accessoires sans enlever la tenue actuelle</string>
+    <string name="social_info_add_to_outfit_desc">Ajoute des vêtements et des accessoires sans retirer la tenue actuelle</string>
     <string name="social_info_all">Tous</string>
     <string name="social_info_assign_to_stand_walk_run">Assigner à se tenir debout, marcher, courir, voler, s\'asseoir, ou autre emplacement AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Remplace les vêtements et pièces jointes actuels par ce dossier</string>
@@ -1568,7 +1568,7 @@
     <string name="social_profile_extras_delete_pick_cd">Supprimer le favori</string>
     <string name="social_profile_extras_description">Désignation des marchandises</string>
     <string name="social_profile_extras_edit_own_profile">Modifier son propre profil</string>
-    <string name="social_profile_extras_first_life_bio_254">Premier cycle biologique (%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">Bio Première Vie (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">Photo Première Vie</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">Première photo de vie UUID (facultatif)</string>
     <string name="social_profile_extras_item_snapshot_cd">Instantané de %1$s</string>

@@ -1789,7 +1789,7 @@
     <string name="shell_more_mute_flag_sounds">声音</string>
     <string name="shell_more_mute_flag_text">文本</string>
     <string name="shell_more_mute_flag_voice">语音</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">我的相册 ^ 生物,选取,分类和笔记</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">我的个人资料 · 简介、精选、分类广告与笔记</string>
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>

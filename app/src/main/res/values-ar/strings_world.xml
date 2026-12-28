@@ -3389,7 +3389,7 @@
     <string name="world_eep_editor_peek_collapse">طي محرر EEP لمعاينة المشهد ثلاثي الأبعاد</string>
     <string name="world_eep_editor_peek_expand">توسيع محرر EEP</string>
     <string name="world_eep_editor_revert">يُعاد</string>
-    <string name="world_eep_editor_save_to_inventory_settings_folder">أنقذوا المُخدّرات المُحدّدة</string>
+    <string name="world_eep_editor_save_to_inventory_settings_folder">حفظ في مجلد إعدادات المخزون</string>
     <string name="world_eep_editor_settings_asset_name">اسم أصل الإعدادات</string>
     <string name="world_eep_editor_syncing_loading">جارٍ مزامنة بيئة EEP مع الشبكة…</string>
     <string name="world_eep_error_load_settings">تعذر تحميل أصل الإعدادات.</string>
@@ -4339,7 +4339,7 @@
     <string name="world_lsl_script_editor_retry">إعادة المحاولة</string>
     <string name="world_lsl_script_editor_running">تشغيل</string>
     <string name="world_lsl_script_editor_save_compile">حفظ وترجمة</string>
-    <string name="world_lsl_script_editor_saving">إنقاذ…</string>
+    <string name="world_lsl_script_editor_saving">جارٍ الحفظ…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">توقيع المعاملات: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
@@ -4359,7 +4359,7 @@
     <string name="world_lsl_script_editor_status_inventory">مخزن: %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">تم إرسال إعادة ضبط السكربت</string>
     <string name="world_lsl_script_editor_status_running">يعمل · %1$s</string>
-    <string name="world_lsl_script_editor_status_save_failed">إنقاذ فاشل</string>
+    <string name="world_lsl_script_editor_status_save_failed">فشل الحفظ</string>
     <string name="world_lsl_script_editor_status_stopped">متوقف · %1$s</string>
     <string name="world_lsl_script_editor_stopped">توقف</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">إدراج %1$s</string>
@@ -5113,8 +5113,8 @@
     <string name="world_phototools_reset_look">\"اسمعوا\"</string>
     <string name="world_phototools_saturation_label">التشبع</string>
     <string name="world_phototools_save_look">حفظ المظهر</string>
-    <string name="world_phototools_save_preset">انقذوا المرحلة السابقة</string>
-    <string name="world_phototools_saved_camera_presets">المصورات المنقذة</string>
+    <string name="world_phototools_save_preset">حفظ الإعداد المسبق</string>
+    <string name="world_phototools_saved_camera_presets">إعدادات الكاميرا المحفوظة</string>
     <string name="world_phototools_saved_looks">المظاهر المحفوظة</string>
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>

@@ -1434,7 +1434,7 @@
     <string name="social_profile_error_send_friend_request">친구 요청을 보낼 수 없습니다.</string>
     <string name="social_profile_error_send_tp_offer">텔레포트 초대를 보낼 수 없습니다.</string>
     <string name="social_profile_error_update_block_status">차단 상태를 업데이트할 수 없습니다.</string>
-    <string name="social_profile_extras_about_bio_second_life_511">생물 (Second Life · %1$s/511)에 관하여</string>
+    <string name="social_profile_extras_about_bio_second_life_511">자기소개 (Second Life · %1$s/511)</string>
     <string name="social_profile_extras_add_friend">친구 추가</string>
     <string name="social_profile_extras_auto_renew_weekly">매주 자동 갱신</string>
     <string name="social_profile_extras_born">출생 : %1$s</string>
@@ -1444,7 +1444,7 @@
     <string name="social_profile_extras_delete_pick_cd">추천 장소 삭제</string>
     <string name="social_profile_extras_description">의 특징</string>
     <string name="social_profile_extras_edit_own_profile">편집 Own Profile</string>
-    <string name="social_profile_extras_first_life_bio_254">첫번째 생활 생물 (%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">현실 자기소개 (%1$s/254)</string>
     <string name="social_profile_extras_first_life_photo_cd">퍼스트 라이프 사진</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">(선택) 첫번째 생활 사진 UUID</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 스냅샷</string>
