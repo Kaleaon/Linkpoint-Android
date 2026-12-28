@@ -261,6 +261,34 @@ internal fun ViewerHost.activePrimaryCompanionScopeImpl(): String {
     return SavedAccountProfile.normalizedIdentity(grid, name)
 }
 
+internal fun ViewerHost.activePrimaryCanonicalCompanionScopeImpl(): String {
+    if (!isLindenSessionActiveOrReconnecting()) {
+        return ""
+    }
+    val connectedOrConnecting = session.state.value != ConnectionState.DISCONNECTED
+    val activeKey = activeSessionGridKey.trim()
+    val primaryGrid = if (connectedOrConnecting) {
+        retainedGrid?.takeIf { activeKey.isEmpty() || it.key.equals(activeKey, ignoreCase = true) }
+            ?: activeKey.takeIf { it.isNotEmpty() }?.let { Grid.byKey(it, customGrids.value) }
+            ?: retainedGrid
+            ?: resolveActiveGrid()
+    } else {
+        retainedGrid
+            ?: activeKey.takeIf { it.isNotEmpty() }?.let { Grid.byKey(it, customGrids.value) }
+            ?: resolveActiveGrid()
+    }
+    val primaryName = if (connectedOrConnecting) {
+        activeSessionResidentName.trim().takeIf { it.isNotEmpty() }
+            ?: connectedSelfName()
+            ?: retainedName.trim().takeIf { it.isNotEmpty() }
+    } else {
+        retainedName.trim().takeIf { it.isNotEmpty() }
+            ?: connectedSelfName()
+            ?: activeSessionResidentName.trim().takeIf { it.isNotEmpty() }
+    } ?: return ""
+    return companionCanonicalAccountScope(primaryGrid, primaryName)
+}
+
 internal fun ViewerHost.syncFavoriteLandmarkOrderFromPrefsImpl() {
     val (grid, name) = activeGridAndResident()
     val persisted = prefs.loadFavoriteLandmarkOrder(grid, name)
