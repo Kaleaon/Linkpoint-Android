@@ -1480,7 +1480,7 @@
     <string name="settings_estate_tools_buy_land">구매 토지</string>
     <string name="settings_estate_tools_buy_pass">패스를 구입 · L$ %1$s (%2$s)</string>
     <string name="settings_estate_tools_buy_pass_body">L$ %2$s (%3$s)의 \"%1$s\"에 임시 액세스를 구입합니까? 현재 균형 : %4$s.</string>
-    <string name="settings_estate_tools_buy_pass_sent">L$ %1$s에 대 한 소포 액세스 패스.</string>
+    <string name="settings_estate_tools_buy_pass_sent">L$ %1$s로 구획 출입 패스를 구매했습니다.</string>
     <string name="settings_estate_tools_buy_pass_title">구획 출입 패스 구매</string>
     <string name="settings_estate_tools_cancel_restart">자주 묻는 질문</string>
     <string name="settings_estate_tools_choose_group">그룹 선택</string>
@@ -1489,7 +1489,7 @@
     <string name="settings_estate_tools_covenant_updated">언젠가 업데이트 됨: %1$s</string>
     <string name="settings_estate_tools_deed_body">\"%1$s\"의 소유권을 선택한 그룹으로 이전하시겠습니까?</string>
     <string name="settings_estate_tools_deed_group">Deed 그룹: %1$s</string>
-    <string name="settings_estate_tools_deed_parcel_to_group">그룹에 소포를 넣으십시오</string>
+    <string name="settings_estate_tools_deed_parcel_to_group">그룹에 구획 양도</string>
     <string name="settings_estate_tools_deed_sent">필지를 그룹에 양도했습니다.</string>
     <string name="settings_estate_tools_deed_title">필지를 그룹에 양도하시겠습니까?</string>
     <string name="settings_estate_tools_edit_sale">판매 편집</string>
@@ -2431,9 +2431,9 @@
     <string name="settings_parcel_admin_brush_radius">브러시 반경</string>
     <string name="settings_parcel_admin_brush_size">솔 크기: %1$s</string>
     <string name="settings_parcel_admin_brush_small">작게</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">이 소포에 모든 그룹 소유 또는 그룹 세트 개체를 다시 자신의 소유자의 재고로 반환합니다. 이것은 undone이 될 수 없습니다.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">이 구획에 있는 그룹 소유 또는 그룹 설정 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">그룹 개체를 반환?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">다른 주민이 소유 한이 소포에 모든 개체를 다시 자신의 소유자의 재고로 반환합니다. 이것은 undone이 될 수 없습니다.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">이 구획에 있는 다른 주민 소유의 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Non-Owner 개체를 반환합니까?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">선택 항목 반환</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">이 토지에 있는 선택한 주민 또는 그룹(선택됨: %1$d)의 모든 오브젝트를 해당 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
@@ -2478,7 +2478,7 @@
     <string name="settings_parcel_admin_media_width">너비 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">이 토지에 아직 보고된 오브젝트가 없습니다.</string>
     <string name="settings_parcel_admin_no_object_owners_title">구획에 오브젝트가 없습니다</string>
-    <string name="settings_parcel_admin_not_authorized">이 소포를 편집할 수 없습니다.</string>
+    <string name="settings_parcel_admin_not_authorized">이 구획을 편집할 권한이 없습니다.</string>
     <string name="settings_parcel_admin_object_owners_title">오브젝트 소유자</string>
     <string name="settings_parcel_admin_objects_section_title">토지 오브젝트 및 자동 반환</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">이 지역은 음악 또는 미디어 스트림 URL 숨기기를 지원하지 않습니다.</string>
@@ -2501,8 +2501,8 @@
     <string name="settings_parcel_admin_pass_price_label">입장권 가격(L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">방문객이 입장료를 지불하고 이 토지에 일정 시간 출입할 수 있도록 허용합니다.</string>
     <string name="settings_parcel_admin_pass_sell_switch">입장권 판매</string>
-    <string name="settings_parcel_admin_permissions_confirmed">적용 소포 허가 ( simulator에 의해 확인).</string>
-    <string name="settings_parcel_admin_readonly_notice">읽기 전용 : 소포 소유자 또는 공인 그룹 임원은 소포 설정 또는 반환 개체를 수정할 수 있습니다.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">구획 권한이 적용되었습니다(시뮬레이터 확인 완료).</string>
+    <string name="settings_parcel_admin_readonly_notice">읽기 전용: 구획 소유자 또는 권한이 있는 그룹 임원만 구획 설정을 변경하거나 오브젝트를 반환할 수 있습니다.</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>
     <string name="settings_parcel_admin_reload_server_values">서버 값 다시 불러오기</string>
     <string name="settings_parcel_admin_remove_allowed">허용 목록에서 제거</string>
@@ -2516,7 +2516,7 @@
     <string name="settings_parcel_admin_return_selected_requested">선택한 소유자 오브젝트의 반환을 요청했습니다.</string>
     <string name="settings_parcel_admin_save_parcel_changes">Parcel 변경</string>
     <string name="settings_parcel_admin_save_timeout">보내진 업데이트는 없지만 시뮬레이터 확인이 아직 도착했습니다.</string>
-    <string name="settings_parcel_admin_saved_confirmed">저장된 소포 재산 ( simulator에 의해 확인되는).</string>
+    <string name="settings_parcel_admin_saved_confirmed">구획 속성이 저장되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_saving_changes">시뮬레이터 확인을 기다리고 …</string>
     <string name="settings_parcel_admin_search_category">검색 카테고리</string>
     <string name="settings_parcel_admin_search_listing_title">검색 등록 정보</string>
@@ -2537,7 +2537,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">마지막 지형 편집 실행 취소를 요청했습니다.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">에스테이트 음성 대신 비공개 토지 음성 채널을 사용합니다</string>
     <string name="settings_parcel_admin_voice_restrict_title">이 토지로 음성 제한</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">지역에서 소포 데이터를 기다리고 …</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">지역에서 구획 데이터를 기다리는 중…</string>
     <string name="settings_parcel_bounds_area">선택 면적: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">선택 면적: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">선택한 %1$s m² 영역(서 %2$dm, 남 %3$dm, 동 %4$dm, 북 %5$dm)과 겹치는 동일 소유자의 인접 필지를 하나의 필지로 병합할까요?</string>
