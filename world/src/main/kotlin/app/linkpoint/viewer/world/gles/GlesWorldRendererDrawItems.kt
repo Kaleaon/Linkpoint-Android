@@ -32,8 +32,8 @@ import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
@@ -407,6 +407,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         renderDebugFilter.isolatedLocalId != localId &&
         avatarRevealCoordinator.isAttachmentDisplayGated(ownerAv.localId)
 
+    val avatarQuality = resolveAvatarQualityPolicy(budget)
+    val isAvatarAttachment = ownerAv != null
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
+
     for (i in d.faces.indices) {
         val buf = d.faces[i]
 
@@ -422,7 +426,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
         val pbr =
-            if (pbrMaterialsEnabled && (matId != null || matOverride != null)) {
+            if (pbrAllowed && (matId != null || matOverride != null)) {
                 val fetched =
                     if (matId != null) {
                         materialFetcher?.request(matId)
@@ -669,9 +673,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 d.appliedSpecularIds[i] != null ||
                 d.appliedSpecularColorIds[i] != null
         val secondaryPolicy =
-            SharedSecondaryMaterialMapPolicy.resolve(
+            SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                 tierPolicy = tierPolicy,
                 budget = budget,
+                avatarQuality = avatarQuality,
+                isAvatarAttachment = isAvatarAttachment,
                 baseTargetDimension = targetDim,
                 distanceMeters = distMeters,
                 currentlyBound = hadSecondaryBound,
@@ -933,7 +939,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
         val effectiveLegacyBump =
             if (
-                pbrMaterialsEnabled &&
+                pbrAllowed &&
                 es3Pipeline &&
                 !isJelly &&
                 secondaryPolicy.allowSecondaryMaps &&
@@ -1032,7 +1038,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 isJelly = isJelly,
                 shininess = faceShininess,
                 bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
-                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                pbrMaterialsEnabled = pbrAllowed,
                 allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
             )
         val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)

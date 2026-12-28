@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -1082,6 +1084,69 @@ class WorldRenderer(
         }
 
     internal var lastPbrMaterialsEnabled: Boolean = true
+
+    @Volatile override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+
+    @Volatile override var avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+    ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget = budget,
+        worldLodFactor = lodFactor,
+        userAvatarLodFactor = avatarLodFactor,
+        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+    )
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrEnabled
+        } else {
+            pbrMaterialsEnabled
+        }
+    }
 
     /**
      * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).

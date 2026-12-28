@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_ATTACHMENT_MIN_RADIUS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
@@ -216,6 +217,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             staticInstancePool.destroyAll()
             forceSync = true
             hudRenderer.invalidateTextures()
+        }
+        val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+        if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+            lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+            forceSync = true
         }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
@@ -627,6 +633,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
                 val localId = movedIds[i]
@@ -723,6 +730,22 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             isAvatar = true,
                             isAvatarOrAnimeshBounds = false,
                         )
+                        if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode)) && d.meshLod != null) {
+                            val dx = tr.first.x - camPos[0]
+                            val dy = tr.first.y - camPos[1]
+                            val dz = tr.first.z - camPos[2]
+                            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                            val effectiveRadius = maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS)
+                            val desiredLod = MeshLod.selectLodName(
+                                dist,
+                                effectiveRadius,
+                                avatarQuality.effectiveAvatarLodFactor,
+                                currentLod = d.meshLod,
+                            )
+                            if (desiredLod != d.meshLod) {
+                                forceSync = true
+                            }
+                        }
                     }
                 } else {
                     val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
@@ -788,6 +811,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
         } else {
             baseFilter
         }
+        val avatarQuality = resolveAvatarQualityPolicy()
         bgPrepWorker.scheduleIfStale(
             cullingParams = cullingParams,
             scene = session.scene,
@@ -816,7 +840,10 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
     }
 }

@@ -9,8 +9,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -111,6 +111,8 @@ internal class WorldRendererMaterialTextureDelegate(
             val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             val budgetSnapshot = currentBudget
+            val avatarQuality = resolveAvatarQualityPolicy(budgetSnapshot)
+            val isAvatarAttachment = !hud && ownerAvatar != null
             val splitDirty = BooleanArray(1)
             for ((i, app) in d.apps.withIndex()) {
                 val f = d.faces[i]
@@ -167,9 +169,15 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedAnisotropy[i] != null ||
                     d.appliedTransmission[i] != null ||
                     d.appliedThickness[i] != null
-                val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
-                    budgetSnapshot.allowSecondaryMaterialMaps &&
-                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
+                val allowSecondaryMaps = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+                    tierPolicy = tierPolicy,
+                    budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
+                    baseTargetDimension = textureFetcherRef.maxDimension,
+                    distanceMeters = distMeters,
+                    currentlyBound = hadSecondaryBound,
+                ).allowSecondaryMaps
                 val normalId = if (!allowSecondaryMaps) {
                     null
                 } else {
@@ -519,9 +527,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     discardBoost = budgetSnapshot.distantDiscardBoost,
                     isAvatarOrAttachment = isAvatarOrAtt,
                 )
-                val secondaryTargetDim = SharedSecondaryMaterialMapPolicy.resolve(
+                val secondaryTargetDim = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                     tierPolicy = tierPolicy,
                     budget = budgetSnapshot,
+                    avatarQuality = avatarQuality,
+                    isAvatarAttachment = isAvatarAttachment,
                     baseTargetDimension = targetDim,
                     distanceMeters = distMeters,
                     currentlyBound = hadSecondaryBound,

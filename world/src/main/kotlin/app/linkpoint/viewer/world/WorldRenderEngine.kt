@@ -139,6 +139,26 @@ interface WorldRenderEngine :
     var maxNonImpostorAvatars: Int
         get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
         set(_) {}
+
+    /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    var avatarLodFactor: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(_) {}
+
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    var avatarPbrMaterialsMode: AvatarPbrMaterialsMode
+        get() = AvatarPbrMaterialsMode.DEFAULT
+        set(_) {}
+
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
+    var avatarDrawDistanceMeters: Float
+        get() = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(_) {}
+
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
+    var maxAttachmentsPerAvatar: Int
+        get() = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
