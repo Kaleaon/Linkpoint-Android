@@ -1944,6 +1944,14 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">%1$d 套服装</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">全部</string>
+    <string name="outfits_folder_tree_back_cd">返回%1$s</string>
+    <string name="outfits_folder_tree_empty_folder">此文件夹中还没有套装。</string>
+    <string name="outfits_folder_tree_folders_section">文件夹 (%1$d)</string>
+    <string name="outfits_folder_tree_root">我的套装</string>
     <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
     <string name="outfits_hygiene_button">整理</string>
     <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>

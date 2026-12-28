@@ -533,6 +533,7 @@ internal fun ViewerSession.updateTypingSettingsImpl(settings: OutgoingTypingSett
         c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
     }
     animToStop?.let { anim ->
+        localAnimationTracker.recordUpdate(anim.first, anim.second)
         c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
     }
     if (typingStateChanged) {
@@ -557,6 +558,7 @@ internal fun ViewerSession.resetOutgoingTypingState() {
     }
     _selfAnimationSources.value = emptyList()
     _selfActiveAnimations.value = emptySet()
+    localAnimationTracker.clear()
     localOneShotAnimationCoordinator.reset()
     advanceSimulatorAnimationEpoch()
 }

@@ -792,9 +792,9 @@
     <string name="settings_background_exact_alarm_restricted">مقيّد — قد يؤخر Android تنبيهات إبقاء الاتصال في الخلفية كل 25 ثانية أثناء وضع السكون ويفصل الجلسات الخاملة. انقر للسماح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
     <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
+    <string name="settings_background_keep_wifi_on_summary_off">إيقاف — يسمح لنظام Android بوضع Wi-Fi في وضع السكون عند الخمول لتوفير البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
-    <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
+    <string name="settings_background_keep_wifi_on_title">إبقاء Wi-Fi نشطًا أثناء الاتصال</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
     <string name="settings_cache_bg_gltf_cached"> · %1$d من glTF في الذاكرة المؤقتة</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
@@ -1978,12 +1978,12 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف المؤثرات اللاحقة الاختيارية</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_ssao_summary">يضاف اتصال ناعم في الزوايا والعقيدات (نصف ريال على مستوى منخفض/ميد، وكاملة على مستوى عال)</string>
-    <string name="settings_graphics_ssao_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
-    <string name="settings_graphics_ssao_summary_gles">ويتطلب الاختناق المحيطي للفضاء (Filament PBR)</string>
+    <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي لمساحة الشاشة محرك Filament PBR</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssao_title">الإطباق المحيطي (SSAO)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">مدفوعاً بينما (باتري سفير) نشط لحماية الإطار المتسارع</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssr_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssr_summary_gles">إنعكاسات الفضاء الافتراضية تتطلب محرك Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
@@ -2649,7 +2649,7 @@
         <item quantity="many">البحث في %1$d شريط تمرير للشكل…</item>
         <item quantity="other">البحث في %1$d شريط تمرير للشكل…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">تحميل (شاب) القابل للارتداء وطلب خبز الشبكة</string>
+    <string name="settings_outfits_appearance_shape_uploading">جارٍ رفع عنصر الشكل وطلب معالجة المظهر على الشبكة…</string>
     <string name="settings_outfits_appearance_showing_current_edits">عرض تعديلات الشكل الحالية</string>
     <string name="settings_outfits_appearance_showing_female_sliders">تظهر الشرائح النسائية</string>
     <string name="settings_outfits_appearance_showing_male_sliders">تظهر الشرائح الذكورية</string>
@@ -3170,7 +3170,7 @@
     <string name="settings_sell_land_update_sale">تحديث البيع</string>
     <string name="settings_sell_land_uuid_invalid">أدخل معرّف UUID صالحاً للمقيم.</string>
     <string name="settings_settings_theme_style_graphics_badge">الرسوميات: %1$s</string>
-    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">(Linkpoint) مشاهد من أطراف ثالثة منفتحة المصدر، وهي ليست صادرة عن شركة ليندن لاب أو تابعة لها أو مصدقة من قبل شركة Second Life علامة تجارية في مختبر ليندن.</string>
+    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint هو عارض مفتوح المصدر من طرف ثالث. وهو غير مُطوَّر من قِبل Linden Lab أو تابع لها أو معتمد منها. Second Life علامة تجارية مسجّلة لشركة Linden Lab.</string>
     <plurals name="settings_settings_theme_style_preset_count_badge">
         <item quantity="zero">%1$d إعداد مسبق</item>
         <item quantity="one">إعداد مسبق واحد (%1$d)</item>

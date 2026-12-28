@@ -342,6 +342,106 @@ data class InventoryState(
         return starterRootId to entries
     }
 
+    /**
+     * Classifies whether a personal folder under `My Outfits` is a wearable outfit following
+     * Firestorm `LLOutfitListBase::isOutfitFolder` rules:
+     * - `FT_OUTFIT` (`typeDefault == 47`) is always a wearable outfit.
+     * - Legacy `FT_NONE` (`typeDefault == -1`) folders with zero child folders and more than
+     *   three direct items are also treated as wearable outfits.
+     * - Other child folders are organizing category folders.
+     */
+    fun isWearableOutfitFolder(folder: InventoryFolder): Boolean {
+        if (isLibraryFolder(folder.id)) return false
+        if (folder.typeDefault == 47) return true
+        if (folder.typeDefault == -1) {
+            val hasPersonalSubfolders = children(folder.id).any { !isLibraryFolder(it.id) }
+            if (hasPersonalSubfolders) return false
+            val directItemCount = items[folder.id].orEmpty().size
+            return directItemCount > 3
+        }
+        return false
+    }
+
+    /**
+     * Recursively collects wearable personal outfits and organizing category subfolders under
+     * `My Outfits` (`typeDefault == 48`), mirroring the depth cap (up to 4 subfolder levels) and
+     * visited-UUID cycle guard from [collectStarterOutfitEntries].
+     */
+    fun collectPersonalOutfitsTree(
+        myOutfitsId: UUID? = personalSystemFolderId(48),
+    ): PersonalOutfitsTree {
+        if (myOutfitsId == null || isLibraryFolder(myOutfitsId)) {
+            return PersonalOutfitsTree(myOutfitsId = myOutfitsId)
+        }
+        val wearableOutfits = ArrayList<InventoryFolder>()
+        val categoryNodes = ArrayList<OutfitCategoryFolderNode>()
+        val relativePaths = LinkedHashMap<UUID, String>()
+        val allDescendants = LinkedHashSet<UUID>()
+        val visited = HashSet<UUID>()
+        val _ = visited.add(myOutfitsId)
+
+        fun walk(parentId: UUID, parentRelativePath: String, depth: Int): Int {
+            if (depth > 4) return 0
+            var subtreeWearableCount = 0
+            for (child in children(parentId)) {
+                if (!visited.add(child.id) || isLibraryFolder(child.id)) continue
+                val _ = allDescendants.add(child.id)
+                if (isWearableOutfitFolder(child)) {
+                    val _ = wearableOutfits.add(child)
+                    if (parentRelativePath.isNotEmpty()) {
+                        val _ = relativePaths.put(child.id, parentRelativePath)
+                    }
+                    subtreeWearableCount++
+                } else {
+                    val childName = child.name.trim()
+                    val childRelativePath = when {
+                        parentRelativePath.isEmpty() -> childName
+                        childName.isEmpty() -> parentRelativePath
+                        else -> "$parentRelativePath / $childName"
+                    }
+                    if (childRelativePath.isNotEmpty()) {
+                        val _ = relativePaths.put(child.id, childRelativePath)
+                    }
+                    val nodeIndex = categoryNodes.size
+                    val _ = categoryNodes.add(
+                        OutfitCategoryFolderNode(
+                            folder = child,
+                            parentId = parentId,
+                            relativePath = childRelativePath,
+                        ),
+                    )
+                    val nestedCount = walk(child.id, childRelativePath, depth + 1)
+                    val directChildCategoryIds = ArrayList<UUID>()
+                    val directOutfitIds = ArrayList<UUID>()
+                    for (grandChild in children(child.id)) {
+                        if (grandChild.id !in allDescendants) continue
+                        if (isWearableOutfitFolder(grandChild)) {
+                            val _ = directOutfitIds.add(grandChild.id)
+                        } else {
+                            val _ = directChildCategoryIds.add(grandChild.id)
+                        }
+                    }
+                    categoryNodes[nodeIndex] = categoryNodes[nodeIndex].copy(
+                        directChildCategoryIds = directChildCategoryIds,
+                        directOutfitIds = directOutfitIds,
+                        totalNestedOutfitCount = nestedCount,
+                    )
+                    subtreeWearableCount += nestedCount
+                }
+            }
+            return subtreeWearableCount
+        }
+
+        val _ = walk(myOutfitsId, parentRelativePath = "", depth = 0)
+        return PersonalOutfitsTree(
+            myOutfitsId = myOutfitsId,
+            wearableOutfitFolders = wearableOutfits,
+            categoryFolders = categoryNodes,
+            relativePathsByFolderId = relativePaths,
+            allDescendantFolderIds = allDescendants,
+        )
+    }
+
     private fun classifyStarterAvatarCategory(
         categoryFolderName: String?,
         outfitName: String,

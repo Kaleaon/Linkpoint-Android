@@ -439,6 +439,43 @@ class AdaptiveFrameGovernor(
         const val UNMEASURED_GPU_EXECUTION_NANOS: Long = -1L
 
         /**
+         * Healthy-frame ceiling multiplier applied to V-Sync-compensated Filament completion
+         * timing. Sits just above [PRESSURE_RATIO] (1.08x) so sustained GPU-bound scenes can step
+         * down [AdaptiveFrameGovernor] before presented intervals miss deadlines while bounding
+         * single-frame V-Sync presentation jitter on healthy frames.
+         */
+        const val COMPENSATED_GPU_HEALTHY_CEILING_RATIO = 1.12f
+
+        /**
+         * Subtracts known V-Sync presentation sleep (`(swapInterval - 1) * displayPeriodNanos`)
+         * from a hardware Filament swapchain completion duration without allocating, and
+         * optionally clamps healthy-frame estimates to
+         * `targetIntervalNanos * COMPENSATED_GPU_HEALTHY_CEILING_RATIO`.
+         */
+        internal fun compensatedHardwareGpuDurationNanos(
+            gpuExecutionNanos: Long,
+            targetFps: Float,
+            displayRefreshHz: Float,
+            swapInterval: Int,
+            clampForHealthyFrame: Boolean,
+        ): Long {
+            if (gpuExecutionNanos <= 0L) return 0L
+            val safeTargetFps = targetFps.coerceIn(24f, 144f)
+            val safeRefreshHz = if (displayRefreshHz.isFinite() && displayRefreshHz > 0f) {
+                AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)
+            } else {
+                safeTargetFps
+            }
+            val displayPeriodNanos = (1_000_000_000.0 / safeRefreshHz).toLong()
+            val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
+            val compensatedNanos = (gpuExecutionNanos - vsyncSleepNanos).coerceAtLeast(0L)
+            if (!clampForHealthyFrame) return compensatedNanos
+            val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
+            val healthyCeilingNanos = (targetIntervalNanos.toDouble() * COMPENSATED_GPU_HEALTHY_CEILING_RATIO).toLong()
+            return compensatedNanos.coerceAtMost(healthyCeilingNanos)
+        }
+
+        /**
          * Combines main-thread CPU [workNanos], blocking swap-buffer wait [swapWaitNanos] (gated by
          * [swapInterval] `<= 1`), asynchronous pipelined GPU execution [gpuExecutionNanos], and the
          * wall-clock [presentedIntervalNanos] between consecutive accepted frames.
@@ -446,12 +483,16 @@ class AdaptiveFrameGovernor(
          * When [gpuTimingMode] is [GpuTimingMode.ACTIVE_GPU_EXECUTION] (e.g. GLES
          * `GL_EXT_disjoint_timer_query`), asynchronous [gpuExecutionNanos] is combined via
          * `maxOf(safeWork + countedSwapWait, safeGpuExecution)` rather than summed serially with
-         * CPU work. When [gpuTimingMode] is [GpuTimingMode.SWAP_COMPLETION_WALL_TIME] (e.g.
-         * Filament `SwapChain.setFrameCompletedCallback` or software-GLES swap-phase wall
-         * fallback), [gpuExecutionNanos] includes command-queue and V-Sync presentation latency and
-         * is excluded from `measuredWorkNanos` so V-Sync wait does not inflate governor EMA or
-         * block recovery; real missed V-Sync deadlines still drive governor step-down via
-         * [presentedIntervalNanos] > [presentedDeadlineThresholdNanos].
+         * CPU work. When [gpuTimingMode] is [GpuTimingMode.COMPENSATED_SWAP_COMPLETION] (hardware
+         * Filament swapchain completion callbacks) and [isSoftwareGlRenderer] is `false`, V-Sync
+         * sleep (`(swapInterval - 1) * displayPeriodNanos`) is subtracted and healthy-frame
+         * estimates are clamped via [compensatedHardwareGpuDurationNanos] before combining into
+         * `measuredWorkNanos` so GPU-bound scenes can step down smoothly without V-Sync jitter
+         * blocking recovery. When [gpuTimingMode] is [GpuTimingMode.SWAP_COMPLETION_WALL_TIME]
+         * (e.g. software-GLES swap-phase wall fallback or disabled native callbacks),
+         * [gpuExecutionNanos] is excluded from `measuredWorkNanos`; real missed V-Sync deadlines
+         * still drive governor step-down via [presentedIntervalNanos] >
+         * [presentedDeadlineThresholdNanos].
          *
          * When [isSoftwareGlRenderer] is `true`, blocking software swap wait ([excludedSwapWaitNanos],
          * defaulting to [swapWaitNanos]) is subtracted from [presentedIntervalNanos] (clamped at `0L`)
@@ -474,14 +515,23 @@ class AdaptiveFrameGovernor(
         ): Long {
             val safeWork = workNanos.coerceAtLeast(0L)
             val countedSwapWait = if (!isSoftwareGlRenderer && swapInterval <= 1) swapWaitNanos.coerceAtLeast(0L) else 0L
-            val safeActiveGpuExecution = if (
-                gpuExecutionNanos > 0L && gpuTimingMode == GpuTimingMode.ACTIVE_GPU_EXECUTION
-            ) {
-                gpuExecutionNanos
-            } else {
-                0L
+            val safeGpuExecution = when {
+                gpuExecutionNanos <= 0L -> 0L
+
+                gpuTimingMode == GpuTimingMode.ACTIVE_GPU_EXECUTION -> gpuExecutionNanos
+
+                gpuTimingMode == GpuTimingMode.COMPENSATED_SWAP_COMPLETION && !isSoftwareGlRenderer ->
+                    compensatedHardwareGpuDurationNanos(
+                        gpuExecutionNanos = gpuExecutionNanos,
+                        targetFps = targetFps,
+                        displayRefreshHz = displayRefreshHz,
+                        swapInterval = swapInterval,
+                        clampForHealthyFrame = true,
+                    )
+
+                else -> 0L
             }
-            val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeActiveGpuExecution)
+            val measuredWorkNanos = maxOf(safeWork + countedSwapWait, safeGpuExecution)
             if (presentedIntervalNanos <= 0L) return measuredWorkNanos
             val effectivePresentedIntervalNanos = if (isSoftwareGlRenderer) {
                 (presentedIntervalNanos - excludedSwapWaitNanos.coerceAtLeast(0L)).coerceAtLeast(0L)
@@ -508,11 +558,16 @@ class AdaptiveFrameGovernor(
  * - [ACTIVE_GPU_EXECUTION]: Active GPU execution time measured by hardware timer queries (e.g.
  *   OpenGL ES `GL_EXT_disjoint_timer_query` `GL_TIME_ELAPSED_EXT`), excluding command-queue and
  *   V-Sync presentation wait.
- * - [SWAP_COMPLETION_WALL_TIME]: End-to-end wall-clock latency from CPU frame submission to
- *   swapchain completion (e.g. Filament `SwapChain.setFrameCompletedCallback` or software-GLES
- *   swap-phase wall fallback), which includes command-queue and V-Sync presentation wait.
+ * - [COMPENSATED_SWAP_COMPLETION]: Hardware Filament swapchain completion latency paired with
+ *   backend scheduling/submission timestamps; V-Sync sleep (`(swapInterval - 1) * displayPeriod`)
+ *   is subtracted and healthy-frame estimates are clamped before feeding ADPF and the governor
+ *   without triggering false `deadlineMissed` events.
+ * - [SWAP_COMPLETION_WALL_TIME]: Uncompensated end-to-end wall-clock latency from CPU frame
+ *   submission to swapchain completion (e.g. software-GLES swap-phase wall fallback or when native
+ *   completion callbacks are disabled), which is preserved for telemetry only.
  */
 enum class GpuTimingMode {
     ACTIVE_GPU_EXECUTION,
+    COMPENSATED_SWAP_COMPLETION,
     SWAP_COMPLETION_WALL_TIME,
 }
