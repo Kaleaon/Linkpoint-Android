@@ -1770,8 +1770,10 @@ internal fun LiquidGlassShell(
         availableWidthDp = dockAvailableWidthDp,
     )
     val liquidItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
-    val liquidEqualSlotWidthDp = (dockAvailableWidthDp - liquidBarHorizontalPadding * 2 -
-        liquidInterTabSpacing * (liquidItemCount - 1)) / liquidItemCount
+    val liquidEqualSlotWidthDp = (
+        dockAvailableWidthDp - liquidBarHorizontalPadding * 2 -
+            liquidInterTabSpacing * (liquidItemCount - 1)
+        ) / liquidItemCount
     // Inner capsule width trips the compact scroll threshold at a 360dp
     // viewport even when every label fits an equal slot; keep the six-tab
     // bar fully visible then. Book posture keeps threshold scroll.

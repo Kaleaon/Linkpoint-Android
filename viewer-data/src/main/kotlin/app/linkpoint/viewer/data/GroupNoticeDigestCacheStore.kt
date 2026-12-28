@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 
 /** Persisted summary entry for a group notice stored in [GroupNoticeDigestSnapshot]. */
@@ -83,12 +82,6 @@ class GroupNoticeDigestCacheStore(
         val accountEpoch: Long,
     )
 
-    private data class AccountKey(
-        val dir: File,
-        val accountKey: String,
-        val gridKey: String?,
-    )
-
     private val lock = Any()
     private var globalClearEpoch: Long = 0L
     private val gridClearEpochs = HashMap<String, Long>()
@@ -114,7 +107,7 @@ class GroupNoticeDigestCacheStore(
 
     /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
     fun currentWriteEpoch(accountScope: String): WriteEpoch {
-        val key = resolveAccountKey(accountScope) ?: return WriteEpoch(0L, 0L, 0L)
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return WriteEpoch(0L, 0L, 0L)
         return synchronized(lock) {
             WriteEpoch(
                 globalEpoch = globalClearEpoch,
@@ -151,7 +144,7 @@ class GroupNoticeDigestCacheStore(
         savedAtMs: Long = clockMs(),
         expectedEpoch: WriteEpoch? = null,
     ): Boolean {
-        val key = resolveAccountKey(accountScope) ?: return false
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
         val saved = synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return false
             val existing = loadDigestLocked(key.dir)
@@ -255,7 +248,7 @@ class GroupNoticeDigestCacheStore(
                 maxBytes = effectiveMaxBytesPerAccount,
             ) ?: return false
 
-            val ok = writeAtomically(File(key.dir, DIGEST_FILE_NAME), bytes)
+            val ok = AccountGridStorageHelper.writeAtomically(File(key.dir, DIGEST_FILE_NAME), bytes)
             if (ok) {
                 val _ = enforceGlobalQuotaLocked(protectedDir = key.dir)
             }
@@ -269,10 +262,10 @@ class GroupNoticeDigestCacheStore(
 
     /** Delete all cached digest data for [accountScope]. */
     fun clearAccount(accountScope: String): PurgeResult {
-        val key = resolveAccountKey(accountScope) ?: return PurgeResult()
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return PurgeResult()
         val result = synchronized(lock) {
             accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
-            deleteDirAndReportLocked(key.dir)
+            AccountGridStorageHelper.deleteDirAndReport(rootDir, key.dir)
         }
         _revision.update { it + 1L }
         return result
@@ -283,7 +276,7 @@ class GroupNoticeDigestCacheStore(
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
         val result = synchronized(lock) {
             gridClearEpochs[safeGrid] = (gridClearEpochs[safeGrid] ?: 0L) + 1L
-            deleteDirAndReportLocked(File(rootDir, safeGrid))
+            AccountGridStorageHelper.deleteDirAndReport(rootDir, File(rootDir, safeGrid))
         }
         _revision.update { it + 1L }
         return result
@@ -297,7 +290,7 @@ class GroupNoticeDigestCacheStore(
             var removed = 0
             var freed = 0L
             for (child in rootDir.listFiles().orEmpty()) {
-                val sub = deleteDirAndReportLocked(child)
+                val sub = AccountGridStorageHelper.deleteDirAndReport(rootDir, child)
                 removed += sub.filesRemoved
                 freed += sub.bytesFreed
             }
@@ -309,39 +302,24 @@ class GroupNoticeDigestCacheStore(
 
     /** Total bytes used by canonical grid-partitioned notice digests, keyed by [GridCacheKey]. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        if (!rootDir.isDirectory) return emptyMap()
-        val totals = LinkedHashMap<String, Long>()
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (!child.isDirectory) continue
-            if (isCanonicalGridDir(child)) {
-                val bytes = directoryBytesLocked(child)
-                if (bytes > 0L) {
-                    totals[child.name] = bytes
-                }
-            }
-        }
-        totals
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir)
     }
 
     /** Total bytes used by non-canonical (legacy/fallback) account directories. */
     fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
-        if (!rootDir.isDirectory) return 0L
-        var total = 0L
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (child.isDirectory && !isCanonicalGridDir(child)) {
-                total += directoryBytesLocked(child)
-            } else if (child.isFile) {
-                total += child.length().coerceAtLeast(0L)
-            }
-        }
-        total
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(rootDir)
     }
 
     /** Evicts oldest-modified account digest directories until at least [bytesToFree] bytes are reclaimed. */
     fun reclaimBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         val result = synchronized(lock) {
-            reclaimBytesLocked(bytesToFree = bytesToFree, protectedDir = null)
+            AccountGridStorageHelper.reclaimAccountDirs(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = null,
+                onBeforeDeleteAccountDir = ::bumpAccountClearEpochForVictimLocked,
+            )
         }
         if (result.filesRemoved > 0) {
             _revision.update { it + 1L }
@@ -353,7 +331,7 @@ class GroupNoticeDigestCacheStore(
      * The callback must not suspend or perform disk IO.
      */
     fun publishIfEpochCurrent(accountScope: String, expectedEpoch: WriteEpoch, publish: () -> Unit): Boolean {
-        val key = resolveAccountKey(accountScope) ?: return false
+        val key = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
         return synchronized(lock) {
             if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized false
             publish()
@@ -361,7 +339,7 @@ class GroupNoticeDigestCacheStore(
         }
     }
 
-    private fun isWriteEpochCurrentLocked(key: AccountKey, expectedEpoch: WriteEpoch?): Boolean {
+    private fun isWriteEpochCurrentLocked(key: AccountGridStorageHelper.AccountKey, expectedEpoch: WriteEpoch?): Boolean {
         if (expectedEpoch == null) return true
         if (expectedEpoch.globalEpoch != globalClearEpoch) return false
         val currentGridEpoch = key.gridKey?.let { gridClearEpochs[it] ?: 0L } ?: 0L
@@ -473,161 +451,27 @@ class GroupNoticeDigestCacheStore(
         return out
     }
 
-    private fun writeAtomically(target: File, bytes: ByteArray): Boolean = runCatching {
-        val parent = target.parentFile ?: return false
-        if (!parent.isDirectory && !parent.mkdirs()) return false
-        val tmp = File(parent, target.name + TMP_SUFFIX)
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            val _ = target.delete()
-            if (!tmp.renameTo(target)) {
-                val _ = tmp.delete()
-                return false
-            }
-        }
-        true
-    }.getOrDefault(false)
-
     private fun enforceGlobalQuotaLocked(protectedDir: File?): PurgeResult {
         val totalLimit = effectiveMaxTotalBytes
-        val allDirs = collectAccountDirsLocked()
+        val allDirs = AccountGridStorageHelper.collectAccountDirs(rootDir)
         val totalBytes = allDirs.sumOf { it.bytes }
         if (totalBytes <= totalLimit) return PurgeResult()
-        return reclaimBytesLocked(
+        return AccountGridStorageHelper.reclaimAccountDirs(
+            rootDir = rootDir,
             bytesToFree = totalBytes - totalLimit,
             protectedDir = protectedDir,
+            onBeforeDeleteAccountDir = ::bumpAccountClearEpochForVictimLocked,
         )
     }
 
-    private fun reclaimBytesLocked(
-        bytesToFree: Long,
-        protectedDir: File?,
-    ): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        val protectedPath = protectedDir?.canonicalPath
-        val victims = collectAccountDirsLocked()
-            .filter { protectedPath == null || it.dir.canonicalPath != protectedPath }
-            .sortedBy { it.lastModifiedMs }
-        var freedBytes = 0L
-        var deletedFiles = 0
-        for (victim in victims) {
-            if (freedBytes >= bytesToFree) break
-            // A save already dispatched for this account must not immediately undo reclamation.
-            // Use the same relative key as resolveAccountKey (grid/hash or fallback hash).
-            val accountKey = victim.dir.relativeTo(rootDir).invariantSeparatorsPath
-            accountClearEpochs[accountKey] = (accountClearEpochs[accountKey] ?: 0L) + 1L
-            if (runCatching { victim.dir.deleteRecursively() }.getOrDefault(false)) {
-                freedBytes += victim.bytes
-                deletedFiles += victim.fileCount
-                pruneEmptyParents(victim.dir.parentFile)
-            }
-        }
-        return PurgeResult(filesRemoved = deletedFiles, bytesFreed = freedBytes)
+    private fun bumpAccountClearEpochForVictimLocked(victim: AccountGridStorageHelper.AccountDirStats) {
+        // A save already dispatched for this account must not immediately undo reclamation.
+        // Use the same relative key as AccountGridStorageHelper.resolveAccountKey (grid/hash or fallback hash).
+        val accountKey = victim.dir.relativeTo(rootDir).invariantSeparatorsPath
+        accountClearEpochs[accountKey] = (accountClearEpochs[accountKey] ?: 0L) + 1L
     }
 
-    private fun directoryBytesLocked(dir: File): Long {
-        if (!dir.exists()) return 0L
-        if (dir.isFile) return dir.length().coerceAtLeast(0L)
-        var total = 0L
-        for (child in dir.listFiles().orEmpty()) {
-            total += directoryBytesLocked(child)
-        }
-        return total
-    }
-
-    private fun isCanonicalGridDir(dir: File): Boolean {
-        val children = dir.listFiles().orEmpty()
-        return children.any { it.isDirectory }
-    }
-
-    private data class AccountDirStats(
-        val dir: File,
-        val bytes: Long,
-        val lastModifiedMs: Long,
-        val fileCount: Int,
-    )
-
-    private fun collectAccountDirsLocked(): List<AccountDirStats> {
-        if (!rootDir.isDirectory) return emptyList()
-        val out = ArrayList<AccountDirStats>()
-        for (child in rootDir.listFiles().orEmpty()) {
-            if (!child.isDirectory) continue
-            if (isCanonicalGridDir(child)) {
-                for (accountDir in child.listFiles().orEmpty()) {
-                    if (!accountDir.isDirectory) continue
-                    statsForAccountDirLocked(accountDir)?.let { out += it }
-                }
-            } else {
-                statsForAccountDirLocked(child)?.let { out += it }
-            }
-        }
-        return out
-    }
-
-    private fun statsForAccountDirLocked(dir: File): AccountDirStats? {
-        val files = dir.listFiles().orEmpty().filter { it.isFile }
-        if (files.isEmpty()) return null
-        var bytes = 0L
-        var latestMod = 0L
-        for (file in files) {
-            bytes += file.length().coerceAtLeast(0L)
-            latestMod = maxOf(latestMod, file.lastModified())
-        }
-        return AccountDirStats(dir = dir, bytes = bytes, lastModifiedMs = latestMod, fileCount = files.size)
-    }
-
-    private fun deleteDirAndReportLocked(dir: File): PurgeResult {
-        if (!dir.exists()) return PurgeResult()
-        var files = 0
-        var bytes = 0L
-        fun walk(f: File) {
-            if (f.isFile) {
-                files += 1
-                bytes += f.length().coerceAtLeast(0L)
-            } else if (f.isDirectory) {
-                f.listFiles().orEmpty().forEach(::walk)
-            }
-        }
-        walk(dir)
-        val deleted = runCatching { dir.deleteRecursively() }.getOrDefault(false)
-        if (!deleted) return PurgeResult()
-        pruneEmptyParents(dir.parentFile)
-        return PurgeResult(filesRemoved = files, bytesFreed = bytes)
-    }
-
-    private fun resolveAccountDir(accountScope: String): File? = resolveAccountKey(accountScope)?.dir
-
-    private fun resolveAccountKey(accountScope: String): AccountKey? {
-        val normalized = accountScope.trim()
-        if (normalized.isEmpty()) return null
-        val canonical = ChatLogStore.parseCanonicalAccountScope(normalized)
-        return if (canonical != null) {
-            AccountKey(
-                dir = File(File(rootDir, canonical.first), canonical.second),
-                accountKey = "${canonical.first}/${canonical.second}",
-                gridKey = canonical.first,
-            )
-        } else {
-            val fallback = fallbackAccountDirName(normalized)
-            AccountKey(
-                dir = File(rootDir, fallback),
-                accountKey = fallback,
-                gridKey = null,
-            )
-        }
-    }
-
-    private fun pruneEmptyParents(dir: File?) {
-        var current = dir
-        val rootCanonical = runCatching { rootDir.canonicalFile }.getOrNull() ?: return
-        while (current != null) {
-            val currentCanonical = runCatching { current.canonicalFile }.getOrNull() ?: break
-            if (currentCanonical == rootCanonical) break
-            if (!currentCanonical.isDirectory || !currentCanonical.list().isNullOrEmpty()) break
-            if (!currentCanonical.delete()) break
-            current = currentCanonical.parentFile
-        }
-    }
+    private fun resolveAccountDir(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope)?.dir
 
     companion object {
         const val DIRECTORY_NAME: String = "group_notice_digest"
@@ -637,7 +481,6 @@ class GroupNoticeDigestCacheStore(
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         private const val DIGEST_FILE_NAME = "digest.json"
-        private const val TMP_SUFFIX = ".tmp"
         private const val MIN_ACCOUNT_BYTES: Long = 4L * 1024L
         private const val MAX_MARKER_IDS: Int = 500
         private const val MAX_GROUP_NAME_CHARS: Int = 128
@@ -660,16 +503,6 @@ class GroupNoticeDigestCacheStore(
 
         private fun sanitizeField(value: String, maxChars: Int): String = value.trim().take(maxChars)
 
-        internal fun fallbackAccountDirName(accountScope: String): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(accountScope.toByteArray(Charsets.UTF_8))
-            val hex = StringBuilder(32)
-            for (i in 0 until 16) {
-                val value = digest[i].toInt() and 0xFF
-                if (value < 16) hex.append('0')
-                hex.append(value.toString(16))
-            }
-            return hex.toString()
-        }
+        internal fun fallbackAccountDirName(accountScope: String): String = AccountGridStorageHelper.fallbackAccountDirName(accountScope)
     }
 }

@@ -108,7 +108,8 @@ internal class WorldRendererParticleDelegate(
                         gpuTextures.touch(evicted.textureId)
                     }
                 }
-                val baseMaterial = when (resolveFilamentParticleBlendPreset(blendMode)) {
+                val blendPreset = resolveFilamentParticleBlendPreset(blendMode)
+                val baseMaterial = when (blendPreset) {
                     FilamentParticleBlendPreset.TRANSPARENT -> materials.particle
                     FilamentParticleBlendPreset.ADD -> materials.particleAdd
                     FilamentParticleBlendPreset.MULTIPLY -> materials.particleMultiply
@@ -124,7 +125,13 @@ internal class WorldRendererParticleDelegate(
                 val slot = FilamentParticleBatchSlot(
                     textureId = texId,
                     blendMode = blendMode,
-                    batch = ParticleBatch(engine, scene, mi, capacity = particleLimits.batchCapacity),
+                    batch = ParticleBatch(
+                        engine = engine,
+                        scene = scene,
+                        material = mi,
+                        capacity = particleLimits.batchCapacity,
+                        blendPreset = blendPreset,
+                    ),
                     materialInstance = mi,
                 )
                 applyParticleDepthBinding(slot, effectiveParticleDepth, force = true)

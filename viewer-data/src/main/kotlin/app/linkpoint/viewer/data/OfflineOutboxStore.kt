@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.scene.StudioBuildConflictResolution
@@ -347,17 +346,9 @@ class OfflineOutboxStore internal constructor(
      */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(peerIoLock) {
         synchronized(lock) {
-            if (!rootDir.isDirectory) return@synchronized emptyMap()
-            val byGrid = LinkedHashMap<String, Long>()
-            rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-                val bytes = accountDirBytesLocked(dir)
-                if (bytes > 0L) {
-                    val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
-                        ?: GridCacheKey.sanitize(dir.name)
-                    byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
-                }
+            AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+                accountDirBytesLocked(dir)
             }
-            byGrid
         }
     }
 
@@ -1072,7 +1063,7 @@ class OfflineOutboxStore internal constructor(
                 }
                 val dir = accountDirLocked(scope)
                 val deletedLegacyRefs = deleteLegacyFilesReferencedByScopeLocked(scope)
-                val deletedFromDisk = if (dir.exists()) dir.deleteRecursively() else false
+                val deletedFromDisk = AccountGridStorageHelper.clearAccountDir(rootDir, dir)
                 val deletedLegacyRaw = deleteLegacyAccountDirLocked(rawKey)
                 val deletedLegacySanitized = if (scope != rawKey) deleteLegacyAccountDirLocked(scope) else false
                 val deleted = deletedFromDisk || deletedLegacyRefs || deletedLegacyRaw || deletedLegacySanitized || hadInMemoryPeers
@@ -1090,15 +1081,12 @@ class OfflineOutboxStore internal constructor(
      */
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
-        val safeGrid = sanitizeScope(gridScope)
-        val canonicalGrid = GridCacheKey.sanitize(gridScope)
-        val prefix = "${safeGrid}_"
         return synchronized(peerIoLock) {
             synchronized(lock) {
                 val clearedInMemoryScopes = LinkedHashSet<String>()
                 synchronized(peerLock) {
                     val matchingScopes = (peerCache.keys + dirtyPeerScopes)
-                        .filter { matchesGridScope(it, safeGrid, prefix, canonicalGrid) }
+                        .filter { AccountGridStorageHelper.matchesGridDirName(it, gridScope, ::sanitizeScope) }
                     for (scope in matchingScopes) {
                         val removed = peerCache.remove(scope)
                         val wasDirty = dirtyPeerScopes.remove(scope)
@@ -1109,17 +1097,19 @@ class OfflineOutboxStore internal constructor(
                     }
                 }
                 val clearedDiskScopes = LinkedHashSet<String>()
-                if (rootDir.isDirectory) {
-                    rootDir.listFiles()?.forEach { child ->
-                        if (child.isDirectory && matchesGridScope(child.name, safeGrid, prefix, canonicalGrid)) {
-                            val _ = deleteLegacyFilesReferencedByScopeLocked(child.name)
-                            val _ = deleteLegacyAccountDirLocked(child.name)
-                            if (child.deleteRecursively()) {
-                                val _ = clearedDiskScopes.add(child.name)
-                            }
-                        }
-                    }
-                }
+                val _ = AccountGridStorageHelper.clearFlatGridDirs(
+                    rootDir = rootDir,
+                    gridKey = gridScope,
+                    rejectBlank = true,
+                    sanitizeScope = ::sanitizeScope,
+                    onBeforeDelete = { child ->
+                        val _ = deleteLegacyFilesReferencedByScopeLocked(child.name)
+                        val _ = deleteLegacyAccountDirLocked(child.name)
+                    },
+                    onDeleted = { child ->
+                        val _ = clearedDiskScopes.add(child.name)
+                    },
+                )
                 for (scope in clearedInMemoryScopes) {
                     val _ = deleteLegacyAccountDirLocked(scope)
                 }
@@ -1129,20 +1119,6 @@ class OfflineOutboxStore internal constructor(
                 }
                 deleted
             }
-        }
-    }
-
-    private fun matchesGridScope(
-        scope: String,
-        safeGrid: String,
-        prefix: String,
-        canonicalGrid: String,
-    ): Boolean {
-        val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(scope)
-        return if (parsedCanonical != null) {
-            parsedCanonical.first == canonicalGrid
-        } else {
-            scope == safeGrid || scope.startsWith(prefix) || GridCacheKey.sanitize(scope) == canonicalGrid
         }
     }
 

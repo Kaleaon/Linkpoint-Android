@@ -14,6 +14,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -407,7 +408,30 @@ class OpenSimLiveSessionTest {
 
     @Test fun theParcelsMusicAndMediaArriveFromOpenSim() = withLiveMetrics("theParcelsMusicAndMediaArriveFromOpenSim") { l, _ ->
         val s = l.s
-        val parcel = eventually(what = "parcel properties") { s.parcel.value?.takeIf { it.name.contains("Linkpoint media") || it.musicUrl.isNotBlank() } }
+        val matchesExpectedParcel: (ParcelInfo?) -> ParcelInfo? = {
+            it?.takeIf { p -> p.name.contains("Linkpoint media") || p.musicUrl.isNotBlank() }
+        }
+        val initialParcel = runCatching {
+            eventually(timeoutMs = 5_000, what = "initial parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }.getOrNull()
+        val parcel = initialParcel ?: run {
+            val pos = s.agentPosition.value
+            val x = pos?.x?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val y = pos?.y?.takeIf { it.isFinite() } ?: (ParcelSelectionBounds.REGION_SIZE_METERS / 2f)
+            val cell = ParcelSelectionBounds.fromDragPoints(x, y, x, y)
+            assertTrue(
+                "explicit CURRENT_PARCEL_REFRESH request should be transmitted while connected",
+                s.requestParcelProperties(
+                    west = cell.west,
+                    south = cell.south,
+                    east = cell.east,
+                    north = cell.north,
+                    snapSelection = false,
+                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                ),
+            )
+            eventually(what = "parcel properties") { matchesExpectedParcel(s.parcel.value) }
+        }
         println("LIVE parcel: name='${parcel.name}' music='${parcel.musicUrl}' media='${parcel.mediaUrl}'")
         assertEquals("http://radio.test/linkpoint-stream.mp3", parcel.musicUrl)
         val media = eventually(what = "parcel media") { s.parcelMedia.value }

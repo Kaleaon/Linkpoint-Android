@@ -844,4 +844,37 @@ class PrimVolumeTest {
         assertHardEdgeBetweenFaces(box.faces[0], box.faces[1], "box top vs side 0", maxAllowedDot = 1e-4f)
         assertHardEdgeBetweenFaces(box.faces[1], box.faces[2], "box side 0 vs side 1", maxAllowedDot = 1e-4f)
     }
+
+    @Test fun densePbrBatchBuilds160PrimsWithValidUnitNormalsAndStableTriangleCount() {
+        val templates = listOf(
+            PrimParams(pathCurve = 0x10, profileCurve = 1),
+            PrimParams(pathCurve = 0x10, profileCurve = 0),
+            PrimParams(pathCurve = 0x20, profileCurve = 5),
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f),
+            PrimParams(pathCurve = 0x10, profileCurve = 0, profileHollow = 0.4f, twist = 0.25f),
+            PrimParams(pathCurve = 0x20, profileCurve = 5, profileHollow = 0.35f, profileBegin = 0.1f, profileEnd = 0.9f),
+            PrimParams(pathCurve = 0x20, profileCurve = 1, pathScaleX = 0.8f, pathScaleY = 0.2f),
+            PrimParams(pathCurve = 0x10, profileCurve = 2, taperX = 0.5f, taperY = 0.5f),
+        )
+        var totalTriangles = 0
+        for (i in 0 until 160) {
+            val params = templates[i % templates.size]
+            val mesh = PrimVolume.build(params, detail = 24)
+            assertTrue("prim $i must emit faces", mesh.faces.isNotEmpty())
+            for (f in mesh.faces) {
+                assertTrue("prim $i face ${f.faceIndex} indices valid", f.indices.all { it in 0 until f.vertexCount })
+                assertTrue("prim $i face ${f.faceIndex} positions finite", f.positions.all { it.isFinite() })
+                assertTrue("prim $i face ${f.faceIndex} uvs finite", f.uvs.all { it.isFinite() })
+                for (v in 0 until f.vertexCount) {
+                    val nx = f.normals[v * 3]
+                    val ny = f.normals[v * 3 + 1]
+                    val nz = f.normals[v * 3 + 2]
+                    assertTrue("prim $i face ${f.faceIndex} normal finite", nx.isFinite() && ny.isFinite() && nz.isFinite())
+                    near(sqrt(nx * nx + ny * ny + nz * nz), 1f, 1e-4f)
+                }
+                totalTriangles += f.indices.size / 3
+            }
+        }
+        assertTrue("Expected substantial triangle count across 160 dense prims, got $totalTriangles", totalTriangles > 40_000)
+    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1703,7 +1704,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
     @Test
     fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
-        var hudScale by mutableStateOf(1.0f)
+        var hudScale by mutableFloatStateOf(1.0f)
         val maxWidthCap = 300.dp
 
         composeRule.setContent {

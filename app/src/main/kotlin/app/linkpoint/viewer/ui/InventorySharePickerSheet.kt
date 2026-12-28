@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1374,10 +1375,15 @@ internal fun InventoryPickerBrowserContent(
                 )
             }
         } else if (visible.folders.isNotEmpty() || visible.items.isNotEmpty()) {
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .adaptiveSheetListHeight(
+                        columnScope = this,
+                        phoneMaxHeight = if (unifiedScroll) 240.dp else 360.dp,
+                        useWeightOnBottomSheet = true,
+                    )
                     .testTag("${testTagPrefix}_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
