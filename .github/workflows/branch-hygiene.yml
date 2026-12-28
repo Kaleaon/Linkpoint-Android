@@ -81,6 +81,7 @@ jobs:
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    environment: pr-automation
     permissions:
       contents: write
       pull-requests: write
@@ -92,40 +93,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check GitHub App credentials
-        id: app-creds
-        env:
-          PR_AUDIT_APP_ID: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
-          PR_AUDIT_APP_PRIVATE_KEY: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
-            echo "configured=true" >> "${GITHUB_OUTPUT}"
-          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
-            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
-            exit 1
-          else
-            echo "configured=false" >> "${GITHUB_OUTPUT}"
-          fi
-
-      - name: Mint GitHub App branch-hygiene token
-        id: app-token
-        if: steps.app-creds.outputs.configured == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      - name: Mint and verify PR automation token
+        id: pr-token
+        uses: ./.github/actions/mint-pr-automation-token
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
-          private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: branch hygiene
 
       - name: Prune merged and stale remote branches
         env:
           GH_TOKEN: ${{ github.token }}
-          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
-          APP_PR_CREATE_TOKEN: ${{ steps.app-token.outputs.token }}
-          SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          PR_CREATE_TOKEN: ${{ steps.pr-token.outputs.token }}
+          PR_CREATE_TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_PRUNE_STALE: ${{ inputs.prune_stale }}
@@ -143,20 +127,6 @@ jobs:
           MAX_POST_MERGE_RECOVERIES: '25'
         run: |
           set -euo pipefail
-
-          # A configured App must mint successfully. Never silently switch to a PAT.
-          PR_CREATE_TOKEN=""
-          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
-            if [ -z "${APP_PR_CREATE_TOKEN:-}" ]; then
-              echo "::error::Configured GitHub App did not mint a recovery token; refusing branch reconciliation."
-              exit 1
-            fi
-            PR_CREATE_TOKEN="${APP_PR_CREATE_TOKEN}"
-          else
-            PR_CREATE_TOKEN="${SECRET_PR_AUTOMATION_TOKEN:-}"
-          fi
-          export PR_CREATE_TOKEN
-          unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN
 
           # Ordinary git transport uses the existing job token only for this step.
           # The askpass file contains code, never a credential, and is removed on exit.
@@ -181,14 +151,6 @@ jobs:
           export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
           export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
           export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
-
-          # A failed preflight may not pass the dedicated token to recovery.
-          if [ -n "${PR_CREATE_TOKEN:-}" ] &&
-             ! BRANCH_UPDATE_TOKEN="${PR_CREATE_TOKEN}" python3 tools/ci/audit_open_prs.py \
-               --repo "${GITHUB_REPOSITORY}" --verify-refresh-token; then
-            echo "::error::Configured recovery credential could not be verified; refusing branch reconciliation."
-            exit 1
-          fi
 
           DRY_RUN="false"
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -352,6 +314,7 @@ jobs:
           automated_pr_severe_drift_grace_hours = os.environ.get("AUTOMATED_PR_SEVERE_DRIFT_GRACE_HOURS", "12")
           gh_token = (os.environ.get("GH_TOKEN") or "").strip()
           pr_create_token = (os.environ.get("PR_CREATE_TOKEN") or "").strip()
+          pr_create_token_source = (os.environ.get("PR_CREATE_TOKEN_SOURCE") or "").strip()
           pr_create_token_configured = bool(pr_create_token and pr_create_token != gh_token)
           repo = os.environ.get("GITHUB_REPOSITORY", "")
           merged_exit = int(os.environ.get("MERGED_EXIT", "0"))
@@ -462,11 +425,15 @@ jobs:
               pr_create_token_configured=pr_create_token_configured,
           )
 
-          token_summary = (
-              "configured (draft follow-up PR recovery enabled)"
-              if pr_create_token_configured
-              else "unset (compare-link recovery comment + grace-window expiry active)"
-          )
+          if pr_create_token_configured:
+              source_note = (
+                  f" via {pr_create_token_source}"
+                  if pr_create_token_source and pr_create_token_source != "unset"
+                  else ""
+              )
+              token_summary = f"configured{source_note} (draft follow-up PR recovery enabled)"
+          else:
+              token_summary = "unset (compare-link recovery comment + grace-window expiry active)"
           archive_summary = f"`{archive_ref_prefix}`" if archive_ref_prefix else "`disabled`"
 
           lines = [
