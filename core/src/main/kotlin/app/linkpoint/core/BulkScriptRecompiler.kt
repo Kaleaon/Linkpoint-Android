@@ -75,6 +75,15 @@ internal object BulkScriptRecompiler {
         }
 
         onProgress(snapshot())
+        val hasMetadataCap = !session.capabilities.value["GetMetadata"].isNullOrBlank()
+        val hasCreatorExperiencesCap = !session.capabilities.value["GetCreatorExperiences"].isNullOrBlank()
+        val authorizedExperienceIds: Set<UUID>? = if (hasMetadataCap && hasCreatorExperiencesCap) {
+            session.fetchCreatorExperiences()
+                .getOrNull()
+                ?.mapTo(HashSet()) { it.experienceId }
+        } else {
+            null
+        }
         try {
             for ((index, script) in scripts.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -106,14 +115,59 @@ internal object BulkScriptRecompiler {
                 )
                 onProgress(snapshot(currentIndex = index))
 
+                val boundExperienceId: UUID? = if (hasMetadataCap) {
+                    val metadataResult = session.fetchTaskScriptExperience(taskId, script.itemId)
+                    if (metadataResult.isFailure) {
+                        if (session.state.value != ConnectionState.CONNECTED || session.circuit == null) {
+                            results[index] = BulkScriptRecompileItemResult(
+                                itemId = script.itemId,
+                                itemName = script.name,
+                                state = BulkScriptRecompileItemState.PENDING,
+                                target = target,
+                            )
+                            val disconnectedProgress = snapshot(cancelled = true)
+                            onProgress(disconnectedProgress)
+                            return disconnectedProgress
+                        }
+                        results[index] = BulkScriptRecompileItemResult(
+                            itemId = script.itemId,
+                            itemName = script.name,
+                            state = BulkScriptRecompileItemState.FAILED,
+                            target = target,
+                            detailMessage = metadataResult.exceptionOrNull()?.message?.takeIf(String::isNotBlank),
+                        )
+                        completedCount++
+                        onProgress(snapshot())
+                        continue
+                    }
+                    metadataResult.getOrNull()
+                } else {
+                    null
+                }
+
+                if (boundExperienceId != null && (authorizedExperienceIds == null || boundExperienceId !in authorizedExperienceIds)) {
+                    results[index] = BulkScriptRecompileItemResult(
+                        itemId = script.itemId,
+                        itemName = script.name,
+                        state = BulkScriptRecompileItemState.SKIPPED,
+                        target = target,
+                        skipReason = BulkScriptRecompileSkipReason.EXPERIENCE_UNAUTHORIZED,
+                    )
+                    completedCount++
+                    onProgress(snapshot())
+                    continue
+                }
+
                 val source = try {
-                    // A sentinel asset id (null/blank/invisible/BoM) is
+                    // A sentinel asset id (null/blank/invisible/
+                    // default-avatar/BoM) is
                     // masked, not readable: fetch via the task transfer
                     // instead of failing the ViewerAsset text fetch.
                     val readableAssetId = script.assetId?.takeUnless {
                         it == Messages.NULL_UUID ||
                             it == FaceAppearance.BLANK_ID ||
                             AvatarTextureSlots.isInvisibleTexture(it) ||
+                            it == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
                             AvatarTextureSlots.isBomSentinel(it)
                     }
                     if (readableAssetId != null) {
@@ -197,6 +251,7 @@ internal object BulkScriptRecompiler {
                         running = preserveRunning,
                         scriptName = script.name,
                         preprocess = target.language == ScriptLanguage.LSL,
+                        experienceId = boundExperienceId,
                     )
                     results[index] = if (compileResult.compiled) {
                         BulkScriptRecompileItemResult(

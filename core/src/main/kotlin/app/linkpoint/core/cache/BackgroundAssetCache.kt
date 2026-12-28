@@ -29,7 +29,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -115,9 +114,10 @@ class BackgroundAssetCacheEngine(
         val timestampMs: Long,
     )
 
-    private val cacheGeneration = AtomicLong(0L)
-    private val pendingWrites = ConcurrentHashMap<PendingKey, ByteArray>()
-    private val pendingWriteBytes = AtomicLong(0L)
+    private val pendingLock = Any()
+    private var cacheGeneration: Long = 0L
+    private val pendingWrites = HashMap<PendingKey, ByteArray>()
+    private var pendingWriteBytes: Long = 0L
     private val writeQueue = Channel<WriteRequest>(
         capacity = MAX_PENDING_WRITE_QUEUE,
         onBufferOverflow = BufferOverflow.SUSPEND,
@@ -156,13 +156,18 @@ class BackgroundAssetCacheEngine(
                 val pk = PendingKey(req.generation, req.bucket, req.dirName, req.key)
                 try {
                     // Drop stale writes queued before a grid switch or full cache clear so they never land in the new grid.
-                    if (req.generation != cacheGeneration.get()) continue
+                    if (req.generation != currentCacheGeneration()) continue
                     beforeDiskWrite?.invoke(req.bucket, req.key)
                     val committed = req.cache.putImmediate(
                         key = req.key,
                         data = req.data,
                         timestampMs = req.timestampMs,
                         expectedDirGeneration = req.dirGeneration,
+                        canPublish = {
+                            synchronized(pendingLock) {
+                                req.generation == cacheGeneration && pendingWrites[pk] === req.data
+                            }
+                        },
                     )
                     if (committed) {
                         completedWrites.incrementAndGet()
@@ -172,9 +177,7 @@ class BackgroundAssetCacheEngine(
                         }
                     }
                 } finally {
-                    if (pendingWrites.remove(pk, req.data)) {
-                        pendingWriteBytes.addAndGet(-req.data.size.toLong())
-                    }
+                    removePendingIfSame(pk, req.data)
                     publishTelemetry()
                 }
             }
@@ -313,15 +316,17 @@ class BackgroundAssetCacheEngine(
         val seenSculpts = HashSet<UUID>()
         val seenAnims = HashSet<UUID>()
 
+        // Texture sentinels name no fetchable asset of any kind: the
+        // same set gates texture, anim, sculpt/mesh, and material
+        // prefetch so the paths cannot drift apart.
+        fun isSentinelAssetId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
+
         fun warmTexture(id: UUID?) {
-            if (id == null || id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) return
-            if (
-                AvatarTextureSlots.isInvisibleTexture(id) ||
-                id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-                AvatarTextureSlots.isBomSentinel(id)
-            ) {
-                return
-            }
+            if (id == null || isSentinelAssetId(id)) return
             if (seenTextures.add(id)) hooks.requestTexture(id)
         }
 
@@ -337,12 +342,7 @@ class BackgroundAssetCacheEngine(
             // 2. Active `.anim` tracks driving this avatar's posture.
             if (appearance != null) {
                 for (animId in appearance.animations) {
-                    if (
-                        animId != FaceAppearance.NULL_ID &&
-                        !AvatarTextureSlots.isInvisibleTexture(animId) &&
-                        !AvatarTextureSlots.isBomSentinel(animId) &&
-                        seenAnims.add(animId)
-                    ) {
+                    if (!isSentinelAssetId(animId) && seenAnims.add(animId)) {
                         hooks.requestAnim(animId)
                     }
                 }
@@ -352,12 +352,7 @@ class BackgroundAssetCacheEngine(
             val attachments = scene.bodyAttachmentsOf(avatar.localId)
             for (att in attachments) {
                 val sculpt = att.sculpt
-                if (
-                    sculpt != null &&
-                    sculpt.assetId != FaceAppearance.NULL_ID &&
-                    !AvatarTextureSlots.isInvisibleTexture(sculpt.assetId) &&
-                    !AvatarTextureSlots.isBomSentinel(sculpt.assetId)
-                ) {
+                if (sculpt != null && !isSentinelAssetId(sculpt.assetId)) {
                     if (sculpt.kind == SculptKind.MESH) {
                         if (seenMeshes.add(sculpt.assetId)) hooks.requestMesh(sculpt.assetId)
                     } else {
@@ -367,13 +362,7 @@ class BackgroundAssetCacheEngine(
 
                 // Warm glTF 2.0 PBR materials + any already-parsed channel textures.
                 for (matId in att.materialIds) {
-                    if (
-                        matId == FaceAppearance.NULL_ID ||
-                        AvatarTextureSlots.isInvisibleTexture(matId) ||
-                        AvatarTextureSlots.isBomSentinel(matId)
-                    ) {
-                        continue
-                    }
+                    if (isSentinelAssetId(matId)) continue
                     if (seenMaterials.add(matId)) {
                         hooks.requestMaterial(matId)
                     }
@@ -466,10 +455,13 @@ class BackgroundAssetCacheEngine(
 
     /** Wait until all currently queued background writes have finished flushing to disk. */
     suspend fun flushPendingWrites() = withContext(ioDispatcher) {
-        while (pendingWrites.isNotEmpty()) {
+        while (hasPendingWrites()) {
             delay(5L)
         }
     }
+
+    /** Snapshot the current in-flight write-behind payload bytes for unit tests. */
+    internal fun pendingWriteBytesSnapshot(): Long = synchronized(pendingLock) { pendingWriteBytes }
 
     /**
      * Invalidate and discard any queued background writes before switching grid cache directories
@@ -477,9 +469,7 @@ class BackgroundAssetCacheEngine(
      * or be returned by [DiskByteCache.pendingReader].
      */
     fun resetPendingWrites() {
-        cacheGeneration.incrementAndGet()
-        pendingWrites.clear()
-        pendingWriteBytes.set(0L)
+        resetPendingStateLocked()
         publishTelemetry()
     }
 
@@ -496,9 +486,7 @@ class BackgroundAssetCacheEngine(
         while (true) {
             val req = writeQueue.tryReceive().getOrNull() ?: break
             val pk = PendingKey(req.generation, req.bucket, req.dirName, req.key)
-            if (pendingWrites.remove(pk, req.data)) {
-                pendingWriteBytes.addAndGet(-req.data.size.toLong())
-            }
+            removePendingIfSame(pk, req.data)
         }
         publishTelemetry()
     }
@@ -512,10 +500,31 @@ class BackgroundAssetCacheEngine(
         monitorJob = null
         writerJob?.cancel()
         writerJob = null
-        cacheGeneration.incrementAndGet()
-        pendingWrites.clear()
-        pendingWriteBytes.set(0L)
+        resetPendingStateLocked()
         _telemetry.update { it.copy(running = false, pendingWrites = 0) }
+    }
+
+    private fun currentCacheGeneration(): Long = synchronized(pendingLock) { cacheGeneration }
+
+    private fun hasPendingWrites(): Boolean = synchronized(pendingLock) { pendingWrites.isNotEmpty() }
+
+    private fun pendingWriteCount(): Int = synchronized(pendingLock) { pendingWrites.size }
+
+    private fun resetPendingStateLocked() {
+        synchronized(pendingLock) {
+            cacheGeneration++
+            pendingWrites.clear()
+            pendingWriteBytes = 0L
+        }
+    }
+
+    private fun removePendingIfSame(pk: PendingKey, data: ByteArray) {
+        synchronized(pendingLock) {
+            if (pendingWrites[pk] === data) {
+                val _ = pendingWrites.remove(pk)
+                pendingWriteBytes -= data.size.toLong()
+            }
+        }
     }
 
     private fun attachCacheHooks() {
@@ -523,12 +532,18 @@ class BackgroundAssetCacheEngine(
             val bucket = managed.bucket
             val dirName = managed.dirName
             val cache = managed.cache
-            cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, dirName, key)] }
+            cache.pendingReader = { key ->
+                synchronized(pendingLock) {
+                    pendingWrites[PendingKey(cacheGeneration, bucket, dirName, key)]
+                }
+            }
             cache.pendingRemover = { key, expectedDirGen ->
                 if (expectedDirGen == null || cache.dirGeneration() == expectedDirGen) {
-                    val removed = pendingWrites.remove(PendingKey(cacheGeneration.get(), bucket, dirName, key))
-                    if (removed != null) {
-                        val _ = pendingWriteBytes.addAndGet(-removed.size.toLong())
+                    synchronized(pendingLock) {
+                        val removed = pendingWrites.remove(PendingKey(cacheGeneration, bucket, dirName, key))
+                        if (removed != null) {
+                            pendingWriteBytes -= removed.size.toLong()
+                        }
                     }
                 }
             }
@@ -579,24 +594,27 @@ class BackgroundAssetCacheEngine(
         if (writerJob?.isActive != true) return false
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
-        if (limit <= 0L || payloadSize > limit) return false
-        if (pendingWriteBytes.get() + payloadSize > maxPendingWriteBytes) return false
+        if (limit <= 0L || payloadSize > limit || payloadSize > maxPendingWriteBytes) return false
         val copy = data.copyOf()
-        val generation = cacheGeneration.get()
         val dirGeneration = expectedDirGeneration ?: currentDirGen
-        val pk = PendingKey(generation, bucket, dirName, key)
-        val previous = pendingWrites.put(pk, copy)
-        if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
-        pendingWriteBytes.addAndGet(payloadSize)
+        val generation: Long
+        val pk: PendingKey
+        synchronized(pendingLock) {
+            generation = cacheGeneration
+            pk = PendingKey(generation, bucket, dirName, key)
+            val existingSize = pendingWrites[pk]?.size?.toLong() ?: 0L
+            val projectedBytes = pendingWriteBytes - existingSize + payloadSize
+            if (projectedBytes > maxPendingWriteBytes) return false
+            pendingWrites[pk] = copy
+            pendingWriteBytes = projectedBytes
+        }
         val sent = writeQueue.trySend(WriteRequest(generation, dirGeneration, bucket, dirName, cache, key, copy, timestampMs))
         if (sent.isSuccess) {
             publishTelemetry()
             return true
         }
         // Queue is temporarily saturated: remove pending marker so caller falls back to synchronous write.
-        if (pendingWrites.remove(pk, copy)) {
-            pendingWriteBytes.addAndGet(-payloadSize)
-        }
+        removePendingIfSame(pk, copy)
         return false
     }
 
@@ -622,9 +640,10 @@ class BackgroundAssetCacheEngine(
             forceSweep = force,
             shouldAbort = isTopologyStale,
         )
+        val pendingCount = pendingWriteCount()
         _telemetry.update {
             it.copy(
-                pendingWrites = pendingWrites.size,
+                pendingWrites = pendingCount,
                 completedWrites = completedWrites.get(),
                 bytesWrittenInBackground = bytesWrittenTotal.get(),
                 avatarAssetsPrefetched = avatarPrefetchedTotal.get(),
@@ -651,9 +670,10 @@ class BackgroundAssetCacheEngine(
     }
 
     private fun publishTelemetry() {
+        val pendingCount = pendingWriteCount()
         _telemetry.update {
             it.copy(
-                pendingWrites = pendingWrites.size,
+                pendingWrites = pendingCount,
                 completedWrites = completedWrites.get(),
                 bytesWrittenInBackground = bytesWrittenTotal.get(),
                 avatarAssetsPrefetched = avatarPrefetchedTotal.get(),

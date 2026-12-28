@@ -12,20 +12,28 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Behavioral regression tests for conditional module inclusion and import-build guards in root
- * `settings.gradle.kts` and module Gradle scripts.
+ * `settings.gradle.kts`, `build-logic`, and module Gradle scripts.
  *
  * Runs the repository's Gradle wrapper against isolated temporary project directories containing
  * a copy of root `settings.gradle.kts` to verify:
  *  - slim checkouts without `mockgrid/` configure cleanly with `:core` only in JVM-only mode,
- *  - a regular file named `mockgrid`, `world/src/test`, `viewer-data/src/test`, or `media-audio/src/test`
- *    does not trigger inclusion or a Gradle failure,
- *  - full checkouts include `:core`, `:mockgrid`, `:viewer-contracts`, `:world`, `:viewer-data`, `:media-audio`, `:app`, `:wear`,
+ *  - a regular file named `mockgrid`, `app/src/test`, `viewer-contracts/src/test`, `world/src/test`,
+ *    `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`,
+ *    `viewer-theme/src/test`, `viewer-ui-state/src/test`, `wear-contract/src/test`, or
+ *    `core/src/test` does not trigger inclusion or a Gradle failure,
+ *  - full checkouts include `:core`, `:mockgrid`, `:viewer-contracts`, `:world`, `:viewer-data`,
+ *    `:media-audio`, `:viewer-host`, `:viewer-theme`, `:viewer-ui-state`, `:app`, `:wear`, and
+ *    `:macrobenchmark`,
+ *  - any of the local test-suite directories (`app/src/test`, `viewer-contracts/src/test`,
+ *    `world/src/test`, `viewer-data/src/test`, `media-audio/src/test`, `viewer-host/src/test`,
+ *    `viewer-theme/src/test`, `viewer-ui-state/src/test`, `wear-contract/src/test`, or
+ *    `core/src/test`) disables import mode even without `mockgrid/`,
+ *  - `-Plinkpoint.importBuild=true` overrides local test suites and excludes `:mockgrid`, `:wear`,
  *    and `:macrobenchmark`,
- *  - a `viewer-contracts/src/test`, `world/src/test`, `viewer-data/src/test`, or `media-audio/src/test` directory disables import mode
- *    even without `mockgrid/`,
- *  - `-Plinkpoint.importBuild=true` overrides local test suites and excludes `:mockgrid`, `:wear`, and `:macrobenchmark`,
  *  - Gradle configuration cache invalidates when `mockgrid/` is added or removed between runs, and
- *  - all eight Gradle scripts share the same seven `hasLocalTestSuites` directory markers.
+ *  - `settings.gradle.kts` and the shared `build-logic` helper share the exact same eleven
+ *    `hasLocalTestSuites` directory markers while `AndroidLibraryConventionPlugin` and all eleven
+ *    project `build.gradle.kts` scripts delegate to the shared helper without inline re-declarations.
  */
 class SettingsGradleInclusionTest {
 
@@ -39,6 +47,7 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir)
 
         assertEquals("Expected Gradle projects to succeed on slim layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertFalse("Expected :mockgrid to be excluded:\n${result.output}", result.output.contains("Project ':mockgrid'"))
     }
@@ -80,10 +89,16 @@ class SettingsGradleInclusionTest {
         val result = runGradleProjects(projectDir, jvmOnly = false)
 
         assertEquals("Expected Gradle projects to succeed on full non-JVM layout:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
         assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
         assertTrue("Expected :mockgrid to be included:\n${result.output}", result.output.contains("Project ':mockgrid'"))
         assertTrue("Expected :viewer-contracts to be included:\n${result.output}", result.output.contains("Project ':viewer-contracts'"))
         assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :viewer-host to be included:\n${result.output}", result.output.contains("Project ':viewer-host'"))
+        assertTrue("Expected :viewer-theme to be included:\n${result.output}", result.output.contains("Project ':viewer-theme'"))
+        assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
         assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
         assertTrue("Expected :wear to be included:\n${result.output}", result.output.contains("Project ':wear'"))
         assertTrue("Expected :macrobenchmark to be included:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
@@ -292,6 +307,306 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
+    fun viewerHostTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeViewerHostTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-host/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :viewer-host to be included:\n${result.output}", result.output.contains("Project ':viewer-host'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when viewer-host/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when viewer-host/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedViewerHostTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val viewerHostSrcDir = projectDir.resolve("viewer-host/src")
+        assertTrue("Failed to create viewer-host/src directory", viewerHostSrcDir.mkdirs())
+        viewerHostSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-host/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :viewer-host to be included:\n${result.output}", result.output.contains("Project ':viewer-host'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun viewerThemeTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeViewerThemeTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-theme/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-theme to be included:\n${result.output}", result.output.contains("Project ':viewer-theme'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when viewer-theme/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when viewer-theme/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedViewerThemeTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val viewerThemeSrcDir = projectDir.resolve("viewer-theme/src")
+        assertTrue("Failed to create viewer-theme/src directory", viewerThemeSrcDir.mkdirs())
+        viewerThemeSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-theme/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-theme to be included:\n${result.output}", result.output.contains("Project ':viewer-theme'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun viewerUiStateTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeViewerUiStateTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-ui-state/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when viewer-ui-state/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when viewer-ui-state/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedViewerUiStateTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val viewerUiStateSrcDir = projectDir.resolve("viewer-ui-state/src")
+        assertTrue("Failed to create viewer-ui-state/src directory", viewerUiStateSrcDir.mkdirs())
+        viewerUiStateSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-ui-state/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-ui-state to be included:\n${result.output}", result.output.contains("Project ':viewer-ui-state'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun wearContractTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeWearContractTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when wear-contract/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when wear-contract/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when wear-contract/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedWearContractTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val wearContractSrcDir = projectDir.resolve("wear-contract/src")
+        assertTrue("Failed to create wear-contract/src directory", wearContractSrcDir.mkdirs())
+        wearContractSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when wear-contract/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :wear-contract to be included:\n${result.output}", result.output.contains("Project ':wear-contract'"))
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun coreTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeCoreTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when core/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when core/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when core/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedCoreTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val coreSrcDir = projectDir.resolve("core/src")
+        assertTrue("Failed to create core/src directory", coreSrcDir.mkdirs())
+        coreSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when core/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun appTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeAppTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when app/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when app/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when app/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedAppTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val appSrcDir = projectDir.resolve("app/src")
+        assertTrue("Failed to create app/src directory", appSrcDir.mkdirs())
+        appSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when app/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
     fun explicitImportBuildOverridesLocalTestSuites() {
         val projectDir =
             createProjectLayout(
@@ -315,109 +630,254 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
-    fun allEightGradleScriptsCheckAllSevenLocalTestSuiteMarkers() {
+    fun allProjectScriptsDelegateToSharedBuildLogicImportBuildHelper() {
         val repoRoot = resolveRepoRoot()
-        val expectedMarkersByScript =
-            mapOf(
-                "settings.gradle.kts" to
-                    listOf(
-                        """file("app/src/test").isDirectory""",
-                        """file("viewer-contracts/src/test").isDirectory""",
-                        """file("world/src/test").isDirectory""",
-                        """file("viewer-data/src/test").isDirectory""",
-                        """file("media-audio/src/test").isDirectory""",
-                        """file("core/src/test").isDirectory""",
-                        """file("mockgrid").isDirectory""",
-                    ),
-                "build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "core/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "viewer-contracts/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "world/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "viewer-data/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "media-audio/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
-                "app/build.gradle.kts" to
-                    listOf(
-                        """dir("app/src/test").asFile.isDirectory""",
-                        """dir("viewer-contracts/src/test").asFile.isDirectory""",
-                        """dir("world/src/test").asFile.isDirectory""",
-                        """dir("viewer-data/src/test").asFile.isDirectory""",
-                        """dir("media-audio/src/test").asFile.isDirectory""",
-                        """dir("core/src/test").asFile.isDirectory""",
-                        """dir("mockgrid").asFile.isDirectory""",
-                    ),
+        val settingsMarkers = extractSettingsGradleMarkers(repoRoot)
+        val expectedMarkers =
+            listOf(
+                "app/src/test",
+                "viewer-contracts/src/test",
+                "world/src/test",
+                "viewer-data/src/test",
+                "media-audio/src/test",
+                "viewer-host/src/test",
+                "viewer-theme/src/test",
+                "viewer-ui-state/src/test",
+                "wear-contract/src/test",
+                "core/src/test",
+                "mockgrid",
+            )
+        assertEquals(
+            "Expected settings.gradle.kts hasLocalTestSuites to check all eleven canonical markers",
+            expectedMarkers,
+            settingsMarkers,
+        )
+
+        val projectScripts =
+            listOf(
+                "build.gradle.kts",
+                "wear-contract/build.gradle.kts",
+                "core/build.gradle.kts",
+                "viewer-contracts/build.gradle.kts",
+                "world/build.gradle.kts",
+                "viewer-data/build.gradle.kts",
+                "media-audio/build.gradle.kts",
+                "viewer-host/build.gradle.kts",
+                "viewer-theme/build.gradle.kts",
+                "viewer-ui-state/build.gradle.kts",
+                "app/build.gradle.kts",
             )
 
-        for ((relativePath, expectedMarkers) in expectedMarkersByScript) {
+        for (relativePath in projectScripts) {
             val scriptFile = repoRoot.resolve(relativePath)
             assertTrue("Expected Gradle script at $relativePath", scriptFile.isFile)
             val content = scriptFile.readText(Charsets.UTF_8)
-            val startIndex = content.indexOf("val hasLocalTestSuites =")
-            assertTrue("Expected hasLocalTestSuites definition in $relativePath", startIndex >= 0)
-            val endIndex = content.indexOf("val isImportBuild =", startIndex)
-            assertTrue("Expected isImportBuild definition after hasLocalTestSuites in $relativePath", endIndex > startIndex)
-            val guardBlock = content.substring(startIndex, endIndex)
-
-            for (marker in expectedMarkers) {
-                assertTrue(
-                    "Expected $relativePath hasLocalTestSuites to contain $marker, got:\n$guardBlock",
-                    guardBlock.contains(marker),
-                )
-            }
+            assertTrue(
+                "Expected $relativePath to import app.linkpoint.buildlogic.isImportBuild",
+                content.contains("import app.linkpoint.buildlogic.isImportBuild"),
+            )
+            assertTrue(
+                "Expected $relativePath to assign val isImportBuild = isImportBuild(project)",
+                content.contains("val isImportBuild = isImportBuild(project)"),
+            )
+            assertFalse(
+                "Expected $relativePath not to declare an inline hasLocalTestSuites guard",
+                content.contains("hasLocalTestSuites"),
+            )
         }
+    }
+
+    @Test
+    fun allAndroidLibraryModulesApplySharedConventionPlugin() {
+        val repoRoot = resolveRepoRoot()
+        val discoveredAndroidLibraryScripts =
+            repoRoot
+                .listFiles()
+                .orEmpty()
+                .filter { it.isDirectory && it.name != "build-logic" }
+                .map { it.resolve("build.gradle.kts") }
+                .filter { it.isFile && it.readText(Charsets.UTF_8).contains("alias(libs.plugins.android.library)") }
+                .map { "${it.parentFile.name}/build.gradle.kts" }
+                .sorted()
+
+        val expectedAndroidLibraryScripts =
+            listOf(
+                "media-audio/build.gradle.kts",
+                "viewer-contracts/build.gradle.kts",
+                "viewer-data/build.gradle.kts",
+                "viewer-host/build.gradle.kts",
+                "viewer-theme/build.gradle.kts",
+                "viewer-ui-state/build.gradle.kts",
+                "world/build.gradle.kts",
+            )
+
+        for (expectedPath in expectedAndroidLibraryScripts) {
+            assertTrue(
+                "Expected $expectedPath to be discovered as an Android library module (discovered: $discoveredAndroidLibraryScripts)",
+                discoveredAndroidLibraryScripts.contains(expectedPath),
+            )
+        }
+
+        for (relativePath in discoveredAndroidLibraryScripts) {
+            val scriptFile = repoRoot.resolve(relativePath)
+            assertTrue("Expected Gradle script at $relativePath", scriptFile.isFile)
+            val content = scriptFile.readText(Charsets.UTF_8)
+            assertTrue(
+                "Expected $relativePath to apply id(\"linkpoint.android-library\")",
+                content.contains("id(\"linkpoint.android-library\")"),
+            )
+        }
+    }
+
+    @Test
+    fun buildLogicHelperMatchesSettingsMarkersAndAndroidLibraryPluginDelegates() {
+        val repoRoot = resolveRepoRoot()
+        val settingsMarkers = extractSettingsGradleMarkers(repoRoot)
+        val buildLogicPath = repoRoot.resolve("build-logic").absolutePath.replace("\\", "/")
+
+        val projectDir = tempFolder.newFolder()
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                includeBuild("$buildLogicPath")
+                repositories {
+                    maven { url = java.net.URI("https://maven-central.storage-download.googleapis.com/maven2/") }
+                    google()
+                    mavenCentral()
+                    gradlePluginPortal()
+                }
+            }
+            rootProject.name = "build-logic-import-guard-probe"
+            """.trimIndent() + "\n",
+        )
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            import app.linkpoint.buildlogic.AndroidLibraryConventionPlugin
+            import app.linkpoint.buildlogic.LOCAL_TEST_SUITE_MARKER_PATHS
+            import app.linkpoint.buildlogic.hasLocalTestSuites
+            import app.linkpoint.buildlogic.isImportBuild
+
+            plugins {
+                id("linkpoint.build-logic")
+            }
+
+            tasks.register("verifyBuildLogicImportBuildGuard") {
+                val markers = LOCAL_TEST_SUITE_MARKER_PATHS
+                val localSuites = hasLocalTestSuites(project)
+                val importBuild = isImportBuild(project)
+                doLast {
+                    val pluginBytes =
+                        requireNotNull(
+                            AndroidLibraryConventionPlugin::class.java
+                                .getResourceAsStream("AndroidLibraryConventionPlugin.class"),
+                        ) { "Missing AndroidLibraryConventionPlugin bytecode resource" }
+                            .use { it.readBytes() }
+                    val pluginBytecodeText = String(pluginBytes, Charsets.ISO_8859_1)
+                    val callsSharedHelper =
+                        pluginBytecodeText.contains("app/linkpoint/buildlogic/ImportBuildHelpersKt") &&
+                            pluginBytecodeText.contains("isImportBuild")
+                    val inlinesHasLocalTestSuites = pluginBytecodeText.contains("hasLocalTestSuites")
+                    val inlinedMarkers = markers.filter { pluginBytecodeText.contains(it) }
+
+                    println("BUILD_LOGIC_MARKERS=${'$'}{markers.joinToString(",")}")
+                    println("HAS_LOCAL_TEST_SUITES=${'$'}localSuites")
+                    println("IS_IMPORT_BUILD=${'$'}importBuild")
+                    println("PLUGIN_CALLS_HELPER=${'$'}callsSharedHelper")
+                    println("PLUGIN_INLINES_HAS_LOCAL_TEST_SUITES=${'$'}inlinesHasLocalTestSuites")
+                    println("PLUGIN_INLINED_MARKERS=${'$'}{inlinedMarkers.joinToString(",")}")
+                }
+            }
+            """.trimIndent() + "\n",
+        )
+
+        val slimResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyBuildLogicImportBuildGuard",
+                jvmOnly = true,
+            )
+        assertEquals(
+            "Expected build-logic probe task to succeed on slim layout:\n${slimResult.output}",
+            0,
+            slimResult.exitCode,
+        )
+        val buildLogicMarkers =
+            extractOutputValue(slimResult.output, "BUILD_LOGIC_MARKERS")
+                .split(',')
+                .filter { it.isNotEmpty() }
+        assertEquals(
+            "Expected build-logic LOCAL_TEST_SUITE_MARKER_PATHS to match settings.gradle.kts markers",
+            settingsMarkers,
+            buildLogicMarkers,
+        )
+        assertEquals(
+            "Expected hasLocalTestSuites(project) == false on slim layout:\n${slimResult.output}",
+            "false",
+            extractOutputValue(slimResult.output, "HAS_LOCAL_TEST_SUITES"),
+        )
+        assertEquals(
+            "Expected isImportBuild(project) == true on slim layout:\n${slimResult.output}",
+            "true",
+            extractOutputValue(slimResult.output, "IS_IMPORT_BUILD"),
+        )
+        assertEquals(
+            "Expected AndroidLibraryConventionPlugin to call shared ImportBuildHelpersKt.isImportBuild:\n${slimResult.output}",
+            "true",
+            extractOutputValue(slimResult.output, "PLUGIN_CALLS_HELPER"),
+        )
+        assertEquals(
+            "Expected AndroidLibraryConventionPlugin not to inline hasLocalTestSuites:\n${slimResult.output}",
+            "false",
+            extractOutputValue(slimResult.output, "PLUGIN_INLINES_HAS_LOCAL_TEST_SUITES"),
+        )
+        assertEquals(
+            "Expected AndroidLibraryConventionPlugin not to inline any marker paths:\n${slimResult.output}",
+            "",
+            extractOutputValue(slimResult.output, "PLUGIN_INLINED_MARKERS"),
+        )
+
+        val coreTestDir = projectDir.resolve("core/src/test")
+        assertTrue("Failed to create core/src/test directory", coreTestDir.mkdirs())
+
+        val withCoreTestResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyBuildLogicImportBuildGuard",
+                jvmOnly = true,
+            )
+        assertEquals(
+            "Expected build-logic probe task to succeed when core/src/test exists:\n${withCoreTestResult.output}",
+            0,
+            withCoreTestResult.exitCode,
+        )
+        assertEquals(
+            "Expected hasLocalTestSuites(project) == true when core/src/test exists:\n${withCoreTestResult.output}",
+            "true",
+            extractOutputValue(withCoreTestResult.output, "HAS_LOCAL_TEST_SUITES"),
+        )
+        assertEquals(
+            "Expected isImportBuild(project) == false when core/src/test exists:\n${withCoreTestResult.output}",
+            "false",
+            extractOutputValue(withCoreTestResult.output, "IS_IMPORT_BUILD"),
+        )
+
+        val explicitOverrideResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyBuildLogicImportBuildGuard",
+                jvmOnly = true,
+                importBuild = true,
+            )
+        assertEquals(
+            "Expected build-logic probe task to succeed with -Plinkpoint.importBuild=true:\n${explicitOverrideResult.output}",
+            0,
+            explicitOverrideResult.exitCode,
+        )
+        assertEquals(
+            "Expected isImportBuild(project) == true when -Plinkpoint.importBuild=true overrides local test suites:\n${explicitOverrideResult.output}",
+            "true",
+            extractOutputValue(explicitOverrideResult.output, "IS_IMPORT_BUILD"),
+        )
     }
 
     @Test
@@ -454,6 +914,9 @@ class SettingsGradleInclusionTest {
         includeViewerContractsDir: Boolean = includeWorldDir,
         includeViewerDataDir: Boolean = includeWorldDir,
         includeMediaAudioDir: Boolean = includeWorldDir,
+        includeViewerHostDir: Boolean = includeWorldDir,
+        includeViewerThemeDir: Boolean = includeWorldDir,
+        includeViewerUiStateDir: Boolean = includeWorldDir,
         includeAppDir: Boolean = false,
         includeWearDir: Boolean = false,
         includeMacrobenchmarkDir: Boolean = false,
@@ -461,11 +924,18 @@ class SettingsGradleInclusionTest {
         includeWorldTestDir: Boolean = false,
         includeViewerDataTestDir: Boolean = false,
         includeMediaAudioTestDir: Boolean = false,
+        includeViewerHostTestDir: Boolean = false,
+        includeViewerThemeTestDir: Boolean = false,
+        includeViewerUiStateTestDir: Boolean = false,
+        includeWearContractTestDir: Boolean = false,
+        includeCoreTestDir: Boolean = false,
+        includeAppTestDir: Boolean = false,
     ): File {
         val repoRoot = resolveRepoRoot()
         val projectDir = tempFolder.newFolder()
         val _ = repoRoot.resolve("settings.gradle.kts").copyTo(projectDir.resolve("settings.gradle.kts"))
 
+        createStubModule(projectDir, "wear-contract")
         createStubModule(projectDir, "core")
         if (includeMockgridDir) {
             createStubModule(projectDir, "mockgrid")
@@ -481,6 +951,15 @@ class SettingsGradleInclusionTest {
         }
         if (includeMediaAudioDir) {
             createStubModule(projectDir, "media-audio")
+        }
+        if (includeViewerHostDir) {
+            createStubModule(projectDir, "viewer-host")
+        }
+        if (includeViewerThemeDir) {
+            createStubModule(projectDir, "viewer-theme")
+        }
+        if (includeViewerUiStateDir) {
+            createStubModule(projectDir, "viewer-ui-state")
         }
         if (includeAppDir) {
             createStubModule(projectDir, "app")
@@ -507,6 +986,30 @@ class SettingsGradleInclusionTest {
             val mediaAudioTestDir = projectDir.resolve("media-audio/src/test")
             assertTrue("Failed to create media-audio/src/test directory", mediaAudioTestDir.mkdirs())
         }
+        if (includeViewerHostTestDir) {
+            val viewerHostTestDir = projectDir.resolve("viewer-host/src/test")
+            assertTrue("Failed to create viewer-host/src/test directory", viewerHostTestDir.mkdirs())
+        }
+        if (includeViewerThemeTestDir) {
+            val viewerThemeTestDir = projectDir.resolve("viewer-theme/src/test")
+            assertTrue("Failed to create viewer-theme/src/test directory", viewerThemeTestDir.mkdirs())
+        }
+        if (includeViewerUiStateTestDir) {
+            val viewerUiStateTestDir = projectDir.resolve("viewer-ui-state/src/test")
+            assertTrue("Failed to create viewer-ui-state/src/test directory", viewerUiStateTestDir.mkdirs())
+        }
+        if (includeWearContractTestDir) {
+            val wearContractTestDir = projectDir.resolve("wear-contract/src/test")
+            assertTrue("Failed to create wear-contract/src/test directory", wearContractTestDir.mkdirs())
+        }
+        if (includeCoreTestDir) {
+            val coreTestDir = projectDir.resolve("core/src/test")
+            assertTrue("Failed to create core/src/test directory", coreTestDir.mkdirs())
+        }
+        if (includeAppTestDir) {
+            val appTestDir = projectDir.resolve("app/src/test")
+            assertTrue("Failed to create app/src/test directory", appTestDir.mkdirs())
+        }
         return projectDir
     }
 
@@ -519,11 +1022,270 @@ class SettingsGradleInclusionTest {
         moduleDir.resolve("build.gradle.kts").writeText("// stub\n")
     }
 
+    private fun extractSettingsGradleMarkers(repoRoot: File): List<String> {
+        val settingsFile = repoRoot.resolve("settings.gradle.kts")
+        assertTrue("Expected settings.gradle.kts at ${settingsFile.absolutePath}", settingsFile.isFile)
+        val content = settingsFile.readText(Charsets.UTF_8)
+        val startIndex = content.indexOf("val hasLocalTestSuites =")
+        assertTrue("Expected hasLocalTestSuites definition in settings.gradle.kts", startIndex >= 0)
+        val endIndex = content.indexOf("val isImportBuild =", startIndex)
+        assertTrue("Expected isImportBuild definition after hasLocalTestSuites in settings.gradle.kts", endIndex > startIndex)
+        val guardBlock = content.substring(startIndex, endIndex)
+        return Regex("""file\("([^"]+)"\)\.isDirectory""")
+            .findAll(guardBlock)
+            .map { it.groupValues[1] }
+            .toList()
+    }
+
+    private fun extractOutputValue(
+        output: String,
+        key: String,
+    ): String {
+        val prefix = "$key="
+        val line =
+            output
+                .lineSequence()
+                .firstOrNull { it.startsWith(prefix) }
+                ?: throw AssertionError("Expected output line starting with '$prefix' in:\n$output")
+        return line.removePrefix(prefix)
+    }
+
     private fun runGradleProjects(
         projectDir: File,
         enableConfigurationCache: Boolean = false,
         jvmOnly: Boolean = true,
         importBuild: Boolean? = null,
+    ): GradleResult = runGradleTask(
+        projectDir = projectDir,
+        taskName = "projects",
+        enableConfigurationCache = enableConfigurationCache,
+        jvmOnly = jvmOnly,
+        importBuild = importBuild,
+    )
+
+    @Test
+    fun buildLogicTestShardingPartitionsClassesAndPreservesConfigurationCache() {
+        val repoRoot = resolveRepoRoot()
+        val buildLogicPath = repoRoot.resolve("build-logic").absolutePath.replace("\\", "/")
+
+        val projectDir = tempFolder.newFolder()
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                includeBuild("$buildLogicPath")
+                repositories {
+                    maven { url = java.net.URI("https://maven-central.storage-download.googleapis.com/maven2/") }
+                    google()
+                    mavenCentral()
+                    gradlePluginPortal()
+                }
+            }
+            rootProject.name = "build-logic-test-sharding-probe"
+            """.trimIndent() + "\n",
+        )
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
+            import app.linkpoint.buildlogic.configureTestSharding
+            import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
+            import app.linkpoint.buildlogic.resolveConfiguredTestShard
+            import app.linkpoint.buildlogic.testShardForClass
+            import org.gradle.api.tasks.testing.Test as GradleTestTask
+
+            plugins {
+                id("linkpoint.build-logic")
+            }
+
+            val shard = resolveConfiguredTestShard(providers)
+            val roborazziOnly = resolveConfiguredRoborazziOnly(providers)
+
+            tasks.register<GradleTestTask>("probeShardedTest") {
+                configureRoborazziOnlyFiltering(this, roborazziOnly)
+                configureTestSharding(this, shard)
+            }
+
+            tasks.register("verifyShardingPartition") {
+                val shardLabel = shard?.let { "${'$'}{it.index}/${'$'}{it.count}" } ?: "all"
+                val roboLabel = roborazziOnly.toString()
+                doLast {
+                    val sampleClasses = (1..300).map { idx ->
+                        "app/linkpoint/viewer/ui/Sample${'$'}idx" + "Test.class"
+                    }
+                    for (count in listOf(1, 2, 3, 4)) {
+                        val buckets = Array(count) { mutableListOf<String>() }
+                        for (cls in sampleClasses) {
+                            buckets[testShardForClass(cls, count)].add(cls)
+                        }
+                        val union = buckets.flatMap { it }.sorted()
+                        require(union == sampleClasses.sorted()) {
+                            "Shard union mismatch for count=${'$'}count"
+                        }
+                    }
+                    println("SHARD_CONFIG=${'$'}shardLabel")
+                    println("ROBORAZZI_ONLY=${'$'}roboLabel")
+                }
+            }
+            """.trimIndent() + "\n",
+        )
+
+        val firstRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.testShardIndex=1", "-Plinkpoint.testShardCount=3"),
+            )
+        assertEquals("Expected first sharding probe run to succeed:\n${firstRun.output}", 0, firstRun.exitCode)
+        assertEquals("1/3", extractOutputValue(firstRun.output, "SHARD_CONFIG"))
+        assertEquals("false", extractOutputValue(firstRun.output, "ROBORAZZI_ONLY"))
+
+        val secondRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.testShardIndex=1", "-Plinkpoint.testShardCount=3"),
+            )
+        assertEquals("Expected second sharding probe run to succeed:\n${secondRun.output}", 0, secondRun.exitCode)
+        assertTrue(
+            "Expected configuration cache reuse on second sharded run:\n${secondRun.output}",
+            secondRun.output.contains("Reusing configuration cache."),
+        )
+
+        val roborazziRun =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = "verifyShardingPartition",
+                enableConfigurationCache = true,
+                jvmOnly = true,
+                extraArgs = listOf("-Plinkpoint.roborazziOnly=true"),
+            )
+        assertEquals("Expected roborazziOnly probe run to succeed:\n${roborazziRun.output}", 0, roborazziRun.exitCode)
+        assertEquals("all", extractOutputValue(roborazziRun.output, "SHARD_CONFIG"))
+        assertEquals("true", extractOutputValue(roborazziRun.output, "ROBORAZZI_ONLY"))
+    }
+
+    @Test
+    fun skipNativeBuildGuardAllowsWearTasksAndBlocksAppAndUnqualifiedPackagingTasks() {
+        val repoRoot = resolveRepoRoot()
+        val appBuildScript = repoRoot.resolve("app/build.gradle.kts").readText(Charsets.UTF_8)
+        val skipDeclStart = appBuildScript.indexOf("val skipNativeBuild =")
+        val androidBlockStart = appBuildScript.indexOf("\nandroid {", startIndex = skipDeclStart)
+        assertTrue(
+            "Expected val skipNativeBuild and android { block in app/build.gradle.kts",
+            skipDeclStart >= 0 && androidBlockStart > skipDeclStart,
+        )
+        val guardSnippet = appBuildScript.substring(skipDeclStart, androidBlockStart).trim()
+
+        val projectDir = tempFolder.newFolder("skip-native-build-guard")
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            rootProject.name = "skip-native-build-guard-test"
+            include(":app", ":wear")
+            """.trimIndent() + "\n",
+        )
+        val appDir = projectDir.resolve("app").also { assertTrue(it.mkdirs()) }
+        appDir.resolve("build.gradle.kts").writeText(
+            guardSnippet + "\n\n" +
+                """
+                tasks.register("assembleRelease")
+                tasks.register("assembleDebug")
+                tasks.register("bundleDebug")
+                tasks.register("bundleRelease")
+                tasks.register("bundleDebugAar")
+                tasks.register("bundleDebugClassesToCompileJar")
+                tasks.register("bundleDebugClassesToRuntimeJar")
+                tasks.register("benchmarkNativeJ2k")
+                tasks.register("benchmarkNativeTexcomp")
+                tasks.register("benchmarkNativeVorbis")
+                """.trimIndent() + "\n",
+        )
+        val wearDir = projectDir.resolve("wear").also { assertTrue(it.mkdirs()) }
+        wearDir.resolve("build.gradle.kts").writeText(
+            """
+            tasks.register("assembleRelease")
+            tasks.register("testDebugUnitTest")
+            tasks.register("lintDebug")
+            """.trimIndent() + "\n",
+        )
+
+        val allowedTasks =
+            listOf(
+                ":wear:assembleRelease",
+                ":wear:testDebugUnitTest",
+                ":wear:lintDebug",
+                ":app:bundleDebugClassesToCompileJar",
+                ":app:bundleDebugClassesToRuntimeJar",
+                ":app:benchmarkNativeJ2k",
+                ":app:benchmarkNativeTexcomp",
+                ":app:benchmarkNativeVorbis",
+            )
+        val allowedResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = allowedTasks.first(),
+                enableConfigurationCache = true,
+                jvmOnly = false,
+                extraArgs =
+                allowedTasks.drop(1) +
+                    listOf(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
+            )
+        assertEquals(
+            "Expected ${allowedTasks.joinToString(" ")} to succeed with -Plinkpoint.skipNativeBuild=true:\n${allowedResult.output}",
+            0,
+            allowedResult.exitCode,
+        )
+
+        for (blockedTask in listOf(
+            ":app:assembleRelease",
+            ":app:assembleDebug",
+            ":app:bundleDebug",
+            ":app:bundleRelease",
+            ":app:bundleDebugAar",
+            "app:assembleRelease",
+            "assembleRelease",
+        )) {
+            val expectedTaskPath =
+                if (blockedTask.startsWith(":app:")) {
+                    blockedTask
+                } else {
+                    ":app:${blockedTask.substringAfterLast(':')}"
+                }
+            val result =
+                runGradleTask(
+                    projectDir = projectDir,
+                    taskName = blockedTask,
+                    enableConfigurationCache = true,
+                    jvmOnly = false,
+                    extraArgs =
+                    listOf(
+                        "-Plinkpoint.skipNativeBuild=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
+                )
+            assertTrue(
+                "Expected $blockedTask to fail with -Plinkpoint.skipNativeBuild=true:\n${result.output}",
+                result.exitCode != 0,
+            )
+            assertTrue(
+                "Expected skipNativeBuild guard error message for $blockedTask:\n${result.output}",
+                result.output.contains("linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): $expectedTaskPath"),
+            )
+        }
+    }
+
+    private fun runGradleTask(
+        projectDir: File,
+        taskName: String,
+        enableConfigurationCache: Boolean = false,
+        jvmOnly: Boolean = true,
+        importBuild: Boolean? = null,
+        extraArgs: List<String> = emptyList(),
     ): GradleResult {
         val repoRoot = resolveRepoRoot()
         val isWindows = System.getProperty("os.name").lowercase(Locale.ROOT).contains("win")
@@ -535,7 +1297,7 @@ class SettingsGradleInclusionTest {
                 wrapper.absolutePath,
                 "-p",
                 projectDir.absolutePath,
-                "projects",
+                taskName,
                 "--no-daemon",
                 "--offline",
                 "--no-build-cache",
@@ -547,6 +1309,7 @@ class SettingsGradleInclusionTest {
         if (importBuild != null) {
             command.add("-Plinkpoint.importBuild=$importBuild")
         }
+        command.addAll(extraArgs)
         command.add(if (enableConfigurationCache) "--configuration-cache" else "--no-configuration-cache")
 
         val outputFile = File.createTempFile("gradle-projects-", ".log", tempFolder.root)

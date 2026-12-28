@@ -1,8 +1,0 @@
-world|catalog_snapshot_foldable_tabletop_font_scale_1.5x|collapsed_node|tag='chat_transcript_list'
-world|catalog_snapshot_foldable_tabletop_font_scale_1.5x|sibling_overlap|tag='chat_chrome_more_button' <-> tag='transcript_jump_to_bottom_pill'
-world|foldable_tabletop_600dp_light|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp_light|sibling_overlap|tag='chat_chrome_more_button' <-> tag='transcript_jump_to_bottom_pill'
-world|foldable_tabletop_600dp_rtl|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp_rtl|sibling_overlap|tag='chat_chrome_more_button' <-> tag='transcript_jump_to_bottom_pill'
-world|foldable_tabletop_600dp|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp|sibling_overlap|tag='chat_chrome_more_button' <-> tag='transcript_jump_to_bottom_pill'

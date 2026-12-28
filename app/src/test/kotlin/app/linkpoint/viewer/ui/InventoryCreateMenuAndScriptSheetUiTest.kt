@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -125,66 +126,100 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         (field.get(session) as MutableStateFlow<InventoryState>).value = state
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<ConnectionState>).value = state
+    }
+
     @Test
     fun toolbarCreateMenuExposesAllCreationOptionsAndWearableSubtypes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val previousState = host.session.state.value
+        setSessionState(host.session, ConnectionState.CONNECTED)
         setSessionInventory(host.session, sampleState())
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                InventoryScreen(host = host)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
             }
-        }
-        composeRule.waitForIdle()
+            composeRule.waitForIdle()
 
-        // Open compact overflow menu and tap unified "+" create menu in writable personal root folder.
-        composeRule.onNodeWithTag("inventory_folder_actions_menu")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_create_menu")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("inventory_create_menu_sheet").assertIsDisplayed()
-        for (tag in listOf(
-            "inventory_new_folder",
-            "inventory_new_notecard",
-            "inventory_new_script",
-            "inventory_new_clothes",
-            "inventory_new_body_parts",
-            "inventory_upload_asset",
-        )) {
-            composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        }
-
-        // Open New Clothes -> verify all 13 non-body-part wearable types (codes 4..16).
-        composeRule.onNodeWithTag("inventory_new_clothes").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        val clothingTypes = WearableType.entries.filterNot { it.isBodyPart }
-        assertEquals(13, clothingTypes.size)
-        for (wt in clothingTypes) {
-            composeRule.onNodeWithTag("inventory_create_wearable_${wt.name.lowercase()}")
-                .performScrollTo()
+            // Open compact overflow menu and tap unified "+" create menu in writable personal root folder.
+            composeRule.onNodeWithTag("inventory_folder_actions_menu")
                 .assertIsDisplayed()
-        }
-
-        // Navigate back to root and open New Body Parts -> verify all 4 body-part types (codes 0..3).
-        composeRule.onNodeWithTag("inventory_create_menu_back").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_new_body_parts").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-        val bodyPartTypes = WearableType.entries.filter { it.isBodyPart }
-        assertEquals(4, bodyPartTypes.size)
-        for (wt in bodyPartTypes) {
-            composeRule.onNodeWithTag("inventory_create_wearable_${wt.name.lowercase()}")
-                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_create_menu")
                 .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_create_menu_sheet").assertIsDisplayed()
+            for (tag in listOf(
+                "inventory_new_folder",
+                "inventory_new_notecard",
+                "inventory_new_script",
+                "inventory_new_gesture",
+                "inventory_new_clothes",
+                "inventory_new_body_parts",
+                "inventory_new_settings",
+                "inventory_upload_asset",
+            )) {
+                composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            }
+
+            // Open New Clothes -> verify all 13 non-body-part wearable types (codes 4..16).
+            composeRule.onNodeWithTag("inventory_new_clothes").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val clothingTypes = WearableType.entries.filterNot { it.isBodyPart }
+            assertEquals(13, clothingTypes.size)
+            for (wt in clothingTypes) {
+                composeRule.onNodeWithTag("inventory_create_wearable_${wt.name.lowercase()}")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+            }
+
+            // Navigate back to root and open New Body Parts -> verify all 4 body-part types (codes 0..3).
+            composeRule.onNodeWithTag("inventory_create_menu_back").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_new_body_parts").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val bodyPartTypes = WearableType.entries.filter { it.isBodyPart }
+            assertEquals(4, bodyPartTypes.size)
+            for (wt in bodyPartTypes) {
+                composeRule.onNodeWithTag("inventory_create_wearable_${wt.name.lowercase()}")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+            }
+
+            // Navigate back to root and open New Settings -> verify Sky, Water, and Day Cycle rows.
+            composeRule.onNodeWithTag("inventory_create_menu_back").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_new_settings").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            for (tag in listOf(
+                "inventory_create_settings_sky",
+                "inventory_create_settings_water",
+                "inventory_create_settings_day_cycle",
+            )) {
+                composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            }
+
+            // Navigate back to root and tap New Gesture -> opens GestureEditorDialog in Create mode.
+            composeRule.onNodeWithTag("inventory_create_menu_back").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_new_gesture").performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+        } finally {
+            setSessionState(host.session, previousState)
         }
     }
 
@@ -259,8 +294,10 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         setSessionInventory(host.session, state)
         val scriptsFolder = state.folders.getValue(scriptsFolderId)
         var newScriptFolder: UUID? = null
+        var newGestureFolder: UUID? = null
         var newClothesFolder: UUID? = null
         var newBodyPartsFolder: UUID? = null
+        var newSettingsFolder: UUID? = null
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -275,8 +312,10 @@ class InventoryCreateMenuAndScriptSheetUiTest {
                     onEditNotecard = {},
                     onNewNotecard = {},
                     onNewScript = { newScriptFolder = it },
+                    onNewGesture = { newGestureFolder = it },
                     onNewClothes = { newClothesFolder = it },
                     onNewBodyParts = { newBodyPartsFolder = it },
+                    onNewSettings = { newSettingsFolder = it },
                     onWearFolderOutfit = { _, _ -> },
                     onOpenAttachmentPicker = {},
                     onOutfitNotice = {},
@@ -302,12 +341,63 @@ class InventoryCreateMenuAndScriptSheetUiTest {
 
         composeRule.onNodeWithTag("inventory_sheet_new_notecard").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_sheet_new_gesture").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag("inventory_sheet_new_clothes").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag("inventory_sheet_new_body_parts").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_sheet_new_settings").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
 
         assertEquals(scriptsFolderId, newScriptFolder)
+        assertEquals(scriptsFolderId, newGestureFolder)
         assertEquals(scriptsFolderId, newClothesFolder)
         assertEquals(scriptsFolderId, newBodyPartsFolder)
+        assertEquals(scriptsFolderId, newSettingsFolder)
+    }
+
+    @Test
+    fun folderActionSheetHidesCreateRowsForReadOnlyLibraryFolder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = sampleState()
+        setSessionInventory(host.session, state)
+        val libraryFolder = state.folders.getValue(libScriptsId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Folder(libraryFolder),
+                    inv = state,
+                    host = host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_new_gesture").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_new_settings").assertDoesNotExist()
     }
 
     @Test
@@ -489,7 +579,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet via overflow button also opens the resolved script read-only.
@@ -529,7 +619,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet shows View Script and opens the resolved script in read-only mode.
@@ -569,7 +659,7 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("lsl_read_only_badge").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_save_compile_button").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
 
         // Action sheet shows Edit Script and opens the resolved script in editable mode.

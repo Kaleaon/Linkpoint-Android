@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,8 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,18 +59,61 @@ class WorldChatBarCyberpunkComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.runOnUiThread { layout = LayoutPacks.COMPACT }
         composeRule.waitForIdle()
 
-        val defaultBarBounds = composeRule.onNodeWithTag("world_chat_bar")
+        val compactBarBounds = composeRule.onNodeWithTag("world_chat_bar")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertEquals(
             "Cyberpunk corner ticks must not alter outer chat bar height",
-            defaultBarBounds.height,
+            compactBarBounds.height,
             cyberpunkBarBounds.height,
         )
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun worldChatBarCyberpunkHighContrastOverrideMeetsChromeFloorAndPreservesTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedHighContrast = false
+        var observedTickContrast = 0.0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("paper"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                observedHighContrast = look.highContrast
+                val tick = resolveWorldChatBarCyberpunkTickColor(
+                    colorScheme = cs,
+                    surfaceBackground = look.panelSurface,
+                    inputFocused = true,
+                    highContrast = look.highContrast,
+                )
+                observedTickContrast = ColorContrast.contrastRatio(tick, look.panelSurface.copy(alpha = 1f))
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("LocalLinkpointLook.highContrast must be true", observedHighContrast)
+        assertTrue(
+            "High-contrast chat bar tick must meet 4.5:1 chrome floor, got $observedTickContrast",
+            observedTickContrast >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        val _ = composeRule.onNodeWithTag("world_chat_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)

@@ -41,8 +41,33 @@ data class ClassicVertexMorphWeights(
             abs(jowls) <= EPSILON &&
             abs(upperChinCleft) <= EPSILON
 
+    /** Write all seven morph weights into [out] in canonical Filament `MorphTargetBuffer` target order. */
+    fun writeToFloatArray(out: FloatArray) {
+        require(out.size >= TARGET_COUNT) {
+            "Morph weight output array too small: ${out.size} < $TARGET_COUNT"
+        }
+        out[TARGET_EYELASH_LENGTH] = eyelashLength
+        out[TARGET_EYE_POP] = eyePop
+        out[TARGET_EAR_ANGLE] = earAngle
+        out[TARGET_ATTACHED_EARLOBES] = attachedEarlobes
+        out[TARGET_CHIN_CLEFT] = chinCleft
+        out[TARGET_JOWLS] = jowls
+        out[TARGET_UPPER_CHIN_CLEFT] = upperChinCleft
+    }
+
+    /** Return a new 7-element [FloatArray] containing all morph weights in canonical target order. */
+    fun toFloatArray(): FloatArray = FloatArray(TARGET_COUNT).also(::writeToFloatArray)
+
     companion object {
         const val EPSILON = 1e-6f
+        const val TARGET_COUNT = 7
+        const val TARGET_EYELASH_LENGTH = 0
+        const val TARGET_EYE_POP = 1
+        const val TARGET_EAR_ANGLE = 2
+        const val TARGET_ATTACHED_EARLOBES = 3
+        const val TARGET_CHIN_CLEFT = 4
+        const val TARGET_JOWLS = 5
+        const val TARGET_UPPER_CHIN_CLEFT = 6
         val NEUTRAL = ClassicVertexMorphWeights()
     }
 }
@@ -69,6 +94,8 @@ data class AvatarShapeMorph(
     val shapeHoverZ: Float = 0f,
     /** Decoded classic system-avatar vertex morph weights for facial sliders without skeletal/volume deltas. */
     val vertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
+    /** Decoded 6-channel spring-mass avatar body physics profile (`WearableType.PHYSICS`, ids 10000..10032). */
+    val physicsProfile: AvatarPhysicsProfile = AvatarPhysicsProfile.INACTIVE,
 ) {
     fun scaleFor(jointName: String): Vec3 = jointScales[jointName] ?: ONE
     fun offsetFor(jointName: String): Vec3 = jointOffsets[jointName] ?: Vec3.ZERO
@@ -148,6 +175,29 @@ data class WearableTextureSlotSpec(
     val wearableType: WearableType,
     val label: String,
 )
+
+/**
+ * Canonical RGB color tint descriptor for a tintable clothing or Bakes on Mesh wearable.
+ *
+ * [redParamId], [greenParamId], and [blueParamId] are the `avatar_lad.xml` / `LLWearable`
+ * parameter IDs (normalized `0f..1f`, defaulting to `1f` untinted white). [redWireIndex],
+ * [greenWireIndex], and [blueWireIndex] are the corresponding `group="0"` wire byte indices
+ * in `shape_params.json`, or `-1` for wearable-only tint types ([WearableType.TATTOO],
+ * [WearableType.UNIVERSAL]).
+ */
+data class WearableTintSpec(
+    val wearableType: WearableType,
+    val redParamId: Int,
+    val greenParamId: Int,
+    val blueParamId: Int,
+    val redWireIndex: Int = -1,
+    val greenWireIndex: Int = -1,
+    val blueWireIndex: Int = -1,
+) {
+    /** True when all three RGB tint channels have canonical `group="0"` wire indices. */
+    val hasWireParams: Boolean
+        get() = redWireIndex >= 0 && greenWireIndex >= 0 && blueWireIndex >= 0
+}
 
 @Serializable
 private data class ShapeParamsTableJson(
@@ -426,6 +476,98 @@ object VisualParams {
         )
     }
 
+    private fun tintSpec(
+        wearableType: WearableType,
+        redParamId: Int,
+        greenParamId: Int,
+        blueParamId: Int,
+        expectWireParams: Boolean,
+    ): WearableTintSpec {
+        fun resolveWireIndex(paramId: Int, channelName: String): Int {
+            val wp = table.wireParamById[paramId]
+            if (expectWireParams) {
+                requireNotNull(wp) {
+                    "Wearable tint $channelName (id=$paramId, wearable=$wearableType) is missing from shape_params.json wireParams"
+                }
+                require(wp.wearable == wearableType.rlvaName) {
+                    "Wearable tint $channelName (id=$paramId) declares wearable=$wearableType, " +
+                        "but shape_params.json owns it under wearable=${wp.wearable}"
+                }
+                return wp.wireIndex
+            }
+            require(wp == null) {
+                "Wearable-only tint $channelName (id=$paramId, wearable=$wearableType) must not have a synthetic wireParams entry"
+            }
+            return -1
+        }
+        return WearableTintSpec(
+            wearableType = wearableType,
+            redParamId = redParamId,
+            greenParamId = greenParamId,
+            blueParamId = blueParamId,
+            redWireIndex = resolveWireIndex(redParamId, "Red"),
+            greenWireIndex = resolveWireIndex(greenParamId, "Green"),
+            blueWireIndex = resolveWireIndex(blueParamId, "Blue"),
+        )
+    }
+
+    /**
+     * Canonical RGB tint parameter descriptors for all 11 tintable clothing and Bakes on Mesh
+     * wearable types, shared between the Appearance Editor and [app.linkpoint.core.appearance.AvatarLayerCompositor].
+     */
+    val WEARABLE_TINT_SPECS: List<WearableTintSpec> by lazy {
+        listOf(
+            tintSpec(WearableType.SHIRT, 803, 804, 805, expectWireParams = true),
+            tintSpec(WearableType.PANTS, 806, 807, 808, expectWireParams = true),
+            tintSpec(WearableType.SHOES, 812, 813, 817, expectWireParams = true),
+            tintSpec(WearableType.SOCKS, 818, 819, 820, expectWireParams = true),
+            tintSpec(WearableType.JACKET, 834, 835, 836, expectWireParams = true),
+            tintSpec(WearableType.GLOVES, 827, 829, 830, expectWireParams = true),
+            tintSpec(WearableType.UNDERSHIRT, 821, 822, 823, expectWireParams = true),
+            tintSpec(WearableType.UNDERPANTS, 824, 825, 826, expectWireParams = true),
+            tintSpec(WearableType.SKIRT, 921, 922, 923, expectWireParams = true),
+            tintSpec(WearableType.TATTOO, 1071, 1072, 1073, expectWireParams = false),
+            tintSpec(WearableType.UNIVERSAL, 1200, 1201, 1202, expectWireParams = false),
+        )
+    }
+
+    private val TINT_SPECS_BY_WEARABLE: Map<WearableType, WearableTintSpec> by lazy {
+        WEARABLE_TINT_SPECS.associateBy { it.wearableType }
+    }
+
+    /** Return the canonical [WearableTintSpec] for [wearableType], or null if non-tintable. */
+    fun tintSpecFor(wearableType: WearableType): WearableTintSpec? = TINT_SPECS_BY_WEARABLE[wearableType]
+
+    /**
+     * Atomically write normalized RGB tint channels (`0f..1f`) into a copy of [visualParams]
+     * when [spec] has canonical `group="0"` wire indices. Returns a copy of [visualParams]
+     * unchanged for wearable-only tint types (`TATTOO`, `UNIVERSAL`).
+     */
+    fun writeTint(
+        visualParams: ByteArray,
+        spec: WearableTintSpec,
+        red: Float,
+        green: Float,
+        blue: Float,
+    ): ByteArray {
+        val out = if (visualParams.size >= STANDARD_PARAM_COUNT) {
+            visualParams.copyOf()
+        } else {
+            defaultParams().also {
+                visualParams.copyInto(it, endIndex = minOf(visualParams.size, it.size))
+            }
+        }
+        if (!spec.hasWireParams) return out
+        fun toByte(value: Float): Byte {
+            val clamped = if (value.isFinite()) value.coerceIn(0f, 1f) else 1f
+            return (clamped * 255f).roundToInt().coerceIn(0, 255).toByte()
+        }
+        if (spec.redWireIndex in out.indices) out[spec.redWireIndex] = toByte(red)
+        if (spec.greenWireIndex in out.indices) out[spec.greenWireIndex] = toByte(green)
+        if (spec.blueWireIndex in out.indices) out[spec.blueWireIndex] = toByte(blue)
+        return out
+    }
+
     /** Curated Clothing & Physics sliders grouped by wearable type (all verified `group="0"` wire params). */
     val CLOTHING_SLIDERS: List<ShapeSliderSpec> by lazy {
         listOf(
@@ -435,16 +577,10 @@ object VisualParams {
             nonShapeSlider(802, "Collar Front", "Shirt Fit", 0.78f, WearableType.SHIRT),
             nonShapeSlider(781, "Collar Back", "Shirt Fit", 0.78f, WearableType.SHIRT),
             nonShapeSlider(828, "Shirt Fit", "Shirt Fit", 0.00f, WearableType.SHIRT),
-            nonShapeSlider(803, "Tint Red", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(804, "Tint Green", "Color Tint", 1.00f, WearableType.SHIRT),
-            nonShapeSlider(805, "Tint Blue", "Color Tint", 1.00f, WearableType.SHIRT),
             // Pants
             nonShapeSlider(815, "Pants Length", "Pants Fit", 0.80f, WearableType.PANTS),
             nonShapeSlider(814, "Waist Height", "Pants Fit", 1.00f, WearableType.PANTS),
             nonShapeSlider(816, "Pants Fit", "Pants Fit", 0.00f, WearableType.PANTS),
-            nonShapeSlider(806, "Tint Red", "Color Tint", 1.00f, WearableType.PANTS),
-            nonShapeSlider(807, "Tint Green", "Color Tint", 1.00f, WearableType.PANTS),
-            nonShapeSlider(808, "Tint Blue", "Color Tint", 1.00f, WearableType.PANTS),
             // Shoes
             nonShapeSlider(654, "Toe Thickness", "Shoes Fit", 0.00f, WearableType.SHOES),
             nonShapeSlider(616, "Shoe Height", "Shoes Fit", 0.10f, WearableType.SHOES),
@@ -452,9 +588,6 @@ object VisualParams {
             nonShapeSlider(503, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
             // Socks
             nonShapeSlider(617, "Socks Length", "Socks Fit", 0.35f, WearableType.SOCKS),
-            nonShapeSlider(818, "Tint Red", "Color Tint", 1.00f, WearableType.SOCKS),
-            nonShapeSlider(819, "Tint Green", "Color Tint", 1.00f, WearableType.SOCKS),
-            nonShapeSlider(820, "Tint Blue", "Color Tint", 1.00f, WearableType.SOCKS),
             // Jacket
             nonShapeSlider(606, "Sleeve Length", "Jacket Fit", 0.80f, WearableType.JACKET),
             nonShapeSlider(607, "Collar Front", "Jacket Fit", 0.80f, WearableType.JACKET),
@@ -477,18 +610,58 @@ object VisualParams {
             nonShapeSlider(859, "Slit Front", "Skirt Fit", 1.00f, WearableType.SKIRT),
             nonShapeSlider(860, "Slit Back", "Skirt Fit", 1.00f, WearableType.SKIRT),
             nonShapeSlider(848, "Poofiness", "Skirt Fit", 0.10f, WearableType.SKIRT),
-            nonShapeSlider(921, "Tint Red", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            nonShapeSlider(922, "Tint Green", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            nonShapeSlider(923, "Tint Blue", "Skirt Tint", 1.00f, WearableType.SKIRT),
-            // Physics
-            nonShapeSlider(10000, "Breast Mass", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10001, "Breast Gravity", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10002, "Breast Drag", "Physics", 0.10f, WearableType.PHYSICS),
-            nonShapeSlider(10003, "Breast Bounce", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10018, "Butt Mass", "Physics", 0.00f, WearableType.PHYSICS),
-            nonShapeSlider(10021, "Butt Bounce", "Physics", 0.00f, WearableType.PHYSICS),
+            // Physics — all 33 WearableType.PHYSICS parameters (ids 10000..10032, wire indices 214..246)
+            // Group 1: Breast Bounce (7 sliders, female-only)
+            nonShapeSlider(10000, "Breast Mass", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10001, "Breast Gravity", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10002, "Breast Drag", PHYSICS_CAT_BREAST_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10003, "Breast Bounce", PHYSICS_CAT_BREAST_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10004, "Breast Spring", PHYSICS_CAT_BREAST_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10005, "Breast Gain", PHYSICS_CAT_BREAST_BOUNCE, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10006, "Breast Damping", PHYSICS_CAT_BREAST_BOUNCE, 0.20f, WearableType.PHYSICS),
+            // Group 2: Breast Cleavage & Sway (8 sliders, female-only)
+            nonShapeSlider(10007, "Breast Cleavage", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10008, "Breast Cleavage Spring", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10009, "Breast Cleavage Gain", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10010, "Breast Cleavage Damping", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.20f, WearableType.PHYSICS),
+            nonShapeSlider(10029, "Breast Sway", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10030, "Breast Sway Spring", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10031, "Breast Sway Gain", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10032, "Breast Sway Damping", PHYSICS_CAT_BREAST_CLEAVAGE_SWAY, 0.20f, WearableType.PHYSICS),
+            // Group 3: Belly Bounce (7 sliders, unisex)
+            nonShapeSlider(10011, "Belly Mass", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10012, "Belly Gravity", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10013, "Belly Drag", PHYSICS_CAT_BELLY_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10014, "Belly Bounce", PHYSICS_CAT_BELLY_BOUNCE, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10015, "Belly Spring", PHYSICS_CAT_BELLY_BOUNCE, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10016, "Belly Gain", PHYSICS_CAT_BELLY_BOUNCE, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10017, "Belly Damping", PHYSICS_CAT_BELLY_BOUNCE, 0.20f, WearableType.PHYSICS),
+            // Group 4: Butt Bounce & Sway (11 sliders, unisex)
+            nonShapeSlider(10018, "Butt Mass", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10019, "Butt Gravity", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10020, "Butt Drag", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10021, "Butt Bounce", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10022, "Butt Bounce Spring", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10023, "Butt Bounce Gain", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10024, "Butt Bounce Damping", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.20f, WearableType.PHYSICS),
+            nonShapeSlider(10025, "Butt Sway", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.00f, WearableType.PHYSICS),
+            nonShapeSlider(10026, "Butt Sway Spring", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.10f, WearableType.PHYSICS),
+            nonShapeSlider(10027, "Butt Sway Gain", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 9f / 99f, WearableType.PHYSICS),
+            nonShapeSlider(10028, "Butt Sway Damping", PHYSICS_CAT_BUTT_BOUNCE_SWAY, 0.20f, WearableType.PHYSICS),
         )
     }
+
+    const val PHYSICS_CAT_BREAST_BOUNCE = "Breast Bounce"
+    const val PHYSICS_CAT_BREAST_CLEAVAGE_SWAY = "Breast Cleavage & Sway"
+    const val PHYSICS_CAT_BELLY_BOUNCE = "Belly Bounce"
+    const val PHYSICS_CAT_BUTT_BOUNCE_SWAY = "Butt Bounce & Sway"
+
+    val PHYSICS_CATEGORIES: List<String> = listOf(
+        PHYSICS_CAT_BREAST_BOUNCE,
+        PHYSICS_CAT_BREAST_CLEAVAGE_SWAY,
+        PHYSICS_CAT_BELLY_BOUNCE,
+        PHYSICS_CAT_BUTT_BOUNCE_SWAY,
+    )
 
     /** Combined catalog of all curated sliders across every supported wearable type. */
     val ALL_SLIDERS: List<ShapeSliderSpec> by lazy {
@@ -634,6 +807,36 @@ object VisualParams {
         }
         return out
     }
+
+    /**
+     * Reset all canonical `group="0"` wire byte indices owned by [wearableType] in [base] to
+     * their `avatar_lad.xml` default values once, then replay [layers] in order with
+     * [LLWearable.applyToVisualParams].
+     *
+     * Visual parameter bytes belonging to other wearable slots are left untouched.
+     */
+    fun projectWearableSlot(
+        base: ByteArray,
+        wearableType: WearableType,
+        layers: Iterable<LLWearable>,
+    ): ByteArray {
+        var out = resetWearableSlotToDefaults(base, wearableType)
+        for (layer in layers) {
+            out = layer.applyToVisualParams(out)
+        }
+        return out
+    }
+
+    /**
+     * Reset all canonical `group="0"` wire byte indices owned by [wearableType] in [base] to
+     * their `avatar_lad.xml` default values once, then apply [wearable] with
+     * [LLWearable.applyToVisualParams].
+     */
+    fun projectWearableSlot(
+        base: ByteArray,
+        wearableType: WearableType,
+        wearable: LLWearable,
+    ): ByteArray = projectWearableSlot(base, wearableType, listOf(wearable))
 
     /**
      * Estimate avatar bounding-box `Size` (width, depth, height in meters) for `AgentSetAppearance`
@@ -849,6 +1052,7 @@ object VisualParams {
         }
 
         val vertexMorphs = decodeClassicVertexMorphs(visualParams, tbl)
+        val physicsProfile = decodePhysicsProfile(visualParams, isMale, tbl)
 
         return AvatarShapeMorph(
             jointScales = scales,
@@ -857,7 +1061,107 @@ object VisualParams {
             hasVisualParams = true,
             shapeHoverZ = hoverHeightZ(visualParams),
             vertexMorphs = vertexMorphs,
+            physicsProfile = physicsProfile,
         )
+    }
+
+    /**
+     * Decode all 33 `WearableType.PHYSICS` visual parameters (`10000`–`10032`, wire indices
+     * `214`–`246`) into a 6-channel [AvatarPhysicsProfile]. Male avatars ignore female-only
+     * breast channels while preserving wire bytes untouched.
+     */
+    fun decodePhysicsProfile(visualParams: ByteArray): AvatarPhysicsProfile {
+        if (visualParams.isEmpty()) return AvatarPhysicsProfile.INACTIVE
+        val tbl = table
+        return decodePhysicsProfile(visualParams, isMaleAvatar(visualParams), tbl)
+    }
+
+    private fun decodePhysicsProfile(
+        visualParams: ByteArray,
+        isMale: Boolean,
+        tbl: CompiledShapeTable,
+    ): AvatarPhysicsProfile {
+        fun param(id: Int, fallback: Float): Float {
+            val wp = tbl.wireParamById[id] ?: return fallback
+            if (!matchesSex(wp.sex, isMale)) return wp.default
+            if (wp.wireIndex !in visualParams.indices) return wp.default
+            return wireWeight(visualParams, wp)
+        }
+
+        val breastMass = param(10000, 0.1f)
+        val breastGravity = param(10001, 0.0f)
+        val breastDrag = param(10002, 1.0f)
+
+        val breastBounce = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10003, 0.0f),
+            spring = param(10004, 10.0f),
+            gain = param(10005, 10.0f),
+            damping = param(10006, 0.2f),
+        )
+        val breastCleavage = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10007, 0.0f),
+            spring = param(10008, 10.0f),
+            gain = param(10009, 10.0f),
+            damping = param(10010, 0.2f),
+        )
+        val breastSway = AvatarPhysicsChannelParams(
+            mass = breastMass,
+            gravity = breastGravity,
+            drag = breastDrag,
+            maxEffect = param(10029, 0.0f),
+            spring = param(10030, 10.0f),
+            gain = param(10031, 10.0f),
+            damping = param(10032, 0.2f),
+        )
+
+        val bellyBounce = AvatarPhysicsChannelParams(
+            mass = param(10011, 0.1f),
+            gravity = param(10012, 0.0f),
+            drag = param(10013, 1.0f),
+            maxEffect = param(10014, 0.0f),
+            spring = param(10015, 10.0f),
+            gain = param(10016, 10.0f),
+            damping = param(10017, 0.2f),
+        )
+
+        val buttMass = param(10018, 0.1f)
+        val buttGravity = param(10019, 0.0f)
+        val buttDrag = param(10020, 1.0f)
+
+        val buttBounce = AvatarPhysicsChannelParams(
+            mass = buttMass,
+            gravity = buttGravity,
+            drag = buttDrag,
+            maxEffect = param(10021, 0.0f),
+            spring = param(10022, 10.0f),
+            gain = param(10023, 10.0f),
+            damping = param(10024, 0.2f),
+        )
+        val buttSway = AvatarPhysicsChannelParams(
+            mass = buttMass,
+            gravity = buttGravity,
+            drag = buttDrag,
+            maxEffect = param(10025, 0.0f),
+            spring = param(10026, 10.0f),
+            gain = param(10027, 10.0f),
+            damping = param(10028, 0.2f),
+        )
+
+        val profile = AvatarPhysicsProfile(
+            breastBounce = breastBounce,
+            breastCleavage = breastCleavage,
+            breastSway = breastSway,
+            bellyBounce = bellyBounce,
+            buttBounce = buttBounce,
+            buttSway = buttSway,
+        )
+        return if (profile.isActive) profile else AvatarPhysicsProfile.INACTIVE
     }
 
     private fun decodeClassicVertexMorphs(

@@ -1,0 +1,540 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LayoutInvariantCheckerRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun touchModeRejects32dpInteractiveControlAndAccepts48dp() {
+        composeRule.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("touch_48dp_button"),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("touch_32dp_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "touch_target_test",
+            surfaceDisplayName = "touch_target_test",
+            configName = "touch_target_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+
+        val minTargetViolations = violations.filter { it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET }
+        assertTrue(
+            "Expected 32dp button to fail default TOUCH mode (48dp), got: $minTargetViolations",
+            minTargetViolations.any { it.nodeDescriptor == "tag='touch_32dp_button'" && it.detail.contains("48x48dp") },
+        )
+        assertTrue(
+            "Expected 48dp button to pass default TOUCH mode, got: $minTargetViolations",
+            minTargetViolations.none { it.nodeDescriptor == "tag='touch_48dp_button'" },
+        )
+    }
+
+    @Test
+    fun desktopPointerModeAccepts32dpInteractiveControlAndRejectsSub32dp() {
+        composeRule.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("pointer_32dp_button"),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("pointer_24dp_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "pointer_target_test",
+            surfaceDisplayName = "pointer_target_test",
+            configName = "pointer_target_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val minTargetViolations = violations.filter { it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET }
+        assertTrue(
+            "Expected 32dp button to pass DESKTOP_POINTER mode, got: $minTargetViolations",
+            minTargetViolations.none { it.nodeDescriptor == "tag='pointer_32dp_button'" },
+        )
+        assertTrue(
+            "Expected 24dp button to fail DESKTOP_POINTER mode (32dp), got: $minTargetViolations",
+            minTargetViolations.any { it.nodeDescriptor == "tag='pointer_24dp_button'" && it.detail.contains("32x32dp") },
+        )
+    }
+
+    @Test
+    fun popupRootAllowsClean32dpMenuRowsInDesktopPointerMode() {
+        composeRule.setContent {
+            Popup {
+                Column(
+                    modifier = Modifier
+                        .width(216.dp)
+                        .graphicsLayer(scaleX = 0.987f, scaleY = 0.987f),
+                ) {
+                    repeat(3) { index ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp)
+                                .clickable(role = Role.Checkbox, onClick = {})
+                                .testTag("popup_menu_item_$index"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Menu Item $index",
+                                style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_clean_test",
+            surfaceDisplayName = "popup_clean_test",
+            configName = "popup_clean_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        assertTrue(
+            "Expected zero violations on clean 32dp Popup menu in DESKTOP_POINTER mode, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun popupRootStillFlagsHorizontallyClippedChild() {
+        composeRule.setContent {
+            Popup {
+                Box(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .clipToBounds(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .requiredWidth(240.dp)
+                            .height(32.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("clipped_popup_child"),
+                    ) {
+                        Text("Clipped Popup Row")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_clipped_child_test",
+            surfaceDisplayName = "popup_clipped_child_test",
+            configName = "popup_clipped_child_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val overflowViolations = violations.filter { it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW }
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW on clipped popup child, got: $violations",
+            overflowViolations.any { it.nodeDescriptor == "tag='clipped_popup_child'" },
+        )
+    }
+
+    @Test
+    fun popupRootWiderThanViewportStillFlagsHorizontalOverflow() {
+        composeRule.setContent {
+            Popup {
+                Box(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .height(48.dp)
+                        .testTag("oversized_popup_body"),
+                ) {
+                    Text("Wide Popup")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_wider_than_viewport_test",
+            surfaceDisplayName = "popup_wider_than_viewport_test",
+            configName = "popup_wider_than_viewport_test",
+            viewportWidthDp = 200f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val overflowViolations = violations.filter { it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW }
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when Popup root is wider than viewportWidthDp, got: $violations",
+            overflowViolations.any { it.detail.contains("popup surface root wider than viewport") },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun overlayMatrixHostDetectsSiblingOverlapOnInlineOverlay() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_overlap_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_overlap_regression",
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                ),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp, 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("inline_overlap_first"),
+                    ) {
+                        Text("Confirm")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 24.dp)
+                            .size(120.dp, 48.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("inline_overlap_second"),
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_overlap_regression",
+            surfaceDisplayName = "Inline Overlap Regression",
+            configName = "inline_overlap_regression",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+
+        val overlapViolations = violations.filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected SIBLING_OVERLAP inside OverlayMatrixHost inline overlay, got: $violations",
+            overlapViolations.any {
+                it.nodeDescriptor.contains("inline_overlap_first") &&
+                    it.nodeDescriptor.contains("inline_overlap_second")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun overlayMatrixHostDetectsPrimaryVerticalScrollCollapseOnInlineOverlay() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_scroll_collapse_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_scroll_collapse_regression",
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 800f,
+                ),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(760.dp)
+                            .testTag("inline_oversized_header"),
+                    ) {
+                        Text("Oversized Header")
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("inline_collapsed_scroll_body"),
+                    ) {
+                        items(12) { idx ->
+                            Text(
+                                text = "Scrollable Row $idx",
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_scroll_collapse_regression",
+            surfaceDisplayName = "Inline Scroll Collapse Regression",
+            configName = "inline_scroll_collapse_regression",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+
+        val collapsedViolations = violations.filter { it.rule == LayoutInvariantRule.COLLAPSED_NODE }
+        assertTrue(
+            "Expected COLLAPSED_NODE for primary vertical scroll container inside OverlayMatrixHost, got: $violations",
+            collapsedViolations.any { it.nodeDescriptor == "tag='inline_collapsed_scroll_body'" },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun standaloneDialogRootRespectsConfigCheckMidWordWrap() {
+        composeRule.setContent {
+            Dialog(onDismissRequest = {}) {
+                Box(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .testTag("standalone_dialog_narrow_box"),
+                ) {
+                    Text(
+                        text = "Configuration",
+                        style = TextStyle(fontSize = 18.sp, lineHeight = 22.sp),
+                        modifier = Modifier.testTag("standalone_dialog_mid_word_text"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val config = FormFactorMatrixConfig(
+            name = "standalone_dialog_mid_word_wrap_360dp_1.5x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 1.5f,
+        )
+        assertTrue(
+            "Expected FormFactorMatrixConfig.checkMidWordWrap to default true at 360dp 1.5x",
+            config.checkMidWordWrap,
+        )
+
+        val violations = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+            composeRule = composeRule,
+            screenId = "standalone_dialog_mid_word_wrap",
+            screenDisplayName = "Standalone Dialog Mid-Word Wrap",
+            config = config,
+        )
+        assertTrue(
+            "Expected TEXT_MID_WORD_WRAP on standalone Dialog root when config.checkMidWordWrap=true, got: $violations",
+            violations.any { it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP },
+        )
+    }
+
+    @Test
+    fun overlayMatrixHostReportsSiblingOverlapAndPrimaryScrollCollapseOnInlineOverlays() {
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "inline_overlap_and_scroll_regression",
+                config = OverlayMatrixConfig(
+                    name = "inline_overlap_and_scroll_regression",
+                    viewportWidthDp = 411f,
+                    viewportHeightDp = 891f,
+                ),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 48.dp)
+                                .clickable(role = Role.Button, onClick = {})
+                                .testTag("inline_overlap_button_a"),
+                        ) {
+                            Text("Action A")
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 40.dp)
+                                .size(width = 140.dp, height = 48.dp)
+                                .clickable(role = Role.Button, onClick = {})
+                                .testTag("inline_overlap_button_b"),
+                        ) {
+                            Text("Action B")
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .testTag("inline_collapsed_scroll_list"),
+                    ) {
+                        items(10) { index ->
+                            Text(
+                                text = "Scrollable row $index",
+                                modifier = Modifier.height(32.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_overlap_and_scroll_regression",
+            surfaceDisplayName = "Inline Overlap Regression",
+            configName = "inline_overlap_and_scroll_regression",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+
+        val overlapViolations = violations.filter { it.rule == LayoutInvariantRule.SIBLING_OVERLAP }
+        assertTrue(
+            "Expected SIBLING_OVERLAP on inline overlay inside OverlayMatrixHost, got: $violations",
+            overlapViolations.any {
+                it.nodeDescriptor.contains("inline_overlap_button_a") &&
+                    it.nodeDescriptor.contains("inline_overlap_button_b")
+            },
+        )
+        val scrollCollapseViolations = violations.filter {
+            it.rule == LayoutInvariantRule.COLLAPSED_NODE &&
+                it.nodeDescriptor == "tag='inline_collapsed_scroll_list'"
+        }
+        assertTrue(
+            "Expected primary vertical scroll collapse violation inside OverlayMatrixHost, got: $violations",
+            scrollCollapseViolations.isNotEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun collectSurfaceViolationsFlagsOverlayControlOccludedByImeBottomDp() {
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 24.dp)
+                        .size(width = 160.dp, height = 48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("ime_visible_button"),
+                ) {
+                    Text("Visible")
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 16.dp, y = 600.dp)
+                        .size(width = 160.dp, height = 48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("ime_occluded_button"),
+                ) {
+                    Text("Occluded")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violationsWithoutIme = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "ime_bounds_test",
+            surfaceDisplayName = "IME Bounds Test",
+            configName = "ime_bounds_test",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            imeBottomDp = 0f,
+        )
+        assertTrue(
+            "Expected no VERTICAL_CLIPPING when imeBottomDp=0, got: $violationsWithoutIme",
+            violationsWithoutIme.none { it.rule == LayoutInvariantRule.VERTICAL_CLIPPING },
+        )
+
+        val violationsWithIme = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "ime_bounds_test",
+            surfaceDisplayName = "IME Bounds Test",
+            configName = "ime_bounds_test_ime_open",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            imeBottomDp = 280f,
+        )
+        val verticalClippings = violationsWithIme.filter { it.rule == LayoutInvariantRule.VERTICAL_CLIPPING }
+        assertTrue(
+            "Expected VERTICAL_CLIPPING for control at y=600dp inside 280dp IME zone (visible height 520dp), got: $violationsWithIme",
+            verticalClippings.any { it.nodeDescriptor == "tag='ime_occluded_button'" },
+        )
+        assertTrue(
+            "Expected control above 520dp visible height not to be flagged, got: $verticalClippings",
+            verticalClippings.none { it.nodeDescriptor == "tag='ime_visible_button'" },
+        )
+    }
+}

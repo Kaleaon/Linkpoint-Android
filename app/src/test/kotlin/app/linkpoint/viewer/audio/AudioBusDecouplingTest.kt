@@ -1,16 +1,16 @@
 package app.linkpoint.viewer.audio
 
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ConnectionNotificationInfo
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +25,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,19 +32,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 class AudioBusDecouplingTest {
-
-    private fun resolveAppFile(relativePath: String): File {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-            File("../media-audio/$relativePath"),
-            File("media-audio/$relativePath"),
-            File("../viewer-data/$relativePath"),
-            File("viewer-data/$relativePath"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-    }
 
     @Test
     fun masterMuteSilencesWorldAudioWhileKeepingUiChimesActive() {
@@ -118,14 +104,14 @@ class AudioBusDecouplingTest {
         val names = UiSoundEffect.entries.map { it.name }
         assertFalse("UiSoundEffect must not contain STEREO_TEST", "STEREO_TEST" in names)
 
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio", symbolName = "LocalUiSounds")
         assertFalse("LocalUiSounds must not reference STEREO_TEST", src.contains("STEREO_TEST"))
         assertFalse("LocalUiSounds must not contain stereoPanTest", src.contains("stereoPanTest"))
     }
 
     @Test
     fun soundControllerStereoPanTestIsSilentWhenEffectiveSoundIsOff() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val invocations = AtomicInteger(0)
             val mutedWorld = AudioSettings(masterMuted = true, soundOn = true, soundVolume = 0.8f)
@@ -147,7 +133,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundControllerStereoPanTestPlaysLeftToRightSweepOnMediaUsageWhenSoundIsOn() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val latch = CountDownLatch(1)
             val captured = AtomicReference<ShortArray?>()
@@ -185,7 +171,7 @@ class AudioBusDecouplingTest {
             scope.cancel()
         }
 
-        val controllerSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/SoundController.kt").readText()
+        val controllerSrc = KotlinPackageSourceLookup.readPackageSource("media-audio", "app.linkpoint.viewer.audio", symbolName = "SoundController")
         assertTrue(
             "SoundController stereo test must use AudioAttributes.USAGE_MEDIA",
             controllerSrc.contains("AudioAttributes.USAGE_MEDIA"),
@@ -202,7 +188,7 @@ class AudioBusDecouplingTest {
 
     @Test
     fun soundScreenRelocatesStereoTestAndDecouplesUiSlider() {
-        val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val threeDSection = src.substringAfter("item(key = \"local_3d_sounds\")")
             .substringBefore("item(key = \"local_ui_sounds\")")
         val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
@@ -265,18 +251,24 @@ class AudioBusDecouplingTest {
             "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE",
             ViewerService.ACTION_TOGGLE_MASTER_MUTE,
         )
-        val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        assertTrue(serviceSrc.contains("R.string.service_action_unmute_audio"))
-        assertTrue(serviceSrc.contains("R.string.service_action_mute_audio"))
+        val serviceSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
+        assertTrue(
+            serviceSrc.contains("R.string.service_action_unmute_audio") ||
+                serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO"),
+        )
+        assertTrue(
+            serviceSrc.contains("R.string.service_action_mute_audio") ||
+                serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO"),
+        )
 
-        val shellStringsXml = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        val shellStringsXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
         assertTrue(shellStringsXml.contains("""<string name="service_action_unmute_audio">Unmute world audio</string>"""))
         assertTrue(shellStringsXml.contains("""<string name="service_action_mute_audio">Mute world audio</string>"""))
     }
 
     @Test
     fun soundControllerStereoPanTestIsSingleFlightOnRapidCalls() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val activeJob = AtomicReference<Job?>(null)
         val cfg = AudioSettings(masterMuted = false, masterVolume = 1.0f, soundOn = true, soundVolume = 0.8f)
         try {
@@ -317,7 +309,7 @@ class AudioBusDecouplingTest {
         val cfg = AudioSettings(masterMuted = false, masterVolume = 1.0f, soundOn = true, soundVolume = 0.8f)
 
         // 1. Release cancellation stops active playback and clears the tracked job.
-        val releaseScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val releaseScope = liveIoTestScope()
         val releaseActiveJob = AtomicReference<Job?>(null)
         try {
             val started = CountDownLatch(1)
