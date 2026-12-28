@@ -974,7 +974,13 @@
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
     <string name="settings_chat_display_preview_label">Live preview</string>
     <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_objects_message">Click the bench to sit and relax.</string>
+    <string name="settings_chat_display_preview_objects_sender" translatable="false">Fountain Greeter</string>
+    <string name="settings_chat_display_preview_owner_say_message">Radar scan complete: 14 residents nearby.</string>
+    <string name="settings_chat_display_preview_owner_say_sender" translatable="false">HUD Script</string>
     <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_preview_system_message">You have entered Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">System</string>
     <string name="settings_chat_display_section_title">Chat Display</string>
     <string name="settings_chat_font_size_huge">Huge</string>
     <string name="settings_chat_font_size_label">Chat font size</string>
@@ -990,6 +996,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Off — do not broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
+    <string name="settings_chat_text_colors_reset">Reset to Theme Defaults</string>
+    <string name="settings_chat_text_colors_source_friends">Friends</string>
+    <string name="settings_chat_text_colors_source_group">Group</string>
+    <string name="settings_chat_text_colors_source_im">IM</string>
+    <string name="settings_chat_text_colors_source_objects">Objects</string>
+    <string name="settings_chat_text_colors_source_others">Others</string>
+    <string name="settings_chat_text_colors_source_own">Own</string>
+    <string name="settings_chat_text_colors_source_owner_say">Owner Say</string>
+    <string name="settings_chat_text_colors_source_system">System</string>
+    <string name="settings_chat_text_colors_swatch_cd">Color preset %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Theme default</string>
+    <string name="settings_chat_text_colors_title">Chat Text Colors</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_follow_app_language_summary">Follow app language (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
