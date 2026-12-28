@@ -497,7 +497,7 @@ private fun GestureSoundboardTile(
                     Text(
                         text = gesture.trigger,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.contentColor.copy(alpha = 0.78f),
+                        color = colors.contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
