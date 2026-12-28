@@ -164,6 +164,133 @@ class PassTargetTeardownAndShadowCapTest {
                 deviceTier = DeviceTier.STANDARD,
             )
             assertShadowTargetReleased(env)
+
+            // Shed via thermalThrottling = true on CONSTRAINED even at detail 2 and 3
+            for (detail in listOf(2, 3)) {
+                seedAllocatedShadowTarget(env)
+                env.renderSunShadowMap(
+                    depthProgram = null,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = Vec3.ZERO,
+                    viewportWidth = 1920,
+                    viewportHeight = 1080,
+                    shadowDetail = detail,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    sunCascadeReduction = 1,
+                    thermalThrottling = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertShadowTargetReleased(env)
+            }
+        }
+    }
+
+    @Test
+    fun glesEnvironmentPassesRenderSunShadowMapDownscalesOversizedTargetUnderThermalOrCascadePressure() {
+        val ubo = GlesUniformBuffers()
+        val depthProgram = GlesProgram(
+            id = GlesShaderProgramId.SHADOW_DEPTH,
+            handle = 5,
+            glslVersionLabel = "gles30",
+            maxBones = 0,
+        )
+        val lighting = Lighting().apply {
+            lightDir = floatArrayOf(0.25f, 0.35f, 0.90f)
+        }
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            withGlesEnvironmentPasses { env ->
+                // Unthrottled detail 3 keeps a 2048px shadow target active.
+                seedAllocatedShadowTarget(env)
+                setIntField(env, "shadowSize", 2048)
+                env.renderSunShadowMap(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = Vec3(128f, 128f, 25f),
+                    viewportWidth = 2400,
+                    viewportHeight = 1080,
+                    shadowDetail = 3,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    deviceTier = tier,
+                )
+                assertTrue(env.shadowActiveThisFrame)
+                assertEquals(2048, env.shadowMapSize)
+
+                // Thermal throttling caps target size to 1024px, tearing down the oversized 2048px target.
+                env.renderSunShadowMap(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = Vec3(128f, 128f, 25f),
+                    viewportWidth = 2400,
+                    viewportHeight = 1080,
+                    shadowDetail = 3,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    thermalThrottling = true,
+                    deviceTier = tier,
+                )
+                assertShadowTargetReleased(env)
+
+                // A 1024px target matches the thermal-throttled cap and stays active.
+                seedAllocatedShadowTarget(env)
+                env.renderSunShadowMap(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = Vec3(128f, 128f, 25f),
+                    viewportWidth = 2400,
+                    viewportHeight = 1080,
+                    shadowDetail = 3,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    thermalThrottling = true,
+                    deviceTier = tier,
+                )
+                assertTrue(env.shadowActiveThisFrame)
+                assertEquals(1024, env.shadowMapSize)
+
+                // sunCascadeReduction = 1 also caps target size to 1024px and tears down an oversized 2048px target.
+                seedAllocatedShadowTarget(env)
+                setIntField(env, "shadowSize", 2048)
+                env.renderSunShadowMap(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = ubo,
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    lighting = lighting,
+                    focusPos = Vec3(128f, 128f, 25f),
+                    viewportWidth = 2400,
+                    viewportHeight = 1080,
+                    shadowDetail = 3,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    sunCascadeReduction = 1,
+                    deviceTier = tier,
+                )
+                assertShadowTargetReleased(env)
+            }
         }
     }
 

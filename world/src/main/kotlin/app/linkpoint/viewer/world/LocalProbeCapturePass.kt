@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -213,6 +214,7 @@ class LocalProbeCapturePass(
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val prefilterMaterialProvider: () -> Material? = { null },
     sharedPrefilterPass: CubemapGgxPrefilterPass? = null,
+    private val isVulkanBackend: Boolean = false,
 ) {
     private val ownsPrefilterPass: Boolean = sharedPrefilterPass == null
     private val prefilterPass: CubemapGgxPrefilterPass = sharedPrefilterPass ?: CubemapGgxPrefilterPass(
@@ -268,6 +270,8 @@ class LocalProbeCapturePass(
     private val pendingShByProbe = HashMap<Long, FloatArray>()
     private val readyShByTexture = IdentityHashMap<Texture, FloatArray>()
     private val directReadbackExecutor = Executor { runnable -> runnable.run() }
+    private val standardProjMatrixBuf = DoubleArray(16)
+    private val yFlippedProjMatrixBuf = DoubleArray(16)
 
     /** Active local probe cubemap face dimension (64, 128, or 256). */
     val cubemapSize: Int get() = activeCubemapSize
@@ -348,6 +352,11 @@ class LocalProbeCapturePass(
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+        if (isVulkanBackend) {
+            // Pair with the Y-negated custom projection on Vulkan so negative-determinant clip
+            // coordinates preserve front-face culling and gl_FrontFacing.
+            view.isFrontFaceWindingInverted = true
+        }
         view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
     }
 
@@ -665,7 +674,12 @@ class LocalProbeCapturePass(
                 }
                 floats
             }
-            DynamicSH.projectCubemapMip(faceSize = job.faceSize, facesLinear = floatFaces, stride = 4)
+            DynamicSH.projectCubemapMip(
+                faceSize = job.faceSize,
+                facesLinear = floatFaces,
+                stride = 4,
+                flipY = isVulkanBackend,
+            )
         } else {
             val byteFaces = Array(CUBEMAP_FACES.size) { face ->
                 val buf = job.faceBuffers[face].duplicate()
@@ -674,7 +688,11 @@ class LocalProbeCapturePass(
                 buf.get(bytes)
                 bytes
             }
-            DynamicSH.projectCubemapMipRgba8(faceSize = job.faceSize, facesRgbaBytes = byteFaces)
+            DynamicSH.projectCubemapMipRgba8(
+                faceSize = job.faceSize,
+                facesRgbaBytes = byteFaces,
+                flipY = isVulkanBackend,
+            )
         }
 
         if (sh != null && !job.cancelled.get()) {
@@ -853,13 +871,33 @@ class LocalProbeCapturePass(
 
                 val near = max(params.clipDistance, cameraNear).coerceAtLeast(MIN_CAPTURE_NEAR)
                 val far = max(cameraFar, near + 1f)
-                camera.setProjection(
-                    90.0,
-                    1.0,
-                    near.toDouble(),
-                    far.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
+                if (isVulkanBackend) {
+                    val standardProj = PlanarMirrorMath.buildPerspectiveProjectionMatrix(
+                        fovYDegrees = 90.0,
+                        aspect = 1.0,
+                        near = near.toDouble(),
+                        far = far.toDouble(),
+                        out = standardProjMatrixBuf,
+                    )
+                    val yFlippedProj = PlanarMirrorMath.buildYFlippedProjectionMatrix(
+                        standardProjection = standardProj,
+                        out = yFlippedProjMatrixBuf,
+                    )
+                    camera.setCustomProjection(
+                        yFlippedProj,
+                        standardProj,
+                        near.toDouble(),
+                        far.toDouble(),
+                    )
+                } else {
+                    camera.setProjection(
+                        90.0,
+                        1.0,
+                        near.toDouble(),
+                        far.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                }
                 applyFaceLookAt(center, action.faceIndex)
                 renderer.render(view)
                 destroyFaceRenderTarget()

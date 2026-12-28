@@ -174,6 +174,21 @@ class SceneStore(
         _selfAttachmentRevision.update { it + 1L }
     }
 
+    private val _mediaRevision = MutableStateFlow(0L)
+
+    /**
+     * Monotonic revision counter incremented non-blockingly only when object media entries
+     * change via [applyObjectMedia], an object is removed, or the region is cleared.
+     */
+    val mediaRevision: StateFlow<Long> = _mediaRevision.asStateFlow()
+
+    private fun bumpMediaRevision() {
+        _mediaRevision.update { it + 1L }
+    }
+
+    /** Observe the latest [SimObject] for [fullId] on media updates, removal, or region clear. */
+    fun observeObjectMedia(fullId: java.util.UUID): Flow<SimObject?> = mediaRevision.map { findByFullId(fullId) }.distinctUntilChanged()
+
     private fun currentSelfAvatarId(): java.util.UUID? = selfIdProvider()
 
     private fun currentSelfLocalId(selfId: java.util.UUID? = currentSelfAvatarId()): Long? = selfId?.let { fullIdToLocalId[it] }
@@ -313,6 +328,17 @@ class SceneStore(
         return out
     }
 
+    /** Direct non-HUD body attachment roots worn by [ownerLocalId]. */
+    internal fun wornBodyAttachmentRoots(ownerLocalId: Long): List<SimObject> {
+        val childIds = childrenByParent[ownerLocalId] ?: return emptyList()
+        val out = ArrayList<SimObject>(8)
+        for (cid in childIds) {
+            val child = objects[cid] ?: continue
+            if (child.attachmentPoint != 0 && !AttachmentPoint.isHud(child.attachmentPoint)) out += child
+        }
+        return out
+    }
+
     /**
      * Returns worn HUD attachment roots whose root or linked child prims currently appear in
      * [AvatarAppearanceState.animationSources] for [avatarFullId]. Non-HUD body attachments and
@@ -345,6 +371,23 @@ class SceneStore(
         }
         return matched.values.toList()
     }
+
+    /**
+     * Classifies active external Animation Overrider sources for [avatarFullId] from paired
+     * [AvatarAppearanceState.animationEntries]: worn HUD attachments, worn non-HUD body
+     * attachments whose decoded [KeyframeAnim] animates [CORE_POSTURE_JOINTS], and server-side
+     * `llSetAnimationOverride` entries (`sourceObjectId == null` or [avatarFullId]) that are
+     * neither built-in nor in [locallyStartedAnimations].
+     */
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim? = { null },
+        locallyStartedAnimations: Set<java.util.UUID> = emptySet(),
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+    )
 
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via
@@ -683,6 +726,7 @@ class SceneStore(
         )
         if (cleanup.appearanceChanged) _appearanceRevision.update { it + 1L }
         if (cleanup.lightChanged) lightVersion++
+        bumpMediaRevision()
         bumpStructuralVersion()
         if (affectsSelf) bumpSelfAttachmentRevision()
         version++
@@ -720,6 +764,7 @@ class SceneStore(
         objectAnimations.clear()
         advanceAnimationEpoch()
         _appearanceRevision.update { it + 1L }
+        bumpMediaRevision()
         lightVersion++
         bumpStructuralVersion()
         if (hadSelf) bumpSelfAttachmentRevision()
@@ -1314,6 +1359,7 @@ class SceneStore(
                 mediaVersion = versionString,
             )
         }
+        bumpMediaRevision()
         bumpStructuralVersion()
         val selfId = currentSelfAvatarId()
         if (isSelfAvatarOrDescendant(updated ?: obj, selfId, currentSelfLocalId(selfId))) {
@@ -1414,6 +1460,7 @@ class SceneStore(
         var structuralChanged = false
         var selfAttachmentChanged = false
         var appearanceChanged = false
+        var mediaChanged = false
         var lightChanged = false
         val selfId = currentSelfAvatarId()
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
@@ -1596,6 +1643,7 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
+                        mediaChanged = true
                         if (killedAffectsSelf) selfAttachmentChanged = true
                         val cleanup = removeObjectAndDescendants(
                             removed = removed,
@@ -1615,6 +1663,7 @@ class SceneStore(
                         )
                         if (cleanup.structuralChanged) {
                             structuralChanged = true
+                            mediaChanged = true
                             if (killedAffectsSelf) selfAttachmentChanged = true
                         }
                         if (cleanup.appearanceChanged) appearanceChanged = true
@@ -1643,6 +1692,7 @@ class SceneStore(
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (mediaChanged) bumpMediaRevision()
         if (lightChanged) lightVersion++
         if (structuralChanged) bumpStructuralVersion()
         if (selfAttachmentChanged) bumpSelfAttachmentRevision()
@@ -1746,6 +1796,23 @@ class SceneStore(
         while (true) {
             if (hasActiveLocalAngularKinematics(cur)) return true
             if (cur.localId == root.localId) return false
+            cur = objects[cur.parentId] ?: return false
+            if (++depth > 8) return false
+        }
+    }
+
+    /**
+     * True when [o] or any ancestor in its parent chain (up to 8 hops) has active local kinematics
+     * (linear velocity/acceleration or angular velocity) or an unsettled motion-correction error.
+     */
+    fun hasActiveWorldKinematics(o: SimObject): Boolean {
+        var cur = o
+        var depth = 0
+        while (true) {
+            if (hasActiveLocalKinematics(cur) || motionStates[cur.localId]?.hasError == true) {
+                return true
+            }
+            if (cur.parentId == 0L) return false
             cur = objects[cur.parentId] ?: return false
             if (++depth > 8) return false
         }

@@ -977,6 +977,13 @@ private fun RadarNearbyFilterHeader(
                 onValueChange = { if (searchEnabled) onSearchQueryChange(it) },
                 enabled = searchEnabled,
                 singleLine = true,
+                accessibilityLabel = stringResource(
+                    if (isObjectMode) {
+                        R.string.radar_search_objects_placeholder
+                    } else {
+                        R.string.radar_search_avatars_placeholder
+                    },
+                ),
                 placeholder = {
                     Text(
                         text = searchPlaceholder,

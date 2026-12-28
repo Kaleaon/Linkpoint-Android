@@ -2208,12 +2208,13 @@ internal fun ViewerSession.recordDepartureForHistory() {
 }
 
 internal fun ViewerSession.isTeleportBlockedWhileSeated(): Boolean = synchronized(sitStateLock) {
-    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+    if (rlva.canUnsit()) return false
+    val parented = agentIdBacking?.let { scene.findByFullId(it) }?.let { it.parentId != 0L } == true
     // pendingGroundSitAfterStand covers the arrival window where a ground sit
     // requested during a teleport has been queued for the destination but not yet
     // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
     // teleports and lures exactly as it does once seated.
-    (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
+    _isSeated.value || parented || pendingGroundSitAfterStand
 }
 
 internal fun ViewerSession.checkManualTeleportAllowedWhileSeated(): Boolean {

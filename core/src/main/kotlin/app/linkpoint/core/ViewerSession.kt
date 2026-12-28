@@ -734,6 +734,9 @@ class ViewerSession(
     /** Non-null animation UUIDs currently reported in `AvatarAnimation` for self. */
     val selfActiveAnimations: StateFlow<Set<UUID>> = _selfActiveAnimations
 
+    /** Animation UUIDs started locally by Linkpoint (AO, pose stand, typing, gestures, inventory). */
+    fun locallyStartedAnimations(): Set<UUID> = localAnimationTracker.snapshot()
+
     /**
      * Monotonically increasing epoch incremented whenever simulator-side avatar animation state
      * may have been reset (same-region teleports, region transitions, or session animation resets).
@@ -1126,6 +1129,12 @@ class ViewerSession(
         fullId: UUID? = obj.fullId,
         assumeWornHudOwner: Boolean = false,
     ): Pair<Boolean, Boolean> = mediaActorRelationForImpl(obj, fullId, assumeWornHudOwner)
+    fun observeObjectMediaState(
+        objectId: UUID,
+        faceIndex: Int,
+        fallbackObj: SimObject? = null,
+        assumeWornHudOwner: Boolean = false,
+    ): Flow<ObservedObjectMediaState> = observeObjectMediaStateImpl(objectId, faceIndex, fallbackObj, assumeWornHudOwner)
     fun clearObjectMediaFocus() = clearObjectMediaFocusImpl()
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) = navigateObjectMediaImpl(objectId, faceIndex, url, contentType)
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult = onMediaLocationChangedImpl(objectId, faceIndex, newUrl, isOwner, isGroupMember)
