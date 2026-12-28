@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "canonicalScreens": [
+    { "catalogId": "Chat", "registryId": "chat" },
+    { "catalogId": "Friends", "registryId": "friends" },
+    { "catalogId": "Radar", "registryId": "radar" },
+    { "catalogId": "Map", "registryId": "map" },
+    { "catalogId": "3D View", "registryId": "world" },
+    { "catalogId": "Inventory", "registryId": "inventory" },
+    { "catalogId": "Profile", "registryId": "profile" },
+    { "catalogId": "Groups", "registryId": "groups" },
+    { "catalogId": "Notices", "registryId": "notices" },
+    { "catalogId": "Teleport", "registryId": "teleport" },
+    { "catalogId": "Outfits", "registryId": "outfits" },
+    { "catalogId": "Objects", "registryId": "objects" },
+    { "catalogId": "Parcel", "registryId": "parcel" },
+    { "catalogId": "Transactions", "registryId": "transactions" },
+    { "catalogId": "Mute List", "registryId": "mute_list" },
+    { "catalogId": "Settings", "registryId": "settings" },
+    { "catalogId": "Cache", "registryId": "cache" },
+    { "catalogId": "Diagnostics", "registryId": "diagnostics" },
+    { "catalogId": "Offline Grid", "registryId": "offline_grid" },
+    { "catalogId": "Grid Console", "registryId": "grid_console" },
+    { "catalogId": "Login", "registryId": "login" },
+    { "catalogId": "Search", "registryId": "search" },
+    { "catalogId": "More", "registryId": "more" }
+  ],
+  "androidUnmodeledScreens": [
+    {
+      "catalogId": "GESTURES",
+      "registryId": "gestures",
+      "routeType": "more_screen",
+      "moreScreenEnum": "GESTURES",
+      "sourceFile": "GesturesScreen.kt",
+      "composable": "GesturesScreen"
+    },
+    {
+      "catalogId": "ASSET_UPLOAD",
+      "registryId": "asset_upload",
+      "routeType": "more_screen",
+      "moreScreenEnum": "ASSET_UPLOAD",
+      "sourceFile": "MeshUploadDialog.kt",
+      "composable": "AssetUploadScreen"
+    },
+    {
+      "catalogId": "CONTROLS",
+      "registryId": "controls",
+      "routeType": "more_screen",
+      "moreScreenEnum": "CONTROLS",
+      "sourceFile": "ControlsSettingsScreen.kt",
+      "composable": "ControlsSettingsScreen"
+    },
+    {
+      "catalogId": "DESTINATIONS",
+      "registryId": "destinations",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DESTINATIONS",
+      "sourceFile": "DestinationScreens.kt",
+      "composable": "PlacesDrawer"
+    },
+    {
+      "catalogId": "SOUND",
+      "registryId": "sound",
+      "routeType": "more_screen",
+      "moreScreenEnum": "SOUND",
+      "sourceFile": "SoundScreen.kt",
+      "composable": "SoundScreen"
+    },
+    {
+      "catalogId": "PERFORMANCE_DECK",
+      "registryId": "performance_deck",
+      "routeType": "more_screen",
+      "moreScreenEnum": "PERFORMANCE_DECK",
+      "sourceFile": "PerformanceDeckScreen.kt",
+      "composable": "PerformanceDeckScreen"
+    },
+    {
+      "catalogId": "ASSET_BLACKLIST",
+      "registryId": "asset_blacklist",
+      "routeType": "more_screen",
+      "moreScreenEnum": "ASSET_BLACKLIST",
+      "sourceFile": "AssetBlacklistScreen.kt",
+      "composable": "AssetBlacklistScreen"
+    },
+    {
+      "catalogId": "CALENDAR",
+      "registryId": "calendar",
+      "routeType": "more_screen",
+      "moreScreenEnum": "CALENDAR",
+      "sourceFile": "CalendarScreen.kt",
+      "composable": "CalendarScreen"
+    },
+    {
+      "catalogId": "REPORT_ABUSE",
+      "registryId": "report_abuse",
+      "routeType": "more_screen",
+      "moreScreenEnum": "REPORT_ABUSE",
+      "sourceFile": "MoreScreens.kt",
+      "composable": "ReportAbuseMoreRoute"
+    },
+    {
+      "catalogId": "MCP_AGENT",
+      "registryId": "mcp_agent",
+      "routeType": "more_screen",
+      "moreScreenEnum": "MCP_AGENT",
+      "sourceFile": "McpControlCenterScreen.kt",
+      "composable": "McpControlCenterScreen"
+    },
+    {
+      "catalogId": "HELP_GRID_STATUS",
+      "registryId": "help_grid_status",
+      "routeType": "more_screen",
+      "moreScreenEnum": "HELP_GRID_STATUS",
+      "sourceFile": "HelpAndGridStatusScreen.kt",
+      "composable": "HelpAndGridStatusScreen"
+    },
+    {
+      "catalogId": "DEVELOPER_SETTINGS",
+      "registryId": "developer_settings",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DEVELOPER_SETTINGS",
+      "sourceFile": "DeveloperSettingsScreen.kt",
+      "composable": "DeveloperSettingsScreen"
+    },
+    {
+      "catalogId": "MY_LAND",
+      "registryId": "my_land",
+      "routeType": "more_screen",
+      "moreScreenEnum": "MY_LAND",
+      "sourceFile": "MyLandScreen.kt",
+      "composable": "MyLandScreen"
+    },
+    {
+      "catalogId": "AVATAR_RENDER_SETTINGS",
+      "registryId": "avatar_render_settings",
+      "routeType": "more_screen",
+      "moreScreenEnum": "AVATAR_RENDER_SETTINGS",
+      "sourceFile": "AvatarRenderSettingsScreen.kt",
+      "composable": "AvatarRenderSettingsScreen"
+    },
+    {
+      "catalogId": "EXPERIENCES",
+      "registryId": "experiences",
+      "routeType": "more_screen",
+      "moreScreenEnum": "EXPERIENCES",
+      "sourceFile": "ExperiencesScreen.kt",
+      "composable": "ExperiencesScreen"
+    },
+    {
+      "catalogId": "DEBUG_SETTINGS",
+      "registryId": "debug_settings",
+      "routeType": "more_screen",
+      "moreScreenEnum": "DEBUG_SETTINGS",
+      "sourceFile": "DebugSettingsScreen.kt",
+      "composable": "DebugSettingsScreen"
+    },
+    {
+      "catalogId": "PlanetScreen",
+      "registryId": "planet",
+      "routeType": "standalone",
+      "sourceFile": "PlanetScreen.kt",
+      "composable": "PlanetScreen",
+      "displayNameOverride": "My World"
+    },
+    {
+      "catalogId": "ContactsScreen",
+      "registryId": "contacts",
+      "routeType": "standalone",
+      "sourceFile": "ContactsScreen.kt",
+      "composable": "ContactsScreen"
+    },
+    {
+      "catalogId": "RoutinesAndRulesScreen",
+      "registryId": "routines_and_rules",
+      "routeType": "standalone",
+      "sourceFile": "RoutinesAndRulesScreen.kt",
+      "composable": "RoutinesAndRulesContent"
+    },
+    {
+      "catalogId": "AutoReplaceSettingsScreen",
+      "registryId": "auto_replace_settings",
+      "routeType": "standalone",
+      "sourceFile": "AutoReplaceSettingsScreen.kt",
+      "composable": "AutoReplaceSettingsScreen"
+    },
+    {
+      "catalogId": "OfflineBuildStudioScreen",
+      "registryId": "offline_build_studio",
+      "routeType": "standalone",
+      "sourceFile": "OfflineBuildStudioScreen.kt",
+      "composable": "OfflineBuildStudioScreen"
+    },
+    {
+      "catalogId": "OfflineCompanionHubScreen",
+      "registryId": "offline_companion_hub",
+      "routeType": "standalone",
+      "sourceFile": "OfflineCompanionHubScreen.kt",
+      "composable": "OfflineCompanionHubScreen"
+    },
+    {
+      "catalogId": "RecentPeopleScreen",
+      "registryId": "recent_people",
+      "routeType": "standalone",
+      "sourceFile": "RecentPeopleScreen.kt",
+      "composable": "RecentPeopleScreen"
+    }
+  ]
+}

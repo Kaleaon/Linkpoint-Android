@@ -49,7 +49,7 @@ internal fun resolveThemedAccordionBorder(
 
 /**
  * Shared accessible collapsible accordion section used across `WorldActionSheet`,
- * `WorldToolsMenuSheet`, and `PhototoolsDrawer`.
+ * `WorldToolsMenuSheet`, `PhototoolsDrawer`, and `QuickPrefsDrawer`.
  *
  * Built on [ThemedExpandableRow] so TalkBack announces localized expanded/collapsed states
  * via `linkpointExpandableSemantics` (WCAG 2.2 SC 4.1.2), keyboard/D-pad focus rings render
@@ -63,6 +63,7 @@ fun ThemedAccordionSection(
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    summary: String? = null,
     count: Int? = null,
     activeCount: Int = 0,
     hasActiveOverride: Boolean = false,
@@ -123,15 +124,28 @@ fun ThemedAccordionSection(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!summary.isNullOrBlank()) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 headerAccessory?.invoke(this)
                 if (showActiveBadge) {
                     ThemedSurface(

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -40,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
@@ -614,6 +616,22 @@ class WorldToolsMenuRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_tools_accordion_camera_photo")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
         val _ = composeRule.onNodeWithTag("world_phototools_chip").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun dropPinChipExposesActionableAccessibilityLabel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu()
+                }
+            }
+        }
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        val _ = composeRule.onNodeWithTag("world_tools_drop_pin_chip")
+            .performScrollTo()
+            .assertContentDescriptionContains("Drop spatial pin here")
     }
 
     private fun expandCategoryAccordion(accordionTag: String) {

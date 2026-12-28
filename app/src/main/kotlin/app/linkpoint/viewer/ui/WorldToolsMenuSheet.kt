@@ -439,6 +439,7 @@ internal fun WorldToolsMenuSheetContent(
                     modifier = Modifier.testTag("world_tools_live_face_chip"),
                 ),
             )
+            val spatialPinDropDescription = stringResource(R.string.spatial_pin_drop_cd)
             val navigationWorldChips = listOf(
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_places),
@@ -485,7 +486,9 @@ internal fun WorldToolsMenuSheetContent(
                         onHapticChipTap()
                         onDropSpatialPin()
                     },
-                    modifier = Modifier.testTag("world_tools_drop_pin_chip"),
+                    modifier = Modifier
+                        .semantics { contentDescription = spatialPinDropDescription }
+                        .testTag("world_tools_drop_pin_chip"),
                 ),
                 WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_quick_touch),

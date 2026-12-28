@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -126,8 +127,10 @@ internal fun rememberRestartRemainingSeconds(
 }
 
 /**
- * High-contrast amber-bordered countdown box displaying tabular-numeral `MM:SS` remaining time.
- * Intentionally avoids `LiveRegionMode.Assertive` so TalkBack does not announce every 1-second tick.
+ * Error-accented capsule countdown badge displaying tabular-numeral `MM:SS` remaining time.
+ * Shared across the sticky top-overlay banner, blocking evacuation sheet, and Notification Center
+ * card. Intentionally avoids `LiveRegionMode.Assertive` so TalkBack does not announce every
+ * 1-second tick.
  */
 @Composable
 internal fun RegionRestartCountdownBadge(
@@ -138,45 +141,201 @@ internal fun RegionRestartCountdownBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val formatted = RegionRestartAlertParser.formatCountdown(remainingSeconds)
     val cd = stringResource(R.string.region_restart_countdown_cd, formatted)
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.BADGE,
+        shape = CircleShape,
         modifier = modifier
-            .widthIn(min = if (compact) 76.dp else 88.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = cd
             }
             .testTag(testTagName),
-        containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.secondary),
+        containerColor = cs.errorContainer,
+        contentColor = cs.onErrorContainer,
+        border = look.borderStroke(color = cs.error),
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(
-                horizontal = if (compact) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
-                vertical = if (compact) 6.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                horizontal = if (compact) density.listSpacing else density.cardPadding,
+                vertical = if (compact) density.microSpacing else density.compactSpacing,
             ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.PresenceAway,
+                contentDescription = null,
+                tint = cs.onErrorContainer,
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp),
+            )
             Text(
                 text = formatted,
-                style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+                style = (if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
                     .copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                color = cs.secondary,
+                color = cs.onErrorContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
-            Text(
-                text = stringResource(R.string.region_restart_remaining),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
+        }
+    }
+}
+
+/**
+ * Sticky top-overlay region-restart countdown banner mounted at the top of [TopOverlayStack]
+ * above floating alert and quick-reply toasts. Surfaces the shared error-accented capsule
+ * [RegionRestartCountdownBadge] alongside 48dp Teleport Home, Stay, and Dismiss controls.
+ */
+@Composable
+internal fun RegionRestartCountdownBanner(
+    restartState: RegionRestartState,
+    isConnected: Boolean,
+    onTeleportHome: () -> Unit,
+    onStay: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    nowMsProvider: () -> Long = System::currentTimeMillis,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val remainingSeconds = rememberRestartRemainingSeconds(
+        restartAtMs = restartState.restartAtMs,
+        nowMsProvider = nowMsProvider,
+    )
+    val regionLabel = restartState.regionName.trim()
+    val headline = if (regionLabel.isNotEmpty()) {
+        stringResource(R.string.region_restart_title_region, regionLabel)
+    } else {
+        stringResource(R.string.system_dialog_region_restart_fallback)
+    }
+    val rawMessage = restartState.rawMessage.trim()
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        contentColor = cs.onSurface,
+        containerColor = cs.surfaceContainerHigh,
+        border = look.borderStroke(color = cs.error),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("region_restart_countdown_banner"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = density.cardPadding,
+                    end = density.listSpacing,
+                    top = density.listSpacing,
+                    bottom = density.cardPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier
+                        .padding(top = density.microSpacing)
+                        .size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("region_restart_banner_headline"),
+                        )
+                        if (remainingSeconds != null) {
+                            RegionRestartCountdownBadge(
+                                remainingSeconds = remainingSeconds,
+                                compact = true,
+                                testTagName = "region_restart_banner_countdown",
+                            )
+                        }
+                    }
+                    if (rawMessage.isNotEmpty()) {
+                        Text(
+                            text = rawMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = density.minTouchTarget,
+                            minHeight = density.minTouchTarget,
+                        )
+                        .testTag("region_restart_banner_dismiss"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.region_restart_dismiss),
+                    )
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = density.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
+            ) {
+                ThemedButton(
+                    onClick = onTeleportHome,
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = density.minTouchTarget)
+                        .testTag("region_restart_banner_teleport_home"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.Home,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = density.compactSpacing)
+                            .size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.region_restart_teleport_home),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                ThemedButton(
+                    onClick = onStay,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = density.minTouchTarget)
+                        .testTag("region_restart_banner_stay"),
+                ) {
+                    Text(stringResource(R.string.region_restart_stay))
+                }
+            }
         }
     }
 }
