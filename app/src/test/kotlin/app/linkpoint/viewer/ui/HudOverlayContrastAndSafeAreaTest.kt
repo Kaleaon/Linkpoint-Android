@@ -2366,4 +2366,143 @@ class HudOverlayContrastAndSafeAreaTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun frostedHudOverlayHelpersAndCallersResolveOpaqueWhenGlassDisabled() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected at least one FROSTED layout pack", frostedPacks.isNotEmpty())
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val tag = "${pack.key}/${palette.key}"
+
+                // 1. hudRecessedOverlaySurface
+                val recessedSurfaceOff = cs.hudRecessedOverlaySurface(look, glassEnabled = false)
+                if (recessedSurfaceOff.alpha != 1f) {
+                    failures += "$tag: hudRecessedOverlaySurface(glass=false) alpha=${recessedSurfaceOff.alpha} != 1.0f"
+                }
+                val recessedSurfaceOn = cs.hudRecessedOverlaySurface(look, glassEnabled = true)
+                if (look.hudOverlaySurfaceAlpha < 1f && recessedSurfaceOn.alpha >= 1f) {
+                    failures += "$tag: hudRecessedOverlaySurface(glass=true) should stay translucent, got ${recessedSurfaceOn.alpha}"
+                }
+
+                // 2. hudRecessedOverlayColors (opaque surface + WCAG contrast preserved)
+                val recessedColorsOff = cs.hudRecessedOverlayColors(look, glassEnabled = false)
+                if (recessedColorsOff.surface.alpha != 1f) {
+                    failures += "$tag: hudRecessedOverlayColors(glass=false).surface alpha=${recessedColorsOff.surface.alpha} != 1.0f"
+                }
+                val contentRatio = ColorContrast.contrastRatio(recessedColorsOff.content, recessedColorsOff.surface)
+                if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag: recessed content contrast ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                }
+                val secondaryRatio = ColorContrast.contrastRatio(recessedColorsOff.secondaryContent, recessedColorsOff.surface)
+                if (secondaryRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag: recessed secondaryContent contrast ${"%.2f".format(secondaryRatio)}:1 < 4.5:1"
+                }
+                val borderRatio = ColorContrast.compositedContrastRatio(recessedColorsOff.border, recessedColorsOff.surface)
+                if (borderRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                    failures += "$tag: recessed border contrast ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                }
+
+                // 3. ThemedControlStateTokens.resolve hudDisabledContainerColor
+                val tokensOff = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                )
+                if (tokensOff.hudDisabledContainerColor.alpha != 1f) {
+                    failures += "$tag: hudDisabledContainerColor(glass=false) alpha=${tokensOff.hudDisabledContainerColor.alpha} != 1.0f"
+                }
+                val tokensOn = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && tokensOn.hudDisabledContainerColor.alpha >= 1f) {
+                    failures += "$tag: hudDisabledContainerColor(glass=true) should stay translucent, got ${tokensOn.hudDisabledContainerColor.alpha}"
+                }
+
+                // 4. resolveHudIconButtonTokens (recessed & non-recessed)
+                val recessedBtnOff = resolveHudIconButtonTokens(
+                    active = false,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    recessed = true,
+                )
+                if (recessedBtnOff.containerColor.alpha != 1f) {
+                    failures += "$tag: resolveHudIconButtonTokens(recessed, glass=false) alpha=${recessedBtnOff.containerColor.alpha} != 1.0f"
+                }
+                val recessedBtnOn = resolveHudIconButtonTokens(
+                    active = false,
+                    accent = cs.primary,
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    recessed = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && recessedBtnOn.containerColor.alpha >= 1f) {
+                    failures += "$tag: resolveHudIconButtonTokens(recessed, glass=true) should stay translucent, got ${recessedBtnOn.containerColor.alpha}"
+                }
+
+                // 5. resolveWorldChatBarSurfaceConfig (recessed)
+                val chatBarOff = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = false,
+                    colorScheme = cs,
+                    recessed = true,
+                )
+                if (chatBarOff.containerColor.alpha != 1f) {
+                    failures += "$tag: resolveWorldChatBarSurfaceConfig(recessed, glass=false) alpha=${chatBarOff.containerColor.alpha} != 1.0f"
+                }
+                val chatBarOn = resolveWorldChatBarSurfaceConfig(
+                    navChrome = pack.navChrome,
+                    look = look,
+                    inputFocused = false,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                    recessed = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && chatBarOn.containerColor.alpha >= 1f) {
+                    failures += "$tag: resolveWorldChatBarSurfaceConfig(recessed, glass=true) should stay translucent, got ${chatBarOn.containerColor.alpha}"
+                }
+
+                // 6. resolveNotificationBellFloatingColors
+                val bellOff = resolveNotificationBellFloatingColors(
+                    colorScheme = cs,
+                    look = look,
+                    hasCaution = false,
+                    glassEnabled = false,
+                )
+                if (bellOff.container.alpha != 1f) {
+                    failures += "$tag: resolveNotificationBellFloatingColors(glass=false) alpha=${bellOff.container.alpha} != 1.0f"
+                }
+                val bellOn = resolveNotificationBellFloatingColors(
+                    colorScheme = cs,
+                    look = look,
+                    hasCaution = false,
+                    glassEnabled = true,
+                )
+                if (look.hudOverlaySurfaceAlpha < 1f && bellOn.container.alpha >= 1f) {
+                    failures += "$tag: resolveNotificationBellFloatingColors(glass=true) should stay translucent, got ${bellOn.container.alpha}"
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted HUD overlay opaque fallback failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

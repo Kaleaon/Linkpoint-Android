@@ -905,7 +905,7 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
-    fun `ACTION_DISCONNECT fallback runnable keeps service and locks alive while companion sessions remain active`() {
+    fun `ACTION_DISCONNECT fallback runnable stops service and releases locks even if companion logout stalls`() {
         val service = FakeViewerService(
             fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
             fakeHasLiveHost = true,
@@ -918,6 +918,7 @@ class ViewerServiceLifecycleTest {
                     ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
                 ),
                 strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+                ints = mapOf(ViewerService.EXTRA_COMPANION_COUNT to 1),
             ),
             0,
             66,
@@ -931,30 +932,34 @@ class ViewerServiceLifecycleTest {
         val fallback = service.scheduledFallbackAction
         assertTrue("Bounded disconnect fallback timer must be scheduled", fallback != null)
 
-        // Hung primary logout or Main-dispatcher race: timer fires while companion alts are still active.
-        fallback!!.run()
-        assertTrue("Service must stay running while companion sessions are active", ViewerService.isRunning)
-        assertEquals(0, service.offlinePresenceCount)
-        assertEquals(0, service.releaseLocksCount)
-        assertTrue(service.stopForegroundFlags.isEmpty())
-        assertTrue(service.stopSelfStartIds.isEmpty())
-        assertEquals(
-            "Fallback guard should log a warning when retaining service for companions",
-            listOf(
-                "Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms while companion sessions remain active; keeping service running",
-            ),
-            service.loggedWarnings,
+        // A stale in-place update with unchanged companionCount during LOGGING_OUT must not cancel the fallback.
+        val cancelCountBeforeStaleUpdate = service.cancelFallbackCount
+        val staleUpdated = ViewerService.updateNotification(
+            context = service,
+            connectionState = ConnectionState.LOGGING_OUT,
+            companionCount = 1,
         )
+        assertTrue(staleUpdated)
+        assertEquals(
+            "Stale updateNotification with unchanged companionCount must keep disconnect fallback armed",
+            cancelCountBeforeStaleUpdate,
+            service.cancelFallbackCount,
+        )
+        assertSame(fallback, service.scheduledFallbackAction)
 
-        // Once the last companion disconnects, the fallback stops the service cleanly.
-        service.fakeHasActiveCompanionSessions = false
-        service.lastCompanionCount = 0
-        fallback.run()
+        // Hung primary or companion logout: timer fires and stops service cleanly instead of stranding DISCONNECTING_STATUS.
+        fallback!!.run()
         assertEquals(1, service.offlinePresenceCount)
         assertEquals(1, service.releaseLocksCount)
         assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
         assertEquals(listOf(67), service.stopSelfStartIds)
-        assertFalse(ViewerService.isRunning)
+        assertFalse("Service must stop after disconnect fallback timeout instead of stranding Disconnecting…", ViewerService.isRunning)
+        assertEquals(
+            listOf(
+                "Disconnect fallback timer fired after ${ViewerService.DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service",
+            ),
+            service.loggedWarnings,
+        )
     }
 
     @Test
@@ -1495,7 +1500,9 @@ class ViewerServiceLifecycleTest {
     fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
         val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
 
-        val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
+        val loginFn = hostSrc
+            .substringAfter("internal fun ViewerHost.loginImpl(")
+            .substringBefore("internal fun ViewerHost.clearSessionTransientStateImpl(")
         val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
         assertTrue(
             "ViewerHost.login() must gate eager ViewerService sync with shouldSyncForegroundServiceAtLoginStart()",
@@ -1507,7 +1514,7 @@ class ViewerServiceLifecycleTest {
         )
 
         val cancelCatch = loginFn
-            .substringAfter("catch (e: kotlinx.coroutines.CancellationException)")
+            .substringAfter("catch (e: CancellationException)")
             .substringBefore("catch (e: LoginFailure)")
         assertTrue(
             "CancellationException branch in ViewerHost.login() must check shouldStopForegroundServiceOnLoginAbort()",
@@ -1519,8 +1526,8 @@ class ViewerServiceLifecycleTest {
         )
 
         val syncFn = hostSrc
-            .substringAfter("private fun syncForegroundService(")
-            .substringBefore("private fun stopSessionForegroundService()")
+            .substringAfter("internal fun ViewerHost.syncForegroundServiceImpl(")
+            .substringBefore("internal fun ViewerHost.stopSessionForegroundService(")
         assertTrue(
             "syncForegroundService() must resolve connecting state during LoginUi.Working",
             syncFn.contains("resolveForegroundServiceConnectionState("),
@@ -1532,15 +1539,15 @@ class ViewerServiceLifecycleTest {
         )
 
         val voiceSyncFn = hostSrc
-            .substringAfter("private fun syncVoiceAndMediaForegroundService(")
-            .substringBefore("private fun activeGridLabel()")
+            .substringAfter("internal fun ViewerHost.syncVoiceAndMediaForegroundService(")
+            .substringBefore("internal fun ViewerHost.onForegroundServiceTimeoutImpl(")
         assertTrue(
             "syncVoiceAndMediaForegroundService() must pass loginInProgress to reconcileForegroundServiceOnForegroundReturn()",
             voiceSyncFn.contains("loginInProgress = loginUi.value is LoginUi.Working"),
         )
 
         val logoutFn = hostSrc
-            .substringAfter("fun logout()")
+            .substringAfter("internal fun ViewerHost.performLogoutImpl(")
             .substringBefore("fun openPaymentModal(")
         assertTrue(
             "ViewerHost.logout() must cancel any in-flight loginJob",
@@ -3264,6 +3271,94 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
             )
         } finally {
             val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun `createSessionNotification uses Disconnect all when companionCount gt 0 across all four branches with at most three actions`() {
+        val disconnectLabel = app.getString(R.string.service_action_disconnect)
+        val disconnectAllLabel = app.getString(R.string.service_action_disconnect_all)
+        val nowMs = 1_700_000_000_000L
+
+        val branches = listOf(
+            "RegionRestart" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    regionRestartState = RegionRestartLiveUpdateState(
+                        regionName = "Sandcastle",
+                        restartAtMs = nowMs + 120_000L,
+                    ),
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "EventCountdown" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    eventCountdownState = EventCountdownLiveUpdateState(
+                        reminderId = "evt-1",
+                        title = "Live Set",
+                        regionName = "Club",
+                        slurl = "secondlife://Club/128/128/25",
+                        startTimeUtcMs = nowMs + 300_000L,
+                    ),
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "SpokenReadout" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    spokenReadoutActive = true,
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+            "Default" to { companionCount: Int ->
+                ViewerService.createSessionNotification(
+                    context = app,
+                    statusText = "Connected",
+                    voiceActive = false,
+                    mediaActive = false,
+                    nowPlaying = null,
+                    connectionState = ConnectionState.CONNECTED,
+                    companionCount = companionCount,
+                    nowMs = nowMs,
+                )
+            },
+        )
+
+        for ((branchName, buildNotification) in branches) {
+            val singleActions = buildNotification(0).actions.orEmpty()
+            assertTrue("$branchName (companionCount=0) must not exceed 3 actions", singleActions.size <= 3)
+            assertEquals(
+                "$branchName (companionCount=0) must label disconnect action as '$disconnectLabel'",
+                disconnectLabel,
+                singleActions.last().title.toString(),
+            )
+
+            val multiActions = buildNotification(2).actions.orEmpty()
+            assertTrue("$branchName (companionCount=2) must not exceed 3 actions", multiActions.size <= 3)
+            assertEquals(
+                "$branchName (companionCount=2) must label disconnect action as '$disconnectAllLabel'",
+                disconnectAllLabel,
+                multiActions.last().title.toString(),
+            )
         }
     }
 }

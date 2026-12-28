@@ -1349,6 +1349,8 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_mutation_busy_notice">別のインベントリ操作を実行中です。完了するまでお待ちください。</string>
+    <string name="inventory_mutation_offline_notice">切断されました — 変更を適用するには再接続してください。</string>
     <string name="inventory_nav_back_cd">戻る</string>
     <string name="inventory_nav_forward_cd">進む</string>
     <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>
@@ -1945,6 +1947,14 @@
     <string name="outfits_diagnostics_section_title">外観診断</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_favorites_action_add_cd">%1$sを追加</string>
+    <string name="outfits_favorites_action_attach_cd">%1$sを装着</string>
+    <string name="outfits_favorites_action_detach_cd">%1$sを取り外す</string>
+    <string name="outfits_favorites_action_remove_cd">%1$sをお気に入りから削除</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$sを脱ぐ</string>
+    <string name="outfits_favorites_action_wear_cd">%1$sを着用</string>
+    <string name="outfits_favorites_filter_label">お気に入りのウェアラブルを絞り込む</string>
+    <string name="outfits_favorites_status_dismiss_cd">ステータスメッセージを閉じる</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="other">%1$d件のアウトフィット</item>
     </plurals>
@@ -2101,6 +2111,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
+    <string name="phototools_show_hud_label">HUDを表示</string>
+    <string name="phototools_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="phototools_show_ui_label">UIを表示</string>
+    <string name="phototools_show_ui_summary">2DスナップショットにビューアーのオーバーレイとL$残高を含める</string>
     <string name="phototools_status_capturing_2d">2Dスナップショットをキャプチャ…</string>
     <string name="phototools_status_saved_2d">保存%1$s に 映像/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
@@ -2327,6 +2341,7 @@
     <string name="script_dialog_tab_history">履歴（%1$d）</string>
     <string name="script_dialog_unpin_action_cd">%1$s のピン留めを解除</string>
     <string name="service_action_disconnect">切断</string>
+    <string name="service_action_disconnect_all">すべて切断</string>
     <string name="service_action_mute_readout">読み上げをミュート</string>
     <string name="service_action_return">戻る</string>
     <string name="service_action_skip_readout">読み上げをスキップ</string>
@@ -2417,6 +2432,7 @@
     <string name="snapshot_preview_animated_webp_failed">アニメーション WebP ループを書き出せませんでした</string>
     <string name="snapshot_preview_animated_webp_label">アニメーション WebP ループ</string>
     <string name="snapshot_preview_animated_webp_summary">Discord やメッセージアプリ向けに 15 fps のループ WebP（最大 3 秒・5 MB）を書き出し</string>
+    <string name="snapshot_preview_capture_layers_title">キャプチャレイヤー</string>
     <string name="snapshot_preview_capturing">ビューポートをキャプチャ…</string>
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
@@ -2481,8 +2497,6 @@
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
-    <string name="snapshot_preview_hide_hud_label">キャプチャの前にHUDを隠す</string>
-    <string name="snapshot_preview_hide_hud_summary">ショットを取り戻すときに、オーバーレイを一時的に隠します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
     <string name="snapshot_preview_include_location_label">場所と SLURL を含める</string>
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
@@ -2525,6 +2539,11 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_show_hud_label">装着中のHUDを表示</string>
+    <string name="snapshot_preview_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
+    <string name="snapshot_preview_show_ui_360_summary">360°パノラマでは無効です</string>
+    <string name="snapshot_preview_show_ui_label">ビューアーUIを表示</string>
+    <string name="snapshot_preview_show_ui_summary">ビューアーのオーバーレイとL$残高を含める</string>
     <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
     <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>

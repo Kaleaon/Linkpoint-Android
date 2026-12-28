@@ -110,7 +110,7 @@ class MeshFetcherTest {
                 HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
     }
 
@@ -207,7 +207,7 @@ class MeshFetcherTest {
     }
 
     @Test fun failedDownloadReportsFailure() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
@@ -356,7 +356,7 @@ class MeshFetcherTest {
         val http = FakeHttp { url, _ ->
             if (url.contains("mesh_id=")) HttpResponse(200, asset) else HttpResponse(404, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val probeFetcher = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
             val sampleMesh = probeFetcher.request(id)!!.await().getOrThrow()
@@ -534,7 +534,7 @@ class MeshFetcherTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
         try {
             assertFalse("Before decode, peekIsHeadRigged must return false without downloading", f.peekIsHeadRigged(headId))
@@ -600,7 +600,7 @@ class MeshFetcherTest {
 
     @Test fun requestBeforeCapabilityArrivesWithDiskCacheEnabledDoesNotPoisonMesh() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-fetcher-cap-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val asset = twoLodAsset()
             val gets = intArrayOf(0)
@@ -665,7 +665,7 @@ class MeshFetcherTest {
 
     @Test fun telemetrySnapshotTracksRamHitsDiskHitsMissesHttpErrorsAndDecodeLatency() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-fetcher-telemetry-test").toFile()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val asset = twoLodAsset()
             val errorId = UUID(0xE0E0E0E0L, 99L)
@@ -724,7 +724,7 @@ class MeshFetcherTest {
         val id2 = UUID.randomUUID()
         val asset = twoLodAsset()
         val http = FakeHttp { _, _ -> HttpResponse(200, asset) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             // maxDecodedEntries = 1 evicts id1 from decoded when id2 is decoded, while downloads keeps raw bytes.
             val f = MeshFetcher(

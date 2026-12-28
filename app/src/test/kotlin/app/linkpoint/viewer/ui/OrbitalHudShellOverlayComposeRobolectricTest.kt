@@ -2459,7 +2459,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             secondaryPaneBounds.right.value <= 840f - 16f + 1f,
         )
 
-        // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
+        // Closing split cockpit in BOOK posture keeps orbitalCanopy clamped clear of the vertical hinge.
         composeRule.runOnUiThread {
             isSplitCockpitOpen = false
         }
@@ -2467,8 +2467,12 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
         val closedSplitCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         assertTrue(
-            "Closed split cockpit canopy width (${closedSplitCanopyBounds.width}) must expand wider than clamped book split width (${canopyBounds.width})",
-            closedSplitCanopyBounds.width.value > canopyBounds.width.value + 20f,
+            "Closed split cockpit BOOK canopy ($closedSplitCanopyBounds) must stay strictly left of hinge ($hingeBounds)",
+            !intersects(closedSplitCanopyBounds, hingeBounds) && closedSplitCanopyBounds.right.value <= hingeBounds.left.value + 1f,
+        )
+        assertTrue(
+            "Closed split cockpit BOOK canopy right (${closedSplitCanopyBounds.right}) must not cross 50% book midline (420dp)",
+            closedSplitCanopyBounds.right.value <= 420f + 1f,
         )
 
         // Null viewportWidthDp also falls back to ORBITAL_WIDE_CANOPY_MAX_WIDTH.
@@ -2484,7 +2488,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             nullWidthCanopyBounds.width.value > canopyBounds.width.value + 20f,
         )
 
-        // Fallback contracts when viewportWidthDp is null or split cockpit is closed.
+        // BOOK clamping applies whenever bookLeadingPaneWidthDp is non-null, even with split cockpit closed.
+        assertEquals(
+            328.dp,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 840.dp,
+                startInset = 68.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+
+        // Fallback contracts when viewportWidthDp is null or split cockpit is closed without book geometry.
         assertEquals(
             ORBITAL_WIDE_CANOPY_MAX_WIDTH,
             resolveOrbitalWideCanopyMaxWidth(

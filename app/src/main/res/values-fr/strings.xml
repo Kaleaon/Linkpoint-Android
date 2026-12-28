@@ -1447,6 +1447,8 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_mutation_busy_notice">Une autre action d’inventaire est en cours. Attendez qu’elle se termine.</string>
+    <string name="inventory_mutation_offline_notice">Déconnecté — reconnectez-vous pour appliquer les modifications.</string>
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
@@ -2093,6 +2095,14 @@
     <string name="outfits_diagnostics_section_title">Diagnostics d\'apparence</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <string name="outfits_favorites_action_add_cd">Ajouter %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Attacher %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Détacher %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Retirer %1$s des favoris</string>
+    <string name="outfits_favorites_action_take_off_cd">Retirer %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Porter %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrer les tenues favorites</string>
+    <string name="outfits_favorites_status_dismiss_cd">Fermer le message d\'état</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d tenue</item>
         <item quantity="many">%1$d tenues</item>
@@ -2273,6 +2283,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">Le classement des couleurs et le bokeh sont interrompus pendant que l\'option Batterie Saver est activée. Les fonds de studio, l\'isolement avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_es2">Le classement des couleurs et le bokeh nécessitent OpenGL ES 3.0+. Les fonds de studio, l\'isolation avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_thermal">L\'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
+    <string name="phototools_show_hud_label">Afficher les HUD</string>
+    <string name="phototools_show_hud_summary">Inclure les accessoires HUD 3D portés dans les instantanés</string>
+    <string name="phototools_show_ui_label">Afficher l\'interface</string>
+    <string name="phototools_show_ui_summary">Inclure les superpositions du visualiseur et le solde L$ dans les instantanés 2D</string>
     <string name="phototools_status_capturing_2d">Capturer un instantané 2D…</string>
     <string name="phototools_status_saved_2d">Enregistré %1$s sur Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Le snapshot a échoué</string>
@@ -2511,6 +2525,7 @@
     <string name="script_dialog_tab_history">Historique (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Désépingler %1$s</string>
     <string name="service_action_disconnect">Déconnecter</string>
+    <string name="service_action_disconnect_all">Tout déconnecter</string>
     <string name="service_action_mute_readout">Couper la lecture</string>
     <string name="service_action_return">Retour</string>
     <string name="service_action_skip_readout">Ignorer la lecture</string>
@@ -2607,6 +2622,7 @@
     <string name="snapshot_preview_animated_webp_failed">Impossible d\'exporter la boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_label">Boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_summary">Exporter un WebP en boucle à 15 ips (3 s max, 5 Mo max) pour Discord et messagerie</string>
+    <string name="snapshot_preview_capture_layers_title">Calques de capture</string>
     <string name="snapshot_preview_capturing">Capturer le port de vue…</string>
     <string name="snapshot_preview_close_cd">Fermer Aperçu instantané</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmer le téléchargement (L$%1$d)</string>
@@ -2671,8 +2687,6 @@
     <string name="snapshot_preview_flickr_verify_action">Terminer la connexion</string>
     <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
     <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
-    <string name="snapshot_preview_hide_hud_label">Cacher HUD avant la capture</string>
-    <string name="snapshot_preview_hide_hud_summary">Cache temporairement les superpositions lors de la reprise d\'un tir</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
     <string name="snapshot_preview_include_location_label">Inclure lieu et SLURL</string>
     <string name="snapshot_preview_include_location_summary">Intégrer région, parcelle et SLURL aux métadonnées et à la légende</string>
@@ -2715,6 +2729,11 @@
     <string name="snapshot_preview_share_chooser_title">Partager la capture</string>
     <string name="snapshot_preview_share_failed">Impossible de préparer la capture pour le partage.</string>
     <string name="snapshot_preview_sharing">Partage…</string>
+    <string name="snapshot_preview_show_hud_label">Afficher les HUD portés</string>
+    <string name="snapshot_preview_show_hud_summary">Inclure les accessoires HUD 3D portés dans les instantanés</string>
+    <string name="snapshot_preview_show_ui_360_summary">Désactivé pour les panoramas à 360°</string>
+    <string name="snapshot_preview_show_ui_label">Afficher l\'interface du visualiseur</string>
+    <string name="snapshot_preview_show_ui_summary">Inclure les superpositions du visualiseur et le solde L$</string>
     <string name="snapshot_preview_sticker_webp_failed">Impossible d’exporter le sticker WebP transparent</string>
     <string name="snapshot_preview_sticker_webp_format">Autocollant WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Autocollant WebP (512×512)</string>

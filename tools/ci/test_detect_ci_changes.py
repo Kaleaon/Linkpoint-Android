@@ -46,6 +46,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -71,6 +72,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -96,6 +98,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -121,6 +124,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -224,6 +228,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -249,6 +254,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -274,6 +280,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -311,6 +318,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -341,6 +349,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": True,
                         "mockgrid": True,
                         "jvm_gradle": True,
@@ -474,6 +483,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -500,6 +510,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -525,6 +536,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": True,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -550,6 +562,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -575,6 +588,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -600,6 +614,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": True,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -625,6 +640,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": True,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -650,6 +666,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -675,6 +692,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -894,6 +912,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -919,6 +938,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": True,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -984,6 +1004,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "firestore_rules": False,
             "spotless": False,
             "spotless_full": False,
+            "android_spotless": False,
             "core": True,
             "mockgrid": True,
             "jvm_gradle": True,
@@ -1057,6 +1078,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -1083,6 +1105,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -1114,6 +1137,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
+                        "android_spotless": True,
                         "core": True,
                         "mockgrid": True,
                         "jvm_gradle": True,
@@ -1239,13 +1263,22 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".editorconfig",
             "build.gradle",
             "build.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin.kt",
             "gradle/libs.versions.toml",
         ):
             with self.subTest(formatter_config_path=path):
                 flags = detector.classify_changed_files([path])
                 self.assertTrue(flags["spotless"], flags)
                 self.assertTrue(flags["spotless_full"], flags)
+                self.assertTrue(flags["android_spotless"], flags)
                 self.assertTrue(flags["jvm_gradle"], flags)
+
+        editorconfig_flags = detector.classify_changed_files([".editorconfig"])
+        self.assertTrue(editorconfig_flags["spotless"], editorconfig_flags)
+        self.assertTrue(editorconfig_flags["spotless_full"], editorconfig_flags)
+        self.assertTrue(editorconfig_flags["android_spotless"], editorconfig_flags)
+        self.assertFalse(editorconfig_flags["app"], editorconfig_flags)
+        self.assertFalse(editorconfig_flags["wear"], editorconfig_flags)
 
         for path in (
             "app/build.gradle.kts",
@@ -1262,6 +1295,62 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             with self.subTest(non_formatter_config_path=path):
                 flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["spotless_full"], flags)
+
+    def test_android_spotless_flag_covers_macrobenchmark_and_all_android_modules(self) -> None:
+        for path in (
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "macrobenchmark/build.gradle.kts",
+        ):
+            with self.subTest(macrobenchmark_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["android_spotless"], flags)
+                self.assertTrue(flags["spotless"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["app"], flags)
+                self.assertFalse(flags["wear"], flags)
+
+        for path in (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "wear/src/main/kotlin/app/linkpoint/wear/WearCompanionScreen.kt",
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/contracts/Contract.kt",
+            "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/Repository.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/mediaaudio/AudioEngine.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/HostBridge.kt",
+            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/uistate/UiState.kt",
+            "viewer-theme/build.gradle.kts",
+        ):
+            with self.subTest(android_kotlin_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["android_spotless"], flags)
+
+        for path in (
+            "app/src/main/res/values/strings.xml",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
+            "wear/src/main/AndroidManifest.xml",
+            "core/src/main/kotlin/app/linkpoint/core/Foo.kt",
+            "mockgrid/src/main/kotlin/app/linkpoint/mockgrid/Server.kt",
+            "benchmarks/src/main/kotlin/app/linkpoint/benchmarks/Bench.kt",
+        ):
+            with self.subTest(non_android_spotless_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["android_spotless"], flags)
+
+        enabled_msg = detector.format_job_summary(
+            "android-spotless",
+            detector.classify_changed_files(["macrobenchmark/build.gradle.kts"]),
+            "Detected 1 changed file(s).",
+        )
+        self.assertIn("Running Android Spotless", enabled_msg)
+
+        skipped_msg = detector.format_job_summary(
+            "android-spotless",
+            detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Foo.kt"]),
+            "Detected 1 changed file(s).",
+        )
+        self.assertIn("skipping Android Spotless", skipped_msg)
 
     def test_setup_actions_trigger_expected_jobs(self) -> None:
         sdk_flags = detector.classify_changed_files([".github/actions/setup-android-sdk/action.yml"])
@@ -1344,6 +1433,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -1374,6 +1464,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
+                        "android_spotless": True,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": True,
@@ -1408,6 +1499,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": True,
                         "mockgrid": True,
                         "jvm_gradle": True,
@@ -1434,6 +1526,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -1511,6 +1604,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -1542,6 +1636,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -1690,6 +1785,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
+                "android_spotless": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -1720,6 +1816,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
+                        "android_spotless": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -3556,7 +3653,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
@@ -3615,6 +3712,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 "firestore_rules",
                 "spotless",
                 "spotless_full",
+                "android_spotless",
                 "core",
                 "mockgrid",
                 "jvm_gradle",
@@ -3919,6 +4017,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         fast_wave_needs = [
             "ci-helper-tests",
+            "android-spotless",
             "app-compile-debug",
             "app-checks",
             "app-unit-tests",
@@ -3973,6 +4072,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 "repo-guardrails",
                 "ci-helper-tests",
                 "core-and-mockgrid",
+                "android-spotless",
                 "app-compile-debug",
                 "app-checks",
                 "app-unit-tests",
@@ -3982,7 +4082,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(
             jobs["benchmarks"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
@@ -3990,6 +4090,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
+        self.assertIn("android-spotless", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)

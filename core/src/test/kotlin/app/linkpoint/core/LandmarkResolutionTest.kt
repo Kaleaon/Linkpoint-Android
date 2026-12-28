@@ -15,9 +15,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.MapTiles
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -128,7 +125,7 @@ class LandmarkResolutionTest {
 
     @Test
     fun sessionResolvesFavoritesAndUpdatesOnAddRenameAndRemove() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val item1Id = UUID.randomUUID()
@@ -243,7 +240,7 @@ class LandmarkResolutionTest {
 
     @Test
     fun sessionSkipsUnresolvedLandmarksGracefullyWhenViewerAssetMissingOrFails() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
         val goodAssetId = UUID.randomUUID()
@@ -309,7 +306,7 @@ class LandmarkResolutionTest {
     fun fetchAssetTextPopulatesUnifiedCacheHitForFetchLandmarkAssetWithZeroExtraHttpCalls() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-landmark-unified-cache").toFile()
         val diskCache = DiskByteCache(dir, initialMaxBytes = 4L * 1024L * 1024L)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val assetId = UUID.randomUUID()
         val legacyAssetId = UUID.randomUUID()
         val handle = MapTiles.regionHandle(1004, 1007)
@@ -379,7 +376,7 @@ class LandmarkResolutionTest {
 
     @Test
     fun concurrentFetchAssetTextAndFetchLandmarkAssetDeduplicateInFlightHttpRequest() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val assetId = UUID.randomUUID()
         val handle = MapTiles.regionHandle(1020, 1025)
         val payload = "Landmark version 2\nlocal_pos 50.0 75.0 28.0\nregion_handle $handle".toByteArray()
@@ -408,11 +405,11 @@ class LandmarkResolutionTest {
                 session.connect(makeLogin(sim))
                 setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
 
-                val textDeferred = async(Dispatchers.IO) {
+                val textDeferred = async(liveIoTestDispatcher()) {
                     session.fetchAssetText(assetId, ViewerSession.FT_LANDMARK)
                 }
                 firstRequestStarted.await()
-                val assetDeferred = async(Dispatchers.IO) {
+                val assetDeferred = async(liveIoTestDispatcher()) {
                     session.fetchLandmarkAsset(assetId)
                 }
                 // Allow the second caller to join the in-flight deduplication map.
@@ -441,7 +438,7 @@ class LandmarkResolutionTest {
 
     @Test
     fun favoriteLandmarksResolveInParallelPreservingOrderWithoutStallingBehindOfflineRegion() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
 
@@ -549,7 +546,7 @@ class LandmarkResolutionTest {
 
     @Test
     fun resolvedLandmarksCacheUpdatesOnRenameAndClearsOnDelete() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val lmFolderId = UUID.randomUUID()
         val itemId = UUID.randomUUID()

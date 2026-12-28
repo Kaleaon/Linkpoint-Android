@@ -21,9 +21,6 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -260,7 +257,7 @@ class InventoryPushAndFetchRefreshTest {
                 return HttpResponse(200, Llsd.toXml(mapOf("folders" to emptyList<Any>())).toByteArray())
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -403,7 +400,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -690,7 +687,7 @@ class InventoryPushAndFetchRefreshTest {
                 }
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -822,7 +819,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             // Connect with an inventory skeleton that has ONLY root (neither Objects nor Trash loaded yet).
@@ -981,7 +978,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1099,7 +1096,7 @@ class InventoryPushAndFetchRefreshTest {
                 )
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, seedUrl))
@@ -1531,7 +1528,7 @@ class InventoryPushAndFetchRefreshTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(404, ByteArray(0))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = session.notices.recordIn(scope)
         try {

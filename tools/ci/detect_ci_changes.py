@@ -70,7 +70,23 @@ SPOTLESS_FULL_RE = re.compile(
     r"\.editorconfig$"
     r"|build\.gradle(\.kts)?$"
     r"|gradle/libs\.versions\.toml$"
+    r"|build-logic/src/main/kotlin/app/linkpoint/buildlogic/SpotlessConventionPlugin\.kt$"
     r")"
+)
+
+ANDROID_SPOTLESS_RE = re.compile(
+    r"^("
+    r"app"
+    r"|wear"
+    r"|macrobenchmark"
+    r"|viewer-contracts"
+    r"|world"
+    r"|viewer-data"
+    r"|media-audio"
+    r"|viewer-host"
+    r"|viewer-theme"
+    r"|viewer-ui-state"
+    r")/.*\.kts?$"
 )
 
 CI_HELPERS_RE = re.compile(
@@ -367,6 +383,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "firestore_rules": True,
     "spotless": True,
     "spotless_full": True,
+    "android_spotless": True,
     "core": True,
     "mockgrid": True,
     "jvm_gradle": True,
@@ -436,6 +453,11 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     firestore_rules = any(FIRESTORE_RULES_RE.search(path) for path in non_doc_files)
     spotless_full = any(SPOTLESS_FULL_RE.search(path) for path in non_doc_files)
     spotless = shared_build or spotless_full or any(SPOTLESS_RE.search(path) for path in non_doc_files)
+    android_spotless = (
+        spotless_full
+        or shared_build
+        or any(ANDROID_SPOTLESS_RE.search(path) for path in non_doc_files)
+    )
     core = shared_build or any(CORE_RE.search(path) for path in non_doc_files)
     mockgrid = shared_build or any(MOCKGRID_RE.search(path) for path in non_doc_files)
     app = shared_build or any(APP_TEST_AND_LINT_RE.search(path) for path in non_doc_files)
@@ -456,6 +478,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "firestore_rules": firestore_rules,
         "spotless": spotless,
         "spotless_full": spotless_full,
+        "android_spotless": android_spotless,
         "core": core,
         "mockgrid": mockgrid,
         "jvm_gradle": spotless or core or mockgrid,
@@ -752,6 +775,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             if skipped:
                 msg += f" Skipping: {', '.join(skipped)}."
             lines.append(msg)
+    elif job == "android-spotless":
+        if not flags["android_spotless"]:
+            lines.append("No Android Kotlin/Gradle or formatter configuration changes detected; skipping Android Spotless.")
+        else:
+            lines.append("Running Android Spotless checks across all Android modules.")
     elif job == "app-checks":
         if not flags["app"] and not flags["filament_matc"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
@@ -1055,6 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
         "--job",
         choices=(
             "core-and-mockgrid",
+            "android-spotless",
             "app-checks",
             "app-unit-tests",
             "app-roborazzi",

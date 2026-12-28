@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1702,7 +1700,7 @@ fun WorldMinimapOverlay(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .padding(6.dp),
+                        .padding(LocalLinkpointDensity.current.compactSpacing),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     MinimapSelectedPipCallout(
@@ -2042,7 +2040,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_about_land)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.WorldMap, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -2582,7 +2580,10 @@ internal fun MinimapResidentCalloutPill(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -2789,7 +2790,12 @@ fun WaypointAutopilotStrip(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.screenPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = LocalLinkpointDensity.current.microSpacing,
+                bottom = LocalLinkpointDensity.current.microSpacing,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {

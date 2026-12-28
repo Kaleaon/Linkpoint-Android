@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -282,6 +285,7 @@ fun VoiceCockpitPill(
             val pack = LocalLinkpointLayout.current
             val lp = LocalLinkpoint.current
             val resolvedLook = LocalLinkpointLook.current
+            val highContrast = LocalHighContrastEnabled.current
             val holdIdleLabel = stringResource(R.string.social_voice_pill_ptt)
             val holdToTalkLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
             val holdTransmittingLabel = stringResource(R.string.social_voice_ptt_transmitting)
@@ -304,6 +308,7 @@ fun VoiceCockpitPill(
                 navChrome = pack.navChrome,
                 colorScheme = cs,
                 extra = lp,
+                highContrast = highContrast,
             )
             val containerColor = if (pttActive) {
                 baseBg
@@ -317,6 +322,7 @@ fun VoiceCockpitPill(
                         navChrome = pack.navChrome,
                         colorScheme = cs,
                         extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.hudChipActiveBorderWidth,
                 )
@@ -327,6 +333,8 @@ fun VoiceCockpitPill(
                         accent = cs.primary,
                         navChrome = pack.navChrome,
                         colorScheme = cs,
+                        extra = lp,
+                        highContrast = highContrast,
                     ),
                     width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
                 )
@@ -959,13 +967,12 @@ private fun VoiceChannelSwitcherSection(
     } else {
         ThemedChip(
             label = stringResource(R.string.social_voice_action_join_spatial),
+            labelMaxLines = 2,
             icon = LinkpointIcons.Comms.VoiceSpeaking,
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_join_button"),
+            modifier = Modifier.fillMaxWidth().testTag("voice_join_button"),
         )
     }
 }
@@ -982,9 +989,7 @@ internal fun VoiceSpatialModerationSection(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("voice_spatial_moderation_bar"),
+        modifier = Modifier.fillMaxWidth().testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
@@ -1226,13 +1231,14 @@ fun VoiceControlsSheet(
         VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
 
         if (!failure.isNullOrBlank()) {
-            Text(
-                text = failure.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_failure_message"),
+            // Mirror c1194 (Apple s2136 parity): voice failure -> ThemedInline
+            // ERROR/assertive, bodySmall + voice_failure_message tag kept.
+            ThemedInlineStatusBanner(
+                message = failure.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("voice_failure_message"),
             )
         }
 
@@ -1340,9 +1346,7 @@ fun VoiceControlsSheet(
                         null
                     },
                     pointerInputKey = voice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("voice_ptt_hold_button"),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_ptt_hold_button"),
                 ) {
                     Row(
                         modifier = Modifier
@@ -1540,10 +1544,13 @@ fun VoiceControlsSheet(
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.social_voice_hardware_ptt_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            // Mirror c1198: hardware-PTT hint -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_voice_hardware_ptt_hint),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
@@ -1555,26 +1562,28 @@ fun VoiceControlsSheet(
 
         val selfModNotice = moderatorSelfMutedNotice
         if (selfModNotice != null) {
-            Text(
-                text = if (selfModNotice) {
+            // Mirror c1193 (Apple s2135 parity): ThemedInline WARNING/assertive
+            // when muted, NEUTRAL/polite when unmuted; tag kept, no Dismiss sibling.
+            ThemedInlineStatusBanner(
+                message = if (selfModNotice) {
                     stringResource(R.string.social_voice_moderator_muted_self)
                 } else {
                     stringResource(R.string.social_voice_moderator_unmuted_self)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (selfModNotice) cs.error else cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("voice_moderator_self_notice"),
+                tone = if (selfModNotice) StatusBadgeTone.WARNING else StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = if (selfModNotice) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+                modifier = Modifier.testTag("voice_moderator_self_notice"),
             )
         }
-
         if (state == VoiceSessionState.CONNECTING || state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CLOSING) {
-            Text(
-                text = statusSubtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
+            // Mirror c1197: voice status subtitle -> ThemedInline NEUTRAL
+            // polite, incumbent labelSmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = statusSubtitle,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
@@ -1613,14 +1622,17 @@ fun VoiceControlsSheet(
         ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
 
         if (participants.isEmpty()) {
-            Text(
-                text = if (state == VoiceSessionState.CONNECTED) {
+            // Mirror c1196: empty-speakers notice -> ThemedInline NEUTRAL
+            // polite, incumbent bodySmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = if (state == VoiceSessionState.CONNECTED) {
                     stringResource(R.string.social_voice_no_speakers_connected)
                 } else {
                     stringResource(R.string.social_voice_no_speakers_idle)
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         } else {
             Column(
@@ -1664,6 +1676,9 @@ fun VoiceControlsSheet(
                 }
             }
         }
+
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        VoiceMicrophoneInputCard(host = host)
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_audio_processing_title))

@@ -1246,7 +1246,7 @@ internal fun PersistentRadarMapPane(
             val headerCs = MaterialTheme.colorScheme
             Column(
                 modifier = titleModifier,
-                verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between title and census subtitle
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing / 2),
             ) {
                 Text(
                     text = headerTitle,
@@ -1327,7 +1327,7 @@ internal fun PersistentRadarMapPane(
                             .then(headerSurfaceModifier)
                             .padding(
                                 horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) 4.dp else 6.dp,
+                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1348,7 +1348,7 @@ internal fun PersistentRadarMapPane(
                             .then(headerSurfaceModifier)
                             .padding(
                                 horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) 4.dp else 6.dp,
+                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
                         verticalArrangement = Arrangement.spacedBy(if (compactChrome) 2.dp else 4.dp),

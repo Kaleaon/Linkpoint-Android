@@ -121,12 +121,11 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
         } else {
             "vec3 rayCol = uRayColor;"
         }
-    fun dedentShader(source: String): String =
-        source.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") + "\n"
+    fun dedentShader(source: String): String = source.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") + "\n"
     return GlesShaderPair(
         glslVersionLabel = label,
         vertexSource = dedentShader(
-        """
+            """
             $header
             precision highp float;
             $attr vec2 aPosition;
@@ -136,9 +135,10 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
                 vUv = aUv;
                 gl_Position = vec4(aPosition, 0.0, 1.0);
             }
-        """.trimIndent()),
+            """.trimIndent(),
+        ),
         fragmentSource = dedentShader(
-        """
+            """
             $header
             $fragPrecision
             $vIn vec2 vUv;
@@ -165,7 +165,8 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
                 $rayColorExpr
                 $outAssign = vec4(rayCol * intensity, intensity);
             }
-        """.trimIndent()),
+            """.trimIndent(),
+        ),
     )
 }
 

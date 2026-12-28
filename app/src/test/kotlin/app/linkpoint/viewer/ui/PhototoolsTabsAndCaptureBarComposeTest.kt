@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -707,5 +708,49 @@ class PhototoolsTabsAndCaptureBarComposeTest {
         }
         visit(root)
         return results
+    }
+
+    @Test
+    fun phototoolsCaptureShowsPersistedHudAndUiLayerSwitchesAndSyncsToHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalShowHud = host.showHudInSnapshot.value
+        val originalShowUi = host.showUiInSnapshot.value
+        host.setShowHudInSnapshot(false)
+        host.setShowUiInSnapshot(false)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = CameraRig(),
+                        captureMode = PhototoolsCaptureMode.PHOTO,
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("phototools_show_hud_switch")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsOff()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("phototools_show_ui_switch")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsOff()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(host.showHudInSnapshot.value)
+            assertTrue(host.showUiInSnapshot.value)
+            val _ = composeRule.onNodeWithTag("phototools_show_hud_switch").assertIsOn()
+            val _ = composeRule.onNodeWithTag("phototools_show_ui_switch").assertIsOn()
+        } finally {
+            host.setShowHudInSnapshot(originalShowHud)
+            host.setShowUiInSnapshot(originalShowUi)
+        }
     }
 }

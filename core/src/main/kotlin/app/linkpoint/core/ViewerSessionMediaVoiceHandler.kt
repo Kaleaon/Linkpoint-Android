@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.MediaNavigateResult
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.RegionEnvironment
@@ -1224,6 +1223,7 @@ internal fun ViewerSession.setActiveGridImpl(grid: Grid) {
     cancelActiveCapsJob()
     cancelVoiceRegionEntryJob()
     cancelGestureFetchJobs()
+    cancelAllGesturePlayback()
     currentSeedCapability = ""
     seedCapabilityConsumed = false
     if (_state.value == ConnectionState.DISCONNECTED) {
@@ -1844,6 +1844,28 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
     faceIndices: List<Int>,
     entry: MediaEntry?,
 ): Result<List<MediaEntry?>> {
+    if (faceIndices.isEmpty() || faceIndices.any { it < 0 }) {
+        return Result.failure(IllegalArgumentException("Invalid target face indices"))
+    }
+    return updateObjectMediaImpl(
+        localId = localId,
+        faceEntries = faceIndices.associateWith { entry },
+    )
+}
+
+/**
+ * Author and/or remove Shared Media (MoaP) across multiple faces of [localId] in a single
+ * `TextureEntry` update and a single `ObjectMedia` `UPDATE` POST.
+ *
+ * Each key in [faceEntries] is a non-negative face index; a non-null value sets/updates that
+ * face's [MediaEntry] and `hasMedia = true`, while a `null` value clears that face's media and
+ * sets `hasMedia = false`. Untouched faces on the same object are preserved. If the HTTP POST
+ * fails or the coroutine is cancelled, the previous [TextureEntry] is rolled back atomically.
+ */
+internal suspend fun ViewerSession.updateObjectMediaImpl(
+    localId: Long,
+    faceEntries: Map<Int, MediaEntry?>,
+): Result<List<MediaEntry?>> {
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return Result.failure(IllegalStateException("Not connected"))
     }
@@ -1853,41 +1875,43 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
         ?: return Result.failure(IllegalArgumentException("Object $localId not found in scene"))
     val fullId = obj.fullId
         ?: return Result.failure(IllegalStateException("Object UUID unavailable"))
-    if (faceIndices.isEmpty() || faceIndices.any { it < 0 }) {
+    if (faceEntries.isEmpty() || faceEntries.keys.any { it < 0 }) {
         return Result.failure(IllegalArgumentException("Invalid target face indices"))
     }
-    if (entry != null && !ObjectMediaPlayback.isValidEntrySize(entry.widthPx, entry.heightPx)) {
-        return Result.failure(
-            IllegalArgumentException(
-                "Media size ${entry.widthPx}x${entry.heightPx} exceeds 0..${ObjectMediaPlayback.MAX_TEXTURE_SIZE}",
-            ),
-        )
+    for (entry in faceEntries.values) {
+        if (entry != null && !ObjectMediaPlayback.isValidEntrySize(entry.widthPx, entry.heightPx)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Media size ${entry.widthPx}x${entry.heightPx} exceeds 0..${ObjectMediaPlayback.MAX_TEXTURE_SIZE}",
+                ),
+            )
+        }
     }
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = fullId)) {
         return Result.failure(IllegalStateException("Editing objects is blocked by RLVa restrictions."))
     }
 
     val resolvedFaces = obj.resolvedFaceCount().coerceAtLeast(1)
-    val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceIndices.max() + 1)
-    val targetSet = faceIndices.toSet()
+    val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceEntries.keys.max() + 1)
     val updatedEntries = List(totalFaces) { idx ->
-        if (idx in targetSet) entry else obj.mediaEntries.getOrNull(idx)
+        if (idx in faceEntries) faceEntries[idx] else obj.mediaEntries.getOrNull(idx)
     }
 
     val previousTe = obj.textures ?: TextureEntry(
         FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
         emptyMap(),
     )
-    val hasMediaFlag = entry != null
-    val targetingAllFaces = targetSet.size >= resolvedFaces && (0 until resolvedFaces).all { it in targetSet }
-    var updatedTe = if (targetingAllFaces) {
-        previousTe.copyWithDefault(previousTe.default.copy(hasMedia = hasMediaFlag))
+    val targetingAllFaces = faceEntries.size >= resolvedFaces && (0 until resolvedFaces).all { it in faceEntries }
+    val allSameHasMedia = targetingAllFaces && faceEntries.values.map { it != null }.distinct().size == 1
+    var updatedTe = if (allSameHasMedia) {
+        val uniformHasMedia = faceEntries.values.first() != null
+        previousTe.copyWithDefault(previousTe.default.copy(hasMedia = uniformHasMedia))
     } else {
         previousTe
     }
-    for (idx in targetSet) {
+    for ((idx, entry) in faceEntries) {
         val currentFace = updatedTe.face(idx)
-        updatedTe = updatedTe.withFace(idx, currentFace.copy(hasMedia = hasMediaFlag))
+        updatedTe = updatedTe.withFace(idx, currentFace.copy(hasMedia = entry != null))
     }
 
     try {

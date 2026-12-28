@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -898,7 +899,7 @@ private fun ActiveGestureRow(
 }
 
 @Composable
-private fun InventoryGestureRow(
+internal fun InventoryGestureRow(
     item: InventoryItem,
     isActive: Boolean,
     gesturesEnabled: Boolean,
@@ -925,102 +926,105 @@ private fun InventoryGestureRow(
         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (selectionMode) {
-                ThemedCheckbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelection() },
-                    modifier = Modifier
-                        .semantics { contentDescription = selectItemCd }
-                        .testTag("gesture_inv_select_checkbox_${item.id}"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics { selected = isSelected }
-                    .audioCombinedClickable(
-                        role = Role.Button,
-                        onClickLabel = if (selectionMode) selectItemCd else playItemCd,
-                        onLongClickLabel = if (selectionMode) null else selectItemCd,
-                        sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
-                        longClickSound = UiInteractionSound.SELECTION_TICK,
-                        onClick = if (selectionMode) onToggleSelection else onPlay,
-                        onLongClick = if (selectionMode) null else onLongPressSelect,
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        AdaptiveContentActionRow(
+            horizontalSpacing = listSpacing,
+            content = {
+                if (selectionMode) {
+                    ThemedCheckbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelection() },
+                        modifier = Modifier
+                            .semantics { contentDescription = selectItemCd }
+                            .testTag("gesture_inv_select_checkbox_${item.id}"),
                     )
-                    .testTag("gesture_inv_row_${item.id}"),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    itemName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (isActive) activeLabel else item.description.ifBlank { inactiveLabel },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedIconButton(
-                onClick = onPlay,
-                enabled = gesturesEnabled,
-                modifier = Modifier
-                    .testTag("gesture_inv_play_${item.id}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Media.Play,
-                    contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
-                )
-            }
-            ThemedIconButton(
-                onClick = onEdit,
-                modifier = Modifier
-                    .testTag("gesture_inv_edit_${item.id}")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    LinkpointIcons.Action.Edit,
-                    contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
-                )
-            }
-            if (!selectionMode) {
-                ThemedIconButton(
-                    onClick = if (isActive) onDeactivate else onActivate,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    Spacer(Modifier.width(listSpacing))
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { selected = isSelected }
+                        .audioCombinedClickable(
+                            role = Role.Button,
+                            onClickLabel = if (selectionMode) selectItemCd else playItemCd,
+                            onLongClickLabel = if (selectionMode) null else selectItemCd,
+                            sound = if (selectionMode) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+                            longClickSound = UiInteractionSound.SELECTION_TICK,
+                            onClick = if (selectionMode) onToggleSelection else onPlay,
+                            onLongClick = if (selectionMode) null else onLongPressSelect,
+                        )
+                        .testTag("gesture_inv_row_${item.id}"),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        LinkpointIcons.System.PowerDisconnect,
-                        contentDescription = stringResource(
-                            if (isActive) {
-                                R.string.world_gestures_deactivate_cd
-                            } else {
-                                R.string.world_gestures_activate_cd
-                            },
-                            itemName,
-                        ),
-                        tint = if (isActive) {
+                    Text(
+                        itemName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (isActive) activeLabel else item.description.ifBlank { inactiveLabel },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
+            },
+            actions = {
+                ThemedIconButton(
+                    onClick = onPlay,
+                    enabled = gesturesEnabled,
+                    modifier = Modifier
+                        .testTag("gesture_inv_play_${item.id}")
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        LinkpointIcons.Media.Play,
+                        contentDescription = stringResource(R.string.world_gestures_play_cd, itemName),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .testTag("gesture_inv_edit_${item.id}")
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.Edit,
+                        contentDescription = stringResource(R.string.world_gesture_editor_edit_item_cd, itemName),
+                    )
+                }
+                if (!selectionMode) {
+                    ThemedIconButton(
+                        onClick = if (isActive) onDeactivate else onActivate,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            LinkpointIcons.System.PowerDisconnect,
+                            contentDescription = stringResource(
+                                if (isActive) {
+                                    R.string.world_gestures_deactivate_cd
+                                } else {
+                                    R.string.world_gestures_activate_cd
+                                },
+                                itemName,
+                            ),
+                            tint = if (isActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 

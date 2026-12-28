@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -113,7 +111,7 @@ object StatePrimitivesDefaults {
 
     fun defaultIcon(kind: StateBlockKind): ImageVector = when (kind) {
         StateBlockKind.EMPTY -> LinkpointIcons.Comms.Inbox
-        StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
+        StateBlockKind.LOADING -> LinkpointIcons.Status.Loading
         StateBlockKind.ERROR -> LinkpointIcons.Status.ErrorOutline
         StateBlockKind.OFFLINE -> LinkpointIcons.Status.CloudOffline
         StateBlockKind.STALE -> LinkpointIcons.Nav.History
@@ -641,7 +639,7 @@ fun SkeletonDetail(
                         .clip(look.tileShape)
                         .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Box(
                     modifier = Modifier
                         .weight(1f)

@@ -645,7 +645,7 @@ class SessionTest {
 
     @Test fun connectsChatsAndLogsOut() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
@@ -694,7 +694,7 @@ class SessionTest {
 
     @Test fun reliableMessagesAreResentUntilAcked() = runBlocking {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3000 }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
@@ -716,7 +716,7 @@ class SessionTest {
     @Test fun datagramsFromOtherHostsAreIgnored() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val intruder = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val got = scope.async { withTimeoutOrNull(700) { c.messages.first() } }
@@ -816,7 +816,7 @@ class SessionTest {
 
     @Test fun connectResetsSharedMapsWaitersAndCounters() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val seeded = seedSharedSessionState(session)
@@ -833,7 +833,7 @@ class SessionTest {
 
     @Test fun failedConnectResetsSharedStateIdempotently() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val seeded = seedSharedSessionState(session)
@@ -856,7 +856,7 @@ class SessionTest {
 
     @Test fun logoutResetsSharedMapsWaitersAndCounters() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
