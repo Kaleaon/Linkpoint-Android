@@ -487,7 +487,11 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !expanded,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = expanded,
+        ),
     ) {
         Box(
             modifier = Modifier.padding(contentPadding),
@@ -1396,7 +1400,11 @@ internal fun DesktopTaskbarWindowPill(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !isFocused,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = isFocused,
+        ),
     ) {
         if (useStargateLockBar && !isMinimized) {
             val inactiveLockBarColor = ColorContrast.ensureMinContrast(
@@ -1616,7 +1624,12 @@ internal fun DesktopTaskbarToggleButton(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = !active,
+        bevelRaised = rememberSkeuomorphBevelRaised(
+            look = look,
+            interactionSource = interactionSource,
+            selectedOrActive = active,
+            enabled = enabled,
+        ),
         enabled = enabled,
     ) {
         Row(

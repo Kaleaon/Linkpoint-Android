@@ -142,6 +142,15 @@ internal fun rememberRetroBevelPolarity(
 }
 
 @Composable
+internal fun rememberSkeuomorphBevelRaised(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    selectedOrActive: Boolean = false,
+    enabled: Boolean = true,
+): Boolean = !selectedOrActive &&
+    !(if (look.usesSkeuomorphTactileBevel() && enabled) interactionSource.collectIsPressedAsState().value else false)
+
+@Composable
 internal fun resolveThemedButtonColors(
     variant: ThemedButtonVariant,
     look: ResolvedLook,
