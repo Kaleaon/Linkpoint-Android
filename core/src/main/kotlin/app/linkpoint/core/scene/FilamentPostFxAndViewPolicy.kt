@@ -78,6 +78,7 @@ internal fun resolveSunLightIntensityImpl(
     baseSunIntensity: Float,
     lightningBoost: Float,
     maxIntensity: Float,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
 ): Float {
     val safeBase = if (baseSunIntensity.isFinite() && baseSunIntensity > 0f) baseSunIntensity else 0f
     val scale = if (sky.skyVersion >= 2 && sky.sunBrightness.isFinite()) {
@@ -90,8 +91,11 @@ internal fun resolveSunLightIntensityImpl(
     } else {
         1.0f
     }
-    val safeBoost = if (lightningBoost.isFinite() && lightningBoost > 0f) lightningBoost else 0f
-    val safeMax = if (maxIntensity.isFinite() && maxIntensity > 0f) maxIntensity else 240_000f
+    val rawBoost = if (lightningBoost.isFinite() && lightningBoost > 0f) lightningBoost else 0f
+    val safeBoost = rawBoost * visualComfort.lightningBoostMultiplier
+    val requestedMax = if (maxIntensity.isFinite() && maxIntensity > 0f) maxIntensity else 240_000f
+    val comfortMax = visualComfort.maxSunIntensityLux
+    val safeMax = if (comfortMax.isFinite() && comfortMax > 0f) minOf(requestedMax, comfortMax) else requestedMax
     return (safeBase * scale * (1f + safeBoost)).coerceIn(0f, safeMax)
 }
 
@@ -193,10 +197,12 @@ internal fun resolvePostProcessImpl(
     toneMapper: ToneMapperCurve,
     bloomAnamorphism: Float,
     bloomLensFlare: Boolean,
+    visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
 ): FilamentPostProcessPlan {
     val toneMappingLabel = FilamentRenderPolicy.toneMappingLabel(toneMapper)
     val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
     val bloomActive = glowOn &&
+        !visualComfort.forceDisableBloom &&
         powerPolicy.allowOptionalPostFx &&
         filter.showFilamentBloom &&
         auroraSettings.bloomStrength > 0.01f &&
@@ -212,7 +218,7 @@ internal fun resolvePostProcessImpl(
             bloomHighlightClamp = FilamentRenderPolicy.MAX_BLOOM_HIGHLIGHT_CLAMP,
             bloomAnamorphism = FilamentRenderPolicy.DEFAULT_BLOOM_ANAMORPHISM,
             bloomLensFlare = false,
-            bloomAdditive = true,
+            bloomAdditive = !visualComfort.forceInterpolateBloom,
             toneMappingLabel = toneMappingLabel,
         )
     }
@@ -226,17 +232,22 @@ internal fun resolvePostProcessImpl(
         FilamentRenderPolicy.DEFAULT_BLOOM_ANAMORPHISM
     }
     val base = resolveGlowBloom(enabled = true, settings = GlowSettings(strength = safeStrength))
+    val maxStrength = if (visualComfort.maxBloomStrength.isFinite()) {
+        minOf(FilamentRenderPolicy.MAX_FILAMENT_BLOOM_STRENGTH, visualComfort.maxBloomStrength)
+    } else {
+        FilamentRenderPolicy.MAX_FILAMENT_BLOOM_STRENGTH
+    }
     return FilamentPostProcessPlan(
         postProcessingEnabled = true,
         bloomEnabled = true,
-        bloomStrength = base.strength.coerceAtMost(FilamentRenderPolicy.MAX_FILAMENT_BLOOM_STRENGTH),
+        bloomStrength = base.strength.coerceAtMost(maxStrength),
         bloomResolution = base.resolution.coerceAtMost(384),
         bloomLevels = FilamentRenderPolicy.SAFE_FILAMENT_BLOOM_LEVELS,
         bloomThreshold = true,
         bloomHighlightClamp = FilamentRenderPolicy.MAX_BLOOM_HIGHLIGHT_CLAMP,
         bloomAnamorphism = safeAnamorphism,
-        bloomLensFlare = bloomLensFlare,
-        bloomAdditive = base.blendAdditive,
+        bloomLensFlare = bloomLensFlare && !visualComfort.glareBloomCeilingEnabled,
+        bloomAdditive = if (visualComfort.forceInterpolateBloom) false else base.blendAdditive,
         toneMappingLabel = toneMappingLabel,
     )
 }
