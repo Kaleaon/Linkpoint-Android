@@ -164,4 +164,18 @@ internal object AvatarSilhouetteLifecycle {
         }
         return overlayPoseRevision
     }
+
+    /** Upload per-instance weights only for a morph-bound overlay whose body revision changed. */
+    inline fun syncOverlayMorphWeights(
+        hasMorphBuffer: Boolean,
+        overlayMorphRevision: Long,
+        drawnMorphRevision: Long,
+        crossinline uploadWeights: () -> Unit,
+    ): Long {
+        if (hasMorphBuffer && overlayMorphRevision != drawnMorphRevision) {
+            uploadWeights()
+            return drawnMorphRevision
+        }
+        return overlayMorphRevision
+    }
 }

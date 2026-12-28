@@ -3,7 +3,6 @@ package app.linkpoint.core.tools
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 /** Transport mode for an MCP client pairing payload. */
@@ -633,9 +632,9 @@ object PairingPayloadCodec {
         return out.takeIf { it.isNotEmpty() }
     }
 
-    private fun encodeQueryComponent(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    private fun encodeQueryComponent(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
-    private fun decodeQueryComponent(value: String): String? = runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrNull()
+    private fun decodeQueryComponent(value: String): String? = runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrNull()
 
     private fun containsControlChars(value: String): Boolean = value.any { it.isISOControl() }
 }

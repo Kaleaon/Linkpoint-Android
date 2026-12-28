@@ -78,27 +78,62 @@ class PlanetRendererLifecycleTest {
         )
 
         val createdBody = src.substring(createdStart, changedStart)
-        val createdGuardAt = createdBody.indexOf("if (destroyed || !holder.surface.isValid) return")
+        val createdGuardAt = createdBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val createSwapChainAt = createdBody.indexOf("engine.createSwapChain(")
         assertTrue(
-            "surfaceCreated guards on destroyed and holder.surface.isValid before creating SwapChain",
+            "surfaceCreated guards with SurfaceCallbackPolicy.shouldHandleCallback before creating SwapChain",
             createdGuardAt in 0 until createSwapChainAt,
         )
 
         val changedBody = src.substring(changedStart, destroyedStart)
-        val changedGuardAt = changedBody.indexOf("if (destroyed) return")
+        val changedGuardAt = changedBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val setViewportAt = changedBody.indexOf("view.viewport =")
         assertTrue(
-            "surfaceChanged guards on destroyed before updating viewport",
+            "surfaceChanged guards with SurfaceCallbackPolicy.shouldHandleCallback before updating viewport",
             changedGuardAt in 0 until setViewportAt,
         )
 
         val destroyedBody = src.substring(destroyedStart, doFrameStart)
-        val destroyedGuardAt = destroyedBody.indexOf("if (destroyed) return")
+        val destroyedGuardAt = destroyedBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val removeCallbackAt = destroyedBody.indexOf("Choreographer.getInstance().removeFrameCallback(this)")
         assertTrue(
-            "surfaceDestroyed guards on destroyed before removing Choreographer callback",
+            "surfaceDestroyed guards with SurfaceCallbackPolicy.shouldHandleCallback before removing Choreographer callback",
             destroyedGuardAt in 0 until removeCallbackAt,
+        )
+    }
+
+    @Test
+    fun `planetRenderer surfaceCreated guards createSwapChain and checks destroyed, holder identity, and surface validity inside deferred lambda`() {
+        val src = readAppKotlinFile("world/PlanetRenderer.kt")
+        val surfaceCreatedBlock = Regex(
+            """override\s+fun\s+surfaceCreated\b[\s\S]*?(?=\n\s*override\s+fun\s+surfaceChanged\b)""",
+        ).find(src)?.value
+            ?: throw AssertionError("surfaceCreated block not found in PlanetRenderer.kt")
+
+        val onSurfaceCreatedLambda = Regex(
+            """swapChainCoordinator\.onSurfaceCreated\s*\{[\s\S]*?\n\s*\}""",
+        ).find(surfaceCreatedBlock)?.value
+            ?: throw AssertionError("swapChainCoordinator.onSurfaceCreated lambda not found in PlanetRenderer.surfaceCreated")
+
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must wrap engine.createSwapChain in createSwapChainGuarded inside onSurfaceCreated lambda",
+            Regex("""createSwapChainGuarded\s*\(""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate destroyed inside onSurfaceCreated lambda",
+            Regex("""\bdestroyed\b""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate attachedSurface?.holder !== holder inside onSurfaceCreated lambda",
+            Regex("""attachedSurface\?\.holder\s*!==\s*holder""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must validate holder.surface.isValid inside onSurfaceCreated lambda",
+            Regex("""holder\.surface\??\.isValid""").find(onSurfaceCreatedLambda) != null,
+        )
+        assertTrue(
+            "PlanetRenderer.surfaceCreated must invoke engine.createSwapChain(holder.surface) inside createSwapChainGuarded",
+            Regex("""engine\.createSwapChain\s*\(\s*holder\.surface\s*\)""").find(onSurfaceCreatedLambda) != null,
         )
     }
 
@@ -193,13 +228,15 @@ class PlanetRendererLifecycleTest {
             val entities = mutableListOf(1, 2)
             var teardownAbandoned = false
             var coreHandlesCleared = false
+            var backendDrained = true
             val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
-                flushAndWait = { false },
+                flushAndWait = { backendDrained },
                 destroySwapChain = { events += "destroySwapChain:${it.id}" },
             )
-            val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-pending") }
-            val _ = coordinator.onSurfaceDestroyed()
             val _ = coordinator.onSurfaceCreated { FakeSwapChain("planet-window") }
+            val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("planet-pending") }
+            backendDrained = false
+            val _ = coordinator.onExternalSurfaceDestroyed()
 
             val completed = destroyFilamentRendererBounded(
                 timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -214,6 +251,7 @@ class PlanetRendererLifecycleTest {
                 destroySceneResources = {
                     entities.clear()
                     events += "destroySceneResources"
+                    true
                 },
                 abandonResourcesCpuOnly = {
                     entities.clear()

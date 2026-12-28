@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ComponentCallbacks2
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.HypergridAuditFinding
 import app.linkpoint.core.model.HypergridAuditIssue
@@ -16,7 +24,10 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.sim.IarArchiveFolder
 import app.linkpoint.core.sim.IarArchiveItem
+import app.linkpoint.core.sim.IarImportSummary
 import app.linkpoint.core.sim.IarInspectResult
+import app.linkpoint.core.sim.IarReadLimits
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridServerNotRunningException
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
@@ -30,7 +41,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
+import java.io.ByteArrayInputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class HypergridSuitcaseAndIarUiTest {
@@ -402,5 +417,246 @@ class HypergridSuitcaseAndIarUiTest {
             expectedMessage,
             formatIarImportError(context, RuntimeException("wrapper", LocalGridServerNotRunningException())),
         )
+    }
+
+    @Test
+    fun offlineGridIarPanelPassesTierLimitsAndClearsPreviewAfterSuccessfulImport() {
+        val app = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://app.linkpoint.test/wardrobe.iar")
+        Shadows.shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1, 2, 3)))
+
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    val _ = dispatchResult(requestCode, uri)
+                }
+            }
+        }
+
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = folderId, parentId = rootId, name = "Travel Outfits", path = "inventory/Travel Outfits"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "Space Coat", assetType = 5),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 1,
+        )
+        var capturedLimits: IarReadLimits? = null
+        var importCalls = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridIarPanel(
+                        localStatus = LocalGridStatus.Hosting(
+                            loginUrl = "http://127.0.0.1:19000/login",
+                            shareable = false,
+                            inviteCode = null,
+                        ),
+                        inspector = { _, limits ->
+                            capturedLimits = limits
+                            parsed
+                        },
+                        importer = { _, _ ->
+                            importCalls++
+                            IarImportSummary(
+                                importedFolderCount = 1,
+                                importedItemCount = 1,
+                                importedAssetCount = 1,
+                                targetRootFolderId = rootId,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(LocalGridRuntime.resolveDeviceTierDefaults(app).iarReadLimits, capturedLimits)
+
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("offline_grid_iar_notice").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        assertEquals(1, importCalls)
+        composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("offline_grid_iar_import_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_notice").assertExists()
+    }
+
+    @Test
+    fun offlineGridIarPanelDropsInspectedPreviewOnNormalAggressiveTrimAndLowMemory() {
+        val app = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://app.linkpoint.test/trim-wardrobe.iar")
+
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    Shadows.shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1, 2, 3)))
+                    val _ = dispatchResult(requestCode, uri)
+                }
+            }
+        }
+
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = folderId, parentId = rootId, name = "Travel Outfits", path = "inventory/Travel Outfits"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "Space Coat", assetType = 5),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 1,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridIarPanel(
+                        localStatus = LocalGridStatus.Hosting(
+                            loginUrl = "http://127.0.0.1:19000/login",
+                            shareable = false,
+                            inviteCode = null,
+                        ),
+                        inspector = { _, _ -> parsed },
+                    )
+                }
+            }
+        }
+
+        fun inspectAndAwaitPreview() {
+            val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertExists()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+
+        // MODERATE (level 5) preserves inspected preview.
+        inspectAndAwaitPreview()
+        composeRule.runOnUiThread { app.onTrimMemory(5) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertExists()
+
+        // NORMAL (level 10) drops inspected preview.
+        composeRule.runOnUiThread { app.onTrimMemory(10) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+
+        // AGGRESSIVE (TRIM_MEMORY_BACKGROUND) drops inspected preview.
+        inspectAndAwaitPreview()
+        composeRule.runOnUiThread { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+
+        // onLowMemory drops inspected preview.
+        inspectAndAwaitPreview()
+        composeRule.runOnUiThread { app.onLowMemory() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun offlineGridIarPanelDoesNotRepublishInspectionThatFinishesAfterTrim() {
+        val app = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://app.linkpoint.test/slow-wardrobe.iar")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    Shadows.shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1)))
+                    val _ = dispatchResult(requestCode, uri)
+                }
+            }
+        }
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = null,
+            createdAtEpochSec = null,
+            rootFolderId = UUID.randomUUID(),
+            folders = emptyList(),
+            items = emptyList(),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridIarPanel(
+                        inspector = { _, _ ->
+                            started.countDown()
+                            try {
+                                // Simulate a content provider that returns even after interruption.
+                                try {
+                                    check(release.await(5, TimeUnit.SECONDS))
+                                } catch (_: InterruptedException) {
+                                    check(release.await(5, TimeUnit.SECONDS))
+                                }
+                                parsed
+                            } finally {
+                                finished.countDown()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        try {
+            val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { started.count == 0L }
+            composeRule.runOnUiThread { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) }
+            release.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { finished.count == 0L }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+        } finally {
+            release.countDown()
+        }
     }
 }

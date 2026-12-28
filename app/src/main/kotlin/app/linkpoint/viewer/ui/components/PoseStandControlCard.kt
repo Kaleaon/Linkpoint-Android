@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,7 +40,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
@@ -67,7 +66,6 @@ private fun PoseStandStance.labelRes(): Int = when (this) {
  *   (no packets sent), and an optional non-blocking hint if a worn scripted HUD AO is
  *   actively animating the avatar.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PoseStandControlCard(
     host: ViewerHost,
@@ -108,7 +106,7 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (poseStand.active) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
                         borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
                         modifier = Modifier
@@ -124,7 +122,7 @@ fun PoseStandControlCard(
                             .testTag("${tagPrefix}_pose_stand_toggle"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -133,7 +131,8 @@ fun PoseStandControlCard(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(cs.primary),
+                                        .background(cs.primary)
+                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
                                 )
                             }
                             Text(
@@ -207,7 +206,7 @@ fun PoseStandControlCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
+                        containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                         modifier = Modifier
@@ -252,11 +251,20 @@ fun PoseStandControlCard(
             }
 
             if (poseStand.active && aoRuntime.hudAoConflictDetected) {
+                val fallbackExternalName = when (aoRuntime.externalAoConflictKind) {
+                    app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
+                        stringResource(R.string.world_ao_body_attachment_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
+                        stringResource(R.string.world_ao_server_override_fallback)
+
+                    app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
+                        stringResource(R.string.world_pose_stand_hud_ao_default_name)
+                }
                 Text(
                     text = stringResource(
                         R.string.world_pose_stand_hud_ao_hint,
-                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_pose_stand_hud_ao_default_name),
+                        aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.tertiary,

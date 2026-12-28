@@ -62,15 +62,18 @@ class DisplayNameCache(
 
     /** Return the cached [AvatarName] if present and not expired, else null. */
     fun get(agentId: UUID): AvatarName? {
+        // The null UUID names no resident: never serve a name for it,
+        // even if a corrupt seed stored one before this guard existed.
+        if (agentId == Messages.NULL_UUID) return null
         val entry = entries[agentId] ?: return null
         return if (entry.isExpired(clock())) null else entry
     }
 
     /** Return the cached [AvatarName] even if expired (for stale-while-revalidate UI display). */
-    fun getEvenIfExpired(agentId: UUID): AvatarName? = entries[agentId]
+    fun getEvenIfExpired(agentId: UUID): AvatarName? = if (agentId == Messages.NULL_UUID) null else entries[agentId]
 
     /** Snapshot of all cached [AvatarName] entries (including non-expired and seeded legacy entries). */
-    fun snapshot(): Map<UUID, AvatarName> = entries.toMap()
+    fun snapshot(): Map<UUID, AvatarName> = entries.filterKeys { it != Messages.NULL_UUID }
 
     /** Remove a single resident entry from the cache (e.g. on invalidation). */
     fun invalidate(agentId: UUID) {
@@ -167,6 +170,16 @@ class DisplayNameCache(
      */
     fun seedFromLegacyName(agentId: UUID, firstName: String, lastName: String): AvatarName {
         val now = clock()
+        if (agentId == Messages.NULL_UUID) {
+            // Build the return value for the caller, but never store or
+            // propagate a name for the null UUID (see get()).
+            return AvatarName.fromLegacy(
+                agentId = agentId,
+                firstName = firstName,
+                lastName = lastName,
+                expiresAtMs = now + defaultTtlMs,
+            )
+        }
         val existing = entries[agentId]
         if (existing != null && !existing.isExpired(now) && existing.username.isNotBlank() && !existing.isDisplayNameDefault) {
             return existing
@@ -193,6 +206,7 @@ class DisplayNameCache(
         val now = clock()
         val updated = LinkedHashMap<UUID, AvatarName>(entries.size)
         for ((agentId, firstName, lastName) in entries) {
+            if (agentId == Messages.NULL_UUID) continue
             val existing = this.entries[agentId]
             if (existing != null && !existing.isExpired(now) && existing.username.isNotBlank() && !existing.isDisplayNameDefault) {
                 continue
@@ -396,6 +410,7 @@ class DisplayNameCache(
      * Store a confirmed [AvatarName] directly (e.g. from `SetDisplayNameReply`).
      */
     fun putConfirmed(avatarName: AvatarName) {
+        if (avatarName.agentId == Messages.NULL_UUID) return
         val now = clock()
         val effective = if (avatarName.expiresAtMs > 0L) {
             avatarName

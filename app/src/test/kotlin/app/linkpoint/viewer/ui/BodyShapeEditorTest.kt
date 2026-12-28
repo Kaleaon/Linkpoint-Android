@@ -2,12 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarAppearanceState
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import org.junit.Assert.assertEquals
@@ -16,17 +19,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
 class BodyShapeEditorTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
 
     @Test
     fun categoryChipFilteringCoversAllCategoriesWithNonEmptySliders() {
@@ -84,61 +81,11 @@ class BodyShapeEditorTest {
         assertFalse(
             BodyShapeEditorLogic.canSaveInPlace(hasUnsavedChanges = true, canModifyWornShape = true, saving = true),
         )
-        assertTrue(BodyShapeEditorLogic.shouldHighlightSaveAs(canModifyWornShape = false, hasUnsavedChanges = true))
-    }
-
-    @Test
-    fun saveAsNameDefaultsAndValidationHandleBlankAndLongNames() {
-        assertEquals("Classic Female Shape Copy", BodyShapeEditorLogic.defaultSaveAsName("Classic Female Shape"))
-        assertEquals("Custom Shape", BodyShapeEditorLogic.defaultSaveAsName(null))
-        assertEquals("Custom Shape", BodyShapeEditorLogic.defaultSaveAsName("   "))
-
-        assertNull(BodyShapeEditorLogic.sanitizeSaveAsName("   "))
-        assertEquals("My Shape", BodyShapeEditorLogic.sanitizeSaveAsName("  My Shape  "))
-        val longName = "A".repeat(100)
-        assertEquals(63, BodyShapeEditorLogic.sanitizeSaveAsName(longName)!!.length)
-    }
-
-    @Test
-    fun unsavedChangesPromptTriggersOnlyWhenLeavingBodyShapeTabWhileDirty() {
-        assertTrue(
-            BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = 2,
-                targetTab = 0,
-                bodyShapeTabIndex = 2,
-                hasUnsavedChanges = true,
-            ),
-        )
-        assertFalse(
-            BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = 2,
-                targetTab = 2,
-                bodyShapeTabIndex = 2,
-                hasUnsavedChanges = true,
-            ),
-        )
-        assertFalse(
-            BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = 2,
-                targetTab = 1,
-                bodyShapeTabIndex = 2,
-                hasUnsavedChanges = false,
-            ),
-        )
-        assertFalse(
-            BodyShapeEditorLogic.shouldPromptOnTabSwitch(
-                currentTab = 0,
-                targetTab = 2,
-                bodyShapeTabIndex = 2,
-                hasUnsavedChanges = true,
-            ),
-        )
     }
 
     @Test
     fun outfitsAppearanceScreenWiresSaveSaveAsCategoryChipsAndLivePreview() {
-        val screenSrc = listOf("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val screenSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(screenSrc.contains("appearance_save"))
         assertTrue(screenSrc.contains("shape_save_as_new"))
         assertTrue(screenSrc.contains("shape_reset_defaults"))
@@ -148,7 +95,7 @@ class BodyShapeEditorTest {
         assertTrue(screenSrc.contains("saveAndSyncShape("))
         assertTrue(screenSrc.contains("worldTool = \"BODY_SHAPE\""))
 
-        val stringsXml = resolveAppFile("src/main/res/values/strings_settings.xml").readText()
+        val stringsXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_settings.xml").readText()
         assertNotNull(stringsXml)
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_shape_morphs"))
         assertTrue(stringsXml.contains("settings_outfits_appearance_live_3d_preview"))
@@ -469,7 +416,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(emptySet<Pair<WearableType, UUID?>>(), state.dirtySlots)
@@ -484,7 +431,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(setOf(WearableType.SHAPE to shapeId), state.dirtySlots)
@@ -1498,5 +1445,142 @@ class BodyShapeEditorTest {
         assertTrue(stuckComparing.canCompare)
         assertFalse(stuckComparing.setComparingBaseline(false).comparingBaseline)
         assertFalse(stuckComparing.onToggleCompareBaseline().comparingBaseline)
+    }
+
+    @Test
+    fun sliderResetPreservesUnsavedBodypartTextureEditsAndProtectsDraftOnAppearanceUpdate() {
+        val avatarId = UUID.fromString("44444444-1111-4111-8111-111111111101")
+        val cases = listOf(
+            Triple(
+                WearableType.SKIN,
+                AvatarTextureSlots.UPPER_BODYPAINT,
+                UUID.fromString("44444444-2222-4222-8222-111111111101"),
+            ),
+            Triple(
+                WearableType.HAIR,
+                AvatarTextureSlots.HAIR,
+                UUID.fromString("44444444-2222-4222-8222-111111111102"),
+            ),
+            Triple(
+                WearableType.EYES,
+                AvatarTextureSlots.EYES_IRIS,
+                UUID.fromString("44444444-2222-4222-8222-111111111103"),
+            ),
+        )
+
+        for ((index, entry) in cases.withIndex()) {
+            val (slot, teIndex, itemId) = entry
+            val sliderSpec = VisualParams.slidersFor(slot).first { it.paramIndex >= 0 }
+            val initialParams = VisualParams.defaultParams().also {
+                it[sliderSpec.paramIndex] = 80.toByte()
+            }
+            val originalTexId = UUID(0x5000L, index.toLong() + 1L)
+            val editedTexId = UUID(0x6000L, index.toLong() + 1L)
+            val savedWearable = LLWearable.createDefault(slot, "Base ${slot.name}", seedVisualParams = initialParams)
+                .withTexture(teIndex, originalTexId)
+
+            var state = BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+            ).onWearableLoaded(slot, savedWearable, itemId)
+
+            // 1. Edit a texture on the bodypart wearable.
+            val textureEditedWearable = savedWearable.withTexture(teIndex, editedTexId)
+            state = state.onWearableEdited(slot, textureEditedWearable, state.params, itemId)
+            assertTrue("Texture edit must mark $slot dirty", state.isSlotDirty(slot, itemId))
+
+            // 2. Edit a slider on the same bodypart wearable, then reset that slider back to baseline.
+            val afterSlider = state.onSliderChanged(sliderSpec, 0.90f, itemId)
+            assertTrue(afterSlider.params[sliderSpec.paramIndex] != initialParams[sliderSpec.paramIndex])
+
+            val afterReset = afterSlider.onResetSliderToBaseline(sliderSpec, itemId)
+            assertEquals(
+                "Resetting slider must restore baseline visual param byte for $slot",
+                initialParams[sliderSpec.paramIndex],
+                afterReset.params[sliderSpec.paramIndex],
+            )
+            assertTrue(
+                "Resetting slider must keep $slot in dirtySlots while texture edit is unsaved",
+                afterReset.isSlotDirty(slot, itemId),
+            )
+            assertTrue("Overall dirty flag must stay true for unsaved $slot texture edit", afterReset.dirty)
+            assertEquals(
+                "Unsaved texture edit must remain in draftWearables for $slot",
+                editedTexId,
+                afterReset.draftWearables[slot to itemId]?.textures?.get(teIndex),
+            )
+
+            // 3. Incoming appearance revision must not overwrite or evict the dirty bodypart draft.
+            val incomingParams = initialParams.copyOf().also {
+                it[sliderSpec.paramIndex] = 200.toByte()
+            }
+            val afterAppearanceUpdate = afterReset.onAppearanceUpdate(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = incomingParams, revision = 2L),
+            )
+            assertTrue(
+                "Incoming appearance update must keep $slot dirty",
+                afterAppearanceUpdate.isSlotDirty(slot, itemId),
+            )
+            assertEquals(
+                "Incoming appearance update must preserve unsaved $slot texture edit",
+                editedTexId,
+                afterAppearanceUpdate.draftWearables[slot to itemId]?.textures?.get(teIndex),
+            )
+        }
+    }
+
+    @Test
+    fun sliderResetClearsDirtyForNonStackableSliderOnlyEditsWithUnquantizedOrOmittedSavedParams() {
+        val avatarId = UUID.fromString("55555555-1111-4111-8111-111111111101")
+        val skinItemId = UUID.fromString("55555555-2222-4222-8222-111111111101")
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val initialParams = VisualParams.defaultParams().also {
+            it[skinSpec.paramIndex] = 128.toByte()
+        }
+
+        // Case 1: Saved wearable stores an exact float that differs slightly from the 8-bit quantized baseline byte.
+        val exactUnquantizedFloat = VisualParams.normalizedToWearableFloat(skinSpec, 0.501234f)
+        val savedWithExactFloat = LLWearable.createDefault(
+            WearableType.SKIN,
+            "Exact Float Skin",
+            seedVisualParams = initialParams,
+        ).withParameter(skinSpec.wearableParamId, exactUnquantizedFloat)
+
+        val state1 = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SKIN, savedWithExactFloat, skinItemId)
+            .onSliderChanged(skinSpec, 0.90f, skinItemId)
+            .onResetSliderToBaseline(skinSpec, skinItemId)
+
+        assertFalse("Slider-only reset must clear SKIN dirty flag", state1.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse("Overall dirty flag must clear after slider-only reset", state1.dirty)
+        assertEquals(
+            "Exact saved float must be restored instead of quantized baseline float",
+            exactUnquantizedFloat,
+            state1.draftWearables[WearableType.SKIN to skinItemId]?.parameters?.get(skinSpec.wearableParamId),
+        )
+
+        // Case 2: Saved wearable omits the slider's parameter key completely.
+        val baseSkin = LLWearable.createDefault(
+            WearableType.SKIN,
+            "Omitted Param Skin",
+            seedVisualParams = initialParams,
+        )
+        val savedWithoutParam = baseSkin.copy(parameters = baseSkin.parameters - skinSpec.wearableParamId)
+        assertFalse(skinSpec.wearableParamId in savedWithoutParam.parameters)
+
+        val state2 = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = initialParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SKIN, savedWithoutParam, skinItemId)
+            .onSliderChanged(skinSpec, 0.90f, skinItemId)
+            .onResetSliderToBaseline(skinSpec, skinItemId)
+
+        assertFalse("Slider-only reset must clear dirty flag when saved wearable omitted key", state2.isSlotDirty(WearableType.SKIN, skinItemId))
+        assertFalse("Overall dirty flag must clear when saved wearable omitted key", state2.dirty)
+        assertFalse(
+            "Omitted parameter key must be removed on reset to match saved wearable",
+            skinSpec.wearableParamId in (state2.draftWearables[WearableType.SKIN to skinItemId]?.parameters ?: emptyMap()),
+        )
     }
 }

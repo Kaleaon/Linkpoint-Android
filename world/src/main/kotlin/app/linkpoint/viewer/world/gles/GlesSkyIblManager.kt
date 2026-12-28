@@ -328,9 +328,14 @@ internal object GlesCubemapPacker {
 internal fun shouldAllowGlesDynamicSkyIblRebuild(
     dynamicSkyIbl: Boolean,
     batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
     budgetAllowsDynamicIblRebuilds: Boolean,
     isGpuOverloaded: Boolean,
-): Boolean = dynamicSkyIbl && !batterySaverEnabled && budgetAllowsDynamicIblRebuilds && !isGpuOverloaded
+): Boolean = dynamicSkyIbl &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    budgetAllowsDynamicIblRebuilds &&
+    !isGpuOverloaded
 
 /**
  * Thin GL operations adapter for [GlesSkyIblManager], defaulting to [GLES20]/[GLES30] on device
@@ -574,6 +579,7 @@ internal class GlesSkyIblWorker(
         val exec = acquireExecutorForTask() ?: return false
         val gen = generation.incrementAndGet()
         val sizeForBuild = targetCubemapSize
+        val lookupGeneration = DynamicCubemap.captureLookupGeneration()
         requestedFingerprint = fingerprint
         pending.set(null)
         try {
@@ -594,7 +600,7 @@ internal class GlesSkyIblWorker(
                                 DynamicCubemap.Scratch(size = sizeForBuild, level0Only = false)
                             }
                             workerScratch = scratch
-                            DynamicCubemap.generate(sky, state, scratch)
+                            DynamicCubemap.generate(sky, state, scratch, lookupGeneration)
                         }
                         if (shutdownCalled || generation.get() != gen) return@execute
                         GlesCubemapPacker.packR11G11B10F(cubemap)
@@ -993,8 +999,8 @@ class GlesSkyIblManager internal constructor(
      * - When [dynamicEnabled] is `false`, tears down dynamic cubemap resources, clears scratch
      *   buffers, invalidates worker state, and shuts down the idle lazy worker thread.
      * - When [dynamicEnabled] is `true` and [allowRebuild] is `false` (e.g. battery saver,
-     *   `CONSERVE` budget, or GPU overload), pauses new background rebuilds while keeping the
-     *   last uploaded cubemap bound.
+     *   thermal throttling, `CONSERVE` budget, or GPU overload), pauses new background rebuilds
+     *   while keeping the last uploaded cubemap bound.
      * - When both are `true`, triggers one-time async bootstrap (BRDF LUT + neutral cubemap) if
      *   not yet uploaded and dispatches dynamic cubemap prefiltering when the sky fingerprint moves.
      */
@@ -1102,6 +1108,7 @@ class GlesSkyIblManager internal constructor(
      */
     fun trimMemory(aggressive: Boolean) {
         rgba8ScratchBuf = null
+        DynamicCubemap.trimMemory(aggressive)
         if (aggressive) {
             deleteDynamicCubemapTexture()
             worker.invalidate()
@@ -1113,9 +1120,10 @@ class GlesSkyIblManager internal constructor(
 
     /**
      * Applies a runtime [DeviceTier] transition on the GL thread: releases CPU scratch buffers,
-     * cancels pending worker builds, updates the target cubemap resolution from
-     * [RenderTierPolicy.forTier], deletes the dynamic cubemap texture on tier downgrade, and
-     * clears the installed fingerprint so subsequent syncs rebuild at the new resolution.
+     * cancels pending worker builds, drops oversized [DynamicCubemap] static lookup tables,
+     * updates the target cubemap resolution from [RenderTierPolicy.forTier], deletes the dynamic
+     * cubemap texture on tier downgrade, and clears the installed fingerprint so subsequent syncs
+     * rebuild at the new resolution.
      */
     fun updateDeviceTier(tier: DeviceTier) {
         val nextSize = RenderTierPolicy.forTier(tier).skyCubemapSize
@@ -1125,6 +1133,7 @@ class GlesSkyIblManager internal constructor(
         targetCubemapSize = nextSize
         worker.cancelPendingAndReleaseScratch()
         worker.setCubemapSize(nextSize)
+        DynamicCubemap.trimForMaxCubemapSize(nextSize)
         if (isDowngrade) {
             deleteDynamicCubemapTexture()
             worker.invalidate()
@@ -1260,7 +1269,13 @@ class GlesSkyIblManager internal constructor(
             }
             val paramsLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_PARAMS)
             if (paramsLoc >= 0) {
-                GLES20.glUniform4f(paramsLoc, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
+                GLES20.glUniform4f(
+                    paramsLoc,
+                    uniforms.maxMipLevel,
+                    uniforms.iblIntensity,
+                    if (uniforms.isSphere) 1f else 0f,
+                    0f,
+                )
             }
         } else if (weightLoc >= 0) {
             GLES20.glUniform1f(weightLoc, 0f)
@@ -1819,6 +1834,15 @@ internal object GlesSkyIblShaderSnippets {
         indent,
     )
 
+    fun iblDiffuseAmbientSnippet(indent: String): String = indentBlock(
+        """
+            vec3 legacyAmb = (uIblParams.x > 0.5)
+                ? (evalShIrradiance(n) * (uIblParams.z * uIblAmbiance))
+                : (uAmbientColor * mix(0.74, 1.14, hemi));
+            """,
+        indent,
+    )
+
     fun localProbeUniformsDeclsSnippet(indent: String): String = indentBlock(
         """
             uniform samplerCube uLocalProbeMap;
@@ -1843,29 +1867,47 @@ internal object GlesSkyIblShaderSnippets {
                     dot(probeRelPos, uLocalProbeAxisZ)
                 );
                 vec3 probeHalfExt = max(uLocalProbeHalfExtents, vec3(0.01));
-                vec3 probeNormPos = abs(probeLocalPos) / probeHalfExt;
-                float probeMaxNorm = max(probeNormPos.x, max(probeNormPos.y, probeNormPos.z));
-                float probeBoxFade = 1.0 - smoothstep(0.85, 1.0, probeMaxNorm);
-                float probeBlend = clamp(uLocalProbeWeight * probeBoxFade, 0.0, 1.0);
+                bool probeIsSphere = uLocalProbeParams.z > 0.5;
+                vec3 probeSignedNormPos = probeLocalPos / probeHalfExt;
+                float probeDistNorm = probeIsSphere
+                    ? length(probeSignedNormPos)
+                    : max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)));
+                float probeFade = 1.0 - smoothstep(0.85, 1.0, probeDistNorm);
+                float probeBlend = clamp(uLocalProbeWeight * probeFade, 0.0, 1.0);
                 if (probeBlend > 0.001) {
                     vec3 probeLocalR = vec3(
                         dot(reflDir, uLocalProbeAxisX),
                         dot(reflDir, uLocalProbeAxisY),
                         dot(reflDir, uLocalProbeAxisZ)
                     );
-                    vec3 probeSafeR = vec3(
-                        abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
-                        abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
-                        abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
-                    );
-                    vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
-                    vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
-                    vec3 probeTLargest = max(probeTMax, probeTMin);
-                    float probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
-                    highp vec3 probeHitWorld = vWorldPos + reflDir * probeTHit;
-                    vec3 probeBoxDir = normalize(probeHitWorld - uLocalProbeCenter);
+                    float probeTHit = 0.0;
+                    if (probeIsSphere) {
+                        vec3 probeRNorm = probeLocalR / probeHalfExt;
+                        float probeA = dot(probeRNorm, probeRNorm);
+                        float probeB = dot(probeSignedNormPos, probeRNorm);
+                        float probeC = dot(probeSignedNormPos, probeSignedNormPos) - 1.0;
+                        float probeDisc = probeB * probeB - probeA * probeC;
+                        if (probeA > 1e-6 && probeDisc >= 0.0) {
+                            probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);
+                        }
+                    } else {
+                        vec3 probeSafeR = vec3(
+                            abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
+                            abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
+                            abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
+                        );
+                        vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
+                        vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
+                        vec3 probeTLargest = max(probeTMax, probeTMin);
+                        probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
+                    }
+                    highp vec3 probeHitOffset = probeRelPos + reflDir * probeTHit;
+                    highp float probeHitLenSq = dot(probeHitOffset, probeHitOffset);
+                    vec3 probeSampleDir = (probeHitLenSq > 1e-8)
+                        ? (probeHitOffset * inversesqrt(probeHitLenSq))
+                        : reflDir;
                     float probeLod = roughness * max(uLocalProbeParams.x, 0.0);
-                    vec3 probeRadiance = textureLod(uLocalProbeMap, probeBoxDir, probeLod).rgb;
+                    vec3 probeRadiance = textureLod(uLocalProbeMap, probeSampleDir, probeLod).rgb;
                     float probeIntensity = max(uLocalProbeParams.y, 0.0);
                     vec3 localSpec = probeRadiance * (F0 * brdf.x + brdf.y) * probeIntensity * ao;
                     envSpec = mix(envSpec, localSpec, probeBlend);
@@ -1890,12 +1932,13 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
-                    vec3 mirrorSpec = mirrorRefl * Fenv * mirrorStrength * ao;
+                    vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
                     envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
                 }
             }
@@ -1909,7 +1952,8 @@ internal object GlesSkyIblShaderSnippets {
                 highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
                 if (mirrorClip.w > 0.0) {
                     vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
-                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    vec2 mirrorNormalOffset = clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5) + mirrorNormalOffset, vec2(0.0), vec2(1.0));
                     vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, 0.0).rgb;
                     float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
                     float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);

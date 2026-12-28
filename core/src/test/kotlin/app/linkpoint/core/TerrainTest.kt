@@ -13,6 +13,9 @@ import app.linkpoint.core.terrain.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -255,6 +258,32 @@ class TerrainTest {
         }
     }
 
+    @Test fun trimMemoryAndClearNoiseCacheDropTableAndRecomputeIdenticalComposition() {
+        val size = 32
+        val heights = FloatArray(size * size) { idx -> 12f + (idx % size) * 0.5f + (idx / size) * 0.25f }
+        val params = TerrainComposition.Params(
+            startHeights = floatArrayOf(10f, 12f, 11f, 13f),
+            heightRanges = floatArrayOf(30f, 35f, 32f, 36f),
+            originX = 512.0,
+            originY = 768.0,
+        )
+
+        TerrainComposition.clearNoiseCache()
+        assertFalse(TerrainComposition.hasCachedNoiseTable)
+
+        val baseline = TerrainComposition.compose(heights, size, params)
+        assertTrue(TerrainComposition.hasCachedNoiseTable)
+
+        TerrainComposition.trimMemory()
+        assertFalse("trimMemory must release cached noise table", TerrainComposition.hasCachedNoiseTable)
+
+        val recomputed = TerrainComposition.compose(heights, size, params)
+        assertTrue("compose must repopulate cached noise table", TerrainComposition.hasCachedNoiseTable)
+        for (i in baseline.indices) {
+            assertEquals("recomputed composition mismatch at $i", baseline[i].toRawBits(), recomputed[i].toRawBits())
+        }
+    }
+
     @Test fun terrainRebuildThrottleBypassesOnceOnCompletionEnforcesCooldownAndResetsOnClear() {
         val h = Heightmap()
         val throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L)
@@ -476,8 +505,11 @@ class TerrainTest {
         val detail0 = UUID.fromString("40000000-0000-0000-0000-000000000001")
         val details = listOf(detail0, bomUpper, invisible, Messages.NULL_UUID)
         val w = buildRegionHandshakePrefix(
-            "BomTerrainSim", owner, details,
-            floatArrayOf(5f, 6f, 7f, 8f), floatArrayOf(30f, 31f, 32f, 33f),
+            "BomTerrainSim",
+            owner,
+            details,
+            floatArrayOf(5f, 6f, 7f, 8f),
+            floatArrayOf(30f, 31f, 32f, 33f),
         )
             .uuid(UUID.fromString("00000000-0000-0000-0000-000000000040"))
             .s32(7).s32(1).str1("Colo").str1("SKU").str1("PBR")
@@ -621,6 +653,35 @@ class TerrainTest {
                 }
             }
             assertEquals(rect.sampleCount, packedIdx)
+        }
+    }
+
+    @Test
+    fun inFlightOldRegionNoiseCannotOverwriteCurrentCacheAfterTrim() {
+        TerrainComposition.clearNoiseCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val old =
+                executor.submit<DoubleArray> {
+                    TerrainComposition.noiseOffsetsFor(32, 0.0, 0.0) { size, x, y ->
+                        started.countDown()
+                        check(release.await(5, TimeUnit.SECONDS))
+                        TerrainComposition.computeNoiseOffsets(size, x, y)
+                    }
+                }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            TerrainComposition.clearNoiseCache()
+            assertFalse(TerrainComposition.hasCachedNoiseTable)
+            val newRegion = TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0)
+            release.countDown()
+            assertArrayEquals(TerrainComposition.computeNoiseOffsets(32, 0.0, 0.0), old.get(5, TimeUnit.SECONDS), 0.0)
+            assertSame(newRegion, TerrainComposition.noiseOffsetsFor(32, 256.0, 256.0))
+        } finally {
+            release.countDown()
+            val _ = executor.shutdownNow()
+            TerrainComposition.clearNoiseCache()
         }
     }
 }

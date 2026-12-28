@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -31,7 +32,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -50,29 +50,15 @@ class RenderMemoryBudgetTest {
     private val gib = 1024L * 1024L * 1024L
     private val mib = 1024L * 1024L
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"), File("../app/$relPath"), File("world/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate source file $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
 
@@ -142,6 +128,118 @@ class RenderMemoryBudgetTest {
         assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile6Gb))
         assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(512, profile8Gb))
         assertEquals(1024, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile8Gb))
+    }
+
+    @Test
+    fun `deviceTier CONSTRAINED caps 6GB 8GB and unknown RAM requests at 256 MiB while preserving tighter RAM and STANDARD or HIGH_END limits`() {
+        val largeHeapBytes = 512L * mib
+        val hugeHeapBytes = 1024L * mib
+        val profile2GbLowRam = DeviceMemoryProfile(2L * gib, isLowRamDevice = true, maxJavaHeapBytes = largeHeapBytes)
+        val profile2Gb = DeviceMemoryProfile(2L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profile3Gb = DeviceMemoryProfile(3L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profile4Gb = DeviceMemoryProfile(4L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profile6Gb = DeviceMemoryProfile(6L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profile8Gb = DeviceMemoryProfile(8L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profileUnknownRam = DeviceMemoryProfile(0L, isLowRamDevice = false, maxJavaHeapBytes = hugeHeapBytes)
+        val profileUnknownLowRam = DeviceMemoryProfile(0L, isLowRamDevice = true, maxJavaHeapBytes = hugeHeapBytes)
+
+        for (requestedMb in listOf(512, 768, 1024)) {
+            for (profile in listOf(profile6Gb, profile8Gb, profileUnknownRam)) {
+                assertEquals(
+                    RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB,
+                    RenderMemoryBudget.effectiveVramBudgetMb(requestedMb, profile, DeviceTier.CONSTRAINED),
+                )
+                assertEquals(
+                    RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB,
+                    effectiveVramBudgetMb(
+                        requestedMb = requestedMb,
+                        maxHeapBytes = profile.maxJavaHeapBytes,
+                        totalMemBytes = profile.totalPhysicalRamBytes,
+                        isLowRamDevice = profile.isLowRamDevice,
+                        deviceTier = DeviceTier.CONSTRAINED,
+                    ),
+                )
+                assertEquals(
+                    RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB,
+                    effectiveVramBudgetMb(requestedMb, profile, DeviceTier.CONSTRAINED),
+                )
+            }
+        }
+
+        // Tighter 2-4 GiB, low-RAM, and minimum-request limits remain intact for CONSTRAINED.
+        assertEquals(96, RenderMemoryBudget.effectiveVramBudgetMb(512, profile2GbLowRam, DeviceTier.CONSTRAINED))
+        assertEquals(128, RenderMemoryBudget.effectiveVramBudgetMb(512, profile2Gb, DeviceTier.CONSTRAINED))
+        assertEquals(192, RenderMemoryBudget.effectiveVramBudgetMb(512, profile3Gb, DeviceTier.CONSTRAINED))
+        assertEquals(256, RenderMemoryBudget.effectiveVramBudgetMb(512, profile4Gb, DeviceTier.CONSTRAINED))
+        assertEquals(128, RenderMemoryBudget.effectiveVramBudgetMb(512, profileUnknownLowRam, DeviceTier.CONSTRAINED))
+        assertEquals(64, RenderMemoryBudget.effectiveVramBudgetMb(64, profile8Gb, DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END retain their full physical RAM and heap ceilings.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile6Gb, tier))
+            assertEquals(1024, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile8Gb, tier))
+            assertEquals(409, RenderMemoryBudget.effectiveVramBudgetMb(1024, profileUnknownRam, tier))
+            assertEquals(
+                512,
+                effectiveVramBudgetMb(1024, largeHeapBytes, 6L * gib, isLowRamDevice = false, deviceTier = tier),
+            )
+            assertEquals(1024, effectiveVramBudgetMb(1024, profile8Gb, tier))
+        }
+    }
+
+    @Test
+    fun `MemoryBudgetProfile caps CONSTRAINED gpuTextureBudgetBytes at 192 MiB on 6GB and 8GB while preserving STANDARD and HIGH_END`() {
+        val largeHeapBytes = 512L * mib
+        val maxConstrainedGpuTextureBytes = 192L * mib
+
+        for (ramBytes in listOf(6L * gib, 8L * gib)) {
+            for (requestedMb in listOf(512, 768, 1024)) {
+                val constrained = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = largeHeapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = requestedMb,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertTrue(
+                    "CONSTRAINED ${ramBytes / gib} GiB requesting $requestedMb MiB must cap gpuTextureBudgetBytes <= 192 MiB",
+                    constrained.gpuTextureBudgetBytes <= maxConstrainedGpuTextureBytes,
+                )
+                assertEquals(maxConstrainedGpuTextureBytes, constrained.gpuTextureBudgetBytes)
+            }
+
+            val constrainedMin = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = largeHeapBytes,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 64,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(
+                "CONSTRAINED ${ramBytes / gib} GiB at 64 MiB VRAM must keep gpuTextureBudgetBytes >= 32 MiB",
+                constrainedMin.gpuTextureBudgetBytes >= 32L * mib,
+            )
+        }
+
+        val standard6Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 6L * gib,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val standard8Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 8L * gib,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val highEnd8Gb = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = largeHeapBytes,
+            totalDeviceRamBytes = 8L * gib,
+            vramBudgetMb = 1024,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(512L * mib, standard6Gb.gpuTextureBudgetBytes)
+        assertEquals(1024L * mib, standard8Gb.gpuTextureBudgetBytes)
+        assertEquals(1024L * mib, highEnd8Gb.gpuTextureBudgetBytes)
     }
 
     @Test
@@ -252,6 +350,8 @@ class RenderMemoryBudgetTest {
             assertTrue(budget.meshRawCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
             assertTrue(budget.meshDecodedCacheEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
             assertTrue(budget.meshDecodedCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            assertTrue(budget.meshPhysicsCacheEntries >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
+            assertTrue(budget.meshPhysicsCacheBytes >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
             assertTrue(budget.materialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             assertTrue(budget.sculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
         }
@@ -282,7 +382,15 @@ class RenderMemoryBudgetTest {
 
                 assertEquals(expectedEffVramMb, effectiveMb)
                 assertTrue(
-                    "Cumulative 15 JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
+                    "meshPhysicsCacheBytes must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheBytes in (512L * 1024L) until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+                )
+                assertTrue(
+                    "meshPhysicsCacheEntries must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheEntries in 8 until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
+                )
+                assertTrue(
+                    "Cumulative JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
                         "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
                     profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
                 )
@@ -572,13 +680,13 @@ class RenderMemoryBudgetTest {
 
     @Test
     fun `WorldRenderer GlesWorldRenderer Materials and ViewerHost wire unified RenderMemoryBudget hooks`() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val gpuTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
-        val glesTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val gpuTextures = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesTextures = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue("RenderBackendProbe detects physical RAM", probe.contains("fun detectDeviceMemoryProfile(context: Context)"))
         assertTrue("RenderBackendProbe reads MemoryInfo.totalMem", probe.contains("memInfo.totalMem"))
@@ -589,7 +697,7 @@ class RenderMemoryBudgetTest {
         assertTrue("WorldRenderer applies GPU texture budget on render thread", worldRenderer.contains("gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
         assertTrue("WorldRenderer resizes Filament materials on render thread", worldRenderer.contains("materials.resizeCaches("))
 
-        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("private val pendingBudget = PendingBudgetSignal()"))
+        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("internal val pendingBudget = PendingBudgetSignal()"))
         assertTrue("GlesWorldRenderer drains pending budget on GL thread", glesRenderer.contains("drainPendingBudget()"))
         assertTrue("GlesWorldRenderer applies GL texture budget on GL thread", glesRenderer.contains("textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
 

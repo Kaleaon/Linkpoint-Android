@@ -81,7 +81,7 @@ class VoiceCallAcceptActivity : Activity() {
         dismissIncomingNotification = { callId ->
             val pending = host.session.voice.incomingCall.value
             if (pending == null || pending.callId == callId) {
-                host.dismissIncomingVoiceCallNotificationAsync()
+                host.dismissIncomingVoiceCallNotificationAsync(expectedCallId = callId)
             }
         },
         openVoiceCallUi = { host.openVoiceCallUi() },

@@ -32,9 +32,6 @@ import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -403,7 +400,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun transientDisconnectAndSameAccountReconnectRestoresGroupsHistoryUnreadAndAwayBusyAnimations() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/seed"
         val chatCapUrl = "http://127.0.0.1/caps/chat-session"
@@ -518,7 +515,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun logoutKickAndAccountOrGridSwitchDiscardReconnectSnapshotWithoutLeaking() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val simA = ReconnectTestSim(agent = UUID.fromString("11111111-2222-3333-4444-555555555555"))
         val simB = ReconnectTestSim(agent = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
         val simAditi = ReconnectTestSim(agent = simB.agent)
@@ -606,7 +603,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun groupStartedBeforeCapabilitiesResolveUpgradesToChatSessionRequestWhenCapsSettle() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/seed"
         val chatCapUrl = "http://127.0.0.1/caps/chat-session"
@@ -652,7 +649,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun blankSeedAndOpenSimWithoutChatSessionRequestStillSettleCapabilities() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/opensim-seed"
         val http = FakeCapsHttp(seedUrl = seedUrl, chatSessionUrl = null)
@@ -682,7 +679,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun groupSessionReadinessTracksInFlightChatSessionRequestAndClearsOnDisconnect() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/seed"
         val chatCapUrl = "http://127.0.0.1/caps/chat-session"
@@ -766,7 +763,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun transientDisconnectAndSameAccountReconnectRestoresImsConferencesNoticesUnreadAndHydrationDeduplication() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val http = FakeCapsHttp(seedUrl = "http://127.0.0.1/caps/seed", chatSessionUrl = null)
         val session = ViewerSession(
@@ -930,7 +927,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun accountAndGridSwitchDiscardImConferenceAndNoticeSnapshotWithoutLeaking() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val simA = ReconnectTestSim(agent = UUID.fromString("11111111-2222-3333-4444-555555555555"))
         val simB = ReconnectTestSim(agent = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
         val simAditi = ReconnectTestSim(agent = simB.agent)
@@ -996,7 +993,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun retainedReconnectAgentIdSurvivesTransientDisconnectAndClearsOnSnapshotClearOrLogout() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val http = FakeCapsHttp(seedUrl = "", chatSessionUrl = null)
         val session = ViewerSession(
@@ -1154,7 +1151,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun clearVoiceContinuityClearsVoiceStateAndPreventsSameGridAutoRejoin() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/voice-seed"
         val http = FakeVoiceCapsHttp(seedUrl = seedUrl)
@@ -1237,7 +1234,7 @@ class ReconnectContinuityAndClassifierTest {
 
     @Test
     fun kickUserTeardownClearsVoiceContinuityAndPreventsSameGridAutoRejoin() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val sim = ReconnectTestSim()
         val seedUrl = "http://127.0.0.1/caps/kick-voice-seed"
         val http = FakeVoiceCapsHttp(seedUrl = seedUrl)
