@@ -57,8 +57,7 @@ internal const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
  * tiles large enough to render it whole; the tile's content description
  * still carries name/status/rating for assistive tech at every zoom.
  */
-internal fun worldMapTileBadgeMinSizePx(baseMinSizePx: Float, fontScale: Float): Float =
-    baseMinSizePx * fontScale.coerceIn(1f, 2.5f)
+internal fun worldMapTileBadgeMinSizePx(baseMinSizePx: Float, fontScale: Float): Float = baseMinSizePx * fontScale.coerceIn(1f, 2.5f)
 
 internal data class WorldMapTileStatusPillBorder(
     val color: Color,
