@@ -982,7 +982,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(o: SimObje
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -993,7 +993,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceInd
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -1003,7 +1003,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, 
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -1015,7 +1015,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObj
 
 internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimObject, faceIndex: Int): UUID? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
@@ -1025,7 +1025,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimOb
 
 internal fun WorldRendererSceneSyncDelegate.isPbrFaceVisibleNoFetchImpl(o: SimObject, faceIndex: Int): Boolean {
     with(host) {
-        if (!pbrMaterialsEnabled) return true
+        if (!isPbrEnabledForObject(o)) return true
         val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         if (matOverride == null && id == null) return true

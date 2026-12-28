@@ -226,6 +226,10 @@ internal fun GraphicsSettingsPanel(
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val savedPresets by host.savedGraphicsPresets.collectAsStateWithLifecycle()
     val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
@@ -297,6 +301,10 @@ internal fun GraphicsSettingsPanel(
         maxTextureDimension,
         maxArc,
         maxNonImpostorAvatars,
+        avatarLodFactor,
+        avatarPbrMaterialsMode,
+        avatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar,
         avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
@@ -322,6 +330,10 @@ internal fun GraphicsSettingsPanel(
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxArc,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            avatarLodFactor = avatarLodFactor,
+            avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+            avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -823,13 +835,26 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                val avatarSafetyCeiling = deviceTier == DeviceTier.CONSTRAINED ||
+                    thermalProtectionActive ||
+                    effectiveBatterySaver
                 MaxNonImpostorAvatarsSliderCard(
                     maxNonImpostorAvatars = maxNonImpostorAvatars,
                     onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-                        thermalProtectionActive ||
-                        effectiveBatterySaver,
+                    safetyCeilingActive = avatarSafetyCeiling,
                     sliderTestTag = "settings_max_non_impostor_avatars_slider",
+                )
+                AvatarQualityControlsSection(
+                    avatarLodFactor = avatarLodFactor,
+                    onAvatarLodFactorChange = host::setAvatarLodFactor,
+                    avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                    onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                    avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                    onAvatarDrawDistanceChange = host::setAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                    onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                    safetyCeilingActive = avatarSafetyCeiling,
+                    tagPrefix = "settings",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),

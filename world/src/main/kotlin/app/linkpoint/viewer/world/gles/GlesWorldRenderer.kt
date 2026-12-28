@@ -25,6 +25,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -53,6 +54,7 @@ import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
@@ -61,6 +63,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FrameRateCap
@@ -402,6 +405,74 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile
+    override var avatarLodFactor: Float = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile
+    override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile
+    override var avatarDrawDistanceMeters: Float = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile
+    override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+        worldDrawDistanceMeters: Float = effectiveDrawDistanceMeters(),
+    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution =
+        app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
+            worldLodFactor = lodFactor,
+            worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            avatarLodFactorOverride = avatarLodFactor,
+            avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+            avatarDrawDistanceOverrideMeters = avatarDrawDistanceMeters,
+            userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            tierPolicy = tierPolicy,
+            budget = budget,
+        )
+
+    internal fun isBodyAvatarAttachment(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o) ?: return false
+        return !AttachmentPoint.isHud(attachRoot.attachmentPoint)
+    }
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean = if (isBodyAvatarAttachment(o)) {
+        resolveAvatarQualityPolicy().avatarPbrEnabled
+    } else {
+        pbrMaterialsEnabled
+    }
+
     @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
             if (field != value) {
@@ -693,6 +764,7 @@ class GlesWorldRenderer(
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {

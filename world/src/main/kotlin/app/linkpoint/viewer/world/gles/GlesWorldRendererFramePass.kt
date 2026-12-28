@@ -94,6 +94,11 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
         hudPass?.markTexturesDirty()
     }
+    val currentAvatarPbrMode = avatarPbrMaterialsMode
+    if (currentAvatarPbrMode != lastAvatarPbrMaterialsMode) {
+        lastAvatarPbrMaterialsMode = currentAvatarPbrMode
+        retainedDrawCache.invalidate()
+    }
     val drawListStartNs = System.nanoTime()
 
     // Step tracked LOADING / REVEALING avatars before getOrRebuild without scanning non-avatar

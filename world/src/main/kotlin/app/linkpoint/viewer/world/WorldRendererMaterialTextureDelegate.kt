@@ -169,7 +169,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedThickness[i] != null
                 val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
                     budgetSnapshot.allowSecondaryMaterialMaps &&
-                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
+                    tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound) &&
+                    (hud || ownerAvatar == null || resolveAvatarQualityPolicy(tierPolicy = tierPolicy, budget = budgetSnapshot).allowAvatarSecondaryMaps)
                 val normalId = if (!allowSecondaryMaps) {
                     null
                 } else {

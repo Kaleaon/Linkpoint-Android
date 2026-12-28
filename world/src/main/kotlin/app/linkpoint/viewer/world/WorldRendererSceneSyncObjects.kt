@@ -97,6 +97,11 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             budget = budget,
             userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
+        val avatarQuality = resolveAvatarQualityPolicy(
+            tierPolicy = tierPolicyForSync,
+            budget = budget,
+            worldDrawDistanceMeters = drawDist,
+        )
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -184,7 +189,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     maxDrawnObjects = maxObjects,
                     minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                     friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+                    alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -213,7 +220,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+            isRiggedAttachment = attachmentIsRiggedLookup,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -274,8 +284,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
             val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
+            val objectLodFactor = if (c.ownerAvatar != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
             val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+                MeshLod.selectLodName(dist, effectiveRadius, objectLodFactor, currentLod = currentMeshLod)
             } else {
                 null
             }

@@ -217,6 +217,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
             hudRenderer.invalidateTextures()
         }
+        val currentAvatarPbrMode = avatarPbrMaterialsMode
+        if (currentAvatarPbrMode != lastAvatarPbrMaterialsMode) {
+            lastAvatarPbrMaterialsMode = currentAvatarPbrMode
+            forceSync = true
+        }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
@@ -788,10 +793,17 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
         } else {
             baseFilter
         }
+        val drawDist = effectiveDrawDistanceMeters()
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val avatarQuality = resolveAvatarQualityPolicy(
+            tierPolicy = tierPolicy,
+            budget = currentBudget,
+            worldDrawDistanceMeters = drawDist,
+        )
         bgPrepWorker.scheduleIfStale(
             cullingParams = cullingParams,
             scene = session.scene,
-            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            drawDistanceMeters = drawDist,
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
@@ -808,7 +820,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(
-                tierPolicy = RenderTierPolicy.forTier(deviceTier),
+                tierPolicy = tierPolicy,
                 budget = currentBudget,
                 userMaxNonImpostorAvatars = maxNonImpostorAvatars,
             ),
@@ -816,7 +828,10 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+            isRiggedAttachment = attachmentIsRiggedLookup,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
     }
 }

@@ -1082,6 +1082,7 @@ class WorldRenderer(
         }
 
     internal var lastPbrMaterialsEnabled: Boolean = true
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
 
     /**
      * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).
@@ -1549,6 +1550,78 @@ class WorldRenderer(
                 forceSync = true
             }
         }
+
+    /** Avatar attachment LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
+    @Volatile
+    override var avatarLodFactor: Float = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    /** Avatar PBR material mode (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+    @Volatile
+    override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    /** Remote avatar draw distance (`0f` = Match World, `16f..512f` = override). */
+    @Volatile
+    override var avatarDrawDistanceMeters: Float = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD
+        set(value) {
+            val clamped = RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    /** Per-avatar remote attachment cap (`-1` = Auto, `0` = Unlimited, `1..64` = numeric cap). */
+    @Volatile
+    override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        tierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+        worldDrawDistanceMeters: Float = effectiveDrawDistanceMeters(),
+    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution =
+        app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
+            worldLodFactor = lodFactor,
+            worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            avatarLodFactorOverride = avatarLodFactor,
+            avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+            avatarDrawDistanceOverrideMeters = avatarDrawDistanceMeters,
+            userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            tierPolicy = tierPolicy,
+            budget = budget,
+        )
+
+    internal fun isBodyAvatarAttachment(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o) ?: return false
+        return !AttachmentPoint.isHud(attachRoot.attachmentPoint)
+    }
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean = if (isBodyAvatarAttachment(o)) {
+        resolveAvatarQualityPolicy().avatarPbrEnabled
+    } else {
+        pbrMaterialsEnabled
+    }
 
     // ---- environment (sky, water, light) ------------------------------------------------------
 

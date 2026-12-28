@@ -205,6 +205,26 @@ object SharedSceneCuller {
         internal var testCandidateIndices: IntArray = IntArray(0)
         internal var occludedCandidateFlags: BooleanArray = BooleanArray(0)
         internal val occlusionHysteresis: OcclusionHysteresisTracker = OcclusionHysteresisTracker()
+        internal var attachCapIndices: IntArray = IntArray(0)
+        internal var attachCapOwnerIds: LongArray = LongArray(0)
+        internal var attachCapRigged: BooleanArray = BooleanArray(0)
+        internal var attachCapRadii: FloatArray = FloatArray(0)
+        internal var attachCapLocalIds: LongArray = LongArray(0)
+        internal var attachCapDroppedFlags: BooleanArray = BooleanArray(0)
+
+        internal fun ensureAttachCapBuffers(attachCount: Int, candidateCount: Int) {
+            if (attachCapIndices.size < attachCount) {
+                val newCap = maxOf(attachCount, 64)
+                attachCapIndices = IntArray(newCap)
+                attachCapOwnerIds = LongArray(newCap)
+                attachCapRigged = BooleanArray(newCap)
+                attachCapRadii = FloatArray(newCap)
+                attachCapLocalIds = LongArray(newCap)
+            }
+            if (attachCapDroppedFlags.size < candidateCount) {
+                attachCapDroppedFlags = BooleanArray(maxOf(candidateCount, 256))
+            }
+        }
 
         internal fun ensureOcclusionBuffers(
             hizFloats: Int,
@@ -333,6 +353,9 @@ object SharedSceneCuller {
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        alwaysShowFriends: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
@@ -488,8 +511,8 @@ object SharedSceneCuller {
                 val dy = posBuf[1] - camY
                 val dz = posBuf[2] - camZ
                 val d2 = dx * dx + dy * dy + dz * dz
-                if (!isIsolated && d2 > maxDistSq) continue
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
+                if (!isIsolated && (d2 > maxDistSq || (!isSelfAtt && maxAvatarDistSq != null && d2 > maxAvatarDistSq))) continue
                 val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 if (!filter.shouldDrawObject(
@@ -639,6 +662,17 @@ object SharedSceneCuller {
         }
         reflectionOnlyAvatarMasks.clear()
 
+        culled += SharedSceneAttachmentCapper.apply(
+            candidates = candidates,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            selfLocalId = selfLocalId,
+            isolatedLocalId = filter.isolatedLocalId,
+            alwaysShowFriends = alwaysShowFriends,
+            friendAvatarIds = friendAvatarIds,
+            isRiggedAttachment = isRiggedAttachment,
+            scratch = s,
+        )
+
         var occludedCount = 0
         var occludedLocalIds: Set<Long> = emptySet()
         var pendingOcclusionCount = 0
@@ -707,6 +741,9 @@ object SharedSceneCuller {
         occlusionConfig: OcclusionCullingConfig? = null,
         friendAvatarIds: Set<UUID> = emptySet(),
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        alwaysShowFriends: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
@@ -1087,6 +1124,17 @@ object SharedSceneCuller {
             visibleReflectionWorld.clear()
             mainWorldIds.clear()
         }
+
+        culled += SharedSceneAttachmentCapper.apply(
+            candidates = candidates,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            selfLocalId = selfLocalId,
+            isolatedLocalId = filter.isolatedLocalId,
+            alwaysShowFriends = alwaysShowFriends,
+            friendAvatarIds = friendAvatarIds,
+            isRiggedAttachment = isRiggedAttachment,
+            scratch = s,
+        )
 
         var occludedCount = 0
         var occludedLocalIds: Set<Long> = emptySet()

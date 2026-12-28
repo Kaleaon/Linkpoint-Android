@@ -9,7 +9,9 @@ import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureRequest
 import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -56,6 +58,8 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
+        val maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        val alwaysShowFriends: Boolean = false,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -83,6 +87,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
+            maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            alwaysShowFriends: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -107,6 +113,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
+            cachedMaxAttachmentsPerAvatar = this.maxAttachmentsPerAvatar,
+            cachedAlwaysShowFriends = this.alwaysShowFriends,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -132,6 +140,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            alwaysShowFriends = alwaysShowFriends,
         )
     }
 
@@ -159,6 +169,8 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
+        val maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        val alwaysShowFriends: Boolean = false,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -184,6 +196,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
+            maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            alwaysShowFriends: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -208,6 +222,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
+            cachedMaxAttachmentsPerAvatar = this.maxAttachmentsPerAvatar,
+            cachedAlwaysShowFriends = this.alwaysShowFriends,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -233,6 +249,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            alwaysShowFriends = alwaysShowFriends,
         )
     }
 
@@ -251,6 +269,7 @@ class BackgroundFramePrepWorker(
         val planarMirrorCuller: FrustumCuller? = null,
         val occlusionConfig: OcclusionCullingConfig? = null,
         val friendAvatarIds: Set<UUID> = emptySet(),
+        val isRiggedAttachment: (SimObject) -> Boolean = { false },
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -327,6 +346,8 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        alwaysShowFriends: Boolean = false,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -358,6 +379,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                alwaysShowFriends = alwaysShowFriends,
             )
         }
         val snap = latest ?: return false
@@ -386,6 +409,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            alwaysShowFriends = alwaysShowFriends,
         )
     }
 
@@ -423,6 +448,9 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        alwaysShowFriends: Boolean = false,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -449,6 +477,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                alwaysShowFriends = alwaysShowFriends,
             )
         ) {
             return
@@ -491,6 +521,9 @@ class BackgroundFramePrepWorker(
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+            isRiggedAttachment = isRiggedAttachment,
+            alwaysShowFriends = alwaysShowFriends,
         )
     }
 
@@ -533,6 +566,9 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        alwaysShowFriends: Boolean = false,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -574,6 +610,8 @@ class BackgroundFramePrepWorker(
                     planarMirrorLocalId = effectiveMirrorId,
                     friendIdsVersion = friendIdsVersion,
                     maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                    alwaysShowFriends = alwaysShowFriends,
                 ),
                 scene = scene,
                 culler = culler,
@@ -588,6 +626,7 @@ class BackgroundFramePrepWorker(
                 planarMirrorCuller = planarMirrorCuller,
                 occlusionConfig = occlusionConfigCopy,
                 friendAvatarIds = friendCopy,
+                isRiggedAttachment = isRiggedAttachment,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -656,6 +695,9 @@ class BackgroundFramePrepWorker(
                     occlusionConfig = request.occlusionConfig,
                     friendAvatarIds = request.friendAvatarIds,
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
+                    maxAttachmentsPerAvatar = key.maxAttachmentsPerAvatar,
+                    isRiggedAttachment = request.isRiggedAttachment,
+                    alwaysShowFriends = key.alwaysShowFriends,
                 )
             val prepared =
                 PreparedScene(
@@ -683,6 +725,8 @@ class BackgroundFramePrepWorker(
                     planarMirrorLocalId = key.planarMirrorLocalId,
                     friendIdsVersion = key.friendIdsVersion,
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
+                    maxAttachmentsPerAvatar = key.maxAttachmentsPerAvatar,
+                    alwaysShowFriends = key.alwaysShowFriends,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -734,6 +778,8 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        alwaysShowFriends: Boolean = false,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -760,6 +806,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                alwaysShowFriends = alwaysShowFriends,
             )
         ) {
             return null
@@ -995,6 +1043,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId: Long?,
             cachedFriendIdsVersion: Long,
             cachedMaxAvatarDistanceMeters: Float?,
+            cachedMaxAttachmentsPerAvatar: Int,
+            cachedAlwaysShowFriends: Boolean,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -1020,11 +1070,15 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long?,
             friendIdsVersion: Long,
             maxAvatarDistanceMeters: Float?,
+            maxAttachmentsPerAvatar: Int,
+            alwaysShowFriends: Boolean,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
             if (cachedFriendIdsVersion != friendIdsVersion) return false
             if (cachedMaxAvatarDistanceMeters != maxAvatarDistanceMeters) return false
+            if (cachedMaxAttachmentsPerAvatar != maxAttachmentsPerAvatar) return false
+            if (cachedAlwaysShowFriends != alwaysShowFriends) return false
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false

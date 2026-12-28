@@ -55,6 +55,10 @@ open class FakeWorldRenderEngine(
     override var lodFactor: Float = 1f
     override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
     override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+    override var avatarLodFactor: Float = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD
+    override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
+    override var avatarDrawDistanceMeters: Float = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD
+    override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false

@@ -17,6 +17,10 @@ import app.linkpoint.viewer.data.frameRateCapKey
 import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
+import app.linkpoint.viewer.data.avatarDrawDistanceMeters
+import app.linkpoint.viewer.data.avatarLodFactor
+import app.linkpoint.viewer.data.avatarPbrMaterialsMode
+import app.linkpoint.viewer.data.maxAttachmentsPerAvatar
 import app.linkpoint.viewer.data.maxNonImpostorAvatars
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.predictiveTexturePreloading
@@ -194,6 +198,18 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
         maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
+    if (!prefs.hasPersistedKey("avatar_lod_factor")) {
+        avatarLodFactor.value = prefs.avatarLodFactor
+    }
+    if (!prefs.hasPersistedKey("avatar_pbr_materials_mode")) {
+        avatarPbrMaterialsMode.value = prefs.avatarPbrMaterialsMode
+    }
+    if (!prefs.hasPersistedKey("avatar_draw_distance_meters")) {
+        avatarDrawDistanceMeters.value = prefs.avatarDrawDistanceMeters
+    }
+    if (!prefs.hasPersistedKey("max_attachments_per_avatar")) {
+        maxAttachmentsPerAvatar.value = prefs.maxAttachmentsPerAvatar
+    }
     if (!prefs.hasPersistedKey("avatar_physics_detail")) {
         avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
     }
@@ -343,6 +359,10 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     maxTextureDimension = maxTextureDimension.value,
     maxAvatarComplexity = maxAvatarComplexity.value,
     maxNonImpostorAvatars = maxNonImpostorAvatars.value,
+    avatarLodFactor = avatarLodFactor.value,
+    avatarPbrMaterialsMode = avatarPbrMaterialsMode.value,
+    avatarDrawDistanceMeters = avatarDrawDistanceMeters.value,
+    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar.value,
     avatarPhysicsDetail = avatarPhysicsDetail.value,
     antiAliasingMode = antiAliasingMode.value,
     ssaoQuality = ssaoQuality.value,
@@ -371,6 +391,10 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnaps
     setMaxTextureDimension(s.maxTextureDimension)
     setMaxAvatarComplexity(s.maxAvatarComplexity)
     setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
+    setAvatarLodFactor(s.avatarLodFactor)
+    setAvatarPbrMaterialsMode(s.avatarPbrMaterialsMode)
+    setAvatarDrawDistanceMeters(s.avatarDrawDistanceMeters)
+    setMaxAttachmentsPerAvatar(s.maxAttachmentsPerAvatar)
     setAvatarPhysicsDetail(s.avatarPhysicsDetail)
     setAntiAliasingMode(s.antiAliasingMode)
     setSsaoQuality(s.ssaoQuality)

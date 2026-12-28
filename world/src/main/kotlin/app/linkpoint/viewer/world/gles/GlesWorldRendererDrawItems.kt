@@ -406,6 +406,13 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         ownerAv != null &&
         renderDebugFilter.isolatedLocalId != localId &&
         avatarRevealCoordinator.isAttachmentDisplayGated(ownerAv.localId)
+    val avatarQualityForObj = if (ownerAv != null) {
+        resolveAvatarQualityPolicy(tierPolicy = tierPolicy, budget = budget)
+    } else {
+        null
+    }
+    val effectivePbrEnabled = avatarQualityForObj?.avatarPbrEnabled ?: pbrMaterialsEnabled
+    val allowAvatarSecondaryMaps = avatarQualityForObj?.allowAvatarSecondaryMaps ?: true
 
     for (i in d.faces.indices) {
         val buf = d.faces[i]
@@ -422,7 +429,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
         val pbr =
-            if (pbrMaterialsEnabled && (matId != null || matOverride != null)) {
+            if (effectivePbrEnabled && (matId != null || matOverride != null)) {
                 val fetched =
                     if (matId != null) {
                         materialFetcher?.request(matId)
@@ -676,8 +683,9 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 distanceMeters = distMeters,
                 currentlyBound = hadSecondaryBound,
             )
+        val allowSecondaryMapsForFace = secondaryPolicy.allowSecondaryMaps && allowAvatarSecondaryMaps
         val es3Pipeline = useEs3Pipeline
-        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps) {
+        if (es3Pipeline && !isJelly && allowSecondaryMapsForFace) {
             normalId =
                 resolveGlesNormalTextureId(
                     isEs3 = es3Pipeline,
@@ -933,10 +941,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
         val effectiveLegacyBump =
             if (
-                pbrMaterialsEnabled &&
+                effectivePbrEnabled &&
                 es3Pipeline &&
                 !isJelly &&
-                secondaryPolicy.allowSecondaryMaps &&
+                allowSecondaryMapsForFace &&
                 normalTex == null
             ) {
                 resolveEffectiveLegacyBumpiness(
@@ -944,7 +952,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     legacyMaterial = legacyMat,
                     bumpiness = faceBumpiness,
                     hud = false,
-                    allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
+                    allowSecondaryMaps = allowSecondaryMapsForFace,
                 )
             } else {
                 LegacySurfaceMaterial.BUMP_NONE
@@ -1032,7 +1040,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 isJelly = isJelly,
                 shininess = faceShininess,
                 bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
-                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                pbrMaterialsEnabled = effectivePbrEnabled,
                 allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
             )
         val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)

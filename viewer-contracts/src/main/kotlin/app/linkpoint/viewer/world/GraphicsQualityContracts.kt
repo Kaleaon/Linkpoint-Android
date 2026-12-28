@@ -105,6 +105,44 @@ enum class SsaoQuality(
 }
 
 /**
+ * Per-avatar PBR & secondary material map quality mode applied to body attachments without
+ * affecting world prims, terrain, or HUD attachments.
+ */
+enum class AvatarPbrMaterialsMode(
+    val key: String,
+    val label: String,
+    val shortLabel: String,
+) {
+    MATCH_WORLD(
+        key = "match_world",
+        label = "Match World",
+        shortLabel = "Match",
+    ),
+    FULL(
+        key = "full",
+        label = "Full PBR",
+        shortLabel = "Full",
+    ),
+    BASE_COLOR_ONLY(
+        key = "base_color_only",
+        label = "Base Color Only",
+        shortLabel = "Base",
+    ),
+    OFF(
+        key = "off",
+        label = "Off",
+        shortLabel = "Off",
+    ),
+    ;
+
+    companion object {
+        val DEFAULT: AvatarPbrMaterialsMode = MATCH_WORLD
+
+        fun byKey(key: String?): AvatarPbrMaterialsMode = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+    }
+}
+
+/**
  * Pure clamping bounds and defaults for user-configurable 3D graphics settings, shared between
  * `:viewer-data` (`Prefs`), `:viewer-contracts` (`GraphicsQualitySnapshot`), and `:world`.
  */
@@ -130,6 +168,21 @@ object RenderSettingBounds {
     const val MIN_MAX_NON_IMPOSTOR_AVATARS: Int = 1
     const val MAX_MAX_NON_IMPOSTOR_AVATARS: Int = 65
 
+    const val AVATAR_LOD_FACTOR_MATCH_WORLD: Float = 0f
+    const val MIN_AVATAR_LOD_FACTOR: Float = MIN_LOD_FACTOR
+    const val MAX_AVATAR_LOD_FACTOR: Float = MAX_LOD_FACTOR
+    const val DEFAULT_AVATAR_LOD_FACTOR: Float = AVATAR_LOD_FACTOR_MATCH_WORLD
+
+    const val AVATAR_DRAW_DISTANCE_MATCH_WORLD: Float = 0f
+    const val MIN_AVATAR_DRAW_DISTANCE_METERS: Float = 16f
+    const val MAX_AVATAR_DRAW_DISTANCE_METERS: Float = MAX_DRAW_DISTANCE_METERS
+    const val DEFAULT_AVATAR_DRAW_DISTANCE_METERS: Float = AVATAR_DRAW_DISTANCE_MATCH_WORLD
+
+    const val MAX_ATTACHMENTS_PER_AVATAR_AUTO: Int = -1
+    const val MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED: Int = 0
+    const val MIN_MAX_ATTACHMENTS_PER_AVATAR: Int = 1
+    const val MAX_MAX_ATTACHMENTS_PER_AVATAR: Int = 64
+
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION: Int = 512
 
@@ -138,6 +191,18 @@ object RenderSettingBounds {
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
+
+    fun clampAvatarLodFactor(factor: Float): Float = if (!factor.isFinite() || factor <= 0f) {
+        AVATAR_LOD_FACTOR_MATCH_WORLD
+    } else {
+        factor.coerceIn(MIN_AVATAR_LOD_FACTOR, MAX_AVATAR_LOD_FACTOR)
+    }
+
+    fun clampAvatarDrawDistance(meters: Float): Float = if (!meters.isFinite() || meters <= 0f) {
+        AVATAR_DRAW_DISTANCE_MATCH_WORLD
+    } else {
+        meters.coerceIn(MIN_AVATAR_DRAW_DISTANCE_METERS, MAX_AVATAR_DRAW_DISTANCE_METERS)
+    }
 
     fun clampAvatarPhysicsDetail(detail: Float): Float = if (detail.isFinite()) {
         detail.coerceIn(MIN_AVATAR_PHYSICS_DETAIL, MAX_AVATAR_PHYSICS_DETAIL)
@@ -149,6 +214,12 @@ object RenderSettingBounds {
         limit <= MAX_NON_IMPOSTOR_AVATARS_AUTO -> MAX_NON_IMPOSTOR_AVATARS_AUTO
         limit == MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> MAX_NON_IMPOSTOR_AVATARS_UNLIMITED
         else -> limit.coerceIn(MIN_MAX_NON_IMPOSTOR_AVATARS, MAX_MAX_NON_IMPOSTOR_AVATARS)
+    }
+
+    fun clampMaxAttachmentsPerAvatar(limit: Int): Int = when {
+        limit <= MAX_ATTACHMENTS_PER_AVATAR_AUTO -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        limit == MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED
+        else -> limit.coerceIn(MIN_MAX_ATTACHMENTS_PER_AVATAR, MAX_MAX_ATTACHMENTS_PER_AVATAR)
     }
 
     fun clampMaxTextureDimension(dimension: Int): Int = when {
@@ -191,6 +262,10 @@ data class GraphicsQualitySnapshot(
     val pbrMaterialsEnabled: Boolean = true,
     val avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL,
     val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+    val avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR,
+    val avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT,
+    val avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS,
+    val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = RenderSettingBounds.clampDrawDistance(drawDistanceMeters),
@@ -204,6 +279,9 @@ data class GraphicsQualitySnapshot(
         maxTextureDimension = RenderSettingBounds.clampMaxTextureDimension(maxTextureDimension),
         avatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail),
         maxNonImpostorAvatars = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars),
+        avatarLodFactor = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor),
+        avatarDrawDistanceMeters = RenderSettingBounds.clampAvatarDrawDistance(avatarDrawDistanceMeters),
+        maxAttachmentsPerAvatar = RenderSettingBounds.clampMaxAttachmentsPerAvatar(maxAttachmentsPerAvatar),
     )
 
     fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
@@ -229,7 +307,17 @@ data class GraphicsQualitySnapshot(
         auroraSkyEnabled == other.auroraSkyEnabled &&
         pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
         abs(avatarPhysicsDetail - other.avatarPhysicsDetail) < 0.02f &&
-        maxNonImpostorAvatars == other.maxNonImpostorAvatars
+        maxNonImpostorAvatars == other.maxNonImpostorAvatars &&
+        (
+            (avatarLodFactor == RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD && other.avatarLodFactor == RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) ||
+                (avatarLodFactor > 0f && other.avatarLodFactor > 0f && abs(avatarLodFactor - other.avatarLodFactor) < 0.05f)
+            ) &&
+        avatarPbrMaterialsMode == other.avatarPbrMaterialsMode &&
+        (
+            (avatarDrawDistanceMeters == RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD && other.avatarDrawDistanceMeters == RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) ||
+                (avatarDrawDistanceMeters > 0f && other.avatarDrawDistanceMeters > 0f && abs(avatarDrawDistanceMeters - other.avatarDrawDistanceMeters) < 1f)
+            ) &&
+        maxAttachmentsPerAvatar == other.maxAttachmentsPerAvatar
 }
 
 /**
@@ -278,6 +366,10 @@ object SavedGraphicsPresetCodec {
         val pbrMaterials: Boolean = true,
         val avatarPhysics: Double = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL.toDouble(),
         val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+        val avatarLod: Double = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR.toDouble(),
+        val avatarPbr: String = AvatarPbrMaterialsMode.DEFAULT.key,
+        val avatarDraw: Double = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS.toDouble(),
+        val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
     )
 
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
@@ -311,6 +403,10 @@ object SavedGraphicsPresetCodec {
                 pbrMaterials = s.pbrMaterialsEnabled,
                 avatarPhysics = s.avatarPhysicsDetail.toDouble(),
                 maxNonImpostorAvatars = s.maxNonImpostorAvatars,
+                avatarLod = s.avatarLodFactor.toDouble(),
+                avatarPbr = s.avatarPbrMaterialsMode.key,
+                avatarDraw = s.avatarDrawDistanceMeters.toDouble(),
+                maxAttachmentsPerAvatar = s.maxAttachmentsPerAvatar,
             )
         }
         return presetCodecJson.encodeToString(ListSerializer(SavedGraphicsPresetDto.serializer()), dtos)
@@ -353,6 +449,10 @@ object SavedGraphicsPresetCodec {
                     pbrMaterialsEnabled = dto.pbrMaterials,
                     avatarPhysicsDetail = dto.avatarPhysics.toFloat(),
                     maxNonImpostorAvatars = dto.maxNonImpostorAvatars,
+                    avatarLodFactor = dto.avatarLod.toFloat(),
+                    avatarPbrMaterialsMode = AvatarPbrMaterialsMode.byKey(dto.avatarPbr),
+                    avatarDrawDistanceMeters = dto.avatarDraw.toFloat(),
+                    maxAttachmentsPerAvatar = dto.maxAttachmentsPerAvatar,
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }

@@ -124,6 +124,16 @@ data class RenderTierPolicy(
      * vertex morphs ([UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS] = unlimited).
      */
     val avatarMorphMaxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+    /**
+     * Maximum number of body attachments rendered per non-self remote avatar on this tier
+     * ([UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR] = unlimited).
+     */
+    val maxAttachmentsPerAvatar: Int = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+    /**
+     * Maximum effective avatar attachment mesh LOD factor permitted on this tier
+     * ([UNRESTRICTED_MAX_AVATAR_LOD_FACTOR] = unlimited).
+     */
+    val maxAvatarLodFactor: Float = UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -273,6 +283,44 @@ data class RenderTierPolicy(
             ceilingMeters
         } else {
             UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        }
+        return minOf(tierLimit, ceilingLimit)
+    }
+
+    /**
+     * Resolve the active per-avatar body attachment cap for non-self remote avatars by scaling
+     * [maxAttachmentsPerAvatar] with [scale] (from `AdaptiveFrameGovernor`) and clamping to
+     * [ceiling], preserving [UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR] when both tier and governor
+     * are unrestricted.
+     */
+    fun resolveEffectiveMaxAttachmentsPerAvatar(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        minCap: Int = MIN_SCALED_ATTACHMENTS_PER_AVATAR,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxAttachmentsPerAvatar,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+    )
+
+    /**
+     * Resolve the active avatar attachment mesh LOD factor ceiling, taking the tighter finite
+     * bound of [maxAvatarLodFactor] and [ceiling].
+     */
+    fun resolveEffectiveMaxAvatarLodFactor(
+        ceiling: Float = UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
+    ): Float {
+        val tierLimit = if (maxAvatarLodFactor.isFinite() && maxAvatarLodFactor > 0f) {
+            maxAvatarLodFactor
+        } else {
+            UNRESTRICTED_MAX_AVATAR_LOD_FACTOR
+        }
+        val ceilingLimit = if (ceiling.isFinite() && ceiling > 0f) {
+            ceiling
+        } else {
+            UNRESTRICTED_MAX_AVATAR_LOD_FACTOR
         }
         return minOf(tierLimit, ceilingLimit)
     }
@@ -478,6 +526,15 @@ data class RenderTierPolicy(
         const val CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 24f
         const val DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS: Float = 4f
 
+        const val UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR: Int = Int.MAX_VALUE
+        const val CONSTRAINED_MAX_ATTACHMENTS_PER_AVATAR: Int = 16
+        const val CONSERVE_MAX_ATTACHMENTS_PER_AVATAR: Int = 12
+        const val MIN_SCALED_ATTACHMENTS_PER_AVATAR: Int = 6
+
+        const val UNRESTRICTED_MAX_AVATAR_LOD_FACTOR: Float = Float.POSITIVE_INFINITY
+        const val CONSTRAINED_MAX_AVATAR_LOD_FACTOR: Float = 1.5f
+        const val CONSERVE_MAX_AVATAR_LOD_FACTOR: Float = 1.0f
+
         fun allowsAvatarVertexMorphAtDistance(
             distanceMeters: Float,
             isSelf: Boolean = false,
@@ -593,6 +650,8 @@ data class RenderTierPolicy(
             exemptMaxAvatarComplexity = CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
             maxMorphedRemoteAvatars = CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS,
             avatarMorphMaxDistanceMeters = CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS,
+            maxAttachmentsPerAvatar = CONSTRAINED_MAX_ATTACHMENTS_PER_AVATAR,
+            maxAvatarLodFactor = CONSTRAINED_MAX_AVATAR_LOD_FACTOR,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(

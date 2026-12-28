@@ -113,6 +113,16 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
         },
+        val maxAttachmentsPerAvatarCeiling: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR
+        },
+        val maxAvatarLodFactorCeiling: Float = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR
+        } else {
+            RenderTierPolicy.UNRESTRICTED_MAX_AVATAR_LOD_FACTOR
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -301,6 +311,8 @@ class AdaptiveFrameGovernor(
             maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
             maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
             minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+            maxAttachmentsPerAvatarCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            maxAvatarLodFactorCeiling = RenderTierPolicy.UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
         )
 
         BudgetTier.BALANCED -> {
@@ -345,6 +357,8 @@ class AdaptiveFrameGovernor(
                 maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                 maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                 minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+                maxAttachmentsPerAvatarCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+                maxAvatarLodFactorCeiling = RenderTierPolicy.UNRESTRICTED_MAX_AVATAR_LOD_FACTOR,
             )
         }
 
@@ -387,6 +401,8 @@ class AdaptiveFrameGovernor(
             maxNonImpostorAvatarsCeiling = RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
             maxActiveWorldAnimeshCeiling = RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
             minWorldGeometryShareFloor = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+            maxAttachmentsPerAvatarCeiling = RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR,
+            maxAvatarLodFactorCeiling = RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR,
         )
     }
 

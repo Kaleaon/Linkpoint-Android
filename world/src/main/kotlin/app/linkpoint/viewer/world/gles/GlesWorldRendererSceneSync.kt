@@ -893,7 +893,10 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         occlusionConfig = buildOcclusionConfig(filter),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
-        maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        maxAvatarDistanceMeters = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = resolveAvatarQualityPolicy().effectiveMaxAttachmentsPerAvatar,
+        isRiggedAttachment = attachmentIsRiggedLookup,
+        alwaysShowFriends = avatarTracker.alwaysShowFriends,
     )
 }
 
@@ -946,10 +949,16 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val exemptIds = selectedLocalIds
     val meshDecodeVer = meshes.decodeCompletionVersion
     val maxObjects = effectiveMaxDrawnObjects()
+    val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
     val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        tierPolicy = tierPolicyForSync,
         budget = budget,
         userMaxNonImpostorAvatars = maxNonImpostorAvatars,
+    )
+    val avatarQuality = resolveAvatarQualityPolicy(
+        tierPolicy = tierPolicyForSync,
+        budget = budget,
+        worldDrawDistanceMeters = drawDist,
     )
     val jellyStateVer = avatarTracker.jellyDollStateVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller
@@ -985,7 +994,9 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     localProbeLocalId = localProbeVol?.probeLocalId,
                     planarMirrorLocalId = mirrorLocalId,
                     friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+                    alwaysShowFriends = avatarTracker.alwaysShowFriends,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -1016,7 +1027,10 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+            isRiggedAttachment = attachmentIsRiggedLookup,
+            alwaysShowFriends = avatarTracker.alwaysShowFriends,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates
@@ -1062,9 +1076,10 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         val dist = sqrt(c.distSq)
         val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
         val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
+        val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
         val lod =
             if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
+                MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = drawn[o.localId]?.meshLod)
             } else {
                 null
             }
@@ -1319,7 +1334,7 @@ internal fun GlesWorldRenderer.buildOcclusionConfig(filter: RenderDebugFilter): 
 }
 
 internal fun GlesWorldRenderer.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
-    if (!pbrMaterialsEnabled) return null
+    if (!isPbrEnabledForObject(o)) return null
     val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
     val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
     if (id == null && override == null) return null
@@ -1329,7 +1344,7 @@ internal fun GlesWorldRenderer.resolvePbrAlphaModeNoFetch(o: SimObject, faceInde
 }
 
 internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
-    if (!pbrMaterialsEnabled) return null
+    if (!isPbrEnabledForObject(o)) return null
     val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
     matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
     val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
@@ -1337,7 +1352,7 @@ internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: 
 }
 
 internal fun GlesWorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
-    if (!pbrMaterialsEnabled) return true
+    if (!isPbrEnabledForObject(o)) return true
     val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
     val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
     if (matOverride == null && matId == null) return true

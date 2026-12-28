@@ -324,6 +324,10 @@ internal fun WorldInlineSubViewOverlayHost(
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
@@ -351,6 +355,11 @@ internal fun WorldInlineSubViewOverlayHost(
         vramBudgetMb,
         maxTextureDimension,
         maxAvatarComplexity,
+        maxNonImpostorAvatars,
+        avatarLodFactor,
+        avatarPbrMaterialsMode,
+        avatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar,
         avatarPhysicsDetail,
         antiAliasingMode,
         ssaoQuality,
@@ -376,6 +385,10 @@ internal fun WorldInlineSubViewOverlayHost(
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxAvatarComplexity,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            avatarLodFactor = avatarLodFactor,
+            avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+            avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,

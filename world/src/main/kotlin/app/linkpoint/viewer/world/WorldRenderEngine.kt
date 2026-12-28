@@ -139,6 +139,18 @@ interface WorldRenderEngine :
     var maxNonImpostorAvatars: Int
         get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
         set(_) {}
+    var avatarLodFactor: Float
+        get() = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD
+        set(_) {}
+    var avatarPbrMaterialsMode: AvatarPbrMaterialsMode
+        get() = AvatarPbrMaterialsMode.MATCH_WORLD
+        set(_) {}
+    var avatarDrawDistanceMeters: Float
+        get() = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD
+        set(_) {}
+    var maxAttachmentsPerAvatar: Int
+        get() = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean

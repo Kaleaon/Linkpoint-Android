@@ -91,6 +91,10 @@ internal fun AvatarRenderSettingsScreen(
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
@@ -295,6 +299,19 @@ internal fun AvatarRenderSettingsScreen(
                                 onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
                                 safetyCeilingActive = safetyCeilingActive,
                                 sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
+                            )
+
+                            AvatarQualityControlsSection(
+                                avatarLodFactor = avatarLodFactor,
+                                onAvatarLodFactorChange = host::setAvatarLodFactor,
+                                avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                                onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                                avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                                onAvatarDrawDistanceChange = host::setAvatarDrawDistanceMeters,
+                                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                                onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                                safetyCeilingActive = safetyCeilingActive,
+                                tagPrefix = "avatar_render",
                             )
 
                             ThemedCard(
