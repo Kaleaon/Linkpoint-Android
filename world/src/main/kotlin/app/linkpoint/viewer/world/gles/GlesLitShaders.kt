@@ -149,6 +149,7 @@ internal object GlesLitShaders {
                     uniform vec3 uWaterFogColor;
                     uniform float uWaterFogDensity;
                     uniform float uWaterFogKS;
+                    uniform float uSuppressUnderwaterCamFog;
                     uniform ${d.highp} vec3 uCameraPos;
                     """,
                     "                ",
@@ -179,11 +180,12 @@ internal object GlesLitShaders {
                         vec3 baseLin = tex.rgb * srgbToLinear(uColor.rgb);
                         col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
                     }
-                    if (vWorldPos.z <= uWaterHeight) {
+                    if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
                         col = applyWaterFog(col, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                    } else if (uCameraPos.z > uWaterHeight) {
+                    } else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {
                         ${d.highp} float dist = length(vWorldPos - uCameraPos);
-                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                        ${d.highp} float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;
+                        float heightAtten = exp(-max(vWorldPos.z - fogCamZ, 0.0) * max(uFogHeightFalloff, 0.0));
                         float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
                         col = mix(col, srgbToLinear(uFogColor), clamp(fogFactor, 0.0, 1.0));
                     } else {
@@ -205,11 +207,12 @@ internal object GlesLitShaders {
                 indentBlock(
                     """
                     vec3 col = base.rgb * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
-                    if (vWorldPos.z <= uWaterHeight) {
+                    if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
                         col = applyWaterFog(col, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-                    } else if (uCameraPos.z > uWaterHeight) {
+                    } else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {
                         ${d.highp} float dist = length(vWorldPos - uCameraPos);
-                        float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                        ${d.highp} float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;
+                        float heightAtten = exp(-max(vWorldPos.z - fogCamZ, 0.0) * max(uFogHeightFalloff, 0.0));
                         float fogFactor = clamp((1.0 - exp(-max(dist - 44.0, 0.0) * max(uFogDensity * 0.8, 0.0012))) * heightAtten, 0.0, 0.65);
                         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
                     } else {
@@ -509,6 +512,7 @@ internal object GlesLitShaders {
                 uniform vec3 uWaterFogColor;
                 uniform float uWaterFogDensity;
                 uniform float uWaterFogKS;
+                uniform float uSuppressUnderwaterCamFog;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
