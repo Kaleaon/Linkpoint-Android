@@ -490,6 +490,7 @@ class WorldRenderer(
     internal val probeCaptureCandidatesScratch = ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(LocalProbeCapturePass.MAX_CACHED_PROBES)
     internal val boundLocalBoxProbeIdsScratch = HashSet<Long>(LocalProbeCapturePass.MAX_CACHED_PROBES * 2)
     internal val localProbeTransformScratch = FloatArray(7)
+    internal val localProbeDiffuseShScratch = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
     internal val objectLocalProbePosScratch = FloatArray(3)
     internal var activeLocalProbeTexture: Texture? = null
     internal var activeLocalProbeSh: FloatArray? = null
