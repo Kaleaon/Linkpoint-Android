@@ -167,7 +167,10 @@ class All21ShellsRailChromeBudgetContractTest(
 
             NavChrome.BOTTOM_EDITORIAL -> {
                 val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
-                val divider = resolveShellRuleWidth(pack.borderWidth)
+                val divider = maxOf(
+                    resolveShellRuleWidth(pack.borderWidth),
+                    if (highContrast) 2.dp else 1.dp,
+                )
                 val safeScale = fontScale.coerceAtLeast(1f)
                 val budget = resolvePressRailChromeBudget(
                     baseGap = railBaseGap,
@@ -798,6 +801,39 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(32.dp, subScale.baseHeaderHeight)
                 assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, subScale.minHeaderHeight)
                 assertEquals(12.dp, subScale.extraFixedHeight)
+
+                val hcUnmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f, highContrast = true)
+                val hcMerged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = true)
+                assertEquals(32.dp, hcUnmerged10.baseHeaderHeight)
+                assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, hcUnmerged10.minHeaderHeight)
+                assertEquals(12.dp, hcUnmerged10.extraFixedHeight)
+                assertEquals(merged10.extraFixedHeight + 1.dp, hcMerged10.extraFixedHeight)
+
+                for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+                    val hcMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = scale, highContrast = true)
+                    val hcCompactMetrics = computeFitRailMetrics(
+                        availableHeight = 440.dp - hcMerged.verticalPadding,
+                        itemCount = hcMerged.itemCount,
+                        baseItemHeight = hcMerged.baseItemHeight,
+                        baseHeaderHeight = hcMerged.baseHeaderHeight,
+                        baseGap = hcMerged.baseGap,
+                        minHeaderHeight = hcMerged.minHeaderHeight,
+                        extraFixedHeight = hcMerged.extraFixedHeight,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast merged rail at 440dp ($scale) must require scroll",
+                        hcCompactMetrics.requiresScroll,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast merged rail ($scale) must preserve 48dp touch target floor",
+                        hcCompactMetrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast budgeted chrome ($scale) must cover merged header + 2dp divider + 3dp contents rule",
+                        hcCompactMetrics.headerHeight + hcMerged.extraFixedHeight >=
+                            hcMerged.expectedMinChromeHeight - 0.01.dp,
+                    )
+                }
             }
 
             NavChrome.TOP_PIVOT,
