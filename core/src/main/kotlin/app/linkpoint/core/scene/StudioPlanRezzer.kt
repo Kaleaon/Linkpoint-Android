@@ -911,6 +911,149 @@ interface StudioPlanRezSession : PrimRezSession {
     }
 }
 
+/** Direct adapter from a live [ViewerSession] to [StudioPlanRezSession]. */
+class ViewerSessionStudioPlanAdapter(
+    private val session: ViewerSession,
+) : StudioPlanRezSession {
+    override val state: StateFlow<ConnectionState> get() = session.state
+    override val parcel: StateFlow<ParcelInfo?> get() = session.parcel
+    override val region: StateFlow<RegionInfo?> get() = session.region
+    override val regionSizeX: Float
+        get() = session.region.value?.regionSizeX ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    override val regionSizeY: Float
+        get() = session.region.value?.regionSizeY ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
+    override val agentPosition: StateFlow<Vec3?> get() = session.agentPosition
+    override val selfId: UUID? get() = session.selfId
+    override val activeGroupId: StateFlow<UUID?> get() = session.activeGroupId
+    override val groups: StateFlow<List<GroupInfo>> get() = session.groups
+    override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
+    override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
+    override val localTextures: LocalTextureRegistry get() = session.localTextures
+    override val capabilities: StateFlow<Map<String, String>> get() = session.capabilities
+    override val scene: SceneStore get() = session.scene
+    override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
+
+    override suspend fun requestTextureUploadQuote(
+        name: String,
+        description: String,
+    ): AssetUploadQuote = session.requestTextureUploadQuote(name = name, description = description)
+
+    override suspend fun uploadTexture(
+        name: String,
+        imageBytes: ByteArray,
+        description: String,
+        quote: AssetUploadQuote?,
+    ): UploadedAssetResult = session.uploadTexture(
+        name = name,
+        imageBytes = imageBytes,
+        description = description,
+        quote = quote,
+    )
+
+    override suspend fun requestMaterialUploadQuote(
+        name: String,
+        description: String,
+    ): AssetUploadQuote = session.requestMaterialUploadQuote(name = name, description = description)
+
+    override suspend fun uploadMaterialAsset(
+        name: String,
+        gltfMaterialBytes: ByteArray,
+        description: String,
+        quote: AssetUploadQuote?,
+    ): UploadedAssetResult = session.uploadMaterialAsset(
+        name = name,
+        gltfMaterialBytes = gltfMaterialBytes,
+        description = description,
+        quote = quote,
+    )
+
+    override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
+
+    override fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = session.queueFaceMaterialModify(objectId, side, material)
+
+    override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
+
+    override suspend fun commitFacesMaterialEdit(
+        objectId: UUID,
+        sides: Collection<Int>,
+        material: GltfMaterial,
+    ): Boolean = session.commitFacesMaterialEdit(objectId, sides, material)
+
+    override suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+        legacyMaterialFetcher: LegacyMaterialFetcher?,
+    ): Boolean = session.commitLegacyFaceMaterials(localId, faceIndices, material, legacyMaterialFetcher)
+
+    override suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<LegacyMaterialPutEntry>,
+        legacyMaterialFetcher: LegacyMaterialFetcher?,
+    ): Boolean = session.commitLegacyFaceMaterialsBatch(entries, legacyMaterialFetcher)
+
+    override suspend fun updateObjectMedia(
+        localId: Long,
+        faceIndices: List<Int>,
+        entry: MediaEntry?,
+    ): Result<List<MediaEntry?>> = session.updateObjectMedia(localId, faceIndices, entry)
+
+    override suspend fun updateObjectMedia(
+        localId: Long,
+        faceEntries: Map<Int, MediaEntry?>,
+    ): Result<List<MediaEntry?>> = session.updateObjectMedia(localId, faceEntries)
+
+    override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = session.rezPrim(preset, addFlags)
+
+    override fun inspectObject(localId: Long) = session.inspectObject(localId)
+
+    override fun deselectObject(localId: Long) = session.deselectObject(localId)
+
+    override fun updateObjectShape(localId: Long, params: PrimParams) = session.updateObjectShape(localId, params)
+
+    override fun editObjectTransform(
+        localId: Long,
+        position: Vec3?,
+        rotationXyz: Vec3?,
+        scale: Vec3?,
+    ) = session.editObjectTransform(localId, position, rotationXyz, scale)
+
+    override fun renameObject(localId: Long, name: String, description: String) = session.renameObject(localId, name, description)
+
+    override fun updateObjectFlags(
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+    ) = session.updateObjectFlags(localId, usePhysics, isTemporary, isPhantom, castShadows)
+
+    override fun updateObjectLight(localId: Long, params: LightParams?) = session.updateObjectLight(localId, params)
+
+    override fun updateObjectLightImage(localId: Long, params: LightImageParams?) = session.updateObjectLightImage(localId, params)
+
+    override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = session.updateObjectFlexible(localId, params)
+
+    override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = session.updateObjectTextureEntry(localId, textureEntry)
+
+    override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = session.updateObjectPhysics(localId, physics)
+
+    override fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = session.updateObjectReflectionProbe(localId, params)
+
+    override fun updateObjectAnimesh(localId: Long, enabled: Boolean) = session.updateObjectAnimesh(localId, enabled)
+
+    override fun updateObjectClickAction(localId: Long, clickAction: Int) = session.updateObjectClickAction(localId, clickAction)
+
+    override fun updateObjectMaterial(localId: Long, material: Int) = session.updateObjectMaterial(localId, material)
+
+    override fun linkObjects(localIds: List<Long>) = session.linkObjects(localIds)
+
+    override fun delinkObjects(localIds: List<Long>) = session.delinkObjects(localIds)
+
+    override fun deleteObject(localId: Long) {
+        val _ = session.deleteObject(localId)
+    }
+}
+
 /**
  * Connected streaming and reconciliation coordinator for `.pfs` [PrimforgeProject] packages.
  *
@@ -2643,6 +2786,109 @@ class StudioPlanRezCoordinator(
         )
     }
 
+    private fun sanitizeGltfMaterialTexturesForWire(
+        material: GltfMaterial,
+        promotedTextureMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
+        primName: String,
+        faceIdx: Int,
+    ): GltfMaterial {
+        val rewrittenTextures = LinkedHashMap<TextureSlot, UUID>(material.textures.size)
+        for ((slot, texId) in material.textures) {
+            val resolved = resolveOptionalTextureUuidForWire(
+                uuid = texId,
+                promotedMap = promotedTextureMap,
+                bundledTextureIds = bundledTextureIds,
+                primName = primName,
+                faceIdx = faceIdx,
+                contextLabel = "PBR base $slot",
+            )
+            if (resolved != null) {
+                rewrittenTextures[slot] = resolved
+            }
+        }
+        val rewrittenSpec = material.specularTextureId?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base specular")
+        }
+        val rewrittenSpecColor = material.specularColorTextureId?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base specular color")
+        }
+        val rewrittenTransmission = material.transmissionTextureId?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base transmission")
+        }
+        val rewrittenThickness = material.thicknessTextureId?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base thickness")
+        }
+        return material.copy(
+            textures = rewrittenTextures,
+            specularTextureId = rewrittenSpec,
+            specularColorTextureId = rewrittenSpecColor,
+            transmissionTextureId = rewrittenTransmission,
+            thicknessTextureId = rewrittenThickness,
+        )
+    }
+
+    private fun sanitizeMaterialOverrideForWire(
+        override: MaterialOverride,
+        promotedTextureMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
+        primName: String,
+        faceIdx: Int,
+    ): MaterialOverride {
+        if (override.textures.isEmpty()) return override
+        val sanitizedTextures = override.textures.mapIndexed { slotIdx, texId ->
+            texId?.let {
+                resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR override slot $slotIdx")
+            }
+        }
+        return override.copy(textures = sanitizedTextures)
+    }
+
+    private fun sanitizeLegacyMaterialForWire(
+        material: LegacyMaterial,
+        promotedTextureMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
+        primName: String,
+        faceIdx: Int,
+    ): LegacyMaterial {
+        val resolvedNorm = material.normMap?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "legacy normal map")
+        }
+        val resolvedSpec = material.specMap?.let {
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "legacy specular map")
+        }
+        return material.copy(
+            normMap = resolvedNorm,
+            specMap = resolvedSpec,
+        )
+    }
+
+    private fun resolveOptionalTextureUuidForWire(
+        uuid: UUID,
+        promotedMap: Map<UUID, UUID>,
+        bundledTextureIds: Set<UUID>,
+        primName: String,
+        faceIdx: Int,
+        contextLabel: String,
+    ): UUID? {
+        if (uuid == Llsd.NIL_UUID) return null
+        promotedMap[uuid]?.let { promoted ->
+            return promoted.takeUnless { it == Llsd.NIL_UUID || LocalTextureRegistry.isLocalTextureId(it) }
+        }
+        if (LocalTextureRegistry.isLocalTextureId(uuid) || uuid in bundledTextureIds) {
+            logger.warning(
+                "Skipping unresolved local or unpromoted bundled texture UUID $uuid ($contextLabel) on prim '$primName' face $faceIdx",
+            )
+            return null
+        }
+        return uuid
+    }
+
+    private fun buildWireOverrideGltfMaterial(
+        base: GltfMaterial?,
+        override: MaterialOverride,
+    ): GltfMaterial = ResolvedPbr.resolve(base, override).toGltfMaterial()
+
     private fun resolveWireTransform(
         localId: Long,
         targetWorldPosition: Vec3,
@@ -2981,8 +3227,37 @@ class StudioPlanRezCoordinator(
         }
     }
 
+    private fun collectLegacyMaterialFacesToClear(
+        liveObj: SimObject,
+        liveTe: TextureEntry,
+        desiredLegacyFaces: Set<Int>,
+    ): List<Int> {
+        val candidateFaces = if (liveTe.default.materialId != FaceAppearance.NULL_ID) {
+            val faceCount = liveObj.resolvedFaceCount()
+            val set = LinkedHashSet<Int>(faceCount + liveTe.explicitFaces.size)
+            for (faceIdx in 0 until faceCount) {
+                val _ = set.add(faceIdx)
+            }
+            for (faceIdx in liveTe.explicitFaces) {
+                if (faceIdx >= 0) {
+                    val _ = set.add(faceIdx)
+                }
+            }
+            set.sorted()
+        } else {
+            liveTe.explicitFaces.filter { it >= 0 }.sorted()
+        }
+        val toClear = ArrayList<Int>()
+        for (faceIdx in candidateFaces) {
+            if (faceIdx !in desiredLegacyFaces && liveTe.face(faceIdx).materialId != FaceAppearance.NULL_ID) {
+                toClear += faceIdx
+            }
+        }
+        return toClear
+    }
+
     companion object {
-        internal val logger: Logger = Logger.getLogger(StudioPlanRezCoordinator::class.java.name)
+        private val logger: Logger = Logger.getLogger(StudioPlanRezCoordinator::class.java.name)
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
         const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
         const val MAX_REGION_Z: Float = 4096f

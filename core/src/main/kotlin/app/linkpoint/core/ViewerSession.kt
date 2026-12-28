@@ -297,17 +297,21 @@ class ViewerSession(
 
     @Volatile internal var teleportProtocolStage: TeleportProtocolStage = TeleportProtocolStage.IDLE
 
-    @Volatile internal var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
+    @Volatile
+    internal var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
 
     /** Current Firestorm-compatible outbound chat pipeline toggles (MU* poses, OOC auto-close, 1,023-byte splitting). */
-    val chatOutboundOptions: ChatOutboundOptions get() = chatOutboundOptionsBacking
+    val chatOutboundOptions: ChatOutboundOptions
+        get() = chatOutboundOptionsBacking
 
     /** Updates the live outbound chat pipeline toggles used by [sendChat], [sendInstantMessage], [sendGroupChat], and [sendConferenceChat]. */
     fun updateChatOutboundOptions(options: ChatOutboundOptions) = updateChatOutboundOptionsImpl(options)
 
-    @Volatile internal var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
+    @Volatile
+    internal var effectiveMaxMediaFrameQueueBytes: Long = maxMediaFrameQueueBytes.coerceAtLeast(1L)
 
-    @Volatile internal var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
+    @Volatile
+    internal var inventoryMaxLoadedItems: Int = inventoryMaxLoadedItems
 
     @Volatile
     internal var inventoryMaxLoadedFolders: Int = inventoryMaxLoadedFolders
@@ -1049,7 +1053,8 @@ class ViewerSession(
     val activeMultiagentCall: StateFlow<app.linkpoint.core.voice.ActiveVoiceCall?> = _activeMultiagentCall
 
     /** Pending incoming group or direct voice call invitation from `ChatterBoxInvitation`. */
-    val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?> get() = voice.incomingCall
+    val incomingVoiceCall: StateFlow<app.linkpoint.core.voice.IncomingVoiceCall?>
+        get() = voice.incomingCall
 
     typealias ChatSessionRequestResult = app.linkpoint.core.ChatSessionRequestResult
 
@@ -1152,7 +1157,10 @@ class ViewerSession(
     /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = createLocalTextureRegistry()
 
-    val localMeshes = createLocalMeshRegistry(initialLocalMeshMaxTotalBytes)
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(
+        deviceTier = deviceTier,
+        maxTotalBytesCap = initialLocalMeshMaxTotalBytes,
+    ) { restoreLocalMeshObjects(it) }
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -3180,7 +3188,9 @@ class ViewerSession(
 
     fun clearScriptDialogMacroReplayStatus() = clearScriptDialogMacroReplayStatusInternal()
 
-    fun isTouchGrabActive(localId: Long): Boolean = isTouchGrabActiveImpl(localId)
+    fun isTouchGrabActive(localId: Long): Boolean = synchronized(touchGrabLock) {
+        activeTouchGrab?.localId == localId
+    }
 
     fun queryRlvaTouchReach(
         localId: Long,
@@ -3481,7 +3491,8 @@ class ViewerSession(
     fun completePendingBackgroundPause() = completePendingBackgroundPauseImpl()
 
     /** True when the current region advertises `SendUserReportWithScreenshot` for screenshot-backed abuse reports. */
-    fun hasAbuseReportScreenshotCapability(): Boolean = hasAbuseReportScreenshotCapabilityImpl()
+    fun hasAbuseReportScreenshotCapability(): Boolean = _state.value == ConnectionState.CONNECTED &&
+        !_capabilities.value["SendUserReportWithScreenshot"].isNullOrBlank()
 
     suspend fun submitAbuseReport(request: AbuseReportRequest): AbuseReportResult = submitAbuseReportImpl(request)
 
@@ -3492,10 +3503,12 @@ class ViewerSession(
     val groupChatHistoryHydrationInvocationsFlow: StateFlow<Int> = _groupChatHistoryHydrationInvocations.asStateFlow()
 
     /** Number of [hydrateChatHistory] invocations observed on this session instance. */
-    val chatHistoryHydrationInvocations: Int get() = _chatHistoryHydrationInvocations.value
+    val chatHistoryHydrationInvocations: Int
+        get() = _chatHistoryHydrationInvocations.value
 
     /** Number of [hydrateGroupChatHistory] invocations observed on this session instance. */
-    val groupChatHistoryHydrationInvocations: Int get() = _groupChatHistoryHydrationInvocations.value
+    val groupChatHistoryHydrationInvocations: Int
+        get() = _groupChatHistoryHydrationInvocations.value
 
     fun hydrateChatHistory(entries: List<ChatEntry>) = hydrateChatHistoryImpl(entries)
     fun hydrateGroupChatHistory(byGroup: Map<UUID, List<GroupChatEntry>>) = hydrateGroupChatHistoryImpl(byGroup)
