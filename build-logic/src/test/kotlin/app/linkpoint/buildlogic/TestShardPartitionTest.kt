@@ -408,6 +408,106 @@ class TestShardPartitionTest {
     }
 
     @Test
+    fun typeAwareDefaultWeightsDistinguishRobolectricFromPlainJvmAndBalanceUnmeasuredClasses() {
+        assertEquals(
+            DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS,
+            defaultTestShardWeightSeconds("app/linkpoint/viewer/ui/NewPanelRobolectricTest.class"),
+            1e-6,
+        )
+        assertEquals(
+            DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS,
+            defaultTestShardWeightSeconds("app.linkpoint.viewer.NewComposeRobolectricTest\$Nested"),
+            1e-6,
+        )
+        assertEquals(
+            DEFAULT_JVM_TEST_WEIGHT_SECONDS,
+            defaultTestShardWeightSeconds("app/linkpoint/viewer/PureLogicTest.class"),
+            1e-6,
+        )
+        assertTrue(DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS > DEFAULT_JVM_TEST_WEIGHT_SECONDS)
+
+        val timings = mapOf("app/linkpoint/viewer/MeasuredTest" to 4.25)
+        assertEquals(
+            4.25,
+            effectiveTestShardWeightSeconds("app/linkpoint/viewer/MeasuredTest.class", timings),
+            1e-6,
+        )
+        assertEquals(
+            DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS,
+            effectiveTestShardWeightSeconds("app/linkpoint/viewer/UnmeasuredRobolectricTest.class", timings),
+            1e-6,
+        )
+        assertEquals(
+            DEFAULT_JVM_TEST_WEIGHT_SECONDS,
+            effectiveTestShardWeightSeconds("app/linkpoint/viewer/UnmeasuredJvmTest.class", timings),
+            1e-6,
+        )
+
+        // When known unmeasured Robolectric classes are supplied to LPT planning,
+        // they are distributed evenly across shards using their type-aware default weight.
+        val unmeasuredRobolectric = (0 until 9).map { "app/linkpoint/viewer/ui/NewFeature${it}RobolectricTest" }
+        val unmeasuredJvm = (0 until 6).map { "app/linkpoint/viewer/NewLogic${it}Test" }
+        val assignments = computeWeightedTestShardAssignments(
+            classTimingsSeconds = mapOf("app/linkpoint/viewer/ExistingA" to 3.0),
+            shardCount = 3,
+            knownTestClassKeys = unmeasuredRobolectric + unmeasuredJvm,
+        )
+        val shardWeights = DoubleArray(3)
+        for (key in listOf("app/linkpoint/viewer/ExistingA") + unmeasuredRobolectric + unmeasuredJvm) {
+            val shard = assignments.getValue(key)
+            shardWeights[shard] += effectiveTestShardWeightSeconds(key, mapOf("app/linkpoint/viewer/ExistingA" to 3.0))
+        }
+        val spreadRatio = (shardWeights.max() - shardWeights.min()) / shardWeights.min()
+        assertTrue(
+            "Expected type-aware LPT spread <= 15% with unmeasured Robolectric tests, " +
+                "got weights=${shardWeights.toList()} (spread=${spreadRatio * 100}%)",
+            spreadRatio <= 0.15,
+        )
+    }
+
+    @Test
+    fun validateTestShardTimingManifestRejectsExcessiveDriftAndRoborazziEntries() {
+        val discovered = (0 until 100).map { "app/linkpoint/viewer/Feature${it}Test" }
+        // 5% untracked (5 of 100) is allowed at the ceiling.
+        val withinCeilingTimings = discovered.drop(5).associateWith { 1.0 }
+        val okReport = validateTestShardTimingManifest(withinCeilingTimings, discovered)
+        assertEquals(95, okReport.trackedCount)
+        assertEquals(100, okReport.discoveredCount)
+        assertEquals(5, okReport.untrackedKeys.size)
+        assertEquals(0.05, okReport.untrackedRatio, 1e-9)
+
+        // 6% untracked (6 of 100) exceeds the 5% ceiling and must fail with refresh instructions.
+        val overCeilingTimings = discovered.drop(6).associateWith { 1.0 }
+        try {
+            val _ = validateTestShardTimingManifest(overCeilingTimings, discovered)
+            fail("Expected IllegalStateException when untracked non-Roborazzi tests exceed 5%")
+        } catch (expected: IllegalStateException) {
+            val msg = expected.message.orEmpty()
+            assertTrue("Expected drift message, got: $msg", msg.contains("drift exceeded ceiling"))
+            assertTrue("Expected refresh workflow hint, got: $msg", msg.contains("app-test-shard-timings-refresh.yml"))
+        }
+
+        // Any excluded Roborazzi snapshot entry in the non-Roborazzi manifest must fail.
+        val withVisualSnapshot = withinCeilingTimings +
+            ("app/linkpoint/viewer/ui/HudVisualSnapshotTest" to 8.5)
+        try {
+            val _ = validateTestShardTimingManifest(withVisualSnapshot, discovered)
+            fail("Expected IllegalStateException when *VisualSnapshotTest appears in non-Roborazzi manifest")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("Roborazzi snapshot class"))
+        }
+
+        val withCatalogCompleteness = withinCeilingTimings +
+            ("app/linkpoint/viewer/ui/CatalogVisualSnapshotCompletenessTest" to 12.0)
+        try {
+            val _ = validateTestShardTimingManifest(withCatalogCompleteness, discovered)
+            fail("Expected IllegalStateException when CatalogVisualSnapshotCompletenessTest appears in manifest")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("Roborazzi snapshot class"))
+        }
+    }
+
+    @Test
     fun checkedInTimingManifestProducesDisjointBalancedCoverageAcrossAllValidShardCounts() {
         val manifestFile = File(resolveRepoRoot(), "tools/ci/app_test_shard_timings.json")
         assertTrue(
@@ -426,8 +526,28 @@ class TestShardPartitionTest {
             .sorted()
             .toList()
 
+        val nonRoborazziTestKeys = discoveredClassPaths
+            .map(::canonicalTestShardKey)
+            .filter { key ->
+                val simpleName = key.substringAfterLast('/')
+                simpleName.endsWith("Test") &&
+                    !simpleName.endsWith("BenchmarkTest") &&
+                    !isRoborazziTestClassKey(key)
+            }
+        val nonRoborazziTestKeySet = nonRoborazziTestKeys.toSet()
+
+        val _ = validateTestShardTimingManifest(
+            classTimingsSeconds = timings,
+            discoveredNonRoborazziTestKeys = nonRoborazziTestKeys,
+            maxUntrackedRatio = DEFAULT_MAX_UNTRACKED_TEST_SHARD_RATIO,
+        )
+
         for (shardCount in listOf(1, 2, 3, 4, 5, 8)) {
-            val weightedAssignments = computeWeightedTestShardAssignments(timings, shardCount)
+            val weightedAssignments = computeWeightedTestShardAssignments(
+                classTimingsSeconds = timings,
+                shardCount = shardCount,
+                knownTestClassKeys = nonRoborazziTestKeys,
+            )
             val specs = (0 until shardCount).map { shardIndex ->
                 TestShardExcludeSpec(
                     shardIndex = shardIndex,
@@ -451,7 +571,9 @@ class TestShardPartitionTest {
                 val assignedShard = includedInShards.single()
                 assertEquals(assignedShard, testShardForClass(classPath, shardCount, weightedAssignments))
                 val key = canonicalTestShardKey(classPath)
-                shardWeights[assignedShard] += timings[key] ?: 0.0
+                if (key in nonRoborazziTestKeySet) {
+                    shardWeights[assignedShard] += effectiveTestShardWeightSeconds(key, timings)
+                }
                 assignedClasses.add(classPath)
             }
 

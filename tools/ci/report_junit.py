@@ -211,7 +211,19 @@ def canonical_test_shard_key(classname):
     return raw
 
 
-def discover_kotlin_test_keys(test_src_dir):
+def is_roborazzi_test_shard_key(raw_key):
+    """Return True if a test class key matches ROBORAZZI_TEST_CLASS_PATTERNS in TestConfigHelpers.kt."""
+    key = canonical_test_shard_key(raw_key)
+    if not key:
+        return False
+    simple_name = key.rsplit("/", 1)[-1]
+    return (
+        simple_name.endswith("VisualSnapshotTest")
+        or simple_name == "CatalogVisualSnapshotCompletenessTest"
+    )
+
+
+def discover_kotlin_test_keys(test_src_dir, *, exclude_roborazzi=False):
     """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
     keys = set()
     if not test_src_dir or not os.path.isdir(test_src_dir):
@@ -223,8 +235,11 @@ def discover_kotlin_test_keys(test_src_dir):
                 continue
             rel = os.path.relpath(os.path.join(dirpath, filename), root)
             key = canonical_test_shard_key(rel)
-            if key:
-                keys.add(key)
+            if not key:
+                continue
+            if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+                continue
+            keys.add(key)
     return keys
 
 
@@ -263,6 +278,7 @@ def build_shard_timings_document(
     *,
     existing_doc=None,
     valid_keys=None,
+    exclude_roborazzi=True,
     source_description="app/build/test-results/testDebugUnitTest",
 ):
     """Build a deterministic schema-v1 test shard timing manifest JSON document."""
@@ -272,6 +288,8 @@ def build_shard_timings_document(
             key = canonical_test_shard_key(raw_key)
             if not key:
                 continue
+            if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+                continue
             if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
                 merged[key] = round(float(raw_val), 3)
 
@@ -279,11 +297,16 @@ def build_shard_timings_document(
         key = canonical_test_shard_key(raw_key)
         if not key:
             continue
+        if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+            continue
         if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
             merged[key] = round(float(raw_val), 3)
 
-    if valid_keys:
+    if valid_keys is not None:
         merged = {k: v for k, v in merged.items() if k in valid_keys}
+
+    if exclude_roborazzi:
+        merged = {k: v for k, v in merged.items() if not is_roborazzi_test_shard_key(k)}
 
     ordered = {k: merged[k] for k in sorted(merged.keys())}
     return {
@@ -2467,6 +2490,11 @@ def build_arg_parser():
         action="store_true",
         help="When used with --write-shard-timings, merge new measurements with any existing manifest at the output path.",
     )
+    ap.add_argument(
+        "--include-roborazzi-shard-timings",
+        action="store_true",
+        help="When used with --write-shard-timings, retain Roborazzi snapshot classes instead of excluding them.",
+    )
     return ap
 
 
@@ -2522,12 +2550,18 @@ def main(argv=None):
                     existing_doc = json.load(fh)
             except (OSError, ValueError):
                 existing_doc = None
-        valid_keys = discover_kotlin_test_keys(args.test_src_dir) if args.test_src_dir else None
+        exclude_roborazzi = not args.include_roborazzi_shard_timings
+        valid_keys = (
+            discover_kotlin_test_keys(args.test_src_dir, exclude_roborazzi=exclude_roborazzi)
+            if args.test_src_dir
+            else None
+        )
         source_desc = ", ".join(result_inputs) if result_inputs else "app/build/test-results/testDebugUnitTest"
         manifest_doc = build_shard_timings_document(
             class_timings,
             existing_doc=existing_doc,
             valid_keys=valid_keys,
+            exclude_roborazzi=exclude_roborazzi,
             source_description=source_desc,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))

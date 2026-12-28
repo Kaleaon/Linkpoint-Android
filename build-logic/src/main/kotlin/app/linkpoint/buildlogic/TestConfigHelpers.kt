@@ -259,25 +259,137 @@ fun parseTestShardTimingManifest(jsonText: String): Map<String, Double> {
     return result
 }
 
+const val DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS = 3.0
+const val DEFAULT_JVM_TEST_WEIGHT_SECONDS = 0.5
+const val DEFAULT_MAX_UNTRACKED_TEST_SHARD_RATIO = 0.05
+
+fun isRoborazziTestClassKey(rawKey: String): Boolean {
+    val key = normalizeTimingManifestKey(rawKey)
+    if (key.isEmpty()) return false
+    val simpleName = key.substringAfterLast('/')
+    return simpleName.endsWith("VisualSnapshotTest") ||
+        simpleName == "CatalogVisualSnapshotCompletenessTest"
+}
+
+fun isRobolectricTestClassKey(rawKey: String): Boolean {
+    val key = normalizeTimingManifestKey(rawKey)
+    if (key.isEmpty()) return false
+    val simpleName = key.substringAfterLast('/')
+    return simpleName.contains("Robolectric", ignoreCase = true)
+}
+
+fun defaultTestShardWeightSeconds(rawKey: String): Double = if (isRobolectricTestClassKey(rawKey)) {
+    DEFAULT_ROBOLECTRIC_TEST_WEIGHT_SECONDS
+} else {
+    DEFAULT_JVM_TEST_WEIGHT_SECONDS
+}
+
+fun effectiveTestShardWeightSeconds(
+    rawKey: String,
+    classTimingsSeconds: Map<String, Double>,
+): Double {
+    val key = normalizeTimingManifestKey(rawKey)
+    val measured = classTimingsSeconds[key]
+    if (measured != null && measured.isFinite() && measured >= 0.0) {
+        return measured
+    }
+    return defaultTestShardWeightSeconds(key)
+}
+
+data class TestShardTimingManifestValidation(
+    val trackedCount: Int,
+    val discoveredCount: Int,
+    val untrackedKeys: List<String>,
+    val roborazziKeysInManifest: List<String>,
+) {
+    val untrackedRatio: Double
+        get() = if (discoveredCount <= 0) 0.0 else untrackedKeys.size.toDouble() / discoveredCount.toDouble()
+}
+
+fun validateTestShardTimingManifest(
+    classTimingsSeconds: Map<String, Double>,
+    discoveredNonRoborazziTestKeys: Collection<String>,
+    maxUntrackedRatio: Double = DEFAULT_MAX_UNTRACKED_TEST_SHARD_RATIO,
+): TestShardTimingManifestValidation {
+    require(maxUntrackedRatio in 0.0..1.0) {
+        "maxUntrackedRatio must be in 0.0..1.0, got $maxUntrackedRatio."
+    }
+    val normalizedTimingKeys =
+        classTimingsSeconds.keys
+            .map(::normalizeTimingManifestKey)
+            .filter { it.isNotEmpty() }
+            .toSet()
+    val roborazziInManifest =
+        normalizedTimingKeys
+            .filter(::isRoborazziTestClassKey)
+            .sorted()
+    val discoveredNormalized =
+        discoveredNonRoborazziTestKeys
+            .map(::normalizeTimingManifestKey)
+            .filter { it.isNotEmpty() && !isRoborazziTestClassKey(it) }
+            .distinct()
+            .sorted()
+    val untracked = discoveredNormalized.filter { it !in normalizedTimingKeys }
+    val result =
+        TestShardTimingManifestValidation(
+            trackedCount = discoveredNormalized.size - untracked.size,
+            discoveredCount = discoveredNormalized.size,
+            untrackedKeys = untracked,
+            roborazziKeysInManifest = roborazziInManifest,
+        )
+    if (roborazziInManifest.isNotEmpty()) {
+        val sample = roborazziInManifest.take(5).joinToString(", ")
+        throw IllegalStateException(
+            "Non-Roborazzi shard timing manifest contains ${roborazziInManifest.size} excluded " +
+                "Roborazzi snapshot class(es) ($sample). Refresh tools/ci/app_test_shard_timings.json " +
+                "using .github/workflows/app-test-shard-timings-refresh.yml or " +
+                "tools/ci/report_junit.py --write-shard-timings.",
+        )
+    }
+    if (result.untrackedRatio > maxUntrackedRatio) {
+        val pct = String.format(java.util.Locale.ROOT, "%.2f", result.untrackedRatio * 100.0)
+        val ceilingPct = String.format(java.util.Locale.ROOT, "%.1f", maxUntrackedRatio * 100.0)
+        val sample = untracked.take(10).joinToString(", ")
+        throw IllegalStateException(
+            "Shard timing manifest drift exceeded ceiling: ${untracked.size} of " +
+                "${discoveredNormalized.size} non-Roborazzi test classes ($pct%) are untracked " +
+                "(ceiling $ceilingPct%). Sample untracked: [$sample]. Refresh " +
+                "tools/ci/app_test_shard_timings.json via " +
+                ".github/workflows/app-test-shard-timings-refresh.yml or " +
+                "python3 tools/ci/report_junit.py --write-shard-timings " +
+                "tools/ci/app_test_shard_timings.json --test-src-dir app/src/test/kotlin " +
+                "--merge-existing-shard-timings.",
+        )
+    }
+    return result
+}
+
 /**
  * Deterministically assigns known test classes to shards using Longest-Processing-Time-First (LPT)
  * bin packing: entries are sorted by duration descending with canonical key ascending as tie-breaker,
  * and each class is assigned to the shard with the smallest accumulated duration (lowest shard index
- * on ties).
+ * on ties). Any classes provided via [knownTestClassKeys] that are absent from [classTimingsSeconds]
+ * receive type-aware fallback weights via [defaultTestShardWeightSeconds].
  */
 fun computeWeightedTestShardAssignments(
     classTimingsSeconds: Map<String, Double>,
     shardCount: Int,
+    knownTestClassKeys: Collection<String> = emptyList(),
 ): Map<String, Int> {
     require(shardCount >= 1) { "$TEST_SHARD_COUNT_PROPERTY must be >= 1, got $shardCount." }
-    if (classTimingsSeconds.isEmpty()) return emptyMap()
+    if (classTimingsSeconds.isEmpty() && knownTestClassKeys.isEmpty()) return emptyMap()
 
-    val normalized = LinkedHashMap<String, Double>(classTimingsSeconds.size)
+    val normalized = LinkedHashMap<String, Double>(classTimingsSeconds.size + knownTestClassKeys.size)
     for ((rawKey, duration) in classTimingsSeconds) {
         if (!duration.isFinite() || duration < 0.0) continue
         val key = normalizeTimingManifestKey(rawKey)
         if (key.isEmpty()) continue
         val _ = normalized.merge(key, duration, Double::plus)
+    }
+    for (rawKey in knownTestClassKeys) {
+        val key = normalizeTimingManifestKey(rawKey)
+        if (key.isEmpty() || key in normalized) continue
+        val _ = normalized.put(key, defaultTestShardWeightSeconds(key))
     }
     if (normalized.isEmpty()) return emptyMap()
 

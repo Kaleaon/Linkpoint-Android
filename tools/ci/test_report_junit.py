@@ -2213,6 +2213,91 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
             )
 
+    def test_write_shard_timings_excludes_roborazzi_classes_from_xml_and_merged_manifest(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "test-results")
+            os.makedirs(results_dir, exist_ok=True)
+            with open(os.path.join(results_dir, "TEST-all.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="suite" tests="4" time="20.0">\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.AlphaTest" name="t1" time="1.500"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.HudVisualSnapshotTest" name="t2" time="8.000"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.HudVisualSnapshotTest$Nested" name="t3" time="2.000"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ui.CatalogVisualSnapshotCompletenessTest" name="t4" time="8.500"/>\n'
+                    '</testsuite>\n'
+                )
+
+            test_src = os.path.join(tmp, "src-test")
+            ui_dir = os.path.join(test_src, "app", "linkpoint", "viewer", "ui")
+            os.makedirs(ui_dir, exist_ok=True)
+            for name in (
+                "AlphaTest.kt",
+                "ExistingRobolectricTest.kt",
+                "HudVisualSnapshotTest.kt",
+                "CatalogVisualSnapshotCompletenessTest.kt",
+            ):
+                with open(os.path.join(ui_dir, name), "w", encoding="utf-8") as fh:
+                    fh.write(f"class {name[:-3]}\n")
+
+            out_path = os.path.join(tmp, "app_test_shard_timings.json")
+            with open(out_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "schemaVersion": 1,
+                        "source": "old",
+                        "classCount": 3,
+                        "totalSeconds": 15.0,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/ui/ExistingRobolectricTest": 3.25,
+                            "app/linkpoint/viewer/ui/DeletedTest": 4.0,
+                            "app/linkpoint/viewer/ui/LegacyVisualSnapshotTest": 7.75,
+                        },
+                    },
+                    fh,
+                )
+
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--write-shard-timings", out_path,
+                    "--test-src-dir", test_src,
+                    "--merge-existing-shard-timings",
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["schemaVersion"], 1)
+            self.assertEqual(manifest["classCount"], 2)
+            self.assertAlmostEqual(manifest["totalSeconds"], 4.75, places=3)
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {
+                    "app/linkpoint/viewer/ui/AlphaTest": 1.5,
+                    "app/linkpoint/viewer/ui/ExistingRobolectricTest": 3.25,
+                },
+            )
+
+    def test_app_test_shard_timings_refresh_workflow_contract(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "app-test-shard-timings-refresh.yml"
+        )
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        self.assertIn("schedule:", wf_text)
+        self.assertIn("workflow_dispatch:", wf_text)
+        self.assertIn("contents: read", wf_text)
+        self.assertIn("-Plinkpoint.excludeRoborazzi=true", wf_text)
+        self.assertIn("-Plinkpoint.testShardCount=3", wf_text)
+        self.assertIn("--write-shard-timings", wf_text)
+        self.assertIn("--test-src-dir app/src/test/kotlin", wf_text)
+        self.assertIn("--merge-existing-shard-timings", wf_text)
+        self.assertIn("app-test-shard-timings-candidate-${{ github.run_attempt }}", wf_text)
+
     def test_validate_latency_baseline_rejects_hardcoded_2500ms_login_placeholder_clusters_under_provenance(self):
         base_doc = {
             "schemaVersion": 1,
