@@ -84,6 +84,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -2136,7 +2137,7 @@ internal fun OfflineBuildStudioScreen(
                         val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
                         ThemedChip(
                             selected = isSelected,
-                            onClick = { runGuardedAction { state.toggleSelectPrim(prim.localId) } },
+                            onClick = { runGuardedAction { state.handleViewportPick(prim.localId) } },
                             label = {
                                 Text(
                                     text = "#${prim.localId} · $presetLabel",
@@ -2151,6 +2152,12 @@ internal fun OfflineBuildStudioScreen(
                     }
                 }
             }
+
+            OfflineBuildStudioEditLinkedBarHost(
+                state = state,
+                selectedPrim = selectedPrim,
+                runGuardedAction = runGuardedAction,
+            )
 
             // Sub-tabs: all 8 BuildStudioTab tabs backed by OfflineSceneBuildBackend
             ThemedFlowActionRow(
@@ -2821,5 +2828,30 @@ internal fun OfflineBuildViewportControlBar(
                     .testTag("offline_build_viewport_inspect_ar"),
             )
         }
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioEditLinkedBarHost(
+    state: OfflineBuildStudioState,
+    selectedPrim: SimObject?,
+    runGuardedAction: (() -> Unit) -> Unit,
+) {
+    if (selectedPrim == null) return
+    val linksetMembers = remember(selectedPrim.localId, state.revision) {
+        state.scene.linksetMembers(selectedPrim)
+    }
+    if (linksetMembers.size >= 2) {
+        BuildStudioEditLinkedBar(
+            liveSelectedObject = selectedPrim,
+            linksetMembers = linksetMembers,
+            editLinkedEnabled = state.editLinkedEnabled,
+            onToggleEditLinked = { enabled ->
+                runGuardedAction { state.toggleEditLinked(enabled) }
+            },
+            onSelectObject = { next ->
+                runGuardedAction { state.selectPrim(next.localId) }
+            },
+        )
     }
 }
