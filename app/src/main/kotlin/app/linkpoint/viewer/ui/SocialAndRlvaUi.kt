@@ -473,7 +473,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                     ) {
                         for (r in list) {
-                            val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
+                            val rawCode = formatRlvaRestrictionCode(r)
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
                                 contentPadding = PaddingValues(
@@ -1131,5 +1131,14 @@ internal fun LovenseControlSheetContent(
                 }
             }
         }
+    }
+}
+
+internal fun formatRlvaRestrictionCode(restriction: RlvaRestriction): String {
+    val param = if (restriction.isException) "add" else "n"
+    return if (restriction.option.isBlank()) {
+        "@${restriction.behaviour}=$param"
+    } else {
+        "@${restriction.behaviour}:${restriction.option}=$param"
     }
 }

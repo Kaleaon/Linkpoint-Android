@@ -54,11 +54,24 @@ class ThemedModalChromeContractTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
-        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+    private fun resolveViewerThemeUiDir(): File {
+        val candidates = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    }
+
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+        .distinctBy { it.canonicalFile }
+        .flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+                .toList()
+        }
         .sortedBy { it.first }
-        .toList()
 
     private fun readSourceLines(file: File): List<String> = file.readLines()
 

@@ -5134,6 +5134,13 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
                     f"Expected {main_sample_path} to set app_instrumentation=True; got {flags}",
                 )
 
+    def test_viewer_theme_palettes_path_triggers_benchmarks(self) -> None:
+        flags = detector.classify_changed_files(
+            ["viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/Palettes.kt"]
+        )
+        self.assertTrue(flags["benchmarks"], f"Expected benchmarks=True for viewer-theme Palettes.kt; got {flags}")
+        self.assertTrue(flags["app"], f"Expected app=True for viewer-theme Palettes.kt; got {flags}")
+
 
 if __name__ == "__main__":
     unittest.main()

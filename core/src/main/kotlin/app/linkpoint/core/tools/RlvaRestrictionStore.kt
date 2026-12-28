@@ -4,9 +4,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Thread-safe storage separating RLVa restrictions (`=n` / `=y`, plus bare `=add` / `=rem`)
- * from per-option exceptions (`@behaviour:option=add` / `=rem`) so targeted `=n` rules never
- * collide with exception lookups.
+ * Thread-safe storage separating RLVa restrictions (`=n` / `=y`, plus `=add` / `=rem` for bare or
+ * non-exception behaviors) from per-option exceptions (`@behaviour:option=add` / `=rem` on
+ * [EXCEPTION_CAPABLE_BEHAVIOURS]) so targeted `=n` rules never collide with exception lookups.
  */
 internal class RlvaRestrictionStore {
     private val restrictionsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
@@ -14,22 +14,25 @@ internal class RlvaRestrictionStore {
 
     fun apply(objectId: UUID, behaviour: String, normOption: String, param: String) {
         val b = behaviour.lowercase()
+        val normParam = param.lowercase()
         val key = if (normOption.isEmpty()) b else "$b:$normOption"
-        val isExceptionParam = normOption.isNotEmpty() && (param.equals("add", ignoreCase = true) || param.equals("rem", ignoreCase = true))
+        val isExceptionParam = normOption.isNotEmpty() &&
+            b in EXCEPTION_CAPABLE_BEHAVIOURS &&
+            (normParam == "add" || normParam == "rem")
         val targetMap = if (isExceptionParam) exceptionsByObject else restrictionsByObject
-        when (param.lowercase()) {
+        when (normParam) {
             "n", "add" -> {
-                val set = targetMap.computeIfAbsent(objectId) { ConcurrentHashMap.newKeySet() }
-                val _ = set.add(key)
+                val _ = targetMap.compute(objectId) { _, existing ->
+                    val set = existing ?: ConcurrentHashMap.newKeySet()
+                    val _ = set.add(key)
+                    set
+                }
             }
 
             "y", "rem" -> {
-                val set = targetMap[objectId]
-                if (set != null) {
+                val _ = targetMap.computeIfPresent(objectId) { _, set ->
                     val _ = set.remove(key)
-                    if (set.isEmpty()) {
-                        val _ = targetMap.remove(objectId)
-                    }
+                    if (set.isEmpty()) null else set
                 }
             }
         }
@@ -89,19 +92,33 @@ internal class RlvaRestrictionStore {
     fun hasRestriction(behaviour: String, normOption: String): Boolean {
         val b = behaviour.lowercase()
         val exact = if (normOption.isEmpty()) b else "$b:$normOption"
-        return restrictionsByObject.values.any { set -> b in set || exact in set }
+        for (set in restrictionsByObject.values) {
+            if (b in set || exact in set) return true
+        }
+        return false
     }
 
     fun hasRestrictionExact(behaviour: String, normOption: String): Boolean {
         if (normOption.isEmpty()) return false
         val exact = "${behaviour.lowercase()}:$normOption"
-        return restrictionsByObject.values.any { set -> exact in set }
+        for (set in restrictionsByObject.values) {
+            if (exact in set) return true
+        }
+        return false
     }
 
-    fun hasRestrictionKey(key: String): Boolean = restrictionsByObject.values.any { set -> key in set }
+    fun hasRestrictionKey(key: String): Boolean {
+        for (set in restrictionsByObject.values) {
+            if (key in set) return true
+        }
+        return false
+    }
 
-    fun hasRestrictionKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean = restrictionsByObject.entries.any { (ownerId, set) ->
-        ownerId !in excludedObjectIds && key in set
+    fun hasRestrictionKeyExcluding(key: String, excludedObjectIds: Set<UUID>): Boolean {
+        for ((ownerId, set) in restrictionsByObject) {
+            if (ownerId !in excludedObjectIds && key in set) return true
+        }
+        return false
     }
 
     fun hasRestrictionKeyForObject(objectId: UUID, key: String): Boolean = restrictionsByObject[objectId]?.contains(key) == true
@@ -129,7 +146,10 @@ internal class RlvaRestrictionStore {
     fun hasException(behaviour: String, normOption: String): Boolean {
         if (normOption.isEmpty()) return false
         val exact = "${behaviour.lowercase()}:$normOption"
-        return exceptionsByObject.values.any { set -> exact in set }
+        for (set in exceptionsByObject.values) {
+            if (exact in set) return true
+        }
+        return false
     }
 
     fun hasUuidException(behaviour: String): Boolean {
@@ -196,16 +216,15 @@ internal class RlvaRestrictionStore {
         predicate: (String) -> Boolean,
         removedOut: MutableList<String>? = null,
     ) {
-        val set = map[objectId] ?: return
-        val _ = set.removeIf { key ->
-            val matches = predicate(key)
-            if (matches) {
-                val _ = removedOut?.add(key)
+        val _ = map.computeIfPresent(objectId) { _, set ->
+            val _ = set.removeIf { key ->
+                val matches = predicate(key)
+                if (matches) {
+                    val _ = removedOut?.add(key)
+                }
+                matches
             }
-            matches
-        }
-        if (set.isEmpty()) {
-            val _ = map.remove(objectId)
+            if (set.isEmpty()) null else set
         }
     }
 
@@ -234,5 +253,25 @@ internal class RlvaRestrictionStore {
                 )
             }
         }
+    }
+
+    companion object {
+        val EXCEPTION_CAPABLE_BEHAVIOURS: Set<String> = setOf(
+            "accepttp",
+            "tplure",
+            "sendchannel",
+            "sendchannel_except",
+            "recvchat",
+            "recvemote",
+            "sendim",
+            "recvim",
+            "share",
+            "touchhud",
+            "touchworld",
+            "touchattachself",
+            "touchattach",
+            "touchattachother",
+            "edit",
+        )
     }
 }
