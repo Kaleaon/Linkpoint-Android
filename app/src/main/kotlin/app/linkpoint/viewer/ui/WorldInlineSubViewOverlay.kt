@@ -137,7 +137,7 @@ internal fun resolveWorldInlineTopClearance(
 
 /**
  * Resolves the effective [HudMacroStripOverlay] height (in dp), preferring the measured height
- * when available and falling back to [HUD_MACRO_STRIP_HEIGHT] scaled by [macroStripScale].
+ * when available and falling back to [resolveHudMacroStripFallbackDimensions] for [macroStripScale].
  */
 internal fun resolveWorldInlineMacroStripHeightDp(
     measuredMacroStripHeightDp: Dp = Dp.Unspecified,
@@ -146,8 +146,7 @@ internal fun resolveWorldInlineMacroStripHeightDp(
     if (measuredMacroStripHeightDp != Dp.Unspecified && measuredMacroStripHeightDp > 0.dp) {
         return measuredMacroStripHeightDp
     }
-    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(macroStripScale)
-    return (HUD_MACRO_STRIP_HEIGHT * clampedScale).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    return resolveHudMacroStripFallbackDimensions(macroStripScale = macroStripScale).heightDp
 }
 
 /** Computes the remaining vertical clearance (in dp) between top HUD/banners and the inline strip bottom. */
@@ -295,6 +294,7 @@ internal fun WorldInlineSubViewOverlayHost(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
@@ -346,6 +346,7 @@ internal fun WorldInlineSubViewOverlayHost(
             gpuSkinningEnabled = gpuSkinning,
             vramBudgetMb = vramBudgetMb,
             maxAvatarComplexity = maxAvatarComplexity,
+            maxNonImpostorAvatars = maxNonImpostorAvatars,
             avatarPhysicsDetail = avatarPhysicsDetail,
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
@@ -444,7 +445,7 @@ internal fun WorldInlineSubViewOverlay(
         ) {
             ThemedFlowActionRow(
                 modifier = Modifier
-                    .padding(4.dp)
+                    .padding(LocalLinkpointDensity.current.microSpacing)
                     .selectableGroup(),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -713,7 +714,10 @@ private fun WorldInlineGfxReadoutTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Column(

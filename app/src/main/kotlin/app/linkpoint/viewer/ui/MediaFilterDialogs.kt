@@ -41,9 +41,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
@@ -230,7 +230,7 @@ fun ManageMediaSitesDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         R.string.world_media_filter_tab_allowed,
                         snapshot.allowedDomains.size,
@@ -245,7 +245,7 @@ fun ManageMediaSitesDialog(
                         .weight(1f)
                         .testTag("media_filter_tab_allowed"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(
                         R.string.world_media_filter_tab_blocked,
                         snapshot.blockedDomains.size,

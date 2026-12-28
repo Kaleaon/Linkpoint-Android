@@ -5,13 +5,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -54,35 +51,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.cache.AssetCacheManager
-import app.linkpoint.core.cache.CacheBucket
-import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
-import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.TelemetryEntry
-import app.linkpoint.core.sim.LocalGridAccountInfo
-import app.linkpoint.core.sim.LocalGridServer
-import app.linkpoint.core.sim.LocalScenePrim
-import app.linkpoint.core.sim.OarImportResult
-import app.linkpoint.core.sim.OarLimitExceededException
-import app.linkpoint.core.sim.OarLimitType
-import app.linkpoint.core.sim.OarReadLimits
-import app.linkpoint.viewer.CacheOperationState
-import app.linkpoint.viewer.LocalGridRuntime
-import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
@@ -96,13 +78,12 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -112,7 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -127,31 +108,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStream
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-import kotlin.math.roundToInt
-
-/**
- * Pure helper computing clamped `[0f, 1f]` prim usage ratio for [ParcelAdminScreen].
- */
-internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
-    if (totalPrims == null || maxPrims == null || maxPrims <= 0) return 0f
-    return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Pure helper computing remaining prim capacity clamped at zero for [ParcelAdminScreen],
- * or `null` when either [totalPrims] or [maxPrims] is unavailable.
- */
-internal fun computeRemainingPrims(totalPrims: Int?, maxPrims: Int?): Int? {
-    if (totalPrims == null || maxPrims == null) return null
-    return (maxPrims - totalPrims).coerceAtLeast(0)
-}
 
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
@@ -594,10 +556,11 @@ fun TransactionsScreen(
                 top = 8.dp,
                 bottom = 8.dp,
             )
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("transactions_notices_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()
@@ -668,13 +631,20 @@ fun TransactionsScreen(
                 }
                 statusBanner?.let { banner ->
                     item(key = "status_banner") {
-                        Text(
-                            text = banner.message,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (banner.isError) cs.error else cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("transactions_status_banner"),
+                        ThemedInlineStatusBanner(
+                            message = banner.message,
+                            modifier = Modifier.testTag("transactions_status_banner"),
+                            tone = if (banner.isError) {
+                                StatusBadgeTone.ERROR
+                            } else {
+                                StatusBadgeTone.NEUTRAL
+                            },
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = if (banner.isError) {
+                                LiveRegionMode.Assertive
+                            } else {
+                                LiveRegionMode.Polite
+                            },
                         )
                     }
                 }
@@ -801,7 +771,7 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
+            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
@@ -1348,819 +1318,6 @@ private fun TransactionsMetricTile(
     }
 }
 
-/**
- * Dedicated developer screen for hosting the local single-region sandbox backed by
- * [app.linkpoint.viewer.LocalGridRuntime] and [app.linkpoint.viewer.LocalGridService],
- * organized into the five canonical `OFFLINE_GRID` sub-views (`STATUS`, `ACCOUNT`, `OAR`, `ASSETS`, `CACHE`).
- */
-@Composable
-fun OfflineGridScreen(
-    modifier: Modifier = Modifier,
-    host: ViewerHost? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val subViewSelections = host?.subViews?.activeSubViews?.collectAsStateWithLifecycle()?.value.orEmpty()
-    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OFFLINE_GRID] ?: "status"
-    val localStatus by LocalGridRuntime.status.collectAsStateWithLifecycle()
-    val activeGridCacheKey = host?.activeGridCacheKey?.collectAsStateWithLifecycle()?.value ?: "—"
-    val activeGridLabel = host?.activeGridDisplayLabel?.collectAsStateWithLifecycle()?.value ?: activeGridCacheKey
-    val cacheOverview = host?.cacheOverview?.collectAsStateWithLifecycle()?.value
-    val cacheOperationState = host?.cacheOperationState?.collectAsStateWithLifecycle()?.value ?: CacheOperationState.Idle
-    val isCacheBusy = cacheOperationState is CacheOperationState.Running
-    val customGrids = host?.customGrids?.collectAsStateWithLifecycle()?.value.orEmpty()
-    val autoReconnectState = host?.autoReconnectState?.collectAsStateWithLifecycle()?.value ?: AutoReconnectState.Idle
-    val statusLabel = when (val st = localStatus) {
-        is LocalGridStatus.Hosting -> stringResource(R.string.shell_dest_local_grid_running, st.loginUrl)
-        is LocalGridStatus.Starting -> stringResource(R.string.shell_dest_local_grid_starting)
-        is LocalGridStatus.Failed -> stringResource(R.string.shell_dest_local_grid_failed, st.message)
-        is LocalGridStatus.Stopped -> stringResource(R.string.shell_dest_local_grid_stopped)
-    }
-
-    var localAccounts by remember { mutableStateOf<List<LocalGridAccountInfo>>(emptyList()) }
-
-    var oarWorking by remember { mutableStateOf(false) }
-    var oarNotice by remember { mutableStateOf<String?>(null) }
-    var oarPreview by remember { mutableStateOf(OfflineGridOarPreview()) }
-
-    var scenePrims by remember { mutableStateOf<List<LocalScenePrim>>(emptyList()) }
-    var assetQuery by remember { mutableStateOf("") }
-    var stagedAssets by remember { mutableStateOf<List<StagedOfflineAsset>>(emptyList()) }
-    var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
-    var confirmClearCurrentGrid by remember { mutableStateOf(false) }
-    var confirmClearAllGrids by remember { mutableStateOf(false) }
-    var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
-
-    val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
-
-    val importOarLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        oarWorking = true
-        oarNotice = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val fileName = resolveDocumentDisplayName(ctx, uri)
-                    val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        importOarFromStream(
-                            context = ctx,
-                            input = input,
-                            limits = tierDefaults.oarReadLimits,
-                        )
-                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
-                    Result.success(fileName to imported)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-            }
-            oarWorking = false
-            result.fold(
-                onSuccess = { (fileName, imported) ->
-                    val updatedPrims = LocalGridRuntime.sceneObjects()
-                    scenePrims = updatedPrims
-                    oarPreview = OfflineGridOarPreview(
-                        fileName = fileName,
-                        regionName = imported.regionName?.takeIf { it.isNotBlank() } ?: LocalGridServer.REGION_NAME,
-                        gridX = LocalGridServer.REGION_X,
-                        gridY = LocalGridServer.REGION_Y,
-                        primCount = maxOf(imported.prims.size, updatedPrims.size),
-                        assetEntryCount = imported.assetEntryCount,
-                    )
-                    oarNotice = ctx.resources.getQuantityString(
-                        R.plurals.shell_dest_oar_imported,
-                        imported.prims.size,
-                        imported.prims.size,
-                        imported.assetEntryCount,
-                        imported.regionName,
-                    )
-                },
-                onFailure = { err ->
-                    oarNotice = formatOarImportError(ctx, err)
-                },
-            )
-        }
-    }
-
-    val exportOarLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/gzip"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        oarWorking = true
-        oarNotice = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val fileName = resolveDocumentDisplayName(ctx, uri)
-                SafDocumentWriter.writeStream(
-                    context = ctx,
-                    uri = uri,
-                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
-                ) { output ->
-                    fileName to LocalGridRuntime.exportOar(output)
-                }
-            }
-            oarWorking = false
-            result.fold(
-                onSuccess = { (fileName, exported) ->
-                    oarPreview = oarPreview.copy(
-                        fileName = fileName ?: oarPreview.fileName,
-                        primCount = exported.primCount,
-                    )
-                    oarNotice = ctx.resources.getQuantityString(
-                        R.plurals.shell_dest_oar_exported,
-                        exported.primCount,
-                        exported.primCount,
-                        AssetCacheManager.formatBytes(exported.bytesWritten),
-                    )
-                },
-                onFailure = { err ->
-                    oarNotice = ctx.getString(
-                        R.string.shell_dest_oar_export_failed,
-                        err.toUserFacingError(
-                            context = ctx,
-                            fallbackResId = R.string.shell_dest_unknown_error,
-                            logTag = "LocalGridOar",
-                        ),
-                    )
-                },
-            )
-        }
-    }
-
-    LaunchedEffect(activeSubView, localStatus) {
-        when (activeSubView) {
-            "status", "account" -> {
-                localAccounts = withContext(Dispatchers.IO) {
-                    LocalGridRuntime.listAccounts(ctx.filesDir)
-                }
-            }
-
-            "oar" -> {
-                val prims = withContext(Dispatchers.IO) {
-                    LocalGridRuntime.sceneObjects()
-                }
-                scenePrims = prims
-                oarPreview = oarPreview.copy(
-                    primCount = maxOf(oarPreview.primCount, prims.size),
-                )
-            }
-
-            "assets" -> {
-                scenePrims = withContext(Dispatchers.IO) {
-                    LocalGridRuntime.sceneObjects()
-                }
-            }
-
-            "cache" -> {
-                host?.refreshCacheOverview()
-            }
-        }
-    }
-
-    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(
-                if (hasShellOverlayBottom) {
-                    Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, top = LocalLinkpointDensity.current.cardPadding, end = LocalLinkpointDensity.current.screenPadding)
-                } else {
-                    Modifier.padding(LocalLinkpointDensity.current.cardPadding)
-                },
-            )
-            .testTag("offline_grid_screen"),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        ResponsiveLazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
-            maxWidth = 760.dp,
-            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-            applyShellOverlayBottomPadding = true,
-        ) {
-            when (activeSubView) {
-                "account" -> {
-                    item(key = "offline_grid_account") {
-                        OfflineGridAccountPanel(
-                            localStatus = localStatus,
-                            localAccounts = localAccounts,
-                            onAccountsUpdated = { localAccounts = it },
-                        )
-                    }
-                }
-
-                "oar" -> {
-                    item(key = "offline_grid_oar") {
-                        OfflineGridOarPanel(
-                            oarPreview = oarPreview,
-                            statusLabel = statusLabel,
-                            oarWorking = oarWorking,
-                            oarNotice = oarNotice,
-                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                        )
-                    }
-                    item(key = "offline_grid_iar") {
-                        OfflineGridIarPanel(localStatus = localStatus)
-                    }
-                    item(key = "offline_grid_pfs") {
-                        OfflineGridPfsProjectPanel(
-                            onScenePrimsUpdated = { updated ->
-                                scenePrims = updated
-                                oarPreview = oarPreview.copy(primCount = maxOf(oarPreview.primCount, updated.size))
-                            },
-                        )
-                    }
-                }
-
-                "assets" -> {
-                    item(key = "offline_grid_asset_upload_center") {
-                        OfflineGridAssetUploadCard(
-                            host = host,
-                            stagedAssets = stagedAssets,
-                            onStageAsset = { title, assetType ->
-                                val spec = mapStagedAssetUploadSpec(assetType)
-                                stagedAssets = stagedAssets + StagedOfflineAsset(
-                                    id = java.util.UUID.randomUUID(),
-                                    title = title,
-                                    assetType = assetType,
-                                    sizeBytes = spec.defaultSizeBytes,
-                                )
-                            },
-                        )
-                    }
-                    item(key = "offline_grid_assets") {
-                        val liveSceneCount = host?.session?.scene?.snapshot()?.size ?: 0
-                        val filteredPrims = remember(scenePrims, assetQuery) {
-                            val q = assetQuery.trim()
-                            if (q.isEmpty()) {
-                                scenePrims
-                            } else {
-                                scenePrims.filter { p ->
-                                    p.name.contains(q, ignoreCase = true) ||
-                                        p.localId.toString().contains(q)
-                                }
-                            }
-                        }
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_assets_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_assets_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.dest_offline_grid_assets_scene_count,
-                                        maxOf(scenePrims.size, liveSceneCount),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                ThemedButton(
-                                    onClick = { scenePrims = LocalGridRuntime.sceneObjects() },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.offline_grid_assets_refresh))
-                                }
-                            }
-                            ThemedTextField(
-                                value = assetQuery,
-                                onValueChange = { assetQuery = it },
-                                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                                label = { Text(stringResource(R.string.offline_grid_assets_search)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("offline_grid_assets_filter"),
-                            )
-                            if (filteredPrims.isEmpty()) {
-                                LinkpointStateBlock(
-                                    kind = StateBlockKind.EMPTY,
-                                    title = stringResource(R.string.dest_offline_grid_assets_title),
-                                    message = stringResource(R.string.offline_grid_assets_empty),
-                                    icon = LinkpointIcons.Inventory.Object,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    scrollable = false,
-                                )
-                            } else {
-                                filteredPrims.forEach { prim ->
-                                    SafeListItem(
-                                        headlineContent = { Text(prim.name, fontWeight = FontWeight.Medium) },
-                                        supportingContent = {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.world_prim_local_scale_summary,
-                                                    prim.localId,
-                                                    prim.x.roundToInt(),
-                                                    prim.y.roundToInt(),
-                                                    prim.z.roundToInt(),
-                                                    prim.sx.toString(),
-                                                    prim.sy.toString(),
-                                                    prim.sz.toString(),
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                            )
-                                        },
-                                    )
-                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "cache" -> {
-                    item(key = "offline_grid_cache_sizing") {
-                        OfflineGridCacheSizingCard(
-                            host = host,
-                            usedBytes = cacheOverview?.enforcedGlobalBytesUsed ?: 0L,
-                        )
-                    }
-                    item(key = "offline_grid_cache") {
-                        val useExternal = host?.hasExternalCacheDir == true && cacheOverview?.externalLocation == true
-                        val storageLabel = stringResource(
-                            if (useExternal) {
-                                R.string.dest_offline_grid_cache_external
-                            } else {
-                                R.string.dest_offline_grid_cache_internal
-                            },
-                        )
-                        ThemedToolPanel(
-                            title = stringResource(R.string.dest_offline_grid_cache_title),
-                            subtitle = stringResource(R.string.dest_offline_grid_cache_subtitle),
-                            accentColor = cs.primary,
-                        ) {
-                            CacheOperationStatusBanner(state = cacheOperationState)
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_cache_location, storageLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.dest_offline_grid_cache_key, activeGridCacheKey),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            val buckets = cacheOverview?.buckets.orEmpty()
-                            if (buckets.isEmpty()) {
-                                LinkpointStateBlock(
-                                    kind = StateBlockKind.EMPTY,
-                                    title = stringResource(R.string.dest_offline_grid_cache_title),
-                                    message = stringResource(R.string.dest_offline_grid_cache_subtitle),
-                                    icon = LinkpointIcons.System.StorageCache,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    scrollable = false,
-                                )
-                            } else {
-                                buckets.forEach { stat ->
-                                    SafeListItem(
-                                        headlineContent = { Text(stringResource(stat.bucket.labelRes()), fontWeight = FontWeight.Medium) },
-                                        supportingContent = {
-                                            Text(
-                                                text = pluralStringResource(
-                                                    R.plurals.settings_cache_bucket_usage_entries,
-                                                    stat.entryCount,
-                                                    AssetCacheManager.formatBytes(stat.bytesUsed),
-                                                    AssetCacheManager.formatBytes(stat.limitBytes),
-                                                    stat.entryCount,
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        },
-                                        trailingContent = {
-                                            ThemedButton(
-                                                enabled = host != null && !isCacheBusy && stat.bytesUsed > 0L,
-                                                onClick = { pendingClearBucket = stat.bucket },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("offline_grid_clear_bucket_${stat.bucket.dirName}"),
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                            ) {
-                                                Text(stringResource(R.string.offline_grid_cache_clear_bucket))
-                                            }
-                                        },
-                                    )
-                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                }
-                                SharedCachePurgeActionRow(
-                                    enabled = host != null && !isCacheBusy,
-                                    onClearCurrentGrid = { confirmClearCurrentGrid = true },
-                                    onClearAllGrids = { confirmClearAllGrids = true },
-                                    clearCurrentGridTestTag = "offline_grid_clear_current_grid_button",
-                                    clearAllGridsTestTag = "offline_grid_clear_all_grids_button",
-                                )
-                            }
-                            val gridEntries = cacheOverview?.gridEntries.orEmpty()
-                            if (gridEntries.isNotEmpty()) {
-                                ThemedHorizontalDivider()
-                                ThemedSectionTitle(
-                                    title = stringResource(R.string.offline_grid_cached_grids_title),
-                                    fillMaxWidth = true,
-                                )
-                                val totalReclaimableGridBytes = gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
-                                gridEntries.forEachIndexed { idx, entry ->
-                                    val gridLabel = remember(entry.gridKey, customGrids, host) {
-                                        host?.resolveGridDisplayLabel(entry.gridKey) ?: entry.gridKey
-                                    }
-                                    val shareRatio = computeCachedGridShareRatio(
-                                        reclaimableBytes = entry.reclaimableBytes,
-                                        totalReclaimableBytes = totalReclaimableGridBytes,
-                                    )
-                                    val barColor = when {
-                                        entry.isActive -> cs.primary
-                                        idx % 2 == 1 -> cs.secondary
-                                        else -> cs.tertiary
-                                    }
-                                    SharedCachedGridRow(
-                                        entry = entry,
-                                        gridLabel = gridLabel,
-                                        shareRatio = shareRatio,
-                                        barColor = barColor,
-                                        clearEnabled = host != null && !isCacheBusy,
-                                        onRequestClearGrid = { pendingClearGrid = entry },
-                                        rowTestTag = "offline_grid_cached_grid_row_${entry.gridKey}",
-                                        activeBadgeTestTag = "offline_grid_cached_grid_active_badge_${entry.gridKey}",
-                                        sizeTestTag = "offline_grid_cached_grid_size_${entry.gridKey}",
-                                        preservedTestTag = "offline_grid_cached_grid_preserved_${entry.gridKey}",
-                                        clearButtonTestTag = "offline_grid_clear_grid_${entry.gridKey}",
-                                    )
-                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    item(key = "offline_grid_server_hero") {
-                        OfflineGridServerHeroCard(
-                            localStatus = localStatus,
-                            localAccounts = localAccounts,
-                            onOpenAccountSetup = {
-                                host?.subViews?.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "account")
-                            },
-                        )
-                    }
-                    if (shouldShowOfflineGridRecoveryCard(localStatus, autoReconnectState)) {
-                        item(key = "offline_grid_recovery") {
-                            OfflineGridRecoveryCard(
-                                localStatus = localStatus,
-                                autoReconnectState = autoReconnectState,
-                                onRetryNow = {
-                                    if (autoReconnectState.isActive || autoReconnectState is AutoReconnectState.Exhausted) {
-                                        host?.retryAutoReconnectNow()
-                                    }
-                                    if (localStatus is LocalGridStatus.Stopped || localStatus is LocalGridStatus.Failed) {
-                                        val prefs = Prefs(ctx)
-                                        applyLocalGridServiceToggle(
-                                            context = ctx,
-                                            prefs = prefs,
-                                            run = true,
-                                            shareable = prefs.localGridShareable,
-                                        )
-                                    }
-                                },
-                                onCancelRecovery = {
-                                    host?.cancelAutoReconnect()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    pendingClearBucket?.let { bucket ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, stringResource(bucket.labelRes())),
-            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, stringResource(bucket.labelRes())),
-            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
-            onConfirm = {
-                pendingClearBucket = null
-                host?.clearCacheBucket(bucket)
-            },
-            onDismiss = { pendingClearBucket = null },
-            confirmTestTag = "offline_grid_clear_bucket_confirm",
-            dismissTestTag = "offline_grid_clear_bucket_dismiss",
-        )
-    }
-
-    if (confirmClearCurrentGrid) {
-        SharedClearCurrentGridDialog(
-            activeGridLabel = activeGridLabel,
-            reclaimableBytes = cacheOverview?.activeGridReclaimableBytes ?: 0L,
-            onConfirm = {
-                confirmClearCurrentGrid = false
-                host?.clearAllCaches()
-            },
-            onDismiss = { confirmClearCurrentGrid = false },
-            confirmTestTag = "offline_grid_clear_current_grid_confirm",
-            dismissTestTag = "offline_grid_clear_current_grid_dismiss",
-        )
-    }
-
-    if (confirmClearAllGrids) {
-        SharedClearAllGridsDialog(
-            totalReclaimableBytes = cacheOverview?.clearAllReclaimableBytes ?: 0L,
-            onConfirm = {
-                confirmClearAllGrids = false
-                host?.clearAllGridCaches()
-            },
-            onDismiss = { confirmClearAllGrids = false },
-            confirmTestTag = "offline_grid_clear_all_grids_confirm",
-            dismissTestTag = "offline_grid_clear_all_grids_dismiss",
-        )
-    }
-
-    pendingClearGrid?.let { target ->
-        OfflineGridClearGridDialog(
-            target = target,
-            host = host,
-            customGrids = customGrids,
-            onConfirm = {
-                pendingClearGrid = null
-                host?.clearGridCache(target.gridKey)
-            },
-            onDismiss = { pendingClearGrid = null },
-        )
-    }
-}
-
-@Composable
-private fun OfflineGridAccountPanel(
-    localStatus: LocalGridStatus,
-    localAccounts: List<LocalGridAccountInfo>,
-    onAccountsUpdated: (List<LocalGridAccountInfo>) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var firstNameInput by remember { mutableStateOf("") }
-    var lastNameInput by remember { mutableStateOf("Resident") }
-    var passwordInput by remember { mutableStateOf("") }
-    var resetTarget by remember { mutableStateOf<LocalGridAccountInfo?>(null) }
-    var resetPasswordInput by remember { mutableStateOf("") }
-    var accountNotice by remember { mutableStateOf<String?>(null) }
-
-    ThemedToolPanel(
-        title = stringResource(R.string.dest_offline_grid_account_title),
-        subtitle = stringResource(R.string.dest_offline_grid_account_subtitle),
-        accentColor = cs.primary,
-    ) {
-        val hosting = localStatus as? LocalGridStatus.Hosting
-        Text(
-            text = if (hosting != null) {
-                stringResource(R.string.dest_offline_grid_account_login_url, hosting.loginUrl)
-            } else {
-                stringResource(R.string.dest_offline_grid_account_not_running)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (hosting != null) cs.primary else cs.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = firstNameInput,
-                onValueChange = { firstNameInput = it },
-                label = { Text(stringResource(R.string.offline_grid_first_name)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("offline_grid_first_name_input"),
-            )
-            ThemedTextField(
-                value = lastNameInput,
-                onValueChange = { lastNameInput = it },
-                label = { Text(stringResource(R.string.offline_grid_last_name)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("offline_grid_last_name_input"),
-            )
-        }
-        ThemedTextField(
-            value = passwordInput,
-            onValueChange = { passwordInput = it },
-            label = { Text(stringResource(R.string.offline_grid_password)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth().testTag("offline_grid_password_input"),
-        )
-        ThemedButton(
-            enabled = firstNameInput.isNotBlank() && lastNameInput.isNotBlank(),
-            onClick = {
-                val first = firstNameInput.trim()
-                val last = lastNameInput.trim()
-                val pwd = passwordInput.ifBlank { null }
-                scope.launch {
-                    val created = withContext(Dispatchers.IO) {
-                        try {
-                            Result.success(LocalGridRuntime.createAccount(ctx.filesDir, first, last, pwd))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Result.failure(e)
-                        }
-                    }
-                    created.fold(
-                        onSuccess = { acc ->
-                            onAccountsUpdated(
-                                withContext(Dispatchers.IO) {
-                                    LocalGridRuntime.listAccounts(ctx.filesDir)
-                                },
-                            )
-                            firstNameInput = ""
-                            passwordInput = ""
-                            accountNotice = ctx.getString(R.string.shell_dest_account_saved, acc.fullName)
-                        },
-                        onFailure = { err ->
-                            accountNotice = ctx.getString(
-                                R.string.shell_dest_account_create_failed,
-                                err.toUserFacingError(
-                                    context = ctx,
-                                    fallbackResId = R.string.shell_dest_invalid_input,
-                                    logTag = "LocalGridAccount",
-                                ),
-                            )
-                        },
-                    )
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("offline_grid_create_account_button"),
-        ) {
-            Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.offline_grid_create_account_btn))
-        }
-        accountNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-        ThemedHorizontalDivider()
-        if (localAccounts.isEmpty()) {
-            LinkpointStateBlock(
-                kind = StateBlockKind.EMPTY,
-                title = stringResource(R.string.dest_offline_grid_account_title),
-                message = stringResource(R.string.offline_grid_accounts_empty),
-                icon = LinkpointIcons.Avatar.AddFriend,
-                modifier = Modifier.fillMaxWidth(),
-                scrollable = false,
-            )
-        } else {
-            localAccounts.forEach { acc ->
-                SafeListItem(
-                    headlineContent = { Text(acc.fullName, fontWeight = FontWeight.SemiBold) },
-                    supportingContent = {
-                        Text(
-                            text = if (acc.hasCustomPassword) {
-                                stringResource(R.string.world_dest_password_protected_id, acc.id.toString())
-                            } else {
-                                acc.id.toString()
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingContent = {
-                        ThemedButton(
-                            onClick = {
-                                resetTarget = acc
-                                resetPasswordInput = ""
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.offline_grid_reset_password_btn))
-                        }
-                    },
-                )
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            }
-        }
-        resetTarget?.let { target ->
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedSectionTitle(
-                        title = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
-                        fillMaxWidth = true,
-                    )
-                    ThemedTextField(
-                        value = resetPasswordInput,
-                        onValueChange = { resetPasswordInput = it },
-                        label = { Text(stringResource(R.string.offline_grid_new_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    ThemedFlowActionRow(
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    ) {
-                        ThemedButton(
-                            enabled = resetPasswordInput.isNotBlank(),
-                            onClick = {
-                                val newPwd = resetPasswordInput
-                                scope.launch {
-                                    val updated = withContext(Dispatchers.IO) {
-                                        try {
-                                            Result.success(
-                                                LocalGridRuntime.resetPassword(
-                                                    ctx.filesDir,
-                                                    target.firstName,
-                                                    target.lastName,
-                                                    newPwd,
-                                                ),
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Result.failure(e)
-                                        }
-                                    }
-                                    updated.fold(
-                                        onSuccess = { acc ->
-                                            onAccountsUpdated(
-                                                withContext(Dispatchers.IO) {
-                                                    LocalGridRuntime.listAccounts(ctx.filesDir)
-                                                },
-                                            )
-                                            accountNotice = ctx.getString(R.string.shell_dest_password_updated, acc.fullName)
-                                            resetTarget = null
-                                            resetPasswordInput = ""
-                                        },
-                                        onFailure = { err ->
-                                            accountNotice = ctx.getString(
-                                                R.string.shell_dest_password_reset_failed,
-                                                err.toUserFacingError(
-                                                    context = ctx,
-                                                    fallbackResId = R.string.shell_dest_unknown_error,
-                                                    logTag = "LocalGridAccount",
-                                                ),
-                                            )
-                                        },
-                                    )
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.offline_grid_reset_password_btn))
-                        }
-                        ThemedButton(
-                            onClick = { resetTarget = null },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OfflineGridClearGridDialog(
-    target: GridCacheSummary,
-    host: ViewerHost?,
-    customGrids: List<Any>,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val targetLabel = remember(target.gridKey, customGrids, host) {
-        host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
-    }
-    SharedClearGridDialog(
-        target = target,
-        targetLabel = targetLabel,
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        confirmTestTag = "offline_grid_clear_grid_confirm",
-        dismissTestTag = "offline_grid_clear_grid_dismiss",
-    )
-}
-
 internal enum class GridConsoleSeverity {
     INFO,
     WARN,
@@ -2291,19 +1448,25 @@ internal object GridConsoleLogic {
         GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
     }
 
-    private val displayTimeFormatter: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
-
     fun formatDisplayTimestamp(
         timestamp: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = LocaleFormatters.defaultLocale(),
     ): String {
         val trimmed = timestamp.trim()
         if (trimmed.isEmpty()) return ""
         val instant = runCatching { Instant.parse(trimmed) }
             .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
             .getOrNull()
-        return instant?.atZone(zoneId)?.format(displayTimeFormatter) ?: trimmed
+            ?: return trimmed
+        return LocaleFormatters.isolateLtr(
+            LocaleFormatters.formatLocalizedTime(
+                timestampMs = instant.toEpochMilli(),
+                zoneId = zoneId,
+                locale = locale,
+            ),
+            locale = locale,
+        )
     }
 
     fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
@@ -2484,11 +1647,12 @@ fun GridConsoleScreen(
             }
             val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
 
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                     .testTag("grid_console_log_list"),
                 contentPadding = if (hasShellOverlayBottom) {
                     PaddingValues(bottom = screenPadding).withShellOverlayBottom()
@@ -2604,7 +1768,7 @@ fun GridConsoleScreen(
                             variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(
-                                imageVector = if (isPaused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
+                                imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2683,7 +1847,7 @@ fun GridConsoleScreen(
                                 enabled = clearEnabled,
                             ),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_clear))
                         }
@@ -2779,41 +1943,51 @@ fun GridConsoleScreen(
                             GridConsoleSeverity.WARN -> lp.warn
                             GridConsoleSeverity.INFO -> lp.ok
                         }
+                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
                         val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
+                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp, locale = activeLocale)
                         val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
                         val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
-                        val rowHorizontalPadding = LocalLinkpointDensity.current.listSpacing
+                        val rowDensity = LocalLinkpointDensity.current
                         val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .testTag("grid_console_log_row_${log.id}")
                                 .background(cs.background),
                         ) {
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = rowHorizontalPadding, vertical = 6.dp),
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
                             ) {
-                                val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
+                                val useStackedLayout = shouldUseStackedDestinationCard(
+                                    containerWidth = maxWidth,
+                                    stackMessageBelow = stackMessageBelow,
+                                )
                                 if (useStackedLayout) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (formattedTime.isNotEmpty()) {
+                                                // Weight-capped so a long timestamp
+                                                // ellipsizes instead of starving the
+                                                // severity badge below its 52dp min.
                                                 Text(
                                                     text = "[$formattedTime]",
                                                     style = monoLabelStyle,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     softWrap = false,
+                                                    modifier = Modifier.weight(1f, fill = false),
                                                 )
                                             }
                                             Text(
@@ -2821,6 +1995,7 @@ fun GridConsoleScreen(
                                                 style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
                                                 color = rowColor,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 softWrap = false,
                                                 modifier = Modifier.widthIn(min = 52.dp),
                                             )
@@ -2843,7 +2018,7 @@ fun GridConsoleScreen(
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                         verticalAlignment = Alignment.Top,
                                     ) {
                                         if (formattedTime.isNotEmpty()) {
@@ -2852,6 +2027,7 @@ fun GridConsoleScreen(
                                                 style = monoLabelStyle,
                                                 color = cs.onSurfaceVariant,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 softWrap = false,
                                             )
                                         }
@@ -2860,6 +2036,7 @@ fun GridConsoleScreen(
                                             style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
                                             color = rowColor,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                             modifier = Modifier.widthIn(min = 52.dp),
                                         )
@@ -2868,6 +2045,7 @@ fun GridConsoleScreen(
                                             style = monoLabelStyle,
                                             color = cs.primary,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                         )
                                         Text(
@@ -2923,57 +2101,4 @@ private fun GridConsoleSeverityToggleChip(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-internal fun importOarFromStream(
-    context: Context,
-    input: InputStream,
-    limits: OarReadLimits = LocalGridRuntime.resolveDeviceTierDefaults(context).oarReadLimits,
-    importer: (InputStream, OarReadLimits) -> OarImportResult = LocalGridRuntime::importOar,
-): OarImportResult = importer(input, limits)
-
-internal fun formatOarImportError(context: Context, error: Throwable): String {
-    val limitEx = findOarLimitExceededException(error)
-    val detail = if (limitEx != null) {
-        when (limitEx.limitType) {
-            OarLimitType.MAX_ENTRIES -> context.getString(
-                R.string.shell_dest_oar_limit_entries,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-
-            OarLimitType.MAX_ENTRY_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_entry_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES -> context.getString(
-                R.string.shell_dest_oar_limit_total_size,
-                Formatter.formatShortFileSize(context, limitEx.limitValue),
-            )
-
-            OarLimitType.MAX_PRIMS -> context.getString(
-                R.string.shell_dest_oar_limit_prims,
-                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
-            )
-        }
-    } else {
-        error.toUserFacingError(
-            context = context,
-            fallbackResId = R.string.shell_dest_unknown_error,
-            logTag = "LocalGridOar",
-        )
-    }
-    return context.getString(R.string.shell_dest_oar_import_failed, detail)
-}
-
-private fun findOarLimitExceededException(error: Throwable): OarLimitExceededException? {
-    val visited = HashSet<Throwable>()
-    var current: Throwable? = error
-    var depth = 0
-    while (current != null && depth < 6 && visited.add(current)) {
-        if (current is OarLimitExceededException) return current
-        current = current.cause
-        depth++
-    }
-    return null
 }

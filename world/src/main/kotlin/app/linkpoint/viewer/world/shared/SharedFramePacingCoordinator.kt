@@ -115,6 +115,10 @@ class SharedFramePacingCoordinator(
 
     @Volatile private var lastPresentedSwapWaitNanos: Long = 0L
 
+    // Skip grace is earned by real healthy presentations, not by repeatedly rejecting beginFrame.
+    private var softwareSkipGraceRemaining = MAX_SOFTWARE_GL_TRANSIENT_SKIP_GRACE
+    private var healthySoftwarePresentationStreak = 0
+
     /** True when [vsyncController] has stepped down due to sustained GPU or deadline-miss load. */
     val isGpuOverloaded: Boolean
         get() = vsyncController.isSteppedDownForLoad
@@ -372,7 +376,20 @@ class SharedFramePacingCoordinator(
         val deadlineMissed =
             adjustedPresentedIntervalNanos > presentedDeadlineThresholdNanos ||
                 effectiveWorkNanos > workDeadlineThresholdNanos
-        val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
+        val effectiveExplicitGpuFallenBehind = !isSoftwareGlRenderer && (explicitGpuFallenBehind == true)
+        val backpressureActive = effectiveExplicitGpuFallenBehind || deadlineMissed
+        if (!capturingCubemap) {
+            if (isSoftwareGlRenderer && !deadlineMissed) {
+                healthySoftwarePresentationStreak = (healthySoftwarePresentationStreak + 1)
+                    .coerceAtMost(SOFTWARE_GL_PRESENTATIONS_TO_REARM_SKIP_GRACE)
+                if (healthySoftwarePresentationStreak == SOFTWARE_GL_PRESENTATIONS_TO_REARM_SKIP_GRACE) {
+                    softwareSkipGraceRemaining = MAX_SOFTWARE_GL_TRANSIENT_SKIP_GRACE
+                }
+            } else {
+                healthySoftwarePresentationStreak = 0
+                if (isSoftwareGlRenderer) softwareSkipGraceRemaining = 0 else resetSoftwareSkipGrace()
+            }
+        }
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
@@ -404,8 +421,25 @@ class SharedFramePacingCoordinator(
         } else {
             (safeSwapWaitNanos - vsyncSleepNanos).coerceAtLeast(0L)
         }
+        val isCompensatedHardwareGpu =
+            !isSoftwareGlRenderer &&
+                hasMeasuredGpuExecution &&
+                gpuTimingMode == GpuTimingMode.COMPENSATED_SWAP_COMPLETION
+        val healthyCompensatedGpuNanos = if (isCompensatedHardwareGpu) {
+            AdaptiveFrameGovernor.compensatedHardwareGpuDurationNanos(
+                gpuExecutionNanos = gpuExecutionNanos,
+                targetFps = safeTargetFps,
+                displayRefreshHz = displayRefreshHz,
+                swapInterval = swapInterval,
+                clampForHealthyFrame = true,
+            )
+        } else {
+            0L
+        }
         val healthyAdpfGpuNanos = if (hasActiveGpuExecution) {
             activeGpuExecutionNanos
+        } else if (isCompensatedHardwareGpu) {
+            maxOf(healthyCompensatedGpuNanos, healthySwapGpuNanos)
         } else {
             healthySwapGpuNanos
         }
@@ -414,6 +448,8 @@ class SharedFramePacingCoordinator(
             maxOf(effectiveFrameDurationNanos, effectiveWorkNanos, backpressureFloorNanos)
         } else if (hasActiveGpuExecution) {
             maxOf(blockingWorkNanos, activeGpuExecutionNanos)
+        } else if (isCompensatedHardwareGpu) {
+            maxOf(safeWorkNanos + healthySwapGpuNanos, healthyCompensatedGpuNanos)
         } else {
             safeWorkNanos + healthySwapGpuNanos
         }
@@ -421,6 +457,15 @@ class SharedFramePacingCoordinator(
             val backpressureGpuFloorNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
             val measuredBackpressureGpuNanos = if (hasActiveGpuExecution) {
                 activeGpuExecutionNanos
+            } else if (isCompensatedHardwareGpu) {
+                val rawCompensatedGpuNanos = AdaptiveFrameGovernor.compensatedHardwareGpuDurationNanos(
+                    gpuExecutionNanos = gpuExecutionNanos,
+                    targetFps = safeTargetFps,
+                    displayRefreshHz = displayRefreshHz,
+                    swapInterval = swapInterval,
+                    clampForHealthyFrame = false,
+                )
+                maxOf(rawCompensatedGpuNanos, healthySwapGpuNanos)
             } else {
                 healthySwapGpuNanos
             }
@@ -460,6 +505,12 @@ class SharedFramePacingCoordinator(
 
     /**
      * Records a skipped frame when the backend declines `beginFrame` due to GPU backpressure.
+     *
+     * When [isSoftwareGlRenderer] is `true` and [AdaptiveFrameGovernor] frame EMA is below the
+     * active target interval, a bounded number of transient SwiftShader `beginFrame` skips
+     * reset the presented timestamp without latching [AdaptiveVSyncController.isSteppedDownForLoad]
+     * or resetting governor recovery progress. Excess skips or missed CPU deadlines still count
+     * as overload, and only real healthy presentations rearm the grace.
      */
     fun recordSkippedFrame(
         batterySaverEnabled: Boolean,
@@ -467,6 +518,7 @@ class SharedFramePacingCoordinator(
         capturingCubemap: Boolean = false,
         targetFps: Float = currentVSyncDecision.targetFps,
         workNanos: Long = 0L,
+        isSoftwareGlRenderer: Boolean = false,
     ): FrameCompletionResult {
         if (capturingCubemap) {
             resetPresentedTimestamp()
@@ -484,7 +536,20 @@ class SharedFramePacingCoordinator(
         val adpfGpuDurationNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
-        val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
+        val targetFrameMs = 1_000f / safeTargetFps
+        val softwareSkipGraceActive = isSoftwareGlRenderer &&
+            !capturingCubemap &&
+            softwareSkipGraceRemaining > 0 &&
+            safeWorkNanos <= deadlineThresholdNanos &&
+            currentBudget.emaFrameTimeMs < targetFrameMs
+        if (isSoftwareGlRenderer && !capturingCubemap) {
+            healthySoftwarePresentationStreak = 0
+            softwareSkipGraceRemaining = if (softwareSkipGraceActive) softwareSkipGraceRemaining - 1 else 0
+        }
+        if (softwareSkipGraceActive) {
+            resetPresentedTimestamp()
+        }
+        val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap && !softwareSkipGraceActive) {
             vsyncController.recordFrameHealth(true)
         } else {
             false
@@ -496,7 +561,7 @@ class SharedFramePacingCoordinator(
             batterySaverEnabled = effectiveBatterySaver,
             thermalPressure = thermalPressure,
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
-            frameSkipped = !capturingCubemap,
+            frameSkipped = !capturingCubemap && !softwareSkipGraceActive,
         )
         currentBudget = nextBudget
         val budgetTierChanged = nextBudget.tier != previousTier
@@ -507,7 +572,7 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
-            deadlineMissed = true,
+            deadlineMissed = !softwareSkipGraceActive,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,
             shadowsDirty = vsyncTransitioned || budgetTierChanged,
@@ -532,6 +597,7 @@ class SharedFramePacingCoordinator(
             lastRenderedFrameNanos = 0L
         }
         resetPresentedTimestamp()
+        resetSoftwareSkipGrace()
         return if (resetLoadState) {
             resetLoadState()
         } else {
@@ -543,6 +609,11 @@ class SharedFramePacingCoordinator(
     fun resetPresentedTimestamp() {
         lastPresentedFrameNanos = 0L
         lastPresentedSwapWaitNanos = 0L
+    }
+
+    private fun resetSoftwareSkipGrace() {
+        softwareSkipGraceRemaining = MAX_SOFTWARE_GL_TRANSIENT_SKIP_GRACE
+        healthySoftwarePresentationStreak = 0
     }
 
     /** Clears [vsyncController] load hysteresis and returns whether it was stepped down prior to reset. */
@@ -561,6 +632,9 @@ class SharedFramePacingCoordinator(
     )
 
     companion object {
+        private const val MAX_SOFTWARE_GL_TRANSIENT_SKIP_GRACE = 2
+        private const val SOFTWARE_GL_PRESENTATIONS_TO_REARM_SKIP_GRACE = 4
+
         /** Sentinel indicating hardware GPU execution time was not measured for this frame. */
         const val UNMEASURED_GPU_EXECUTION_NANOS: Long = AdaptiveFrameGovernor.UNMEASURED_GPU_EXECUTION_NANOS
 

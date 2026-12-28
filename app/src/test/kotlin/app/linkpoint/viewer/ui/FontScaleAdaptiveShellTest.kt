@@ -82,6 +82,55 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
+    fun computeCompactNavBarSlotTextBudgetDp_deductsLeadingReservedWidthAndGap() {
+        val withoutLeading = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 0.dp,
+        )
+        // (360 - 8 - 16) / 5 - 4 = 67.2 - 4 = 63.2dp
+        assertEquals(63.2f, withoutLeading.value, 0.01f)
+
+        val withStartOrb = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 48.dp,
+        )
+        // Leading control adds 1 extra inter-item gap: (360 - 8 - 48 - 20) / 5 - 4 = 56.8 - 4 = 52.8dp
+        assertEquals(52.8f, withStartOrb.value, 0.01f)
+        assertTrue(withStartOrb < withoutLeading)
+
+        // Degenerate inputs clamp cleanly to 0.dp
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 40.dp,
+                itemCount = 5,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+                leadingReservedWidthDp = 64.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 360.dp,
+                itemCount = 0,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+            ),
+        )
+    }
+
+    @Test
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
@@ -326,13 +375,18 @@ class FontScaleAdaptiveShellTest {
         val primitives = uiFile("ShellChromePrimitives.kt")
         val navBarFn = sliceFunction(primitives, "internal fun <T> AdaptiveCompactNavBar(")
 
-        assertTrue("rememberShouldScrollCompactNavBar()" in navBarFn)
-        assertTrue("BringIntoViewRequester()" in navBarFn)
-        assertTrue("LaunchedEffect(isSelected, isScrollable)" in navBarFn)
-        assertTrue(".bringIntoViewRequester(bringIntoViewRequester)" in navBarFn)
-        assertTrue(".onFocusChanged" in navBarFn)
-        assertTrue(".selectableGroup()" in navBarFn)
-        assertTrue("minHeight = 48.dp" in navBarFn)
+        listOf(
+            "rememberShouldScrollCompactNavBar(",
+            "rememberCompactNavBarNeedsOverflowScroll(",
+            "BringIntoViewRequester()",
+            "LaunchedEffect(isSelected, isScrollable)",
+            ".bringIntoViewRequester(bringIntoViewRequester)",
+            ".onFocusChanged",
+            ".selectableGroup()",
+            "minHeight = 48.dp",
+        ).forEach { expected ->
+            assertTrue("Expected $expected in AdaptiveCompactNavBar", expected in navBarFn)
+        }
     }
 
     @Test
@@ -349,19 +403,20 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allCompactShellBars_adoptAdaptiveCompactNavBarAndM3ExpressiveSwitches() {
-        val root = uiFile("Root.kt")
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val expectedCompactBarShells =
             listOf(
-                root to "private fun PolishedGlassShell(",
-                root to "private fun TerminalWireframeShell(",
-                root to "private fun MetroPivotShell(",
-                root to "private fun PressEditorialShell(",
-                root to "private fun OrbitalHudShell(",
-                root to "private fun CompactDockShell(",
+                rootNav to "internal fun PolishedGlassShell(",
+                rootNav to "internal fun TerminalWireframeShell(",
+                rootNav to "internal fun MetroPivotShell(",
+                rootNav to "internal fun PressEditorialShell(",
+                rootOrbital to "internal fun OrbitalHudShell(",
+                rootNav to "internal fun CompactDockShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
                 design to "internal fun PipBoyConsoleShell(",
@@ -404,12 +459,12 @@ class FontScaleAdaptiveShellTest {
             "AdaptiveCompactNavBar(" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must invoke rememberCompactNavBarNeedsOverflowScroll",
-            "rememberCompactNavBarNeedsOverflowScroll(" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelStyle to AdaptiveCompactNavBar",
+            "overflowLabelStyle =" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must pass forceScroll to AdaptiveCompactNavBar",
-            "forceScroll =" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelCasing to AdaptiveCompactNavBar",
+            "overflowLabelCasing =" in cyberpunkBody,
         )
     }
 
@@ -434,8 +489,8 @@ class FontScaleAdaptiveShellTest {
             "defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)" in winamp,
         )
 
-        val root = uiFile("Root.kt")
-        val lcars = sliceFunction(root, "private fun LcarsSplitFrameShell(")
+        val lcarsSrc = uiFile("LcarsSplitFrameSections.kt")
+        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsStartRailSpine(")
         assertFalse(
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
             ".height(22.dp)" in lcars,
@@ -448,19 +503,22 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
-        val root = uiFile("Root.kt")
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootLcars = uiFile("RootLcarsShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val shellsWithAdaptiveRails =
             listOf(
-                root to "private fun TerminalWireframeShell(",
-                root to "private fun LcarsSplitFrameShell(",
-                root to "private fun RuleAndRailShell(",
-                root to "private fun PressEditorialShell(",
-                root to "private fun OrbitalHudShell(",
-                root to "private fun CompactDockShell(",
+                rootNav to "internal fun TerminalWireframeShell(",
+                rootLcars to "internal fun LcarsSplitFrameShell(",
+                rootNav to "internal fun RuleAndRailShell(",
+                rootNav to "internal fun PressEditorialShell(",
+                rootOrbital to "internal fun OrbitalHudShell(",
+                rootNav to "internal fun CompactDockShell(",
                 canonical to "internal fun SwissGridShell(",
                 canonical to "internal fun BrutalistShell(",
                 canonical to "internal fun SkeuomorphShell(",
@@ -475,7 +533,11 @@ class FontScaleAdaptiveShellTest {
             )
 
         for ((src, sig) in shellsWithAdaptiveRails) {
-            val body = sliceFunction(src, sig)
+            val body = if (sig == "internal fun LcarsSplitFrameShell(") {
+                sliceFunction(src, sig) + "\n" + lcarsSections
+            } else {
+                sliceFunction(src, sig)
+            }
             assertTrue(
                 "$sig must use baseWidth or rememberAdaptiveRailWidth for its rail",
                 "baseWidth =" in body || "rememberAdaptiveRailWidth(" in body,
@@ -483,16 +545,25 @@ class FontScaleAdaptiveShellTest {
             assertTrue(
                 "$sig rail labels must allow 2 lines",
                 "maxLines = 2" in body ||
-                    ("LiquidGlassShell" in sig && "maxLines = if (isCompressed) 1 else 2" in body) ||
+                    "maxLines = if (isCompressed) 1 else 2" in body ||
+                    "maxLines = if (railScope.fitMetrics.compressionPass > 0) 1 else 2" in body ||
+                    "ShellVerticalRailItemContent(" in body ||
                     ("WinampClassicShell" in sig && sliceFunction(classic, "private fun WinampTransportTabButton(").contains("if (useRailLabel) 2 else 1")),
             )
         }
 
-        // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines
-        for ((src, sig) in listOf(root to "private fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
+        // Material 3 NavigationRail shells natively size width and wrap labels to 2 lines (clamping to 1 line when compressed)
+        for ((src, sig) in listOf(rootNav to "internal fun PolishedGlassShell(", design to "internal fun M3ExpressiveShell(")) {
             val body = sliceFunction(src, sig)
-            assertTrue("$sig must allow maxLines = 2 on rail labels", "maxLines = 2" in body)
-            assertTrue("$sig must enable softWrap = true on rail labels", "softWrap = true" in body)
+            val usesSharedVerticalItem = "ShellVerticalRailItemContent(" in body
+            assertTrue(
+                "$sig must allow maxLines = 2 on rail labels",
+                "maxLines = 2" in body || "maxLines = if (isCompressed) 1 else 2" in body || usesSharedVerticalItem,
+            )
+            assertTrue(
+                "$sig must enable softWrap = true on rail labels",
+                "softWrap = true" in body || usesSharedVerticalItem,
+            )
         }
     }
 
@@ -691,5 +762,174 @@ class FontScaleAdaptiveShellTest {
         // Narrow widths (< 360dp) switch to the 2x2 grid even at 1.0x font scale.
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 359.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+    }
+
+    @Test
+    fun computeFitRailMetrics_fontScaleScalesFloorsAndTriggersScrollBeforeOverflow() {
+        val base10 = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.0f,
+        )
+        assertFalse("1.0x should fit 12x48dp + 11x4dp = 620dp in 640dp", base10.requiresScroll)
+        assertEquals(0, base10.compressionPass)
+        assertEquals(48.dp, base10.itemHeight)
+
+        // At 1.3x, 12 items with scaled floor (48 + ceil(16*0.3) = 53dp) + 11x2dp = 658dp > 640dp.
+        val scaled13 = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.3f,
+        )
+        assertTrue("1.3x scaled rail must trigger requiresScroll at 640dp", scaled13.requiresScroll)
+        assertTrue("1.3x item floor (${scaled13.itemHeight}) must exceed 48dp", scaled13.itemHeight > 48.dp)
+
+        // At 1.5x, 12 items with scaled floor (48 + 8 = 56dp) + 11x2dp = 694dp > 680dp.
+        val scaled15 = computeFitRailMetrics(
+            availableHeight = 680.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = 1.5f,
+        )
+        assertTrue("1.5x scaled rail must trigger requiresScroll at 680dp", scaled15.requiresScroll)
+        assertEquals(56.dp, scaled15.itemHeight)
+
+        // Non-finite or sub-1.0 fontScale sanitizes to 1.0f without shrinking below 48dp.
+        val nanMetrics = computeFitRailMetrics(
+            availableHeight = 640.dp,
+            itemCount = 12,
+            baseItemHeight = 48.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = 48.dp,
+            fontScale = Float.NaN,
+        )
+        assertEquals(base10, nanMetrics)
+    }
+
+    @Test
+    fun resolveAdaptiveM3RailMetrics_appliesTopSpacerAtPass0AndReclaimsWhenCompressed() {
+        // 12 * 68dp + 11 * 4dp + 4dp extraFixed = 864dp; with 8dp topSpacer = 872dp.
+        val exactUncompressed = resolveAdaptiveM3RailMetrics(
+            availableHeight = 872.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0, exactUncompressed.fitMetrics.compressionPass)
+        assertEquals(8.dp, exactUncompressed.appliedTopSpacerHeight)
+        assertFalse(exactUncompressed.fitMetrics.requiresScroll)
+
+        // Dropping 4dp below 872dp forces compression and reclaims the full 8dp topSpacerHeight.
+        val compressedBoundary = resolveAdaptiveM3RailMetrics(
+            availableHeight = 868.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0.dp, compressedBoundary.appliedTopSpacerHeight)
+        assertFalse(compressedBoundary.fitMetrics.requiresScroll)
+
+        // Tight boundary at 602dp (12*48 + 11*2 + 4 = 602dp): reclaiming 8dp avoids premature scroll.
+        val tightBoundary = resolveAdaptiveM3RailMetrics(
+            availableHeight = 602.dp,
+            topSpacerHeight = 8.dp,
+            itemCount = 12,
+            baseItemHeight = 68.dp,
+            baseHeaderHeight = 0.dp,
+            baseGap = 4.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = 4.dp,
+        )
+        assertEquals(0.dp, tightBoundary.appliedTopSpacerHeight)
+        assertFalse("Reclaiming 8dp topSpacerHeight must let 602dp rail fit without scroll", tightBoundary.fitMetrics.requiresScroll)
+    }
+
+    @Test
+    fun shouldDockPipBoyTelemetryInRail_undocksWhenRailHeightInsufficientAndDocksWhenTallEnough() {
+        // 1280x800 with 48dp system bars and 16dp vertical padding -> 736dp available: cannot fit 168dp telemetry.
+        assertFalse(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 736.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        // Tall 960dp portrait tablet rail has ample height to dock telemetry at 1.0x.
+        assertTrue(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 960.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        // At 1.5x font scale, 960dp can no longer hold 12 scaled items + 252dp scaled telemetry cleanly -> undocks.
+        assertFalse(
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = true,
+                availableRailHeight = 960.dp,
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
+        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootOrbital = uiFile("RootOrbitalShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
+        val design = uiFile("DesignPackShells.kt")
+        val classic = uiFile("ClassicAppShells.kt")
+
+        val frostedAndModernShells = listOf(
+            rootNav to "internal fun PolishedGlassShell(",
+            rootNav to "internal fun CompactDockShell(",
+            rootOrbital to "internal fun OrbitalHudShell(",
+            lcarsSections to "internal fun LcarsTopHeaderBand(",
+            design to "internal fun LiquidGlassShell(",
+            design to "internal fun M3ExpressiveShell(",
+            classic to "internal fun PspXmbShell(",
+        )
+
+        for ((src, sig) in frostedAndModernShells) {
+            val body = sliceFunction(src, sig)
+            assertTrue(
+                "$sig must use rememberShouldCollapseShellHeader and wire collapseToSingleLine on ShellHeaderRow",
+                "rememberShouldCollapseShellHeader(" in body && "collapseToSingleLine =" in body,
+            )
+        }
+
+        val pspXmbBody = sliceFunction(classic, "internal fun PspXmbShell(")
+        assertTrue(
+            "PspXmbShell must keep portrait pivot strip visibility gated on !compactPolicy.collapseHeaderToSingleLine",
+            "!compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine" in pspXmbBody,
+        )
     }
 }

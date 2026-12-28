@@ -800,14 +800,6 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val explicitBorder = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))
-            val expectedExplicitBorder = BorderStroke(
-                explicitBorder.width,
-                look.resolveInteractiveBorderColor(
-                    color = cs.outlineVariant.copy(alpha = 0.7f),
-                    containerColor = cs.surfaceContainer,
-                    clampOpaque = true,
-                ),
-            )
 
             val (cardStyle, cardPolicy) = resolveThemedSurfacePolicy(
                 look = look,
@@ -857,7 +849,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                 colorScheme = cs,
                 allowRuleBorderRouting = false,
             )
-            assertEquals(expectedExplicitBorder, optOutPolicy.surfaceBorder)
+            assertEquals(explicitBorder, optOutPolicy.surfaceBorder)
             assertEquals(0.dp, optOutRule.topRuleWidth)
 
             val (_, noDefaultBorderPolicy) = resolveThemedSurfacePolicy(
@@ -880,7 +872,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                 colorScheme = cs,
                 allowRuleBorderRouting = true,
             )
-            assertEquals(expectedExplicitBorder, noDefaultBorderPolicy.surfaceBorder)
+            assertEquals(explicitBorder, noDefaultBorderPolicy.surfaceBorder)
             assertEquals(0.dp, noDefaultBorderRule.topRuleWidth)
 
             for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL)) {
@@ -904,7 +896,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
                     colorScheme = cs,
                     allowRuleBorderRouting = true,
                 )
-                assertEquals(expectedExplicitBorder, nonCardPolicy.surfaceBorder)
+                assertEquals(explicitBorder, nonCardPolicy.surfaceBorder)
                 assertEquals(0.dp, nonCardRule.topRuleWidth)
             }
         }
@@ -1114,10 +1106,6 @@ class CardStyleRuleHairlineComposeRobolectricTest {
         val terminalExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL)
         val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra)
         val terminalCustomBorder = terminalLook.borderStroke(color = terminalCs.error.copy(alpha = 0.45f))
-        val expectedTerminalBorder = terminalLook.borderStroke(
-            color = terminalCs.error.copy(alpha = 0.45f),
-            containerColor = terminalCs.errorContainer,
-        )
         val terminalPolicy = resolveThemedCardSurfacePolicy(
             look = terminalLook,
             colorScheme = terminalCs,
@@ -1126,7 +1114,7 @@ class CardStyleRuleHairlineComposeRobolectricTest {
             border = terminalCustomBorder,
             useDefaultBorder = terminalLook.look.card == CardStyle.RULE,
         )
-        assertEquals(expectedTerminalBorder, terminalPolicy.surfaceBorder)
+        assertEquals(terminalCustomBorder, terminalPolicy.surfaceBorder)
 
         var expectedHorizontalInsetDp = 0f
         composeRule.setContent {

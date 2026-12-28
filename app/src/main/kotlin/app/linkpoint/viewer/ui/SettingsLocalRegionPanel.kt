@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +38,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -254,7 +253,7 @@ internal fun LocalRegionSettingsPanel(
                             .testTag("settings_local_region_show_qr"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.QrCode2,
+                            imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

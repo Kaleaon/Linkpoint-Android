@@ -12,6 +12,7 @@ import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.tiles.handleAwayTileClick
@@ -56,7 +57,7 @@ fun handleWearImReply(
     if (!canSendWearImReply(
             privacyShieldActive = host.privacyShieldState.value.isActive,
             rlvaEnabled = host.rlvaEnabled.value,
-            canSendIm = host.session.rlva.canSendIm(targetUuid),
+            canSendIm = host.canSendImTo(targetUuid, peerName),
         )
     ) {
         return false
@@ -95,6 +96,7 @@ fun handleWearRespondToOffer(
             context = context,
             snapshot = updatedOffers,
             forceImmediate = true,
+            alreadyNormalized = true,
         )
     }
     return succeeded
@@ -375,6 +377,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                     context = appContext,
                     snapshot = updatedOutfits,
                     forceImmediate = true,
+                    alreadyNormalized = true,
                 )
             }
         }
@@ -387,91 +390,110 @@ class LinkpointWearableListenerService : WearableListenerService() {
         val snapshotSaveFailedError =
             appContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_WEAR_SNAPSHOT_SAVE_FAILED))
         val _ = host.scope.launch {
-            if (!host.hasActiveWorldViewport()) {
-                val _ = WearCompanionPublisher.publishCameraStatus(
-                    context = appContext,
-                    snapshot = WearCameraStatusSnapshot(
-                        state = WearCameraCaptureState.ERROR,
-                        errorMessage = viewportInactiveError,
-                    ),
-                    forceImmediate = true,
-                )
-                return@launch
-            }
-            val _ = WearCompanionPublisher.publishCameraStatus(
-                context = appContext,
-                snapshot = WearCameraStatusSnapshot(state = WearCameraCaptureState.CAPTURING),
-                forceImmediate = true,
+            executeRemoteSnapshotCapture(
+                countdownSeconds = countdownSeconds,
+                viewportInactiveError = viewportInactiveError,
+                snapshotSaveFailedError = snapshotSaveFailedError,
+                hasActiveWorldViewport = host::hasActiveWorldViewport,
+                captureJpegBytes = {
+                    val bundle = host.captureFullSceneForBugReport(
+                        includeScene = false,
+                        includeSnapshot = true,
+                        resolveMissingNames = false,
+                    )
+                    bundle.snapshot?.jpegBytes
+                },
+                onPlayUiSound = { effect, respectDoNotDisturb ->
+                    host.playUiSound(effect, respectDoNotDisturb = respectDoNotDisturb)
+                },
+                saveJpegBytes = { jpegBytes ->
+                    SnapshotCapture.saveJpegBytesToPictures(
+                        context = appContext,
+                        jpegBytes = jpegBytes,
+                    )
+                },
+                publishCameraStatus = { status ->
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = status,
+                        forceImmediate = true,
+                    )
+                },
             )
-            try {
-                if (countdownSeconds > 0) {
-                    delay(countdownSeconds * 1_000L)
-                }
-                if (!host.hasActiveWorldViewport()) {
-                    val _ = WearCompanionPublisher.publishCameraStatus(
-                        context = appContext,
-                        snapshot = WearCameraStatusSnapshot(
-                            state = WearCameraCaptureState.ERROR,
-                            errorMessage = viewportInactiveError,
-                        ),
-                        forceImmediate = true,
-                    )
-                    return@launch
-                }
-                val bundle = host.captureFullSceneForBugReport(
-                    includeScene = false,
-                    includeSnapshot = true,
-                    resolveMissingNames = false,
-                )
-                val snap = bundle.snapshot
-                if (snap == null || snap.jpegBytes.isEmpty()) {
-                    val _ = WearCompanionPublisher.publishCameraStatus(
-                        context = appContext,
-                        snapshot = WearCameraStatusSnapshot(
-                            state = WearCameraCaptureState.ERROR,
-                            errorMessage = viewportInactiveError,
-                        ),
-                        forceImmediate = true,
-                    )
-                    return@launch
-                }
-                val savedName = SnapshotCapture.saveJpegBytesToPictures(
-                    context = appContext,
-                    jpegBytes = snap.jpegBytes,
-                )
-                if (savedName != null) {
-                    val _ = WearCompanionPublisher.publishCameraStatus(
-                        context = appContext,
-                        snapshot = WearCameraStatusSnapshot(
-                            state = WearCameraCaptureState.SAVED,
-                            fileName = savedName,
-                        ),
-                        forceImmediate = true,
-                    )
-                } else {
-                    val _ = WearCompanionPublisher.publishCameraStatus(
-                        context = appContext,
-                        snapshot = WearCameraStatusSnapshot(
-                            state = WearCameraCaptureState.ERROR,
-                            errorMessage = snapshotSaveFailedError,
-                        ),
-                        forceImmediate = true,
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                val _ = WearCompanionPublisher.publishCameraStatus(
-                    context = appContext,
-                    snapshot = WearCameraStatusSnapshot(
-                        state = WearCameraCaptureState.ERROR,
-                        errorMessage = error.message ?: snapshotSaveFailedError,
-                    ),
-                    forceImmediate = true,
-                )
-            }
         }
     }
 
     private fun resolveViewerHost(): ViewerHost? = ViewerHostBridge.hostOrNull(application)
+}
+
+internal suspend fun executeRemoteSnapshotCapture(
+    countdownSeconds: Int,
+    viewportInactiveError: String,
+    snapshotSaveFailedError: String,
+    hasActiveWorldViewport: () -> Boolean,
+    captureJpegBytes: suspend () -> ByteArray?,
+    onPlayUiSound: (effect: UiSoundEffect, respectDoNotDisturb: Boolean) -> Unit,
+    saveJpegBytes: suspend (ByteArray) -> String?,
+    publishCameraStatus: (WearCameraStatusSnapshot) -> Unit,
+) {
+    if (!hasActiveWorldViewport()) {
+        publishCameraStatus(
+            WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.ERROR,
+                errorMessage = viewportInactiveError,
+            ),
+        )
+        return
+    }
+    publishCameraStatus(WearCameraStatusSnapshot(state = WearCameraCaptureState.CAPTURING))
+    try {
+        if (countdownSeconds > 0) {
+            delay(countdownSeconds * 1_000L)
+        }
+        if (!hasActiveWorldViewport()) {
+            publishCameraStatus(
+                WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.ERROR,
+                    errorMessage = viewportInactiveError,
+                ),
+            )
+            return
+        }
+        val jpegBytes = captureJpegBytes()
+        if (jpegBytes == null || jpegBytes.isEmpty()) {
+            publishCameraStatus(
+                WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.ERROR,
+                    errorMessage = viewportInactiveError,
+                ),
+            )
+            return
+        }
+        onPlayUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, false)
+        val savedName = saveJpegBytes(jpegBytes)
+        if (savedName != null) {
+            publishCameraStatus(
+                WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.SAVED,
+                    fileName = savedName,
+                ),
+            )
+        } else {
+            publishCameraStatus(
+                WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.ERROR,
+                    errorMessage = snapshotSaveFailedError,
+                ),
+            )
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        publishCameraStatus(
+            WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.ERROR,
+                errorMessage = error.message ?: snapshotSaveFailedError,
+            ),
+        )
+    }
 }

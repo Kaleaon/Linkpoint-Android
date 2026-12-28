@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.EndpointPolicy
@@ -32,7 +33,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -364,7 +364,7 @@ class BuildStudioTaskNotecardComposeRobolectricTest {
             notecardBytes = notecardPayloadBytes(embeddedItemId),
             landmarksFolderId = landmarksFolderId,
         ).use { sim ->
-            runBlocking(Dispatchers.IO) {
+            runBlocking(liveIoTestDispatcher()) {
                 host.session.connect(loginResult(sim))
             }
             try {
@@ -430,7 +430,7 @@ class BuildStudioTaskNotecardComposeRobolectricTest {
                 assertEquals(25, prompt?.z)
                 composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking(liveIoTestDispatcher()) {
                     host.session.logout()
                 }
             }
@@ -454,7 +454,7 @@ class BuildStudioTaskNotecardComposeRobolectricTest {
             landmarksFolderId = landmarksFolderId,
             denyFirstTransfer = true,
         ).use { sim ->
-            runBlocking(Dispatchers.IO) {
+            runBlocking(liveIoTestDispatcher()) {
                 host.session.connect(loginResult(sim))
             }
             try {
@@ -503,7 +503,7 @@ class BuildStudioTaskNotecardComposeRobolectricTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking(liveIoTestDispatcher()) {
                     host.session.logout()
                 }
             }

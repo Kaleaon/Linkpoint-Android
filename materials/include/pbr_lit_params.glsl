@@ -109,10 +109,11 @@
         { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
         { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
-        // Second bound textured spotlight projector (slot 1 in uProjShadowMap;
-        // shares uProjMap when both slots use the same gobo, or uses smooth
-        // untextured cone when uUseProjector1 > 2.5 to stay within Filament FL1
-        // 9-sampler budget alongside uSpecularMap).
+        { type : float4, name : uProjUvRect0 },
+        { type : float4, name : uProjUvRect1 },
+        // Second bound textured spotlight projector (slot 1 in uProjShadowMap and
+        // uProjMap 2-slot gobo atlas via uProjUvRect0/uProjUvRect1, preserving
+        // Filament FL1 9-sampler budget alongside uSpecularMap).
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
         { type : float3, name : uProjAxis1 },

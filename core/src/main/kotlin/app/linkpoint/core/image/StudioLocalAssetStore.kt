@@ -58,6 +58,7 @@ class StudioLocalAssetStore(
         val width: Int,
         val height: Int,
         val hasAlpha: Boolean,
+        val isFullyTransparent: Boolean = false,
         val createdAtMs: Long,
         val pngFileName: String,
         val fileSizeBytes: Long = 0L,
@@ -70,6 +71,7 @@ class StudioLocalAssetStore(
         val width: Int,
         val height: Int,
         val hasAlpha: Boolean,
+        val isFullyTransparent: Boolean = false,
         val createdAtMs: Long,
         val pngFileName: String,
         val fileSizeBytes: Long,
@@ -345,15 +347,13 @@ class StudioLocalAssetStore(
         // Ensure records mirror manifest.json without pre-deleting .tmp/orphan files so we account
         // for those reclaimed bytes before touching valid persisted textures.
         val quotaEvictedIds = ArrayList<UUID>()
+        var coldLoaded = false
         if (!loaded.get()) {
             synchronized(loadLock) {
                 if (!loaded.get()) {
                     val manifest = File(dir, MANIFEST_FILE_NAME)
                     synchronized(diskLock) {
                         val loadedMetas = readManifestLocked(dir, manifest, reconcileOrphans = false)
-                        val evictedFromDisk: List<StoredMeta>
-                        val snapshotForDisk: List<StoredMeta>
-                        val capturedVersion: Long
                         synchronized(lock) {
                             records.clear()
                             hydratedCache.clear()
@@ -363,26 +363,10 @@ class StudioLocalAssetStore(
                             for (meta in loadedMetas) {
                                 records[meta.id] = meta
                             }
-                            evictedFromDisk = evictDiskQuotaLocked(
-                                targetMaxDiskEntries = _maxDiskEntries,
-                                targetMaxDiskBytes = _maxDiskBytes,
-                                protectedId = null,
-                            )
-                            snapshotForDisk = records.values.toList()
-                            capturedVersion = accessMetadataVersion
                             publishLocked()
                         }
-                        if (evictedFromDisk.isNotEmpty()) {
-                            deleteStoredPngsLocked(dir, evictedFromDisk)
-                            writeManifestLocked(manifest, snapshotForDisk)
-                            synchronized(lock) {
-                                clearAccessMetadataDirtyIfUnchangedLocked(capturedVersion)
-                            }
-                            for (meta in evictedFromDisk) {
-                                val _ = quotaEvictedIds.add(meta.id)
-                            }
-                        }
                     }
+                    coldLoaded = true
                     loaded.set(true)
                 }
             }
@@ -423,6 +407,35 @@ class StudioLocalAssetStore(
                     if (bytesFreed >= bytesToFree) break
                     if (file.isFile && file.name.endsWith(".png", ignoreCase = true) && file.name !in referencedFileNames) {
                         deleteFileAccounting(file)
+                    }
+                }
+            }
+
+            // Enforce the cold store's configured quota after temporary and orphan cleanup.
+            // Count all successfully deleted quota PNGs towards the requested reclaim amount,
+            // so quota enforcement cannot cause a second, unnecessary LRU eviction.
+            if (coldLoaded) {
+                val evictedFromDisk: List<StoredMeta>
+                val snapshotForDisk: List<StoredMeta>
+                val capturedVersion: Long
+                synchronized(lock) {
+                    evictedFromDisk = evictDiskQuotaLocked(
+                        targetMaxDiskEntries = _maxDiskEntries,
+                        targetMaxDiskBytes = _maxDiskBytes,
+                        protectedId = null,
+                    )
+                    snapshotForDisk = records.values.toList()
+                    capturedVersion = accessMetadataVersion
+                    if (evictedFromDisk.isNotEmpty()) publishLocked()
+                }
+                if (evictedFromDisk.isNotEmpty()) {
+                    for (meta in evictedFromDisk) {
+                        resolveSafePngFile(dir, meta.pngFileName)?.let(::deleteFileAccounting)
+                        val _ = quotaEvictedIds.add(meta.id)
+                    }
+                    writeManifestLocked(File(dir, MANIFEST_FILE_NAME), snapshotForDisk)
+                    synchronized(lock) {
+                        clearAccessMetadataDirtyIfUnchangedLocked(capturedVersion)
                     }
                 }
             }
@@ -519,12 +532,13 @@ class StudioLocalAssetStore(
         val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
         val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
+        val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(finalRgba, hasAlpha)
         val textureData = TextureData(
             width = finalWidth,
             height = finalHeight,
             hasAlpha = hasAlpha,
             levels = levels,
-            isFullyTransparent = false,
+            isFullyTransparent = isFullyTransparent,
             isPreviewMip = false,
             targetMaxDimension = max(finalWidth, finalHeight),
             pixelFormat = TexturePixelFormat.RGBA8,
@@ -554,6 +568,7 @@ class StudioLocalAssetStore(
             width = finalWidth,
             height = finalHeight,
             hasAlpha = hasAlpha,
+            isFullyTransparent = isFullyTransparent,
             createdAtMs = createdAtMs,
             pngFileName = pngFileName,
             fileSizeBytes = persistedPngBytes.size.toLong(),
@@ -675,12 +690,14 @@ class StudioLocalAssetStore(
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
         val createdAtMs = clockMs()
         val pngFileName = "$id.png"
+        val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(decoded.rgbaBottomUp, decoded.hasAlpha)
         val meta = StoredMeta(
             id = id,
             displayName = cleanName,
             width = decoded.width,
             height = decoded.height,
             hasAlpha = decoded.hasAlpha,
+            isFullyTransparent = isFullyTransparent,
             createdAtMs = createdAtMs,
             pngFileName = pngFileName,
             fileSizeBytes = pngBytes.size.toLong(),
@@ -835,12 +852,14 @@ class StudioLocalAssetStore(
         val finalH = capped?.height ?: decoded.height
         val finalRgba = capped?.data ?: decoded.rgbaBottomUp
         val levels = TextureOps.mipChain(finalRgba, finalW, finalH)
+        val resolvedHasAlpha = meta.hasAlpha || decoded.hasAlpha
+        val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(finalRgba, resolvedHasAlpha)
         val hydrated = TextureData(
             width = finalW,
             height = finalH,
-            hasAlpha = meta.hasAlpha || decoded.hasAlpha,
+            hasAlpha = resolvedHasAlpha,
             levels = levels,
-            isFullyTransparent = false,
+            isFullyTransparent = isFullyTransparent,
             isPreviewMip = false,
             targetMaxDimension = max(finalW, finalH),
             pixelFormat = TexturePixelFormat.RGBA8,
@@ -852,6 +871,7 @@ class StudioLocalAssetStore(
             val latestMeta = records[id] ?: return null
             val nowMs = clockMs()
             records[id] = latestMeta.copy(
+                isFullyTransparent = isFullyTransparent,
                 lastAccessedAtMs = nowMs,
                 lastAccessSeq = accessSequence.getAndIncrement(),
             )
@@ -1252,7 +1272,7 @@ class StudioLocalAssetStore(
         height = meta.height,
         hasAlpha = meta.hasAlpha,
         levels = emptyList(),
-        isFullyTransparent = false,
+        isFullyTransparent = meta.isFullyTransparent,
         isPreviewMip = false,
         targetMaxDimension = max(meta.width, meta.height),
         pixelFormat = TexturePixelFormat.RGBA8,
@@ -1311,6 +1331,7 @@ class StudioLocalAssetStore(
                     width = record.width,
                     height = record.height,
                     hasAlpha = record.hasAlpha,
+                    isFullyTransparent = record.isFullyTransparent,
                     createdAtMs = record.createdAtMs,
                     pngFileName = safeFile.name,
                     fileSizeBytes = actualSize,
@@ -1336,6 +1357,7 @@ class StudioLocalAssetStore(
                     width = meta.width,
                     height = meta.height,
                     hasAlpha = meta.hasAlpha,
+                    isFullyTransparent = meta.isFullyTransparent,
                     createdAtMs = meta.createdAtMs,
                     pngFileName = meta.pngFileName,
                     fileSizeBytes = meta.fileSizeBytes,

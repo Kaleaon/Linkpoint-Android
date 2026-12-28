@@ -42,6 +42,7 @@
                     materialParams.uProjFalloff,
                     materialParams.uProjSize,
                     materialParams.uProjCenter,
+                    materialParams.uProjUvRect0,
                     materialParams.uUseProjShadowMap > 0.5,
                     materialParams.uProjLightSpaceMatrix,
                     0.0,
@@ -54,8 +55,8 @@
                     projSpecAlphaScale
                 );
             }
-            // Second bound spot-light projector (slot 1 in uProjShadowMap; shares
-            // uProjMap when uUseProjector1 < 2.5, or uses untextured cone when > 2.5).
+            // Second bound spot-light projector (slot 1 in uProjShadowMap and uProjMap
+            // 2-slot gobo atlas via uProjUvRect1, or untextured cone when > 2.5).
             if (materialParams.uUseProjector1 > 0.5) {
                 postAdd += evalProjectorSlot(
                     materialParams.uUseProjector1,
@@ -74,6 +75,7 @@
                     materialParams.uProjFalloff1,
                     materialParams.uProjSize1,
                     materialParams.uProjCenter1,
+                    materialParams.uProjUvRect1,
                     materialParams.uUseProjShadowMap > 1.5,
                     materialParams.uProjLightSpaceMatrix1,
                     0.5,

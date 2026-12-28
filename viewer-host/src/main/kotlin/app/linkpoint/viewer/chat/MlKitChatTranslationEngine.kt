@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.chat
 
+import android.content.Context
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.TranslationSkipReason
+import app.linkpoint.viewer.ui.qr.GmsAvailabilityChecker
+import com.google.android.gms.common.api.OptionalModuleApi
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -78,24 +83,34 @@ class AndroidMlKitRemoteModelBackend : RemoteModelBackend {
  * - Preserves `secondlife://`, `sl://`, `hop://`, and `http(s)://` URIs verbatim across translation.
  * - Caches translations in a bounded LRU [BoundedTranslationCache].
  */
-class MlKitChatTranslationEngine constructor(
+class MlKitChatTranslationEngine internal constructor(
+    private val context: Context? = null,
     private val cache: BoundedTranslationCache = BoundedTranslationCache(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
     private val governance: TranslationModelGovernance? = null,
-    private val maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
+    maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
     private val remoteModelBackend: RemoteModelBackend = AndroidMlKitRemoteModelBackend(),
     private val translatorFactory: (sourceMlKit: String, targetMlKit: String) -> Translator = ::createDefaultTranslator,
     private val errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
+    private val gmsAvailabilityChecker: GmsAvailabilityChecker = GmsAvailabilityChecker.Default,
+    private val languageIdentifierFactory: () -> LanguageIdentifier = {
+        createDefaultLanguageIdentifier(confidenceThreshold)
+    },
+    private val languageIdModuleAvailabilityChecker: suspend (Context, LanguageIdentifier) -> Boolean =
+        ::ensureLanguageIdModuleAvailable,
 ) : ChatTranslationEngine {
     constructor(
+        context: Context? = null,
         cache: BoundedTranslationCache = BoundedTranslationCache(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
         governance: TranslationModelGovernance? = null,
         maxCachedTranslators: Int = DEFAULT_MAX_CACHED_TRANSLATORS,
         errorMessageProvider: (ChatTranslationError) -> String = { it.defaultMessage },
+        gmsAvailabilityChecker: GmsAvailabilityChecker = GmsAvailabilityChecker.Default,
     ) : this(
+        context = context?.applicationContext ?: context,
         cache = cache,
         ioDispatcher = ioDispatcher,
         confidenceThreshold = confidenceThreshold,
@@ -104,6 +119,7 @@ class MlKitChatTranslationEngine constructor(
         remoteModelBackend = AndroidMlKitRemoteModelBackend(),
         translatorFactory = ::createDefaultTranslator,
         errorMessageProvider = errorMessageProvider,
+        gmsAvailabilityChecker = gmsAvailabilityChecker,
     )
 
     init {
@@ -112,13 +128,20 @@ class MlKitChatTranslationEngine constructor(
 
     private val lock = Any()
     private val cacheLock = Any()
+    private var maxCachedTranslatorsLimit: Int = maxCachedTranslators
     private var cacheGeneration = 0L
-    private val languageIdentifier: LanguageIdentifier by lazy {
-        LanguageIdentification.getClient(
-            LanguageIdentificationOptions.Builder()
-                .setConfidenceThreshold(confidenceThreshold)
-                .build(),
-        )
+    private var languageIdentifier: LanguageIdentifier? = null
+
+    val currentMaxCachedTranslators: Int
+        get() = synchronized(lock) { maxCachedTranslatorsLimit }
+
+    val currentMaxCacheEntries: Int
+        get() = cache.maxEntries
+
+    private fun getOrCreateLanguageIdentifier(): LanguageIdentifier = synchronized(lock) {
+        languageIdentifier ?: languageIdentifierFactory().also {
+            languageIdentifier = it
+        }
     }
     private val translators = object : LinkedHashMap<Pair<String, String>, Translator>(
         maxCachedTranslators,
@@ -126,7 +149,7 @@ class MlKitChatTranslationEngine constructor(
         true,
     ) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, Translator>?): Boolean {
-            if (size > maxCachedTranslators) {
+            if (size > maxCachedTranslatorsLimit) {
                 val _ = runCatching { eldest?.value?.close() }
                 return true
             }
@@ -134,22 +157,43 @@ class MlKitChatTranslationEngine constructor(
         }
     }
 
+    private sealed interface LanguageDetection {
+        data class Detected(val code: String) : LanguageDetection
+        data object Undetermined : LanguageDetection
+        data object Unavailable : LanguageDetection
+    }
+
     override suspend fun identifyLanguage(text: String): String? = withContext(ioDispatcher) {
-        if (TranslationExclusionPolicy.shouldExclude(text)) return@withContext null
+        (detectLanguage(text) as? LanguageDetection.Detected)?.code
+    }
+
+    // Called only on ioDispatcher; preserve the public nullable probe API, but distinguish
+    // an unavailable detector from genuinely undetermined text for explicit translation.
+    private suspend fun detectLanguage(text: String): LanguageDetection {
+        if (TranslationExclusionPolicy.shouldExclude(text)) return LanguageDetection.Undetermined
         val protected = TranslationExclusionPolicy.protectUris(text)
         val probe = protected.sanitizedText.trim()
-        if (probe.isEmpty()) return@withContext null
-        try {
-            val tag = languageIdentifier.identifyLanguage(probe).awaitCancellable()
-            if (tag == LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG) {
+        if (probe.isEmpty()) return LanguageDetection.Undetermined
+        val appContext = context
+        if (appContext != null && !gmsAvailabilityChecker.isPlayServicesAvailable(appContext)) {
+            return LanguageDetection.Unavailable
+        }
+        return try {
+            val identifier = getOrCreateLanguageIdentifier()
+            if (appContext != null && !languageIdModuleAvailabilityChecker(appContext, identifier)) {
+                return LanguageDetection.Unavailable
+            }
+            val tag = identifier.identifyLanguage(probe).awaitCancellable()
+            val normalized = if (tag == LanguageIdentifier.UNDETERMINED_LANGUAGE_TAG) {
                 null
             } else {
                 SupportedTranslationLanguages.normalizeCode(tag)
             }
+            normalized?.let { LanguageDetection.Detected(it) } ?: LanguageDetection.Undetermined
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            LanguageDetection.Unavailable
         }
     }
 
@@ -178,8 +222,18 @@ class MlKitChatTranslationEngine constructor(
             return@withContext cached
         }
 
-        val sourceCode = normalizedHint ?: identifyLanguage(trimmed)
-            ?: return@withContext TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE)
+        val sourceCode = normalizedHint ?: when (val detection = detectLanguage(trimmed)) {
+            is LanguageDetection.Detected -> detection.code
+
+            LanguageDetection.Undetermined ->
+                return@withContext TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE)
+
+            LanguageDetection.Unavailable ->
+                return@withContext TranslationResult.Error(
+                    message = errorMessageProvider(ChatTranslationError.LANGUAGE_DETECTION_UNAVAILABLE),
+                    kind = TranslationResult.Error.Kind.LANGUAGE_DETECTION_UNAVAILABLE,
+                )
+        }
         if (sourceCode == normalizedTarget) {
             return@withContext TranslationResult.Skipped(TranslationSkipReason.SAME_LANGUAGE)
         }
@@ -362,9 +416,30 @@ class MlKitChatTranslationEngine constructor(
         closeAllTranslatorsLocked()
     }
 
+    override fun updateLimits(
+        maxCachedTranslators: Int,
+        maxCacheEntries: Int,
+    ) {
+        require(maxCachedTranslators > 0) { "maxCachedTranslators must be positive" }
+        require(maxCacheEntries > 0) { "maxCacheEntries must be positive" }
+        synchronized(lock) {
+            maxCachedTranslatorsLimit = maxCachedTranslators
+            val iterator = translators.entries.iterator()
+            while (translators.size > maxCachedTranslatorsLimit && iterator.hasNext()) {
+                val entry = iterator.next()
+                val _ = runCatching { entry.value.close() }
+                iterator.remove()
+            }
+        }
+        cache.updateLimits(maxCacheEntries)
+    }
+
     override fun close() {
         closeAllTranslatorsLocked()
-        val _ = runCatching { languageIdentifier.close() }
+        val identifier = synchronized(lock) {
+            languageIdentifier.also { languageIdentifier = null }
+        }
+        val _ = runCatching { identifier?.close() }
         clearCache()
     }
 
@@ -393,6 +468,14 @@ class MlKitChatTranslationEngine constructor(
         const val DEFAULT_MAX_CACHED_TRANSLATORS = 6
         private const val NORMAL_TRIM_RETAINED_TRANSLATORS = 1
 
+        private fun createDefaultLanguageIdentifier(
+            confidenceThreshold: Float,
+        ): LanguageIdentifier = LanguageIdentification.getClient(
+            LanguageIdentificationOptions.Builder()
+                .setConfidenceThreshold(confidenceThreshold)
+                .build(),
+        )
+
         private fun createDefaultTranslator(
             sourceMlKit: String,
             targetMlKit: String,
@@ -404,6 +487,27 @@ class MlKitChatTranslationEngine constructor(
             return Translation.getClient(options)
         }
     }
+}
+
+private suspend fun ensureLanguageIdModuleAvailable(
+    context: Context,
+    moduleApi: OptionalModuleApi,
+): Boolean = try {
+    val moduleInstallClient = ModuleInstall.getClient(context)
+    val availability = moduleInstallClient.areModulesAvailable(moduleApi).awaitCancellable()
+    if (availability.areModulesAvailable()) {
+        true
+    } else {
+        val request = ModuleInstallRequest.newBuilder()
+            .addApi(moduleApi)
+            .build()
+        val installResponse = moduleInstallClient.installModules(request).awaitCancellable()
+        installResponse.areModulesAlreadyInstalled()
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    false
 }
 
 private suspend fun <T> Task<T>.awaitCancellable(): T = suspendCancellableCoroutine { cont ->

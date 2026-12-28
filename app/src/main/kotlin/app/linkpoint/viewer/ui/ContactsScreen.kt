@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -192,7 +191,8 @@ internal fun ContactsScreen(
     val snack = hostSnack ?: fallbackSnack
     val density = LocalLinkpointLook.current.densityTokens
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val defaultLocale = Locale.getDefault()
+    val activeLocale = LocalConfiguration.current.locales.get(0)
+        ?: Locale.getDefault()
 
     Box(Modifier.fillMaxSize()) {
         ResponsiveScreenContainer(
@@ -238,7 +238,7 @@ internal fun ContactsScreen(
                                     chatUnread.groupCounts,
                                     unreadGroupNotices,
                                     activeLocaleTags,
-                                    defaultLocale,
+                                    activeLocale,
                                 ) {
                                     GroupListSortFilter.filterAndSort(
                                         groups = groups,
@@ -251,7 +251,7 @@ internal fun ContactsScreen(
                                         groupNotices = groupNotices,
                                         unreadChatCounts = chatUnread.groupCounts,
                                         unreadNoticeCounts = unreadGroupNotices,
-                                        locale = defaultLocale,
+                                        locale = activeLocale,
                                     )
                                 }
                                 val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -332,8 +332,8 @@ internal fun ContactsScreen(
                             }
 
                             "blocked" -> {
-                                val filteredMutes = remember(muteList, knownNames, searchQuery, activeLocaleTags, defaultLocale) {
-                                    val comparator = LocaleFormatters.stringComparator(locale = defaultLocale)
+                                val filteredMutes = remember(muteList, knownNames, searchQuery, activeLocaleTags, activeLocale) {
+                                    val comparator = LocaleFormatters.stringComparator(locale = activeLocale)
                                     muteList
                                         .filter { entry ->
                                             val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
@@ -416,16 +416,16 @@ internal fun ContactsScreen(
                             }
 
                             else -> {
-                                val sortedContacts = remember(contacts, activeLocaleTags, defaultLocale) {
+                                val sortedContacts = remember(contacts, activeLocaleTags, activeLocale) {
                                     contacts.sortedWith(
                                         compareBy<Contact, String>(
-                                            LocaleFormatters.stringComparator(locale = defaultLocale),
+                                            LocaleFormatters.stringComparator(locale = activeLocale),
                                         ) { it.name }.thenBy { it.id },
                                     )
                                 }
                                 val filteredContacts = remember(sortedContacts, contactSetState, mutedIds, searchQuery) {
                                     sortedContacts.filter { c ->
-                                        val contactUuid = runCatching { UUID.fromString(c.id) }.getOrNull()
+                                        val contactUuid = contactIdentityUuid(c.id)
                                         val blocked = contactUuid != null && contactUuid in mutedIds
                                         val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                         val displayName = resolvedSet.displayName(c.name)
@@ -443,7 +443,9 @@ internal fun ContactsScreen(
                                             message = stringResource(R.string.social_contacts_empty_hint),
                                             actionLabel = stringResource(R.string.social_contacts_add_contact),
                                             onAction = { showAddDialog = true },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 
@@ -455,7 +457,9 @@ internal fun ContactsScreen(
                                             ),
                                             actionLabel = stringResource(R.string.social_contacts_clear_search),
                                             onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState()),
                                         )
                                     }
 
@@ -469,7 +473,7 @@ internal fun ContactsScreen(
                                             ),
                                         ) {
                                             items(filteredContacts, key = { it.id }) { c ->
-                                                val contactUuid = remember(c.id) { runCatching { UUID.fromString(c.id) }.getOrNull() }
+                                                val contactUuid = remember(c.id) { contactIdentityUuid(c.id) }
                                                 val blocked = contactUuid != null && contactUuid in mutedIds
                                                 val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                                 val displayName = resolvedSet.displayName(c.name)
@@ -498,7 +502,7 @@ internal fun ContactsScreen(
                                                                     for (set in resolvedSet.sets.take(3)) {
                                                                         ContactSetBadge(
                                                                             set = set,
-                                                                            modifier = Modifier.testTag("contact_set_badge_${c.id}_${set.id}"),
+                                                                            modifier = Modifier.testTagForContactId("contact_set_badge", c.id, set.id),
                                                                         )
                                                                     }
                                                                 }
@@ -517,7 +521,7 @@ internal fun ContactsScreen(
                                                                     onClick = { host.imTarget.value = contactUuid to c.name },
                                                                     modifier = Modifier
                                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                        .testTag("contact_im_${c.id}"),
+                                                                        .testTagForContactId("contact_im", c.id),
                                                                 ) {
                                                                     Icon(
                                                                         LinkpointIcons.Comms.Chat,
@@ -531,7 +535,7 @@ internal fun ContactsScreen(
                                                                     onClick = { host.openProfile(contactUuid, c.name) },
                                                                     modifier = Modifier
                                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                        .testTag("contact_open_profile_${c.id}"),
+                                                                        .testTagForContactId("contact_open_profile", c.id),
                                                                 ) {
                                                                     Icon(
                                                                         LinkpointIcons.Avatar.Profile,
@@ -546,7 +550,7 @@ internal fun ContactsScreen(
                                                                 onClick = { editing = c },
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("contact_edit_${c.id}"),
+                                                                    .testTagForContactId("contact_edit", c.id),
                                                             ) {
                                                                 Icon(
                                                                     LinkpointIcons.Action.Edit,
@@ -573,7 +577,7 @@ internal fun ContactsScreen(
                                                                 },
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("contact_delete_${c.id}"),
+                                                                    .testTagForContactId("contact_delete", c.id),
                                                             ) {
                                                                 Icon(
                                                                     LinkpointIcons.Action.Trash,
@@ -641,7 +645,7 @@ internal fun ContactsScreen(
         val friendLabel = stringResource(R.string.social_people_badge_friend)
         val recentLabel = stringResource(R.string.social_people_hub_tab_recent)
         val savedIds = remember(contacts) { contacts.mapTo(HashSet(contacts.size)) { it.id } }
-        val candidates = remember(friends, recentPeople, savedIds, knownNames, host.session.selfId, friendLabel, recentLabel, defaultLocale) {
+        val candidates = remember(friends, recentPeople, savedIds, knownNames, host.session.selfId, friendLabel, recentLabel, activeLocale) {
             buildUnsavedContactCandidates(
                 friends = friends,
                 recentPeople = recentPeople,
@@ -650,7 +654,7 @@ internal fun ContactsScreen(
                 selfId = host.session.selfId,
                 friendLabel = friendLabel,
                 recentLabel = recentLabel,
-                locale = defaultLocale,
+                locale = activeLocale,
             )
         }
         AddContactDialog(
@@ -803,9 +807,7 @@ private fun AddContactDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(

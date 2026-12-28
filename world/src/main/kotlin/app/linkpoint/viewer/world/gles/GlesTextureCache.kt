@@ -671,6 +671,7 @@ class GlesTextureCache(
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GlesTexture): Int = texture.targetMaxDimension
+        override fun hasAlpha(texture: GlesTexture): Boolean = texture.hasAlpha
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
 
         override fun isUploadCompatible(
@@ -754,9 +755,7 @@ class GlesTextureCache(
         }
 
         override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
-
         override fun supportsSrgbMedia(): Boolean = isEs3
-
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb, TextureColorSpace.LINEAR)
 
         override fun createMediaTexture(
@@ -827,7 +826,7 @@ class GlesTextureCache(
         override fun destroyOnTeardown(texture: GlesTexture) = deleteGlTexture(texture.glId)
     }
 
-    private val coordinator = SharedTextureCacheCoordinator(
+    internal val coordinator = SharedTextureCacheCoordinator(
         fetcher = fetcher,
         sharedPool = sharedPool,
         backend = backend,
@@ -872,6 +871,9 @@ class GlesTextureCache(
         private set
 
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
+
+    /** Thread-safe resident GPU bytes for [id], or `null` if not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = coordinator.residentBytesForTexture(id)
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
     val gpuTextureEvictions: Long get() = coordinator.gpuTextureEvictions
     val gpuTextureEvictedBytes: Long get() = coordinator.gpuTextureEvictedBytes
@@ -880,6 +882,12 @@ class GlesTextureCache(
 
     internal val localUploadPoolPooledBytes: Long
         get() = if (sharedPool == null) uploadPool.pooledBytes else 0L
+
+    internal val readyEventQueueSizeForTest: Int
+        get() = coordinator.readyEventQueueSizeForTest
+
+    internal val failedEventQueueSizeForTest: Int
+        get() = coordinator.failedEventQueueSizeForTest
 
     fun trimMemory(
         tier: MemoryTrimTier,
@@ -999,6 +1007,9 @@ class GlesTextureCache(
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
 
+    /** Thread-safe alpha lookup for a resident texture UUID, or `null` when not currently resident. */
+    fun peekHasAlpha(id: UUID): Boolean? = coordinator.peekHasAlpha(id)
+
     fun isResidentFull(
         id: UUID,
         colorSpace: TextureColorSpace,
@@ -1007,10 +1018,7 @@ class GlesTextureCache(
     ): Boolean = coordinator.isResidentFull(id, colorSpace, usage, allowCompactRgb565)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without an active GLES context. */
-    internal fun markResidentFullForTest(
-        id: UUID,
-        resident: Boolean,
-    ) = coordinator.markResidentFullForTest(id, resident)
+    internal fun markResidentFullForTest(id: UUID, resident: Boolean) = coordinator.markResidentFullForTest(id, resident)
 
     /** Record a predictive prefetch hint (normalized to [TextureColorSpace.LINEAR] on OpenGL ES 2.0). */
     fun recordPrefetchHint(
@@ -2109,6 +2117,27 @@ class GlesTextureCache(
         deleteGlTexture(transparentTextureId)
         transparentTextureId = 0
         destroyPbos()
+        topDownGlIds.clear()
+        srgbGlIds.clear()
+        anisotropicEligibleGlIds.clear()
+        widthByGlId.clear()
+        if (sharedPool == null) uploadPool.clear()
+    }
+
+    /**
+     * Detaches the [TextureFetcher] completion listener and resets CPU-side cache, callback, and
+     * PBO tracking state after an EGL context loss without issuing OpenGL calls.
+     */
+    fun resetAfterContextLoss() {
+        collectActiveTextureIds = null
+        onBeforeDestroyTexture = null
+        onAssetTextureUploaded = null
+        coordinator.resetAfterContextLoss()
+        whiteTextureId = 0
+        transparentTextureId = 0
+        pboIds.fill(0)
+        pboCapacities.fill(0)
+        pboRingCursor = 0
         topDownGlIds.clear()
         srgbGlIds.clear()
         anisotropicEligibleGlIds.clear()

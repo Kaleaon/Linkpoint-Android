@@ -1,13 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -34,11 +32,15 @@ import app.linkpoint.viewer.UriExperienceInspectorState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
@@ -141,47 +143,34 @@ internal fun UriAgentActionConfirmSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_agent_action_confirm_sheet"),
         footer = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("uri_agent_confirm_cancel"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_login_cancel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onConfirm,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    colors = if (isDestructive) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = cs.error,
-                            contentColor = cs.onError,
-                        )
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("uri_agent_confirm_action"),
-                ) {
-                    Text(
-                        text = confirmLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = look.densityTokens.listSpacing,
+                verticalSpacing = look.densityTokens.listSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.shell_login_cancel),
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "uri_agent_confirm_cancel",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = confirmLabel,
+                        onClick = onConfirm,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        destructive = isDestructive,
+                        colors = if (isDestructive) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = cs.error,
+                                contentColor = cs.onError,
+                            )
+                        } else {
+                            null
+                        },
+                        testTag = "uri_agent_confirm_action",
+                    ),
+                ),
+            )
         },
     ) {
         Column(
@@ -199,28 +188,18 @@ internal fun UriAgentActionConfirmSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing + 4.dp),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        shape = look.badgeShape,
+                    ThemedInitialsBadge(
+                        text = avatarMonogram(targetName),
+                        baseSize = 48.dp,
                         containerColor = if (isDestructive) {
                             cs.errorContainer
                         } else {
                             cs.primaryContainer
                         },
-                        useDefaultBorder = false,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = avatarMonogram(targetName),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDestructive) cs.onErrorContainer else cs.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                        contentColor = if (isDestructive) cs.onErrorContainer else cs.onPrimaryContainer,
+                        shape = look.badgeShape,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -502,30 +481,35 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_experience_inspector_sheet"),
                 footer = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = host::dismissExperienceInspector,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (destination != null) {
-                            ThemedButton(
-                                onClick = {
-                                    host.dismissExperienceInspector()
-                                    host.pendingTeleportPrompt.value = destination
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.uri_object_im_teleport_cta), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val closeLabel = stringResource(R.string.uri_dialog_close)
+                    val teleportLabel = stringResource(R.string.uri_object_im_teleport_cta)
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = spacing,
+                        verticalSpacing = spacing,
+                        actions = buildList {
+                            add(
+                                AdaptiveCardButtonAction(
+                                    label = closeLabel,
+                                    onClick = host::dismissExperienceInspector,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ),
+                            )
+                            if (destination != null) {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = teleportLabel,
+                                        onClick = {
+                                            host.dismissExperienceInspector()
+                                            host.pendingTeleportPrompt.value = destination
+                                        },
+                                        variant = ThemedButtonVariant.PRIMARY,
+                                    ),
+                                )
                             }
-                        }
-                    }
+                        },
+                    )
                 },
             ) {
                 if (summary.description.isNotBlank()) {
@@ -586,30 +570,35 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_classified_inspector_sheet"),
                 footer = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = host::dismissClassifiedInspector,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (destination != null) {
-                            ThemedButton(
-                                onClick = {
-                                    host.dismissClassifiedInspector()
-                                    host.pendingTeleportPrompt.value = destination
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.uri_object_im_teleport_cta), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val closeLabel = stringResource(R.string.uri_dialog_close)
+                    val teleportLabel = stringResource(R.string.uri_object_im_teleport_cta)
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = spacing,
+                        verticalSpacing = spacing,
+                        actions = buildList {
+                            add(
+                                AdaptiveCardButtonAction(
+                                    label = closeLabel,
+                                    onClick = host::dismissClassifiedInspector,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ),
+                            )
+                            if (destination != null) {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = teleportLabel,
+                                        onClick = {
+                                            host.dismissClassifiedInspector()
+                                            host.pendingTeleportPrompt.value = destination
+                                        },
+                                        variant = ThemedButtonVariant.PRIMARY,
+                                    ),
+                                )
                             }
-                        }
-                    }
+                        },
+                    )
                 },
             ) {
                 if (detail.description.isNotBlank()) {
@@ -672,30 +661,35 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_event_inspector_sheet"),
                 footer = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = host::dismissEventInspector,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (destination != null) {
-                            ThemedButton(
-                                onClick = {
-                                    host.dismissEventInspector()
-                                    host.pendingTeleportPrompt.value = destination
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.uri_object_im_teleport_cta), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val closeLabel = stringResource(R.string.uri_dialog_close)
+                    val teleportLabel = stringResource(R.string.uri_object_im_teleport_cta)
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = spacing,
+                        verticalSpacing = spacing,
+                        actions = buildList {
+                            add(
+                                AdaptiveCardButtonAction(
+                                    label = closeLabel,
+                                    onClick = host::dismissEventInspector,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ),
+                            )
+                            if (destination != null) {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = teleportLabel,
+                                        onClick = {
+                                            host.dismissEventInspector()
+                                            host.pendingTeleportPrompt.value = destination
+                                        },
+                                        variant = ThemedButtonVariant.PRIMARY,
+                                    ),
+                                )
                             }
-                        }
-                    }
+                        },
+                    )
                 },
             ) {
                 if (info.description.isNotBlank()) {
