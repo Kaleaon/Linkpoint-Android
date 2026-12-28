@@ -356,6 +356,7 @@ internal fun SpatialPinEditorSheet(
     gridKey: String,
     onSave: (SpatialPin) -> Unit,
     onDismiss: () -> Unit,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.CONTENT_READER,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -373,7 +374,7 @@ internal fun SpatialPinEditorSheet(
         onDismissRequest = onDismiss,
         paneTitleText = editorPaneTitle,
         scrollableBody = true,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = archetype,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
     ) {
         Column(
@@ -599,7 +600,7 @@ internal fun UriSpatialPinImportSheet(
         onDismissRequest = onDismiss,
         paneTitleText = heading,
         scrollableBody = true,
-        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {
         Column(

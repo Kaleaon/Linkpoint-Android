@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -32,6 +34,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
@@ -70,6 +73,20 @@ internal fun chatComposerCompactWidthThreshold(
         (AdaptiveActionBarDefaults.MIN_TOUCH_TARGET + horizontalSpacing) * fixedSlotCount +
         horizontalPadding * 2
     return maxOf(AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD, minimumInlineWidth)
+}
+
+/**
+ * Resolves the surface clip [Shape] for [Composer]. Uses [CutCornerShape] matching [chamferSize]
+ * when [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] is active so the bar fill stays clipped inside
+ * the diagonal corner brackets, and [RectangleShape] otherwise.
+ */
+internal fun resolveChatComposerBarShape(
+    surfaceCornerFrame: SurfaceCornerFrame,
+    chamferSize: Dp,
+): Shape = if (surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+    CutCornerShape(chamferSize)
+} else {
+    RectangleShape
 }
 
 @Composable
@@ -242,6 +259,10 @@ internal fun Composer(
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
         highContrast = look.highContrast,
     )
+    val composerBarShape = resolveChatComposerBarShape(
+        surfaceCornerFrame = barChrome.surfaceCornerFrame,
+        chamferSize = barChrome.chamferSize,
+    )
     val composerBarModifier = Modifier
         .fillMaxWidth()
         .shellOverlayBottomPadding()
@@ -256,7 +277,7 @@ internal fun Composer(
         .testTag("chat_composer_bar")
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
+        shape = composerBarShape,
         containerColor = composerContainerColor,
         border = barChrome.surfaceBorder,
         useDefaultBorder = false,
