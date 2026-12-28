@@ -1607,6 +1607,13 @@
     <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_title">反联络</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
+    <string name="settings_graphics_adaptive_exposure_title">自适应曝光</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">天空、反射与 IBL 光照跟随区域的 EEP 日夜循环</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">关闭 — 使用纯色天空与传统环境光</string>
@@ -1647,6 +1654,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">请先在上方开启发光 / 泛光以应用泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_on">调节 OpenGL ES 与 Filament 的泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">温控保护生效期间已暂停</string>
+    <string name="settings_graphics_bounce_light_off">关闭</string>
+    <string name="settings_graphics_bounce_light_strong">强</string>
+    <string name="settings_graphics_bounce_light_summary">叠加天空与太阳的环境色调，柔化室内暗部阴影</string>
+    <string name="settings_graphics_bounce_light_tint">柔和</string>
+    <string name="settings_graphics_bounce_light_title">室内反射色调</string>
     <string name="settings_graphics_delete_preset_cd">删除已保存的预设 %1$s</string>
     <string name="settings_graphics_draw_distance_label">绘制距离</string>
     <string name="settings_graphics_draw_distance_summary">图元、网格与居民的可见距离（32m–512m，SL 标准）</string>

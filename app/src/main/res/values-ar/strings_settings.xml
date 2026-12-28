@@ -1807,6 +1807,13 @@
     <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_aa_title">تنعيم الحواف</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">إيقاف — يُبقي تعريض الكاميرا ثابتًا على البيئة الحالية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">يُكيّف تعريض الكاميرا بسلاسة بين الأماكن الخارجية الساطعة والداخلية المظللة</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">متوقف مؤقتًا أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
+    <string name="settings_graphics_adaptive_exposure_title">التعريض التكيفي</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">السماء والانعكاسات وإضاءة IBL تتبع دورة اليوم EEP للمنطقة</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">إيقاف — سماء مسطحة وإضاءة محيطية تقليدية</string>
@@ -1847,6 +1854,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">فعّل التوهج / Bloom أعلاه لتطبيق شدة التوهج</string>
     <string name="settings_graphics_bloom_strength_summary_on">يضبط شدة التوهج في OpenGL ES وFilament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية</string>
+    <string name="settings_graphics_bounce_light_off">إيقاف</string>
+    <string name="settings_graphics_bounce_light_strong">قوي</string>
+    <string name="settings_graphics_bounce_light_summary">يضيف درجة لونية محيطة من السماء والشمس لتخفيف الظلال الداكنة في الأماكن المغلقة</string>
+    <string name="settings_graphics_bounce_light_tint">خفيف</string>
+    <string name="settings_graphics_bounce_light_title">درجة ارتداد الإضاءة الداخلية</string>
     <string name="settings_graphics_delete_preset_cd">حذف الإعداد المحفوظ %1$s</string>
     <string name="settings_graphics_draw_distance_label">مسافة العرض</string>
     <string name="settings_graphics_draw_distance_summary">أفق الرؤية للأشكال والشبكات والمقيمين (32م–512م، معيار SL)</string>

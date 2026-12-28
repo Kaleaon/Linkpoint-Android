@@ -1607,6 +1607,13 @@
     <string name="settings_graphics_aa_summary_gles">アンチエイリアシングモードはFilament PBRエンジンを必要とします</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
     <string name="settings_graphics_aa_title">アンチエイリアシング</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">バッテリーセーバー有効中は電池保護のため一時停止されます</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">制約のある端末では任意のポストエフェクトが制限されている間無効になります</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">OpenGL ES 3.0以降が必要です（OpenGL ES 2.0では利用不可）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">オフ — カメラの露出を現在の環境に固定します</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">明るい屋外と暗い屋内の間でカメラの露出を滑らかに調整します</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">熱保護有効中はGPUの発熱を抑えるため一時停止されます</string>
+    <string name="settings_graphics_adaptive_exposure_title">アダプティブ露出</string>
     <string name="settings_graphics_atmospheric_sky">大気 / 動的スカイライティング</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">空、反射、IBLライティングがリージョンのEEP日中サイクルに連動します</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">オフ — 単色の空と従来の環境光</string>
@@ -1647,6 +1654,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES と Filament のブルーム強度を調整します</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">熱保護が有効な間は一時停止しています</string>
+    <string name="settings_graphics_bounce_light_off">オフ</string>
+    <string name="settings_graphics_bounce_light_strong">強</string>
+    <string name="settings_graphics_bounce_light_summary">空と太陽の環境色味を加えて屋内の暗い影を和らげます</string>
+    <string name="settings_graphics_bounce_light_tint">弱</string>
+    <string name="settings_graphics_bounce_light_title">屋内バウンス色味</string>
     <string name="settings_graphics_delete_preset_cd">保存済みプリセット「%1$s」を削除</string>
     <string name="settings_graphics_draw_distance_label">描画距離</string>
     <string name="settings_graphics_draw_distance_summary">プリム・メッシュ・住人の可視距離 (32m–512m、SL標準)</string>

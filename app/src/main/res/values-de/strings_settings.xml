@@ -1647,6 +1647,13 @@
     <string name="settings_graphics_aa_summary_gles">Anti-Aliasing-Modi erfordern die Filament PBR-Engine</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_aa_title">Kantenglättung</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, solange optionale Nachbearbeitungseffekte gesperrt sind</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Erfordert OpenGL ES 3.0+ (nicht verfügbar unter OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Aus — hält die Kamerabelichtung fest auf der aktuellen Umgebung</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Passt die Kamerabelichtung sanft zwischen hellen Außenbereichen und schattigen Innenräumen an</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausiert bei aktivem Überhitzungsschutz, um die GPU-Wärme zu senken</string>
+    <string name="settings_graphics_adaptive_exposure_title">Adaptive Belichtung</string>
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Himmel, Reflexionen und IBL-Beleuchtung folgen dem EEP-Tageszyklus der Region</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Aus — flacher Himmel und klassisches Umgebungslicht</string>
@@ -1687,6 +1694,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Aktiviere oben Leuchten / Bloom, um die Bloom-Stärke anzuwenden</string>
     <string name="settings_graphics_bloom_strength_summary_on">Passt die Bloom-Intensität in OpenGL ES &amp; Filament an</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Pausiert, solange der Überhitzungsschutz aktiv ist</string>
+    <string name="settings_graphics_bounce_light_off">Aus</string>
+    <string name="settings_graphics_bounce_light_strong">Stark</string>
+    <string name="settings_graphics_bounce_light_summary">Fügt eine Umgebungsfärbung aus Himmel und Sonne hinzu, um dunkle Schatten in Innenräumen aufzuhellen</string>
+    <string name="settings_graphics_bounce_light_tint">Dezent</string>
+    <string name="settings_graphics_bounce_light_title">Innenraum-Lichtreflexion</string>
     <string name="settings_graphics_delete_preset_cd">Gespeichertes Preset %1$s löschen</string>
     <string name="settings_graphics_draw_distance_label">Sichtweite</string>
     <string name="settings_graphics_draw_distance_summary">Sichtbarkeitshorizont für Prims, Meshes und Bewohner (32m–512m, SL-Standard)</string>

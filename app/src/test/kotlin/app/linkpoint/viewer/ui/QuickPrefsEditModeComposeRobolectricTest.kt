@@ -11,9 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -48,6 +53,12 @@ import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastCol
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -639,5 +650,279 @@ class QuickPrefsEditModeComposeRobolectricTest {
         assertEquals(0.75f, savedMin)
         assertEquals(3.75f, savedMax)
         assertEquals(0.5f, savedStep)
+    }
+
+    @Test
+    fun sliderBoundsMatchRenderSettingBoundsAndPreserveHighUltraAndUltraValues() {
+        val drawSpec = QuickPrefsCatalog.findByPrefKey("draw_distance_meters")?.control
+            as? QuickPrefsControlSpec.Slider
+        val maxObjectsSpec = QuickPrefsCatalog.findByPrefKey("max_drawn_objects")?.control
+            as? QuickPrefsControlSpec.Slider
+        val lodSpec = QuickPrefsCatalog.findByPrefKey("mesh_lod_factor")?.control
+            as? QuickPrefsControlSpec.Slider
+        val physicsSpec = QuickPrefsCatalog.findByPrefKey("avatar_physics_detail")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull(drawSpec)
+        assertNotNull(maxObjectsSpec)
+        assertNotNull(lodSpec)
+        assertNotNull(physicsSpec)
+
+        assertEquals(RenderSettingBounds.MIN_DRAW_DISTANCE_METERS, drawSpec!!.defaultMin, 0f)
+        assertEquals(RenderSettingBounds.MAX_DRAW_DISTANCE_METERS, drawSpec.defaultMax, 0f)
+        assertEquals(RenderSettingBounds.MIN_DRAWN_OBJECTS.toFloat(), maxObjectsSpec!!.defaultMin, 0f)
+        assertEquals(RenderSettingBounds.MAX_DRAWN_OBJECTS.toFloat(), maxObjectsSpec.defaultMax, 0f)
+        assertEquals(RenderSettingBounds.MIN_LOD_FACTOR, lodSpec!!.defaultMin, 0f)
+        assertEquals(RenderSettingBounds.MAX_LOD_FACTOR, lodSpec.defaultMax, 0f)
+        assertEquals(RenderSettingBounds.MIN_AVATAR_PHYSICS_DETAIL, physicsSpec!!.defaultMin, 0f)
+        assertEquals(RenderSettingBounds.MAX_AVATAR_PHYSICS_DETAIL, physicsSpec.defaultMax, 0f)
+
+        // Legacy customMin below 300 for max_drawn_objects normalizes cleanly to 300.
+        val legacyPinned = QuickPrefsPinnedControl(
+            id = "legacy_objects",
+            prefKey = "max_drawn_objects",
+            customMin = 100f,
+            customMax = 2500f,
+        )
+        val normalizedBounds = legacyPinned.resolveSliderBounds(
+            defaultMin = maxObjectsSpec.defaultMin,
+            defaultMax = maxObjectsSpec.defaultMax,
+            defaultStep = maxObjectsSpec.defaultStep,
+        )
+        assertEquals(RenderSettingBounds.MIN_DRAWN_OBJECTS.toFloat(), normalizedBounds.min, 0f)
+        assertEquals(RenderSettingBounds.MAX_DRAWN_OBJECTS.toFloat(), normalizedBounds.max, 0f)
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        try {
+            host.setDrawDistanceMeters(GraphicsPreset.HIGH_ULTRA.drawDistanceMeters)
+            host.setMaxDrawnObjects(GraphicsPreset.HIGH_ULTRA.maxDrawnObjects)
+            host.updateQuickPrefsLayoutSettings {
+                QuickPrefsLayoutSettings.DEFAULT.copy(
+                    pinnedControls = listOf(
+                        QuickPrefsPinnedControl(id = "pin_draw", prefKey = "draw_distance_meters"),
+                        QuickPrefsPinnedControl(id = "pin_objects", prefKey = "max_drawn_objects"),
+                    ),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val drawRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS
+            val objectsRange = RenderSettingBounds.MIN_DRAWN_OBJECTS.toFloat()..RenderSettingBounds.MAX_DRAWN_OBJECTS.toFloat()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_draw_distance_meters")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.HIGH_ULTRA.drawDistanceMeters, drawRange))
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_drawn_objects")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.HIGH_ULTRA.maxDrawnObjects.toFloat(), objectsRange))
+            val _ = composeRule.onNodeWithTag("quick_prefs_draw_distance")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.HIGH_ULTRA.drawDistanceMeters, drawRange))
+
+            composeRule.runOnUiThread {
+                host.setDrawDistanceMeters(GraphicsPreset.ULTRA.drawDistanceMeters)
+                host.setMaxDrawnObjects(GraphicsPreset.ULTRA.maxDrawnObjects)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_draw_distance_meters")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.ULTRA.drawDistanceMeters, drawRange))
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_drawn_objects")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.ULTRA.maxDrawnObjects.toFloat(), objectsRange))
+            val _ = composeRule.onNodeWithTag("quick_prefs_draw_distance")
+                .performScrollTo()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.ULTRA.drawDistanceMeters, drawRange))
+        } finally {
+            host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS)
+            host.setMaxDrawnObjects(RenderSettingBounds.DEFAULT_DRAWN_OBJECTS)
+            host.resetQuickPrefsLayoutSettings()
+        }
+    }
+
+    @Test
+    fun quickPrefsGatesRenderingTogglesUnderBatterySaverAndBackendLimitsWithoutMutatingPrefs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialBackend = host.renderBackendStatus.value
+        try {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                activeFilamentApi = FilamentBackendApi.VULKAN,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+                vulkanCapability = VulkanCapabilityInfo(
+                    supported = true,
+                    major = 1,
+                    minor = 2,
+                    patch = 0,
+                    hardwareLevel = 1,
+                    sdkInt = 33,
+                ),
+            )
+            host.setBatterySaverEnabled(false)
+            host.setGlowOn(true)
+            host.setDynamicResolutionEnabled(false)
+            host.setPbrMaterialsEnabled(true)
+            host.setDynamicSkyIbl(true)
+            host.setSsrEnabled(true)
+            host.setAdaptiveExposure(true)
+            host.updateQuickPrefsLayoutSettings {
+                QuickPrefsLayoutSettings.DEFAULT.copy(
+                    pinnedControls = listOf(
+                        QuickPrefsPinnedControl(id = "pin_glow", prefKey = "glow_on"),
+                        QuickPrefsPinnedControl(id = "pin_dyn_res", prefKey = "dynamic_resolution_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_pbr", prefKey = "pbr_materials_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_sky_ibl", prefKey = "dynamic_sky_ibl"),
+                        QuickPrefsPinnedControl(id = "pin_ssr", prefKey = "ssr_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_ae", prefKey = "adaptive_exposure"),
+                    ),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand built-in Graphics & Performance accordion to inspect quick_prefs_glow.
+            val _ = composeRule.onNodeWithTag("quick_prefs_accordion_graphics_advanced")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // Under Battery Saver: glow, SSR, and adaptive exposure lock off; dynamic resolution locks on.
+            composeRule.runOnUiThread {
+                host.setBatterySaverEnabled(true)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_glow")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Battery Saver", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_glow_on")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Battery Saver", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_dynamic_resolution_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOn()
+                .assertTextContains("Battery Saver", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_ssr_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Battery Saver", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_adaptive_exposure")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Battery Saver", substring = true)
+
+            // Stored user preferences must remain intact.
+            assertTrue(host.glowOn.value)
+            assertFalse(host.dynamicResolutionEnabled.value)
+            assertTrue(host.ssrEnabled.value)
+            assertTrue(host.adaptiveExposure.value)
+
+            // Turn off Battery Saver and simulate Vulkan < 1.2 -> PBR locks off with badge.
+            composeRule.runOnUiThread {
+                host.setBatterySaverEnabled(false)
+                host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                    activeFilamentApi = FilamentBackendApi.VULKAN,
+                    vulkanCapability = VulkanCapabilityInfo(
+                        supported = true,
+                        major = 1,
+                        minor = 1,
+                        patch = 2,
+                        hardwareLevel = 1,
+                        sdkInt = 33,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_pbr_materials_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Vulkan < 1.2", substring = true)
+            assertTrue(host.pbrMaterialsEnabled.value)
+
+            // Simulate OpenGL ES 2.0 backend -> dynamic res, sky IBL, SSR, and adaptive exposure lock off.
+            composeRule.runOnUiThread {
+                host.renderBackendStatus.value = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 2,
+                    detectedGlesMinor = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_dynamic_resolution_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("ES 3.0+", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_dynamic_sky_ibl")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Filament only", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_ssr_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Filament only", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_adaptive_exposure")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("ES 3.0+", substring = true)
+
+            // Turning back to Filament ES 3.2 restores enabled state and stored values.
+            composeRule.runOnUiThread {
+                host.renderBackendStatus.value = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_adaptive_exposure")
+                .performScrollTo()
+                .assertIsEnabled()
+                .assertIsOn()
+            assertTrue(host.dynamicSkyIbl.value)
+            assertTrue(host.ssrEnabled.value)
+            assertTrue(host.adaptiveExposure.value)
+        } finally {
+            host.setBatterySaverEnabled(false)
+            host.renderBackendStatus.value = initialBackend
+            host.resetQuickPrefsLayoutSettings()
+        }
     }
 }

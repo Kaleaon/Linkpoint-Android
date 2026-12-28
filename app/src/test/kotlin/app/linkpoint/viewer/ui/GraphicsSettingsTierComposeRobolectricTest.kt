@@ -887,4 +887,101 @@ class GraphicsSettingsTierComposeRobolectricTest {
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
         }
     }
+
+    @Test
+    fun lightingTabExposesBounceLightSelectorAndCapabilityGatedAdaptiveExposure() {
+        val host = createHostForTier("graphics_lighting_bounce_exposure", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setBatterySaverEnabled(false)
+        host.setBounceLightLevel(0)
+        host.setAdaptiveExposure(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+        val _ = composeRule.onNodeWithTag("settings_graphics_tab_lighting").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Bounce light segmented selector (0..2) updates host state.
+        val bounceOff = composeRule.onNodeWithTag("settings_bounce_light_0")
+        val bounceTint = composeRule.onNodeWithTag("settings_bounce_light_1")
+        val bounceStrong = composeRule.onNodeWithTag("settings_bounce_light_2")
+
+        val _ = bounceOff.performScrollTo().assertIsSelected()
+        val _ = bounceTint.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, host.bounceLightLevel.value)
+        val _ = bounceTint.assertIsSelected()
+
+        val _ = bounceStrong.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.bounceLightLevel.value)
+        val _ = bounceStrong.assertIsSelected()
+
+        val _ = bounceOff.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, host.bounceLightLevel.value)
+        val _ = bounceOff.assertIsSelected()
+
+        // Adaptive exposure switch updates host state when enabled.
+        val adaptiveSwitch = composeRule.onNodeWithTag("settings_adaptive_exposure_toggle")
+        val _ = adaptiveSwitch.performScrollTo().assertIsEnabled().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.adaptiveExposure.value)
+        val _ = adaptiveSwitch.assertIsOn()
+
+        // Under Battery Saver: adaptive exposure locks off with badge without mutating stored preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            .assertTextContains("Battery Saver", substring = true)
+        assertTrue("Battery Saver lockout must not mutate adaptiveExposure preference", host.adaptiveExposure.value)
+
+        // Under OpenGL ES 2.0: adaptive exposure locks off with ES 3.0+ badge without mutating stored preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(false)
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            .assertTextContains("ES 3.0+", substring = true)
+        assertTrue("ES 2.0 lockout must not mutate adaptiveExposure preference", host.adaptiveExposure.value)
+
+        // Restoring Filament ES 3.2 re-enables adaptive exposure and shows stored preference.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch.performScrollTo().assertIsEnabled().assertIsOn()
+    }
 }

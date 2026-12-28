@@ -1662,6 +1662,13 @@
     <string name="settings_graphics_aa_summary_gles">Anti-aliasing modes require the Filament PBR engine</string>
     <string name="settings_graphics_aa_summary_thermal">TAA and MSAA paused while thermal protection is active</string>
     <string name="settings_graphics_aa_title">Anti-Aliasing</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Off — keeps camera exposure fixed to the current environment</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_adaptive_exposure_title">Adaptive Exposure</string>
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Sky, reflections and IBL lighting follow the region\'s EEP day cycle</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Off — flat sky and legacy ambient lighting</string>
@@ -1702,6 +1709,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Enable Glow / Bloom above to apply bloom strength</string>
     <string name="settings_graphics_bloom_strength_summary_on">Adjusts bloom intensity across OpenGL ES &amp; Filament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Paused while thermal protection is active</string>
+    <string name="settings_graphics_bounce_light_off">Off</string>
+    <string name="settings_graphics_bounce_light_strong">Strong</string>
+    <string name="settings_graphics_bounce_light_summary">Adds a sky and sun ambient tint to soften dark shadows indoors</string>
+    <string name="settings_graphics_bounce_light_tint">Subtle</string>
+    <string name="settings_graphics_bounce_light_title">Interior Bounce Tint</string>
     <string name="settings_graphics_delete_preset_cd">Delete saved preset %1$s</string>
     <string name="settings_graphics_draw_distance_label">Draw Distance</string>
     <string name="settings_graphics_draw_distance_summary">Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)</string>

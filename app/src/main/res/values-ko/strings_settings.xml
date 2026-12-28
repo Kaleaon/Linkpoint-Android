@@ -1607,6 +1607,13 @@
     <string name="settings_graphics_aa_summary_gles">반대로 별칭 형태는 Filament PBR 엔진을 요구합니다</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_aa_title">안티 - 알로이징</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">선택적 후처리 효과가 제한되는 저사양 기기에서는 비활성화됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">OpenGL ES 3.0 이상이 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">꺼짐 — 카메라 노출을 현재 환경에 고정합니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">밝은 야외와 그늘진 실내 사이에서 카메라 노출을 부드럽게 조절합니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_title">적응형 노출</string>
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">하늘, 반사, IBL 조명이 지역의 EEP 주간 주기를 따릅니다</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">꺼짐 — 단색 하늘과 기본 주변광 사용</string>
@@ -1647,6 +1654,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES 및 Filament 전반의 블룸 강도를 조절합니다</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">발열 보호가 활성화된 동안 일시 중지됨</string>
+    <string name="settings_graphics_bounce_light_off">꺼짐</string>
+    <string name="settings_graphics_bounce_light_strong">강하게</string>
+    <string name="settings_graphics_bounce_light_summary">하늘과 태양의 환경 색조를 더해 실내의 어두운 그림자를 부드럽게 합니다</string>
+    <string name="settings_graphics_bounce_light_tint">약하게</string>
+    <string name="settings_graphics_bounce_light_title">실내 반사 색조</string>
     <string name="settings_graphics_delete_preset_cd">저장된 프리셋 %1$s 삭제</string>
     <string name="settings_graphics_draw_distance_label">가시 거리</string>
     <string name="settings_graphics_draw_distance_summary">프림, 메시, 거주자의 가시 범위 (32m–512m, SL 표준)</string>

@@ -1687,6 +1687,13 @@
     <string name="settings_graphics_aa_summary_gles">Les modes anti-aliasing nécessitent le moteur Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA et MSAA en pause lorsque la protection thermique est active</string>
     <string name="settings_graphics_aa_title">Lutte contre l\'aliasing</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver l\'autonomie</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Désactivé sur les appareils limités lorsque les effets post-traitement optionnels sont bloqués</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Nécessite OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Désactivé — maintient l\'exposition de la caméra fixe à l\'environnement actuel</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Adapte en douceur l\'exposition de la caméra entre extérieurs lumineux et intérieurs ombragés</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
+    <string name="settings_graphics_adaptive_exposure_title">Exposition adaptative</string>
     <string name="settings_graphics_atmospheric_sky">Éclairage atmosphérique / dynamique du ciel</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Le ciel, les reflets et l\'éclairage IBL suivent le cycle jour EEP de la région</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Désactivé — ciel plat et éclairage ambiant classique</string>
@@ -1727,6 +1734,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Activez Lueur / Bloom ci-dessus pour appliquer l’intensité du bloom</string>
     <string name="settings_graphics_bloom_strength_summary_on">Ajuste l’intensité du bloom sur OpenGL ES et Filament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">En pause lorsque la protection thermique est active</string>
+    <string name="settings_graphics_bounce_light_off">Désactivé</string>
+    <string name="settings_graphics_bounce_light_strong">Fort</string>
+    <string name="settings_graphics_bounce_light_summary">Ajoute une teinte ambiante du ciel et du soleil pour adoucir les ombres sombres en intérieur</string>
+    <string name="settings_graphics_bounce_light_tint">Subtil</string>
+    <string name="settings_graphics_bounce_light_title">Teinte de rebond intérieur</string>
     <string name="settings_graphics_delete_preset_cd">Supprimer le préréglage enregistré %1$s</string>
     <string name="settings_graphics_draw_distance_label">Distance d\'affichage</string>
     <string name="settings_graphics_draw_distance_summary">Horizon de visibilité des prims, maillages et résidents (32m–512m, standard SL)</string>

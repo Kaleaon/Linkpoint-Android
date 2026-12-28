@@ -1727,6 +1727,13 @@
     <string name="settings_graphics_aa_summary_gles">Режимы сглаживания требуют движок Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_aa_title">Сглаживание</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Отключено на устройствах с ограниченными ресурсами, пока дополнительная постобработка заблокирована</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Требуется OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Выкл. — сохраняет фиксированную экспозицию камеры для текущего окружения</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Плавно адаптирует экспозицию камеры между яркой улицей и затенёнными помещениями</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU</string>
+    <string name="settings_graphics_adaptive_exposure_title">Адаптивная экспозиция</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Небо, отражения и освещение IBL следуют суточному циклу EEP региона</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Выкл. — плоское небо и классическое фоновое освещение</string>
@@ -1767,6 +1774,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Включите Свечение / Bloom выше, чтобы применить силу свечения</string>
     <string name="settings_graphics_bloom_strength_summary_on">Настраивает интенсивность свечения в OpenGL ES и Filament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Приостановлено при активной тепловой защите</string>
+    <string name="settings_graphics_bounce_light_off">Выкл.</string>
+    <string name="settings_graphics_bounce_light_strong">Сильный</string>
+    <string name="settings_graphics_bounce_light_summary">Добавляет фоновый оттенок неба и солнца для смягчения тёмных теней в помещениях</string>
+    <string name="settings_graphics_bounce_light_tint">Мягкий</string>
+    <string name="settings_graphics_bounce_light_title">Оттенок отражённого света</string>
     <string name="settings_graphics_delete_preset_cd">Удалить сохранённый пресет %1$s</string>
     <string name="settings_graphics_draw_distance_label">Дальность прорисовки</string>
     <string name="settings_graphics_draw_distance_summary">Горизонт видимости примов, мешей и резидентов (32–512 м, стандарт SL)</string>
