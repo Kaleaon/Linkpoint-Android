@@ -164,6 +164,70 @@ var Prefs.graphicsAutoTierApplied: Boolean
     get() = sp.getBoolean("graphics_auto_tier_applied_v1", false)
     set(v) = editPrefs { putBoolean("graphics_auto_tier_applied_v1", v) }
 
+/** Explicit pinned base graphics preset tier (`0..6`) anchoring internal shader knobs. */
+var Prefs.basePresetLevel: Int
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampBasePresetLevel(
+        sp.getInt(
+            "graphics_base_preset_level",
+            app.linkpoint.viewer.world.RenderSettingBounds.presetLevelForKey(deviceTierDefaults.recommendedGraphicsPresetKey),
+        ),
+    )
+    set(v) = editPrefs {
+        putInt(
+            "graphics_base_preset_level",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampBasePresetLevel(v),
+        )
+    }
+
+/** Hardware anisotropic filtering level (`0f`, `2f`, `4f`, `8f`). */
+var Prefs.anisotropyLevel: Float
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAnisotropyLevel(
+        sp.getFloat(
+            "anisotropy_level",
+            app.linkpoint.viewer.world.RenderSettingBounds.defaultAnisotropyForPresetLevel(basePresetLevel),
+        ),
+    )
+    set(v) = editPrefs {
+        putFloat(
+            "anisotropy_level",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampAnisotropyLevel(v),
+        )
+    }
+
+/** Slope-gated triplanar cliff projection on PBR terrain. */
+var Prefs.terrainTriplanarEnabled: Boolean
+    get() = sp.getBoolean(
+        "terrain_triplanar_enabled",
+        app.linkpoint.viewer.world.RenderSettingBounds.defaultTerrainTriplanarForPresetLevel(basePresetLevel),
+    )
+    set(v) = editPrefs { putBoolean("terrain_triplanar_enabled", v) }
+
+/** Volumetric cloud self-shadowing and cirrus parallax deck (Filament). */
+var Prefs.volumetricCloudsEnabled: Boolean
+    get() = sp.getBoolean(
+        "volumetric_clouds_enabled",
+        app.linkpoint.viewer.world.RenderSettingBounds.defaultVolumetricCloudsForPresetLevel(basePresetLevel),
+    )
+    set(v) = editPrefs { putBoolean("volumetric_clouds_enabled", v) }
+
+/** Percentage-Closer Soft Shadows (PCSS) filtering (Filament). */
+var Prefs.softShadowPcssEnabled: Boolean
+    get() = sp.getBoolean(
+        "soft_shadow_pcss_enabled",
+        app.linkpoint.viewer.world.RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(basePresetLevel),
+    )
+    set(v) = editPrefs { putBoolean("soft_shadow_pcss_enabled", v) }
+
+/** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
+var Prefs.effectsBudgetTier: app.linkpoint.viewer.world.EffectsBudgetTier
+    get() = app.linkpoint.viewer.world.EffectsBudgetTier.byKey(
+        sp.getString(
+            "effects_budget_tier",
+            app.linkpoint.viewer.world.EffectsBudgetTier.forPresetLevel(basePresetLevel).key,
+        ),
+    )
+    set(v) = editPrefs { putString("effects_budget_tier", v.key) }
+
 /** Persist all fields of [snapshot] into SharedPreferences in a single batched edit. */
 fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQualitySnapshot) {
     val s = snapshot.clamped()
@@ -192,6 +256,12 @@ fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQua
         putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
         putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
         putFloat("avatar_physics_detail", s.avatarPhysicsDetail)
+        putInt("graphics_base_preset_level", s.basePresetLevel)
+        putFloat("anisotropy_level", s.anisotropyLevel)
+        putBoolean("terrain_triplanar_enabled", s.terrainTriplanarEnabled)
+        putBoolean("volumetric_clouds_enabled", s.volumetricCloudsEnabled)
+        putBoolean("soft_shadow_pcss_enabled", s.softShadowPcssEnabled)
+        putString("effects_budget_tier", s.effectsBudgetTier.key)
     }
 }
 

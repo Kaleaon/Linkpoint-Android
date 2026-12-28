@@ -56,9 +56,7 @@ internal fun WorldRenderer.effectiveMaxAvatarComplexity(): Int = hudDelegate.eff
 
 internal fun WorldRenderer.currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = hudDelegate.currentGraphicsQualitySnapshot()
 
-internal fun WorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
-    WorldRenderOptimization.nearestPresetLevel(currentGraphicsQualitySnapshot()),
-)
+internal fun WorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun WorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = hudDelegate.resolveEffectsBudget()
 

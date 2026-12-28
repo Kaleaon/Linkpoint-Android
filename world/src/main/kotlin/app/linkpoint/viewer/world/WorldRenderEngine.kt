@@ -113,6 +113,24 @@ interface WorldRenderEngine :
     var antiAliasingMode: AntiAliasingMode
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
+    var basePresetLevel: Int
+        get() = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(_) {}
+    var anisotropyLevel: Float
+        get() = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(_) {}
+    var terrainTriplanarEnabled: Boolean
+        get() = false
+        set(_) {}
+    var volumetricCloudsEnabled: Boolean
+        get() = false
+        set(_) {}
+    var softShadowPcssEnabled: Boolean
+        get() = false
+        set(_) {}
+    var effectsBudgetTier: EffectsBudgetTier
+        get() = EffectsBudgetTier.DEFAULT
+        set(_) {}
 
     /**
      * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.

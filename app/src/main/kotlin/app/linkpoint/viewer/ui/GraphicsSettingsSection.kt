@@ -75,7 +75,6 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
@@ -205,8 +204,6 @@ internal fun GraphicsSettingsPanel(
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
@@ -281,62 +278,14 @@ internal fun GraphicsSettingsPanel(
         ),
     )
 
-    val snapshot = remember(
-        drawDistanceMeters,
-        maxDrawnObjects,
-        lodFactor,
-        dynamicResolution,
-        shadowDetail,
-        shadowScale,
-        glowOn,
-        bounceLightLevel,
-        adaptiveExposure,
-        skyIbl,
-        gpuSkinning,
-        vramBudgetMb,
-        maxTextureDimension,
-        maxArc,
-        maxNonImpostorAvatars,
-        avatarPhysicsDetail,
-        antiAliasingMode,
-        ssaoQuality,
-        ssrEnabled,
-        keepWorldInBackground,
-        predictivePreloading,
-        auroraSettings.godRaysEnabled,
-        auroraSettings.skyAuroraEnabled,
-        pbrMaterialsEnabled,
-    ) {
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolution,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposure,
-            dynamicSkyIbl = skyIbl,
-            gpuSkinningEnabled = gpuSkinning,
-            vramBudgetMb = vramBudgetMb,
-            maxAvatarComplexity = maxArc,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            avatarPhysicsDetail = avatarPhysicsDetail,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = maxTextureDimension,
-            keepWorldSceneInBackground = keepWorldInBackground,
-            predictiveTexturePreloading = predictivePreloading,
-            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
-            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
-        )
-    }
+    val snapshot = rememberLiveGraphicsQualitySnapshot(host)
 
-    val exactPreset = remember(snapshot) { WorldRenderOptimization.matchingPreset(snapshot) }
-    val sliderLevel = remember(snapshot) { WorldRenderOptimization.nearestPresetLevel(snapshot) }
+    val exactPreset = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.matchingPreset(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+    }
+    val sliderLevel = remember(snapshot, backendCap.isGlesActive) {
+        WorldRenderOptimization.nearestPresetLevel(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+    }
     val activeSavedPreset = remember(snapshot, savedPresets) {
         savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
     }
@@ -801,6 +750,10 @@ internal fun GraphicsSettingsPanel(
                     onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
                     modifier = Modifier.testTag("settings_keep_world_background_toggle"),
                 )
+                GraphicsGeneralPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
             }
 
             GraphicsSettingsTab.MESH_AVATARS -> {
@@ -955,6 +908,11 @@ internal fun GraphicsSettingsPanel(
                     shadowScale = shadowScale,
                     onSelectShadowDetail = { host.setShadowDetail(it) },
                     onShadowScaleChange = { host.setShadowResolutionScale(it) },
+                )
+                GraphicsLightingPromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                    effectiveShadowDetail = effectiveShadowDetail,
                 )
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
@@ -1149,6 +1107,10 @@ internal fun GraphicsSettingsPanel(
                         color = cs.onSurfaceVariant,
                     )
                 }
+                GraphicsHardwarePromotedControls(
+                    host = host,
+                    controlCap = controlCap,
+                )
                 val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
                     stringResource(
                         xrStatus.runtimeKind.labelRes,

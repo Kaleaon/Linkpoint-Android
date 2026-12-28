@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.WeatherRenderer
@@ -82,30 +83,36 @@ object SharedEffectsBudgetResolver {
         lightFarClipMeters: Float = DEFAULT_LIGHT_FAR_CLIP_METERS,
         baseWeatherShelterCheckIntervalNs: Long = DEFAULT_WEATHER_SHELTER_CHECK_INTERVAL_NS,
         baseCategoryBeaconRefreshIntervalNs: Long = DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
+        effectsBudgetTier: EffectsBudgetTier? = null,
     ): ResolvedEffectsBudget {
         val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val applyTierCeiling = deviceTier == DeviceTier.CONSTRAINED
 
+        val requestedFilamentLights = effectsBudgetTier?.maxFilamentLocalLights ?: preset.maxFilamentLocalLights
+        val requestedGlesLights = effectsBudgetTier?.maxGlesLocalLights ?: preset.maxGlesLocalLights
+        val requestedParticles = effectsBudgetTier?.maxParticles ?: preset.maxParticles
+        val requestedWeatherDrops = effectsBudgetTier?.maxWeatherDrops ?: preset.maxWeatherDrops
+
         val baseFilamentLights = if (applyTierCeiling) {
-            minOf(preset.maxFilamentLocalLights, tierDefaults.maxFilamentLocalLights)
+            minOf(requestedFilamentLights, tierDefaults.maxFilamentLocalLights)
         } else {
-            preset.maxFilamentLocalLights
+            requestedFilamentLights
         }
         val baseGlesLights = if (applyTierCeiling) {
-            minOf(preset.maxGlesLocalLights, tierDefaults.maxGlesLocalLights)
+            minOf(requestedGlesLights, tierDefaults.maxGlesLocalLights)
         } else {
-            preset.maxGlesLocalLights
+            requestedGlesLights
         }
         val baseParticles = if (applyTierCeiling) {
-            minOf(preset.maxParticles, tierDefaults.maxParticles)
+            minOf(requestedParticles, tierDefaults.maxParticles)
         } else {
-            preset.maxParticles
+            requestedParticles
         }
         val baseWeatherDrops = if (applyTierCeiling) {
-            minOf(preset.maxWeatherDrops, tierDefaults.maxWeatherDrops)
+            minOf(requestedWeatherDrops, tierDefaults.maxWeatherDrops)
         } else {
-            preset.maxWeatherDrops
+            requestedWeatherDrops
         }
 
         val hardThrottle = batterySaverEnabled || thermalPressure == ThermalPressure.THROTTLING

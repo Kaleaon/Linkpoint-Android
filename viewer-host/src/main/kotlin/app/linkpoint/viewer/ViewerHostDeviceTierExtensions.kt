@@ -352,10 +352,17 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
     auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
     pbrMaterialsEnabled = pbrMaterialsEnabled.value,
+    basePresetLevel = basePresetLevel.value,
+    anisotropyLevel = anisotropyLevel.value,
+    terrainTriplanarEnabled = terrainTriplanarEnabled.value,
+    volumetricCloudsEnabled = volumetricCloudsEnabled.value,
+    softShadowPcssEnabled = softShadowPcssEnabled.value,
+    effectsBudgetTier = effectsBudgetTier.value,
 )
 
 internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnapshot) {
     val s = snapshot.clamped()
+    setBasePresetLevel(s.basePresetLevel)
     setDrawDistanceMeters(s.drawDistanceMeters)
     setMaxDrawnObjects(s.maxDrawnObjects)
     setLodFactor(s.lodFactor)
@@ -380,6 +387,11 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnaps
     setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
     auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
     setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+    setAnisotropyLevel(s.anisotropyLevel)
+    setTerrainTriplanarEnabled(s.terrainTriplanarEnabled)
+    setVolumetricCloudsEnabled(s.volumetricCloudsEnabled)
+    setSoftShadowPcssEnabled(s.softShadowPcssEnabled)
+    setEffectsBudgetTier(s.effectsBudgetTier)
 }
 
 internal fun ViewerHost.saveGraphicsPresetImpl(rawName: String): Boolean {

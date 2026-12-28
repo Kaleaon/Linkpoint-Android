@@ -47,6 +47,10 @@ enum class GraphicsPreset(
     val terrainTriplanarFadeEndMeters: Float = 0f,
     /** Tier-gated 3-tap Beer-powder cloud self-shadowing and high-altitude cirrus parallax deck (High and higher presets). */
     val volumetricCloudsEnabled: Boolean = false,
+    /** Percentage-Closer Soft Shadows (PCSS) filtering on Filament (High-Ultra and Ultra presets). */
+    val softShadowPcssEnabled: Boolean = level >= 5,
+    /** Explicit effects budget tier for local lights, particles, and weather drops. */
+    val effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.forPresetLevel(level),
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
@@ -344,6 +348,12 @@ enum class GraphicsPreset(
         pbrMaterialsEnabled = pbrMaterialsEnabled,
         avatarPhysicsDetail = avatarPhysicsDetail,
         maxNonImpostorAvatars = maxNonImpostorAvatars,
+        basePresetLevel = level,
+        anisotropyLevel = anisotropyLevel,
+        terrainTriplanarEnabled = terrainTriplanarEnabled,
+        volumetricCloudsEnabled = volumetricCloudsEnabled,
+        softShadowPcssEnabled = softShadowPcssEnabled,
+        effectsBudgetTier = effectsBudgetTier,
     )
 
     companion object {

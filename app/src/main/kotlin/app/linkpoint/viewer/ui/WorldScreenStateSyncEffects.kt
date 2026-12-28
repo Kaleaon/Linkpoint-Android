@@ -117,6 +117,18 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val basePresetLevel by host.basePresetLevel.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, basePresetLevel) { renderer.basePresetLevel = basePresetLevel }
+    val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, anisotropyLevel) { renderer.anisotropyLevel = anisotropyLevel }
+    val terrainTriplanarEnabled by host.terrainTriplanarEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, terrainTriplanarEnabled) { renderer.terrainTriplanarEnabled = terrainTriplanarEnabled }
+    val volumetricCloudsEnabled by host.volumetricCloudsEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, volumetricCloudsEnabled) { renderer.volumetricCloudsEnabled = volumetricCloudsEnabled }
+    val softShadowPcssEnabled by host.softShadowPcssEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, softShadowPcssEnabled) { renderer.softShadowPcssEnabled = softShadowPcssEnabled }
+    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {

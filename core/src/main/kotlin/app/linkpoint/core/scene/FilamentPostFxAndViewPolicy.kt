@@ -516,6 +516,7 @@ internal fun resolveViewQualityImpl(
     fsrUpscalingActive: Boolean,
     motionVectorsSupported: Boolean,
     directionalContactShadowsActive: Boolean,
+    softShadowPcssRequested: Boolean = presetLevel.coerceIn(0, 6) >= 5,
 ): FilamentViewQualityPlan {
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     val throttled = !powerPolicy.allowHighViewQuality ||
@@ -609,7 +610,7 @@ internal fun resolveViewQualityImpl(
         deviceTier = deviceTier,
         powerPolicy = powerPolicy,
     )
-    val shadowType = if (tier >= 5 && tierPolicy.maxShadowType == FilamentShadowType.PCSS) {
+    val shadowType = if (softShadowPcssRequested && tierPolicy.maxShadowType == FilamentShadowType.PCSS) {
         FilamentShadowType.PCSS
     } else {
         FilamentShadowType.PCF

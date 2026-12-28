@@ -608,6 +608,12 @@ internal class WorldRendererHudDelegate(
                 ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
             avatarPhysicsDetail = avatarRenderer.avatarPhysicsDetail,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+            basePresetLevel = basePresetLevel,
+            anisotropyLevel = anisotropyLevel,
+            terrainTriplanarEnabled = terrainTriplanarEnabled,
+            volumetricCloudsEnabled = volumetricCloudsEnabled,
+            softShadowPcssEnabled = softShadowPcssEnabled,
+            effectsBudgetTier = effectsBudgetTier,
         )
     }
 
@@ -620,6 +626,7 @@ internal class WorldRendererHudDelegate(
             batterySaverEnabled = effectiveBatterySaver,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             lightFarClipMeters = LIGHT_FAR_CLIP,
+            effectsBudgetTier = effectsBudgetTier,
         )
     }
 

@@ -185,6 +185,15 @@ data class GraphicsControlCapabilities(
     },
     val stereoPreviewEnabled: Boolean = true,
     val stereoPreviewBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val anisotropyEnabled: Boolean = true,
+    val anisotropyBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val terrainTriplanarEnabled: Boolean = true,
+    val terrainTriplanarBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val volumetricCloudsEnabled: Boolean = true,
+    val volumetricCloudsBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val softShadowPcssEnabled: Boolean = true,
+    val softShadowPcssBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val effectsBudgetBadgeKey: GraphicsCapabilityBadgeKey? = null,
 ) {
     fun effectivePbrMaterialsChecked(rawEnabled: Boolean): Boolean = pbrMaterialsControlEnabled && rawEnabled
 
@@ -290,6 +299,14 @@ data class GraphicsControlCapabilities(
     fun isSsrEnabled(dynamicSkyIbl: Boolean): Boolean = heavyPostAndAaEnabled && dynamicSkyIbl
 
     fun effectiveSsrChecked(rawSsrEnabled: Boolean, dynamicSkyIbl: Boolean): Boolean = isSsrEnabled(dynamicSkyIbl) && rawSsrEnabled
+
+    fun effectiveTerrainTriplanarChecked(rawEnabled: Boolean): Boolean = terrainTriplanarEnabled && rawEnabled
+
+    fun effectiveVolumetricCloudsChecked(rawEnabled: Boolean): Boolean = volumetricCloudsEnabled && rawEnabled
+
+    fun isSoftShadowPcssEnabled(effectiveShadowDetail: Int): Boolean = softShadowPcssEnabled && effectiveShadowDetail >= 1
+
+    fun effectiveSoftShadowPcssChecked(rawEnabled: Boolean, effectiveShadowDetail: Int): Boolean = isSoftShadowPcssEnabled(effectiveShadowDetail) && rawEnabled
 
     fun ssrSummaryKey(rawSsrEnabled: Boolean, dynamicSkyIbl: Boolean): SsrSummaryKey = when {
         !filamentQualityEnabled -> SsrSummaryKey.GLES
@@ -442,6 +459,47 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
+    val anisotropyEnabled = !batterySaverEnabled && !thermalProtectionActive && !isConstrainedTier
+    val anisotropyBadgeKey = when {
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val terrainTriplanarEnabled = backend.sunMoonEnabled &&
+        !batterySaverEnabled &&
+        !thermalProtectionActive &&
+        !isConstrainedTier
+    val terrainTriplanarBadgeKey = when {
+        !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val volumetricCloudsEnabled = heavyPostAndAaEnabled
+    val volumetricCloudsBadgeKey = heavyQualityBadgeKey
+    val softShadowPcssEnabled = heavyPostAndAaEnabled &&
+        tierPolicy.maxShadowType == app.linkpoint.core.scene.FilamentShadowType.PCSS
+    val softShadowPcssBadgeKey = when {
+        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+
+        !tierPolicy.allowHeavyPostAndAa || tierPolicy.maxShadowType != app.linkpoint.core.scene.FilamentShadowType.PCSS ->
+            GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+
+        else -> null
+    }
+    val effectsBudgetBadgeKey = when {
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+
     return GraphicsControlCapabilities(
         backend = backend,
         tierPolicy = tierPolicy,
@@ -485,5 +543,14 @@ fun resolveGraphicsControlCapabilities(
         pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,
         stereoPreviewEnabled = stereoPreviewEnabled,
         stereoPreviewBadgeKey = stereoPreviewBadgeKey,
+        anisotropyEnabled = anisotropyEnabled,
+        anisotropyBadgeKey = anisotropyBadgeKey,
+        terrainTriplanarEnabled = terrainTriplanarEnabled,
+        terrainTriplanarBadgeKey = terrainTriplanarBadgeKey,
+        volumetricCloudsEnabled = volumetricCloudsEnabled,
+        volumetricCloudsBadgeKey = volumetricCloudsBadgeKey,
+        softShadowPcssEnabled = softShadowPcssEnabled,
+        softShadowPcssBadgeKey = softShadowPcssBadgeKey,
+        effectsBudgetBadgeKey = effectsBudgetBadgeKey,
     )
 }

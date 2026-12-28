@@ -253,19 +253,19 @@ object WorldRenderOptimization {
     const val MAX_ANISOTROPY_LEVEL = 8f
     const val THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL = 4f
 
-    fun clampAnisotropyLevel(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY_LEVEL else level.coerceIn(MIN_ANISOTROPY_LEVEL, MAX_ANISOTROPY_LEVEL)
+    fun clampAnisotropyLevel(level: Float): Float = RenderSettingBounds.clampAnisotropyLevel(level)
 
     /**
-     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
-     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
-     * [conserveMode], and [gpuOverloaded] load policy:
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from an explicit
+     * [requestedAnisotropyLevel], Battery Saver toggle, thermal headroom/throttling state,
+     * [deviceTier], [conserveMode], and [gpuOverloaded] load policy:
      * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
      *   [gpuOverloaded] drops anisotropy to `0f`.
      * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
-     * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
+     * - Otherwise returns [requestedAnisotropyLevel] clamped to `0f..8f`.
      */
     fun resolveAnisotropyLevel(
-        preset: GraphicsPreset,
+        requestedAnisotropyLevel: Float,
         batterySaverEnabled: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         thermalThrottling: Boolean = false,
@@ -283,12 +283,35 @@ object WorldRenderOptimization {
         ) {
             return MIN_ANISOTROPY_LEVEL
         }
-        val base = clampAnisotropyLevel(preset.anisotropyLevel)
+        val base = clampAnisotropyLevel(requestedAnisotropyLevel)
         return when (thermalTier) {
             ThermalHeadroomTier.PRE_THROTTLE -> minOf(base, THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
             else -> base
         }
     }
+
+    /**
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
+     * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
+     * [conserveMode], and [gpuOverloaded] load policy.
+     */
+    fun resolveAnisotropyLevel(
+        preset: GraphicsPreset,
+        batterySaverEnabled: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
+    ): Float = resolveAnisotropyLevel(
+        requestedAnisotropyLevel = preset.anisotropyLevel,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        conserveMode = conserveMode,
+        gpuOverloaded = gpuOverloaded,
+    )
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = RenderSettingBounds.TEXTURE_RESOLUTION_TIERS
     const val DEFAULT_MAX_TEXTURE_DIMENSION = RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION
@@ -522,6 +545,8 @@ object WorldRenderOptimization {
         conserveMode: Boolean = false,
         hasRefractiveMaterials: Boolean = true,
         cubemapCaptureActive: Boolean = false,
+        terrainTriplanarRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).terrainTriplanarEnabled,
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -610,16 +635,20 @@ object WorldRenderOptimization {
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
             deviceTier != DeviceTier.CONSTRAINED &&
             !directionalContactShadowsActive
-        val terrainTriplanarEnabled = !throttled &&
-            clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
         val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
+        val triplanarBoundsPreset = if (presetForTriplanar.terrainTriplanarFadeEndMeters > 0f) {
+            presetForTriplanar
+        } else {
+            GraphicsPreset.HIGH
+        }
         val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
-            presetForTriplanar.terrainTriplanarFadeStartMeters
+            triplanarBoundsPreset.terrainTriplanarFadeStartMeters
         } else {
             0f
         }
         val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
-            presetForTriplanar.terrainTriplanarFadeEndMeters
+            triplanarBoundsPreset.terrainTriplanarFadeEndMeters
         } else {
             0f
         }
@@ -630,6 +659,7 @@ object WorldRenderOptimization {
             thermalThrottling = thermalThrottling,
             gpuOverloaded = gpuOverloaded,
             postProcessingSupported = postProcessingSupported,
+            volumetricCloudsRequested = volumetricCloudsRequested,
         )
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
@@ -708,17 +738,16 @@ object WorldRenderOptimization {
         thermalThrottling: Boolean = false,
         gpuOverloaded: Boolean = false,
         postProcessingSupported: Boolean = true,
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
     ): CloudShadingTier {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
-        val preset = GraphicsPreset.byLevel(clampedPresetLevel)
         val throttled = batterySaverEnabled ||
             gpuOverloaded ||
             thermalThrottling ||
             deviceTier == DeviceTier.CONSTRAINED ||
             !tierPolicy.allowHeavyPostAndAa ||
             !postProcessingSupported
-        return if (!throttled && preset.volumetricCloudsEnabled) {
+        return if (!throttled && volumetricCloudsRequested) {
             CloudShadingTier.VOLUMETRIC_CIRRUS
         } else {
             CloudShadingTier.LEGACY_SINGLE_TAP
@@ -1245,8 +1274,13 @@ object WorldRenderOptimization {
 
     /**
      * Detect which SL [GraphicsPreset] matches the current settings, or `null` if customized.
+     * When [excludeAntiAliasing] is `true` (active OpenGL ES backend where anti-aliasing is a
+     * no-op), `antiAliasingMode` is ignored for preset matching.
      */
-    fun matchingPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
+    fun matchingPreset(
+        snapshot: GraphicsQualitySnapshot,
+        excludeAntiAliasing: Boolean = false,
+    ): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
         abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) < 1f &&
             preset.maxDrawnObjects == snapshot.maxDrawnObjects &&
             abs(preset.lodFactor - snapshot.lodFactor) < 0.05f &&
@@ -1254,20 +1288,34 @@ object WorldRenderOptimization {
             preset.shadowDetail == snapshot.shadowDetail &&
             preset.glowOn == snapshot.glowOn &&
             preset.dynamicSkyIbl == snapshot.dynamicSkyIbl &&
-            preset.antiAliasingMode == snapshot.antiAliasingMode &&
+            (excludeAntiAliasing || preset.antiAliasingMode == snapshot.antiAliasingMode) &&
             preset.ssaoQuality == snapshot.ssaoQuality &&
             preset.ssrEnabled == snapshot.ssrEnabled &&
-            preset.maxTextureDimension == snapshot.maxTextureDimension
+            preset.maxTextureDimension == snapshot.maxTextureDimension &&
+            abs(preset.anisotropyLevel - snapshot.anisotropyLevel) < 0.1f &&
+            preset.terrainTriplanarEnabled == snapshot.terrainTriplanarEnabled &&
+            preset.volumetricCloudsEnabled == snapshot.volumetricCloudsEnabled &&
+            preset.softShadowPcssEnabled == snapshot.softShadowPcssEnabled &&
+            preset.effectsBudgetTier == snapshot.effectsBudgetTier
     }
 
     /**
-     * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
+     * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
+     * customized. Runtime rendering paths must use `GraphicsQualitySnapshot.basePresetLevel`
+     * instead of calling this heuristic.
+     *
+     * When [excludeAntiAliasing] is `true` (OpenGL ES active), the no-op `antiAliasingMode`
+     * setting is excluded from the distance score.
      */
-    fun nearestPresetLevel(snapshot: GraphicsQualitySnapshot): Int {
-        matchingPreset(snapshot)?.let { return it.level }
+    fun nearestPresetLevel(
+        snapshot: GraphicsQualitySnapshot,
+        excludeAntiAliasing: Boolean = false,
+    ): Int {
+        matchingPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)?.let { return it.level }
         var best = GraphicsPreset.MID
         var bestScore = Float.MAX_VALUE
         for (p in GraphicsPreset.entries) {
+            val aaPenalty = if (excludeAntiAliasing || p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f
             val score =
                 abs(p.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
                     abs(p.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
@@ -1276,7 +1324,7 @@ object WorldRenderOptimization {
                     (if (p.dynamicSkyIbl == snapshot.dynamicSkyIbl) 0f else 1.2f) +
                     (if (p.glowOn == snapshot.glowOn) 0f else 0.8f) +
                     (if (p.dynamicResolutionEnabled == snapshot.dynamicResolutionEnabled) 0f else 0.6f) +
-                    (if (p.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f) +
+                    aaPenalty +
                     abs(p.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
                     (if (p.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
                     (if (p.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f)

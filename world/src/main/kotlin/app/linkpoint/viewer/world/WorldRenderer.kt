@@ -1072,6 +1072,56 @@ class WorldRenderer(
             }
         }
 
+    /** Explicit pinned base graphics preset tier (`0..6`) anchoring internal shader knobs. */
+    @Volatile override var basePresetLevel: Int = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(value) {
+            val clamped = RenderSettingBounds.clampBasePresetLevel(value)
+            if (field != clamped) {
+                field = clamped
+                qualityPostDirty = true
+            }
+        }
+
+    /** Hardware anisotropic filtering level (`0f`, `2f`, `4f`, `8f`). */
+    @Volatile override var anisotropyLevel: Float = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(value) {
+            val clamped = RenderSettingBounds.clampAnisotropyLevel(value)
+            if (field != clamped) {
+                field = clamped
+                qualityPostDirty = true
+            }
+        }
+
+    /** Slope-gated triplanar cliff projection on PBR terrain. */
+    @Volatile override var terrainTriplanarEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Volumetric cloud self-shadowing and cirrus parallax deck. */
+    @Volatile override var volumetricCloudsEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Percentage-Closer Soft Shadows (PCSS) filtering. */
+    @Volatile override var softShadowPcssEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                qualityPostDirty = true
+            }
+        }
+
+    /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
+    @Volatile override var effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.DEFAULT
+
     /** Whether glTF 2.0 PBR materials and PBR terrain layers are active (auto-disabled on Vulkan < 1.2). */
     @Volatile override var pbrMaterialsEnabled: Boolean = true
         set(value) {

@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -100,6 +101,12 @@ interface ViewerHostRenderDomain {
     val antiAliasingMode: MutableStateFlow<AntiAliasingMode>
     val ssaoQuality: MutableStateFlow<SsaoQuality>
     val ssrEnabled: MutableStateFlow<Boolean>
+    val basePresetLevel: MutableStateFlow<Int>
+    val anisotropyLevel: MutableStateFlow<Float>
+    val terrainTriplanarEnabled: MutableStateFlow<Boolean>
+    val volumetricCloudsEnabled: MutableStateFlow<Boolean>
+    val softShadowPcssEnabled: MutableStateFlow<Boolean>
+    val effectsBudgetTier: MutableStateFlow<EffectsBudgetTier>
     val pbrMaterialsEnabled: MutableStateFlow<Boolean>
     val bounceLightLevel: MutableStateFlow<Int>
     val maxTextureDimension: MutableStateFlow<Int>
@@ -185,6 +192,12 @@ interface ViewerHostRenderDomain {
     fun setAntiAliasingMode(mode: AntiAliasingMode)
     fun setSsaoQuality(quality: SsaoQuality)
     fun setSsrEnabled(enabled: Boolean)
+    fun setBasePresetLevel(level: Int)
+    fun setAnisotropyLevel(level: Float)
+    fun setTerrainTriplanarEnabled(enabled: Boolean)
+    fun setVolumetricCloudsEnabled(enabled: Boolean)
+    fun setSoftShadowPcssEnabled(enabled: Boolean)
+    fun setEffectsBudgetTier(tier: EffectsBudgetTier)
     fun setPbrMaterialsEnabled(enabled: Boolean)
     fun setLslBridgeFlightAssist(enabled: Boolean)
     fun applyRenderMemoryBudget(requestedVramMb: Int)
@@ -431,6 +444,24 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Filament Screen-Space Reflections toggle (active when Dynamic Sky IBL is also on). */
     override val ssrEnabled = MutableStateFlow(prefs.ssrEnabled)
+
+    /** Explicit pinned base graphics preset tier (`0..6`) anchoring internal shader knobs. */
+    override val basePresetLevel = MutableStateFlow(prefs.basePresetLevel)
+
+    /** Hardware anisotropic filtering level (`0f`, `2f`, `4f`, `8f`). */
+    override val anisotropyLevel = MutableStateFlow(prefs.anisotropyLevel)
+
+    /** Slope-gated triplanar cliff projection on PBR terrain. */
+    override val terrainTriplanarEnabled = MutableStateFlow(prefs.terrainTriplanarEnabled)
+
+    /** Volumetric cloud self-shadowing and cirrus parallax deck (Filament). */
+    override val volumetricCloudsEnabled = MutableStateFlow(prefs.volumetricCloudsEnabled)
+
+    /** Percentage-Closer Soft Shadows (PCSS) filtering (Filament). */
+    override val softShadowPcssEnabled = MutableStateFlow(prefs.softShadowPcssEnabled)
+
+    /** Explicit effects budget tier controlling local light, particle, and weather drop ceilings. */
+    override val effectsBudgetTier = MutableStateFlow(prefs.effectsBudgetTier)
 
     /** User preference for glTF 2.0 PBR materials and PBR terrain (auto-disabled on Vulkan < 1.2). */
     override val pbrMaterialsEnabled = MutableStateFlow(prefs.pbrMaterialsEnabled)
@@ -1008,6 +1039,48 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.ssrEnabled = enabled
             ssrEnabled.value = enabled
+        }
+    }
+
+    override fun setBasePresetLevel(level: Int) {
+        with(host) {
+            prefs.basePresetLevel = level
+            basePresetLevel.value = prefs.basePresetLevel
+        }
+    }
+
+    override fun setAnisotropyLevel(level: Float) {
+        with(host) {
+            prefs.anisotropyLevel = level
+            anisotropyLevel.value = prefs.anisotropyLevel
+        }
+    }
+
+    override fun setTerrainTriplanarEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.terrainTriplanarEnabled = enabled
+            terrainTriplanarEnabled.value = enabled
+        }
+    }
+
+    override fun setVolumetricCloudsEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.volumetricCloudsEnabled = enabled
+            volumetricCloudsEnabled.value = enabled
+        }
+    }
+
+    override fun setSoftShadowPcssEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.softShadowPcssEnabled = enabled
+            softShadowPcssEnabled.value = enabled
+        }
+    }
+
+    override fun setEffectsBudgetTier(tier: EffectsBudgetTier) {
+        with(host) {
+            prefs.effectsBudgetTier = tier
+            effectsBudgetTier.value = tier
         }
     }
 

@@ -519,6 +519,7 @@ object FilamentRenderPolicy {
         fsrUpscalingActive: Boolean = false,
         motionVectorsSupported: Boolean = true,
         directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, 6) >= 4,
+        softShadowPcssRequested: Boolean = presetLevel.coerceIn(0, 6) >= 5,
     ): FilamentViewQualityPlan = resolveViewQualityImpl(
         presetLevel = presetLevel,
         dynamicSkyIbl = dynamicSkyIbl,
@@ -531,6 +532,7 @@ object FilamentRenderPolicy {
         fsrUpscalingActive = fsrUpscalingActive,
         motionVectorsSupported = motionVectorsSupported,
         directionalContactShadowsActive = directionalContactShadowsActive,
+        softShadowPcssRequested = softShadowPcssRequested,
     )
 
     /**

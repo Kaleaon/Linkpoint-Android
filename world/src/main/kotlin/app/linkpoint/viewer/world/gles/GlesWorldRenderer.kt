@@ -352,6 +352,25 @@ class GlesWorldRenderer(
 
     @Volatile override var ssrEnabled: Boolean = false
 
+    @Volatile override var basePresetLevel: Int = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        set(value) {
+            field = app.linkpoint.viewer.world.RenderSettingBounds.clampBasePresetLevel(value)
+        }
+
+    @Volatile override var anisotropyLevel: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL
+        set(value) {
+            field = app.linkpoint.viewer.world.RenderSettingBounds.clampAnisotropyLevel(value)
+        }
+
+    @Volatile override var terrainTriplanarEnabled: Boolean = false
+
+    @Volatile override var volumetricCloudsEnabled: Boolean = false
+
+    @Volatile override var softShadowPcssEnabled: Boolean = false
+
+    @Volatile override var effectsBudgetTier: app.linkpoint.viewer.world.EffectsBudgetTier =
+        app.linkpoint.viewer.world.EffectsBudgetTier.DEFAULT
+
     @Volatile override var pbrMaterialsEnabled: Boolean = true
 
     @Volatile override var gpuSkinningEnabled: Boolean = true

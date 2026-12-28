@@ -105,10 +105,85 @@ enum class SsaoQuality(
 }
 
 /**
+ * Explicit user-selectable effects budget tier controlling local light, particle, and weather
+ * drop ceilings shared across Filament and OpenGL ES (capped by device tier, thermal throttling,
+ * Battery Saver, and AdaptiveFrameGovernor).
+ */
+enum class EffectsBudgetTier(
+    val key: String,
+    val label: String,
+    val shortLabel: String,
+    val maxFilamentLocalLights: Int,
+    val maxGlesLocalLights: Int,
+    val maxParticles: Int,
+    val maxWeatherDrops: Int,
+) {
+    LOW(
+        key = "low",
+        label = "Low",
+        shortLabel = "Low",
+        maxFilamentLocalLights = 6,
+        maxGlesLocalLights = 4,
+        maxParticles = 256,
+        maxWeatherDrops = 256,
+    ),
+    MEDIUM(
+        key = "medium",
+        label = "Medium",
+        shortLabel = "Med",
+        maxFilamentLocalLights = 16,
+        maxGlesLocalLights = 12,
+        maxParticles = 1024,
+        maxWeatherDrops = 640,
+    ),
+    HIGH(
+        key = "high",
+        label = "High",
+        shortLabel = "High",
+        maxFilamentLocalLights = 20,
+        maxGlesLocalLights = 16,
+        maxParticles = 1280,
+        maxWeatherDrops = 768,
+    ),
+    ULTRA(
+        key = "ultra",
+        label = "Ultra",
+        shortLabel = "Ultra",
+        maxFilamentLocalLights = 24,
+        maxGlesLocalLights = 24,
+        maxParticles = 1536,
+        maxWeatherDrops = 1024,
+    ),
+    ;
+
+    companion object {
+        val DEFAULT: EffectsBudgetTier = MEDIUM
+
+        fun byKey(key: String?): EffectsBudgetTier = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
+
+        fun forPresetLevel(level: Int): EffectsBudgetTier = when (level.coerceIn(0, 6)) {
+            0 -> LOW
+            1, 2 -> MEDIUM
+            3 -> HIGH
+            else -> ULTRA
+        }
+    }
+}
+
+/**
  * Pure clamping bounds and defaults for user-configurable 3D graphics settings, shared between
  * `:viewer-data` (`Prefs`), `:viewer-contracts` (`GraphicsQualitySnapshot`), and `:world`.
  */
 object RenderSettingBounds {
+    const val MIN_BASE_PRESET_LEVEL: Int = 0
+    const val MAX_BASE_PRESET_LEVEL: Int = 6
+    const val DEFAULT_BASE_PRESET_LEVEL: Int = 2
+
+    const val MIN_ANISOTROPY_LEVEL: Float = 0f
+    const val MAX_ANISOTROPY_LEVEL: Float = 8f
+    const val DEFAULT_ANISOTROPY_LEVEL: Float = 4f
+    val ANISOTROPY_LEVEL_TIERS: List<Float> = listOf(0f, 2f, 4f, 8f)
+
     const val MIN_DRAW_DISTANCE_METERS: Float = 32f
     const val MAX_DRAW_DISTANCE_METERS: Float = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS: Float = 128f
@@ -132,6 +207,38 @@ object RenderSettingBounds {
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION: Int = 512
+
+    fun clampBasePresetLevel(level: Int): Int = level.coerceIn(MIN_BASE_PRESET_LEVEL, MAX_BASE_PRESET_LEVEL)
+
+    fun clampAnisotropyLevel(level: Float): Float = if (level.isNaN()) {
+        MIN_ANISOTROPY_LEVEL
+    } else {
+        level.coerceIn(MIN_ANISOTROPY_LEVEL, MAX_ANISOTROPY_LEVEL)
+    }
+
+    fun defaultAnisotropyForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 0f
+        1 -> 2f
+        2, 3 -> 4f
+        else -> 8f
+    }
+
+    fun defaultTerrainTriplanarForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 4
+
+    fun defaultVolumetricCloudsForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 4
+
+    fun defaultSoftShadowPcssForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 5
+
+    fun presetLevelForKey(key: String?): Int = when (key?.lowercase()) {
+        "low" -> 0
+        "low_mid" -> 1
+        "mid", "balanced" -> 2
+        "mid_high" -> 3
+        "high" -> 4
+        "high_ultra" -> 5
+        "ultra" -> 6
+        else -> DEFAULT_BASE_PRESET_LEVEL
+    }
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -191,6 +298,12 @@ data class GraphicsQualitySnapshot(
     val pbrMaterialsEnabled: Boolean = true,
     val avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL,
     val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+    val basePresetLevel: Int = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL,
+    val anisotropyLevel: Float = RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL,
+    val terrainTriplanarEnabled: Boolean = false,
+    val volumetricCloudsEnabled: Boolean = false,
+    val softShadowPcssEnabled: Boolean = false,
+    val effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.DEFAULT,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = RenderSettingBounds.clampDrawDistance(drawDistanceMeters),
@@ -204,6 +317,8 @@ data class GraphicsQualitySnapshot(
         maxTextureDimension = RenderSettingBounds.clampMaxTextureDimension(maxTextureDimension),
         avatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail),
         maxNonImpostorAvatars = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars),
+        basePresetLevel = RenderSettingBounds.clampBasePresetLevel(basePresetLevel),
+        anisotropyLevel = RenderSettingBounds.clampAnisotropyLevel(anisotropyLevel),
     )
 
     fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
@@ -229,7 +344,13 @@ data class GraphicsQualitySnapshot(
         auroraSkyEnabled == other.auroraSkyEnabled &&
         pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
         abs(avatarPhysicsDetail - other.avatarPhysicsDetail) < 0.02f &&
-        maxNonImpostorAvatars == other.maxNonImpostorAvatars
+        maxNonImpostorAvatars == other.maxNonImpostorAvatars &&
+        basePresetLevel == other.basePresetLevel &&
+        abs(anisotropyLevel - other.anisotropyLevel) < 0.1f &&
+        terrainTriplanarEnabled == other.terrainTriplanarEnabled &&
+        volumetricCloudsEnabled == other.volumetricCloudsEnabled &&
+        softShadowPcssEnabled == other.softShadowPcssEnabled &&
+        effectsBudgetTier == other.effectsBudgetTier
 }
 
 /**
@@ -249,6 +370,67 @@ object SavedGraphicsPresetCodec {
     private val presetCodecJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    private data class LegacyTierAnchor(
+        val level: Int,
+        val draw: Float,
+        val objs: Int,
+        val lod: Float,
+        val dynRes: Boolean,
+        val shadows: Int,
+        val glow: Boolean,
+        val skyIbl: Boolean,
+        val aa: AntiAliasingMode,
+        val ssao: SsaoQuality,
+        val ssr: Boolean,
+        val maxTexDim: Int,
+    )
+
+    private val legacyTierAnchors: List<LegacyTierAnchor> = listOf(
+        LegacyTierAnchor(0, 64f, 350, 0.75f, true, 0, false, false, AntiAliasingMode.NONE, SsaoQuality.OFF, false, 256),
+        LegacyTierAnchor(1, 96f, 750, 1.0f, true, 0, false, true, AntiAliasingMode.FXAA, SsaoQuality.LOW, false, 512),
+        LegacyTierAnchor(2, 128f, 1000, 1.25f, true, 1, true, true, AntiAliasingMode.FXAA, SsaoQuality.MEDIUM, false, 512),
+        LegacyTierAnchor(3, 160f, 1300, 1.5f, true, 1, true, true, AntiAliasingMode.FXAA, SsaoQuality.MEDIUM, false, 512),
+        LegacyTierAnchor(4, 224f, 1600, 2.0f, false, 2, true, true, AntiAliasingMode.TAA, SsaoQuality.HIGH, true, 1024),
+        LegacyTierAnchor(5, 320f, 2000, 2.5f, false, 2, true, true, AntiAliasingMode.TAA, SsaoQuality.HIGH, true, 1024),
+        LegacyTierAnchor(6, 512f, 2500, 4.0f, false, 2, true, true, AntiAliasingMode.TAA, SsaoQuality.HIGH, true, 1024),
+    )
+
+    private fun inferLegacyBasePresetLevel(
+        draw: Float,
+        objs: Int,
+        lod: Float,
+        dynRes: Boolean,
+        shadows: Int,
+        glow: Boolean,
+        skyIbl: Boolean,
+        aa: AntiAliasingMode,
+        ssao: SsaoQuality,
+        ssr: Boolean,
+        maxTexDim: Int,
+    ): Int {
+        var bestLevel = RenderSettingBounds.DEFAULT_BASE_PRESET_LEVEL
+        var bestScore = Float.MAX_VALUE
+        for (a in legacyTierAnchors) {
+            val score =
+                abs(a.draw - draw) / 64f +
+                    abs(a.objs - objs) / 400f +
+                    abs(a.lod - lod) * 1.2f +
+                    abs(a.shadows - shadows) * 1.6f +
+                    (if (a.skyIbl == skyIbl) 0f else 1.2f) +
+                    (if (a.glow == glow) 0f else 0.8f) +
+                    (if (a.dynRes == dynRes) 0f else 0.6f) +
+                    (if (a.aa == aa) 0f else 0.5f) +
+                    abs(a.ssao.ordinal - ssao.ordinal) * 0.4f +
+                    (if (a.ssr == ssr) 0f else 0.6f) +
+                    (if (a.maxTexDim == maxTexDim) 0f else 0.5f)
+            if (score < bestScore) {
+                bestScore = score
+                bestLevel = a.level
+            }
+        }
+        return bestLevel
     }
 
     @Serializable
@@ -278,6 +460,12 @@ object SavedGraphicsPresetCodec {
         val pbrMaterials: Boolean = true,
         val avatarPhysics: Double = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL.toDouble(),
         val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
+        val basePreset: Int? = null,
+        val aniso: Double? = null,
+        val triplanar: Boolean? = null,
+        val volClouds: Boolean? = null,
+        val pcss: Boolean? = null,
+        val fxBudget: String? = null,
     )
 
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
@@ -311,6 +499,12 @@ object SavedGraphicsPresetCodec {
                 pbrMaterials = s.pbrMaterialsEnabled,
                 avatarPhysics = s.avatarPhysicsDetail.toDouble(),
                 maxNonImpostorAvatars = s.maxNonImpostorAvatars,
+                basePreset = s.basePresetLevel,
+                aniso = s.anisotropyLevel.toDouble(),
+                triplanar = s.terrainTriplanarEnabled,
+                volClouds = s.volumetricCloudsEnabled,
+                pcss = s.softShadowPcssEnabled,
+                fxBudget = s.effectsBudgetTier.key,
             )
         }
         return presetCodecJson.encodeToString(ListSerializer(SavedGraphicsPresetDto.serializer()), dtos)
@@ -328,6 +522,33 @@ object SavedGraphicsPresetCodec {
                 }.getOrNull() ?: continue
                 val name = sanitizeName(dto.name)
                 if (name.isEmpty()) continue
+                val aaMode = AntiAliasingMode.byKey(dto.aa)
+                val ssaoQual = SsaoQuality.byKey(dto.ssao)
+                val clampedTexDim = RenderSettingBounds.clampMaxTextureDimension(dto.maxTexDim)
+                val resolvedBasePreset = dto.basePreset?.let { RenderSettingBounds.clampBasePresetLevel(it) }
+                    ?: inferLegacyBasePresetLevel(
+                        draw = RenderSettingBounds.clampDrawDistance(dto.draw.toFloat()),
+                        objs = RenderSettingBounds.clampMaxObjects(dto.objs),
+                        lod = RenderSettingBounds.clampLodFactor(dto.lod.toFloat()),
+                        dynRes = dto.dynRes,
+                        shadows = dto.shadows.coerceIn(0, 2),
+                        glow = dto.glow,
+                        skyIbl = dto.skyIbl,
+                        aa = aaMode,
+                        ssao = ssaoQual,
+                        ssr = dto.ssr,
+                        maxTexDim = clampedTexDim,
+                    )
+                val resolvedAnisotropy = dto.aniso?.toFloat()
+                    ?: RenderSettingBounds.defaultAnisotropyForPresetLevel(resolvedBasePreset)
+                val resolvedTriplanar = dto.triplanar
+                    ?: RenderSettingBounds.defaultTerrainTriplanarForPresetLevel(resolvedBasePreset)
+                val resolvedVolClouds = dto.volClouds
+                    ?: RenderSettingBounds.defaultVolumetricCloudsForPresetLevel(resolvedBasePreset)
+                val resolvedPcss = dto.pcss
+                    ?: RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(resolvedBasePreset)
+                val resolvedEffectsBudget = dto.fxBudget?.let { EffectsBudgetTier.byKey(it) }
+                    ?: EffectsBudgetTier.forPresetLevel(resolvedBasePreset)
                 val snap = GraphicsQualitySnapshot(
                     drawDistanceMeters = dto.draw.toFloat(),
                     maxDrawnObjects = dto.objs,
@@ -342,10 +563,10 @@ object SavedGraphicsPresetCodec {
                     gpuSkinningEnabled = dto.gpuSkin,
                     vramBudgetMb = dto.vram,
                     maxAvatarComplexity = dto.arc,
-                    antiAliasingMode = AntiAliasingMode.byKey(dto.aa),
-                    ssaoQuality = SsaoQuality.byKey(dto.ssao),
+                    antiAliasingMode = aaMode,
+                    ssaoQuality = ssaoQual,
                     ssrEnabled = dto.ssr,
-                    maxTextureDimension = dto.maxTexDim,
+                    maxTextureDimension = clampedTexDim,
                     keepWorldSceneInBackground = dto.bgScene,
                     predictiveTexturePreloading = dto.preloadTex,
                     auroraGodRaysEnabled = dto.auroraGodRays,
@@ -353,6 +574,12 @@ object SavedGraphicsPresetCodec {
                     pbrMaterialsEnabled = dto.pbrMaterials,
                     avatarPhysicsDetail = dto.avatarPhysics.toFloat(),
                     maxNonImpostorAvatars = dto.maxNonImpostorAvatars,
+                    basePresetLevel = resolvedBasePreset,
+                    anisotropyLevel = resolvedAnisotropy,
+                    terrainTriplanarEnabled = resolvedTriplanar,
+                    volumetricCloudsEnabled = resolvedVolClouds,
+                    softShadowPcssEnabled = resolvedPcss,
+                    effectsBudgetTier = resolvedEffectsBudget,
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
