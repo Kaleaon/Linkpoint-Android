@@ -1447,3 +1447,70 @@ internal fun computeTrackedGpuTextureBytes(
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
     ormRepackBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)
+
+/**
+ * Pure-Kotlin coordination helpers for propagating per-frame GPU texture upload drains across
+ * frame updates, scene-sync entry, static batch invalidation, and drawn material refreshes.
+ */
+internal object TextureUploadPropagationPolicy {
+    /**
+     * Merges up to three per-frame upload drain sets without allocating a new [HashSet] when zero
+     * or only one drain set is non-empty.
+     */
+    fun mergeUploadedTextureSets(
+        first: Set<UUID>,
+        second: Set<UUID>,
+        third: Set<UUID>,
+    ): Set<UUID> {
+        val firstNonEmpty = first.isNotEmpty()
+        val secondNonEmpty = second.isNotEmpty()
+        val thirdNonEmpty = third.isNotEmpty()
+        val nonEmptyCount = (if (firstNonEmpty) 1 else 0) +
+            (if (secondNonEmpty) 1 else 0) +
+            (if (thirdNonEmpty) 1 else 0)
+        if (nonEmptyCount == 0) return emptySet()
+        if (nonEmptyCount == 1) {
+            return when {
+                firstNonEmpty -> first
+                secondNonEmpty -> second
+                else -> third
+            }
+        }
+        val merged = HashSet<UUID>(first.size + second.size + third.size)
+        if (firstNonEmpty) {
+            val _ = merged.addAll(first)
+        }
+        if (secondNonEmpty) {
+            val _ = merged.addAll(second)
+        }
+        if (thirdNonEmpty) {
+            val _ = merged.addAll(third)
+        }
+        return merged
+    }
+
+    /**
+     * Returns `true` when textures uploaded during `updateImpl` invalidate cached static candidates
+     * or match textures referenced by active static instance batches, requiring a full scene sync.
+     */
+    inline fun shouldForceSyncAfterFrameUpdateUpload(
+        invalidatedStaticCandidates: Int,
+        hasStaticBatchTexture: () -> Boolean,
+    ): Boolean = invalidatedStaticCandidates > 0 || hasStaticBatchTexture()
+
+    /**
+     * Returns `true` when textures uploaded *after* `syncBatches` (`newlyUploaded` only) invalidate
+     * cached static candidates or match active static instance batches. Earlier drains in the same
+     * sync (`preUploadedTextures`, `uploadedAtSyncEntry`) must not be passed here because rebuilt
+     * batches still reference those UUIDs and would otherwise cause an extra `forceSync` loop.
+     */
+    inline fun shouldForceSyncAfterPostSyncUpload(
+        newlyUploaded: Set<UUID>,
+        markStaticCandidatesDirty: (Set<UUID>) -> Int,
+        hasStaticBatchTexture: (Set<UUID>) -> Boolean,
+    ): Boolean {
+        if (newlyUploaded.isEmpty()) return false
+        val invalidatedStatic = markStaticCandidatesDirty(newlyUploaded)
+        return invalidatedStatic > 0 || hasStaticBatchTexture(newlyUploaded)
+    }
+}
