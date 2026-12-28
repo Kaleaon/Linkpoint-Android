@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.core.net.*
@@ -393,6 +394,239 @@ class ScriptDialogTest {
 
             s.logout()
             sc.cancel()
+        }
+    }
+
+    @Test fun sameObjectDistinctChannelDialogsStayQueuedAndAnswerIndependently() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim))
+
+                val multiScriptObj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000103")
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf("Pose A", "Pose B"),
+                            channel = -50,
+                            objectName = "Multi-Script HUD",
+                            message = "Pose menu",
+                            objectId = multiScriptObj,
+                        ),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf("Red", "Blue"),
+                            channel = -51,
+                            objectName = "Multi-Script HUD",
+                            message = "Color menu",
+                            objectId = multiScriptObj,
+                        ),
+                        true,
+                    ),
+                )
+
+                val queue = s.dialogs.awaitState(what = "two same-object distinct-channel dialogs queued") { it.size == 2 }
+                assertEquals(listOf(-50, -51), queue.map { it.channel })
+                assertEquals(listOf("Pose menu", "Color menu"), queue.map { it.message })
+                assertTrue(
+                    "Distinct-channel dialogs must not record SUPERSEDED history",
+                    s.dialogHistory.value.none { it.outcome == ScriptDialogHistoryOutcome.SUPERSEDED },
+                )
+
+                val _ = s.notifications.awaitState(what = "2 unread notifications for distinct channels") { it.size == 2 }
+                assertEquals(2, s.unreadNotificationCount.value)
+                val firstPoseDialog = queue[0]
+                val firstPoseRef = s.scriptDialogRefId(firstPoseDialog)
+                val colorDialog = queue[1]
+                val colorRef = s.scriptDialogRefId(colorDialog)
+                assertNotEquals(firstPoseRef, colorRef)
+
+                // Updating channel -50 replaces only channel -50 in place and leaves channel -51 untouched.
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf("Pose C"),
+                            channel = -50,
+                            objectName = "Multi-Script HUD",
+                            message = "Pose page 2",
+                            objectId = multiScriptObj,
+                        ),
+                        true,
+                    ),
+                )
+                val refreshed = s.dialogs.awaitState(what = "channel -50 replaced in place while -51 stays") { q ->
+                    q.size == 2 && q[0].channel == -50 && q[0].message == "Pose page 2"
+                }
+                assertEquals(listOf(-50, -51), refreshed.map { it.channel })
+                assertEquals("Color menu", refreshed[1].message)
+                assertEquals(
+                    listOf(ScriptDialogHistoryOutcome.SUPERSEDED),
+                    s.dialogHistory.value.map { it.outcome },
+                )
+                assertEquals(firstPoseRef, s.dialogHistory.value.single().referenceId)
+                val _ = s.notifications.awaitState(what = "3 notifications after channel -50 refresh") { it.size == 3 }
+                assertEquals(
+                    NotificationStatus.EXPIRED,
+                    s.notifications.value.first { it.referenceId == firstPoseRef }.status,
+                )
+                assertEquals(
+                    NotificationStatus.UNREAD,
+                    s.notifications.value.first { it.referenceId == colorRef }.status,
+                )
+
+                // Answer both dialogs independently and verify each sends the right channel reply.
+                assertTrue(s.answerDialog(refreshed[1], 1))
+                val colorReply = sim.awaitState(what = "channel -51 reply") { it.dialogReplies.firstOrNull() }
+                assertEquals(DialogReplySeen(multiScriptObj, -51, 1, "Blue"), colorReply)
+                assertEquals(listOf(refreshed[0]), s.dialogs.value)
+
+                assertTrue(s.answerDialog(refreshed[0], 0))
+                val poseReply = sim.awaitState(what = "channel -50 reply") { it.dialogReplies.getOrNull(1) }
+                assertEquals(DialogReplySeen(multiScriptObj, -50, 0, "Pose C"), poseReply)
+                assertTrue(s.dialogs.value.isEmpty())
+                assertEquals(0, s.unreadNotificationCount.value)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun sameObjectMenuAndTextBoxOnSameChannelStayQueuedWithUniqueRefIds() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val fixedClock = { 10_000L }
+            val s = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                clock = fixedClock,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.connect(login(sim))
+
+                val dualPromptObj = UUID.fromString("0b0b0b0b-0000-4000-8000-000000000104")
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf("Save", "Cancel"),
+                            channel = -75,
+                            objectName = "Rename Tool",
+                            message = "Choose action",
+                            objectId = dualPromptObj,
+                        ),
+                        true,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf(ScriptDialog.TEXT_BOX_MARKER),
+                            channel = -75,
+                            objectName = "Rename Tool",
+                            message = "Enter new name",
+                            objectId = dualPromptObj,
+                        ),
+                        true,
+                    ),
+                )
+
+                val queue = s.dialogs.awaitState(what = "menu and textbox queued together on same channel") { it.size == 2 }
+                val menuDialog = queue[0]
+                val textBoxDialog = queue[1]
+                assertFalse(menuDialog.isTextBox)
+                assertTrue(textBoxDialog.isTextBox)
+                assertEquals(-75, menuDialog.channel)
+                assertEquals(-75, textBoxDialog.channel)
+                assertEquals(10_000L, menuDialog.receivedAt)
+                assertEquals(10_001L, textBoxDialog.receivedAt)
+
+                val menuRef = s.scriptDialogRefId(menuDialog)
+                val textBoxRef = s.scriptDialogRefId(textBoxDialog)
+                assertNotEquals("Same-channel menu and textbox must have distinct reference IDs", menuRef, textBoxRef)
+                assertTrue(
+                    "Concurrent menu and textbox must not record SUPERSEDED history",
+                    s.dialogHistory.value.isEmpty(),
+                )
+
+                val _ = s.notifications.awaitState(what = "2 unread notifications for menu and textbox") { it.size == 2 }
+                assertEquals(2, s.unreadNotificationCount.value)
+                assertEquals(
+                    NotificationStatus.UNREAD,
+                    s.notifications.value.first { it.referenceId == menuRef }.status,
+                )
+                assertEquals(
+                    NotificationStatus.UNREAD,
+                    s.notifications.value.first { it.referenceId == textBoxRef }.status,
+                )
+
+                // A replacement menu on the same channel supersedes only the menu and gets a unique receivedAt (10_002L).
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptDialog,
+                        dialogBody(
+                            listOf("Apply", "Close"),
+                            channel = -75,
+                            objectName = "Rename Tool",
+                            message = "Confirm action",
+                            objectId = dualPromptObj,
+                        ),
+                        true,
+                    ),
+                )
+                val updatedQueue = s.dialogs.awaitState(what = "menu replaced in place while textbox stays") { q ->
+                    q.size == 2 && !q[0].isTextBox && q[0].message == "Confirm action"
+                }
+                val updatedMenu = updatedQueue[0]
+                assertEquals(10_002L, updatedMenu.receivedAt)
+                assertEquals(textBoxDialog, updatedQueue[1])
+                assertNotEquals(s.scriptDialogRefId(updatedMenu), textBoxRef)
+
+                val _ = s.notifications.awaitState(what = "3 notifications after menu replacement") { it.size == 3 }
+                assertEquals(
+                    NotificationStatus.EXPIRED,
+                    s.notifications.value.first { it.referenceId == menuRef }.status,
+                )
+                assertEquals(
+                    NotificationStatus.UNREAD,
+                    s.notifications.value.first { it.referenceId == textBoxRef }.status,
+                )
+
+                // Answer both prompts independently without interfering with each other.
+                assertTrue(s.answerDialogText(textBoxDialog, "My Renamed Object"))
+                val textReply = sim.awaitState(what = "textbox reply on channel -75") { it.dialogReplies.firstOrNull() }
+                assertEquals(DialogReplySeen(dualPromptObj, -75, 0, "My Renamed Object"), textReply)
+                assertEquals(listOf(updatedMenu), s.dialogs.value)
+
+                assertTrue(s.answerDialog(updatedMenu, 0))
+                val buttonReply = sim.awaitState(what = "button reply on channel -75") { it.dialogReplies.getOrNull(1) }
+                assertEquals(DialogReplySeen(dualPromptObj, -75, 0, "Apply"), buttonReply)
+                assertTrue(s.dialogs.value.isEmpty())
+                assertEquals(0, s.unreadNotificationCount.value)
+                assertEquals(
+                    NotificationStatus.RESOLVED,
+                    s.notifications.value.first { it.referenceId == textBoxRef }.status,
+                )
+                assertEquals(
+                    NotificationStatus.RESOLVED,
+                    s.notifications.value.first { it.referenceId == s.scriptDialogRefId(updatedMenu) }.status,
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
         }
     }
 

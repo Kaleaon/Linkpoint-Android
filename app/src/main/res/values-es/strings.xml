@@ -2092,6 +2092,16 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de apariencia</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="one">%1$d atuendo</item>
+        <item quantity="many">%1$d atuendos</item>
+        <item quantity="other">%1$d atuendos</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">Todos</string>
+    <string name="outfits_folder_tree_back_cd">Volver a %1$s</string>
+    <string name="outfits_folder_tree_empty_folder">Aún no hay atuendos en esta carpeta.</string>
+    <string name="outfits_folder_tree_folders_section">Carpetas (%1$d)</string>
+    <string name="outfits_folder_tree_root">Mis atuendos</string>
     <string name="outfits_hygiene_broken_links_row">Enlaces rotos (%1$d)</string>
     <string name="outfits_hygiene_button">Mantenimiento</string>
     <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>

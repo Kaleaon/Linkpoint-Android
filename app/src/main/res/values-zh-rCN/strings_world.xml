@@ -965,6 +965,7 @@
     <string name="teleport_transfer_failed">无法完成传送</string>
     <string name="teleport_within_region">正在 %1$s 内传送</string>
     <string name="texture_console_action_copied">已复制</string>
+    <string name="texture_console_action_copied_cd">已复制纹理 UUID %1$s</string>
     <string name="texture_console_action_copy">复制</string>
     <string name="texture_console_action_copy_cd">复制纹理 UUID %1$s</string>
     <string name="texture_console_action_evict">驱逐</string>

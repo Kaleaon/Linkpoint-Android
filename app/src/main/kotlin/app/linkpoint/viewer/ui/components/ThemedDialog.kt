@@ -405,6 +405,11 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
     }
+    val headerSubtitleBgRef = when {
+        headerBackground == Color.Transparent -> opaqueSurfaceRef
+        headerBackground.alpha < 1f -> ColorContrast.compositeOver(headerBackground, opaqueSurfaceRef)
+        else -> headerBgRef
+    }
     val headerSubtitleColor = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
@@ -418,7 +423,35 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
-        else -> style.headerSubtitleColor
+        isGloss && headerBackground == Color.Transparent -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(baseSurfaceRef, opaqueSurfaceRef),
+            minRatio = textFloor,
+        )
+
+        isAquaPorcelain && headerBackground == Color.Transparent -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = textFloor,
+        )
+
+        headerBackground != Color.Transparent && headerBackground.alpha < 1f -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerSubtitleBgRef, headerBgRef).distinct(),
+            minRatio = textFloor,
+        )
+
+        headerBackground != Color.Transparent && headerBackground != headerSubtitleBgRef -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerBackground, headerSubtitleBgRef),
+            minRatio = textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            fg = style.headerSubtitleColor,
+            bg = headerSubtitleBgRef,
+            minRatio = textFloor,
+        )
     }
 
     val rawBorderColor = when {
