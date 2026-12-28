@@ -919,25 +919,6 @@ private fun ViewerSession.checkRlvaShapePermission(): String? {
 }
 
 /**
- * Fetch and parse the currently worn `WearableType.SHAPE` asset via [assetDiskCache], the
- * region's `ViewerAsset` capability (`?bodypart_id=<assetId>`), or UDP `TransferRequest`
- * fallback, returning null when unavailable or unparseable.
- */
-internal suspend fun ViewerSession.fetchWornShapeAssetImpl(): LLWearable? {
-    val worn = wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
-    val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
-        ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
-        ?: return null
-    return try {
-        fetchWearableAsset(assetId, WearableType.SHAPE)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-}
-
-/**
  * Upload a serialized `LLWearable` v22 payload into [item] via standard Second Life / OpenSim
  * UDP `AssetUploadRequest` (Low 333) + outbound Xfer (for payloads >1000 bytes), bind the
  * confirmed asset ID to [item] via `UpdateInventoryItem` (Low 266) with a unique `callbackId`

@@ -86,6 +86,13 @@ const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
 
 /**
+ * True when composed inside a separate modal Android window (such as [ThemedDialog] or
+ * [ThemedBottomSheet]) where the root Activity's [LocalSnackbarHostState] renders behind the modal
+ * and callers must prefer an in-modal undo banner fallback.
+ */
+internal val LocalInsideModalWindow = staticCompositionLocalOf { false }
+
+/**
  * Computes an accessible auto-dismiss timeout honoring Android's accessibility timeout preferences
  * (WCAG 2.2 SC 2.2.1, Techniques G180 & G198) by querying Compose
  * [ComposeAccessibilityManager.calculateRecommendedTimeoutMillis] (backed by Android API 29+

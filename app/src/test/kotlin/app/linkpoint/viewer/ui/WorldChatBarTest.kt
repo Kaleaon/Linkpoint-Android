@@ -102,7 +102,11 @@ class WorldChatBarTest {
         assertEquals(LocalChatRange.SAY, LocalChatRange.WHISPER.next())
     }
 
-    private fun readAppSource(relPath: String): String {
+    private fun readUiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+
+    private fun readUiDeclaration(symbol: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbol)
+
+    private fun readAppTestSource(relPath: String): String {
         if (File(relPath).name == "WorldScreen.kt") {
             return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
@@ -111,8 +115,8 @@ class WorldChatBarTest {
 
     @Test
     fun worldScreenWiresBottomChatBarWithKeyboardFocusAndSendSupport() {
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
 
         assertTrue("WorldScreen must render WorldChatBar", worldScreen.contains("WorldChatBar("))
         assertTrue("WorldChatBar must be anchored at BottomCenter", worldScreen.contains(".align(Alignment.BottomCenter)"))
@@ -395,7 +399,7 @@ class WorldChatBarTest {
 
     @Test
     fun stopSlashCommandRoutesThroughHostStopWalkToWaypoint() {
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val chatBar = readUiPackageSource()
         assertTrue(
             "dispatchChatOrSlashCommand(host, ...) must wire onStopAutoPilot to host.stopWalkToWaypoint",
             chatBar.contains("onStopAutoPilot = { reason -> host.stopWalkToWaypoint(reason) }"),
@@ -408,8 +412,8 @@ class WorldChatBarTest {
 
     @Test
     fun compactPhoneChatBarProvidesAtLeast180DpInputWidthAndKeepsRangeChannelLabels() {
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val chatBar = readUiPackageSource()
+        val worldScreen = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldChatBar must expose compactLayout parameter", chatBar.contains("compactLayout: Boolean = false"))
         assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
         assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
@@ -446,9 +450,9 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresVoiceDictationControlsAndManifestQuery() {
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val manifest = readAppSource("src/main/AndroidManifest.xml")
-        val settings = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val chatBar = readUiPackageSource()
+        val manifest = readAppTestSource("src/main/AndroidManifest.xml")
+        val settings = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
 
         assertTrue("WorldChatBar must create ChatVoiceDictationController", chatBar.contains("ChatVoiceDictationController("))
         assertTrue("WorldChatBar must gate mic button on recognition availability", chatBar.contains("isRecognitionAvailable("))
@@ -639,13 +643,14 @@ class WorldChatBarTest {
 
     @Test
     fun worldChatBarWiresUnreadBadgeOverlayStripReducedMotionAndTalkBackDeduplication() {
-        val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
-        val miniFeed = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
+        val chatBar = readUiPackageSource()
+        val worldChatBarBlock = readUiDeclaration("WorldChatBar")
+        val miniFeed = readAppTestSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatMiniFeed.kt")
         val stringsWorld = readAppLocaleCatalogText("src/main/res/values/strings_world.xml")
 
         assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
-        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
-        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in chatBar)
+        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in worldChatBarBlock)
+        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in worldChatBarBlock)
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
@@ -653,15 +658,11 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
-        val stripStart = chatBar.indexOf("fun NearbyChatOverlayStrip(")
-        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0)
         assertTrue(
             "WorldChatMiniFeed must exist in WorldChatMiniFeed.kt",
             miniFeed.contains("fun WorldChatMiniFeed("),
         )
-        // NearbyChatOverlayStrip is the last function in WorldChatBar.kt
-        // (WorldChatMiniFeed lives in its own file), so its body runs to EOF.
-        val stripBody = chatBar.substring(stripStart)
+        val stripBody = readUiDeclaration("NearbyChatOverlayStrip")
         assertFalse("NearbyChatOverlayStrip must not use linkpointPoliteStatus", stripBody.contains("linkpointPoliteStatus"))
         assertFalse("NearbyChatOverlayStrip must not use linkpointAssertiveAlert", stripBody.contains("linkpointAssertiveAlert"))
         assertFalse("NearbyChatOverlayStrip must not set liveRegion", stripBody.contains("liveRegion"))
