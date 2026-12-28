@@ -85,7 +85,7 @@ class RlvaSessionSecurityGatesTest {
                         }
                     }
 
-                    Msg.StartLure, Msg.ActivateGroup -> {
+                    Msg.StartLure, Msg.ActivateGroup, Msg.GroupTitleUpdate, Msg.LeaveGroupRequest -> {
                         signal.signal()
                     }
 
@@ -238,18 +238,138 @@ class RlvaSessionSecurityGatesTest {
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
 
                 val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
-                session.activateGroup(groupId)
+                assertFalse(session.activateGroup(groupId))
                 val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
                 assertTrue(notice.text.contains("RLVa", ignoreCase = true))
                 assertNull(session.activeGroupId.value)
                 assertTrue(sim.sentMessageIds.none { it == Msg.ActivateGroup })
 
                 // Release @setgroup=y and verify activation succeeds.
                 val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
-                session.activateGroup(groupId)
+                assertTrue(session.activateGroup(groupId))
                 assertEquals(groupId, session.activeGroupId.value)
                 sim.signal.awaitCondition(2_000L, "ActivateGroup packet") {
                     sim.sentMessageIds.any { it == Msg.ActivateGroup }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateGroupTitleEnforcesSetGroupRestrictionWithoutMutatingCaches() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val groupId = UUID.randomUUID()
+                val roleA = UUID.randomUUID()
+                val roleB = UUID.randomUUID()
+
+                // Seed local group title and profile caches via session's internal backing maps.
+                val titlesBackingField = ViewerSession::class.java.getDeclaredField("groupTitlesBacking").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val titlesBacking = titlesBackingField.get(session) as MutableMap<UUID, List<app.linkpoint.core.model.GroupTitle>>
+                titlesBacking[groupId] = listOf(
+                    app.linkpoint.core.model.GroupTitle(roleId = roleA, title = "Member", selected = true),
+                    app.linkpoint.core.model.GroupTitle(roleId = roleB, title = "Officer", selected = false),
+                )
+                val titlesFlowField = ViewerSession::class.java.getDeclaredField("_groupTitles").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (titlesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, List<app.linkpoint.core.model.GroupTitle>>>).value =
+                    titlesBacking.toMap()
+
+                val profilesBackingField = ViewerSession::class.java.getDeclaredField("groupProfilesBacking").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val profilesBacking = profilesBackingField.get(session) as MutableMap<UUID, app.linkpoint.core.model.GroupProfile>
+                profilesBacking[groupId] = app.linkpoint.core.model.GroupProfile(
+                    groupId = groupId,
+                    name = "Test Group",
+                    charter = "",
+                    memberTitle = "Member",
+                    memberCount = 5,
+                    roleCount = 2,
+                    founderId = UUID.randomUUID(),
+                    insigniaId = UUID(0L, 0L),
+                    openEnrollment = true,
+                    membershipFee = 0,
+                    showInList = true,
+                    maturePublish = false,
+                    allowPublish = true,
+                    powersMask = 0L,
+                )
+                val profilesFlowField = ViewerSession::class.java.getDeclaredField("_groupProfiles").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (profilesFlowField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Map<UUID, app.linkpoint.core.model.GroupProfile>>).value =
+                    profilesBacking.toMap()
+
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
+
+                val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.updateGroupTitle(groupId, roleB)
+                val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
+                assertTrue(sim.sentMessageIds.none { it == Msg.GroupTitleUpdate })
+                assertEquals(roleA, session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId)
+                assertEquals("Member", session.groupProfiles.value[groupId]?.memberTitle)
+
+                // Release @setgroup=y and verify title update dispatches and updates caches.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=y")
+                session.updateGroupTitle(groupId, roleB)
+                sim.signal.awaitCondition(2_000L, "GroupTitleUpdate packet") {
+                    sim.sentMessageIds.any { it == Msg.GroupTitleUpdate }
+                }
+                assertEquals(roleB, session.groupTitles.value[groupId]?.firstOrNull { it.selected }?.roleId)
+                assertEquals("Officer", session.groupProfiles.value[groupId]?.memberTitle)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun leaveGroupBlocksActiveGroupUnderSetGroupRestrictionButAllowsLeavingNonActiveGroup() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val activeGroupId = UUID.randomUUID()
+                val otherGroupId = UUID.randomUUID()
+
+                assertTrue(session.activateGroup(activeGroupId))
+                assertEquals(activeGroupId, session.activeGroupId.value)
+
+                val _ = session.rlva.processCommand(collarId, "Collar", "@setgroup=n")
+
+                // Leaving the currently active group must be blocked with RlvaSetGroupRestricted.
+                val noticeDeferred = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                session.leaveGroup(activeGroupId)
+                val notice = noticeDeferred.await() as ViewerNotice.Error
+                assertEquals(SessionNoticeReason.RlvaSetGroupRestricted, notice.typedReason)
+                assertTrue(sim.sentMessageIds.none { it == Msg.LeaveGroupRequest })
+
+                // Leaving a non-active group must still be allowed under @setgroup=n.
+                session.leaveGroup(otherGroupId)
+                sim.signal.awaitCondition(2_000L, "LeaveGroupRequest packet for non-active group") {
+                    sim.sentMessageIds.any { it == Msg.LeaveGroupRequest }
                 }
             } finally {
                 session.logout()

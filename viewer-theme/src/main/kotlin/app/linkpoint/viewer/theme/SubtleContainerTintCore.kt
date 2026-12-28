@@ -5,12 +5,12 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)
- * and verified via Porter-Duff SrcOver compositing over both [ColorScheme.surface] and
- * [ColorScheme.surfaceContainerHigh] to maintain >= [ColorContrast.textFloor] contrast
- * (4.5:1 WCAG 2.1 AA by default, 7.0:1 when [highContrast] is `true`) against
- * [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant], [ColorScheme.primary], and the
- * tone-matching accent foreground ([ColorScheme.secondary], [ColorScheme.tertiary], or
- * [ColorScheme.error]).
+ * and verified via Porter-Duff SrcOver compositing over [ColorScheme.surface],
+ * [ColorScheme.surfaceContainerHigh], and [ColorScheme.surfaceContainerHighest] to maintain
+ * >= [ColorContrast.textFloor] contrast (4.5:1 WCAG 2.1 AA by default, 7.0:1 when [highContrast]
+ * is `true`) against [ColorScheme.onSurface], [ColorScheme.onSurfaceVariant],
+ * [ColorScheme.primary], and the tone-matching accent foreground ([ColorScheme.secondary],
+ * [ColorScheme.tertiary], or [ColorScheme.error]).
  */
 fun ColorScheme.subtleContainerTint(
     tone: ContainerTone,
@@ -27,7 +27,7 @@ fun ColorScheme.subtleContainerTint(
     if (cappedAlpha <= 0f) return baseContainer.copy(alpha = 0f)
 
     val minRatio = ColorContrast.textFloor(highContrast)
-    val backdrops = listOf(surface, surfaceContainerHigh)
+    val backdrops = listOf(surface, surfaceContainerHigh, surfaceContainerHighest)
     val foregrounds = when (tone) {
         ContainerTone.PRIMARY -> listOf(onSurface, onSurfaceVariant, primary)
         ContainerTone.SECONDARY -> listOf(onSurface, onSurfaceVariant, primary, secondary)
