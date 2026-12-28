@@ -45,7 +45,7 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w412dp-h844dp-xhdpi")
+@Config(qualifiers = "w412dp-h915dp-port")
 class ParcelVenueProfileUiComposeRobolectricTest {
 
     @get:Rule

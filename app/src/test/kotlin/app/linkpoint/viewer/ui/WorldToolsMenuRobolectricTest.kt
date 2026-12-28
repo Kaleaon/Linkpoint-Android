@@ -642,7 +642,6 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "en")
     fun dropPinChipExposesActionableAccessibilityLabel() {
         RuntimeEnvironment.setQualifiers("+en")
         composeRule.setContent {
