@@ -1636,7 +1636,7 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
     val current = TaskPermissionUpdatePolicy.currentItem(
         actualObjectId = scene.get(localId)?.fullId,
         expectedObjectId = objectId,
-        inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
+        inventoryState = taskInventoryStates.value[objectId],
         requestedItem = item,
     ) ?: throw IllegalArgumentException("Object or task inventory changed; refresh contents before editing permissions.")
     requireCanModifyTaskObject(localId, objectId)
@@ -1671,7 +1671,7 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
             TaskPermissionUpdatePolicy.currentItem(
                 actualObjectId = scene.get(localId)?.fullId,
                 expectedObjectId = objectId,
-                inventoryState = taskInventoryStatesBacking[objectId] ?: _taskInventoryStates.value[objectId],
+                inventoryState = taskInventoryStates.value[objectId],
                 requestedItem = current,
             ) != null,
     ) { "Object or task inventory changed; refresh contents before editing permissions." }
@@ -1682,7 +1682,7 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Requested next-owner permission update for \"${current.name}\" in object #$localId; verify refreshed contents")
+    system("Requested permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
 }
 
 internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
@@ -1772,6 +1772,7 @@ internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolea
  * via the region's `ViewerAsset` capability (with disk cache support).
  */
 internal suspend fun ViewerSession.fetchAssetTextImpl(assetId: UUID, assetType: Int): String {
+    if (assetType == 10) requireRlvaCanViewScript()
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This asset has no readable asset ID.")
     }
@@ -1914,6 +1915,8 @@ internal suspend fun ViewerSession.fetchTaskAssetBytesImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ByteArray {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     // The null UUID and the blank/invisible/BoM texture sentinels can
     // never name a task prim or a task-inventory item: refuse before
     // sending a TransferRequest the simulator can only reject (or, for
@@ -2006,6 +2009,8 @@ internal suspend fun ViewerSession.fetchTaskAssetTextImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): String = run {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     String(
         fetchTaskAssetBytes(
             taskId = taskId,
@@ -2032,6 +2037,7 @@ internal suspend fun ViewerSession.fetchTaskNotecardImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ParsedNotecard {
+    requireRlvaCanViewNote()
     // A sentinel asset id is masked, not readable: fall back to the
     // task transfer instead of failing the ViewerAsset fetch.
     val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }

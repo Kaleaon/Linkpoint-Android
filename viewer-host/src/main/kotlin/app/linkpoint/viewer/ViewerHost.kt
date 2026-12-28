@@ -2638,6 +2638,7 @@ class ViewerHost(
     ).also { groupNoticeDigestCacheStoreRef = it }
     internal val groupNoticeDigestMemoryLock = Any()
     private var digestScopeGeneration = 0L
+
     @Volatile
     internal var loadedDigestConnection: DigestConnectionScope? = null
         private set
@@ -3944,13 +3945,19 @@ class ViewerHost(
         _objectBudgetMetric.value = entries[nextIndex]
     }
 
-    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+    private val _parcelLandResourcesReport =
+        MutableStateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>(null)
 
     /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
-    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+    val parcelLandResourcesReport = _parcelLandResourcesReport.asStateFlow()
 
-    fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
-        _parcelLandResourcesReport.value = report
+    fun updateParcelLandResourcesReport(
+        scope: app.linkpoint.core.model.ParcelBudgetScope,
+        report: LandResourcesReport?,
+    ) {
+        if (session.currentParcelBudgetScope() == scope) {
+            _parcelLandResourcesReport.value = report?.let { scope to it }
+        }
     }
 
     private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)
@@ -4271,6 +4278,7 @@ class ViewerHost(
     val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
         parentScope = scope,
         activePrimaryAccountScope = ::activePrimaryCompanionScope,
+        activePrimaryCanonicalAccountScope = ::activePrimaryCanonicalCompanionScope,
         endpointPolicyForGrid = ::endpointPolicyForGrid,
         sessionFactory = { grid, _, gridPolicy, sessionScope ->
             val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
@@ -4306,7 +4314,10 @@ class ViewerHost(
                 criticalRead = true,
             )
             val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
-            result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            val currentGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            if (sameCompanionGridEndpoint(grid, currentGrid)) {
+                result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            }
             result
         },
         listener = object : CompanionEventListener {
@@ -4418,12 +4429,20 @@ class ViewerHost(
         autoReconnectEnabledProvider = { autoReconnect.value },
         credentialsProvider = { profile ->
             val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
-            CompanionReconnectCredentials(
-                grid = targetGrid,
-                password = prefs.savedPassword(profile.gridKey, profile.residentName),
-                mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
-                tosAccepted = prefs.tosAccepted(targetGrid.key),
-            )
+            // Grid.byKey intentionally defaults to Agni for UI selection. Never use
+            // that fallback to transmit a removed custom grid's saved credentials.
+            if (profile.gridKey != targetGrid.key &&
+                !(profile.gridKey == Grid.LEGACY_MOCK_KEY && targetGrid.key == Grid.LOCAL.key)
+            ) {
+                null
+            } else {
+                CompanionReconnectCredentials(
+                    grid = targetGrid,
+                    password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                    mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                    tosAccepted = prefs.tosAccepted(targetGrid.key),
+                )
+            }
         },
         withWakeLock = { reason, block ->
             powerAndWifiLocks.withWakeLock(reason) {
@@ -6352,8 +6371,7 @@ class ViewerHost(
         }
     }
 
-    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? =
-        snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
+    private fun filterDigestSnapshotForMembership(snapshot: GroupNoticeDigestSnapshot?): GroupNoticeDigestSnapshot? = snapshot?.forEligibleGroups(session.groups.value.filter { it.acceptNotices }.mapTo(HashSet()) { it.id })
 
     fun isDigestSnapshotCurrent(snapshot: GroupNoticeDigestSnapshot?): Boolean = synchronized(groupNoticeDigestMemoryLock) {
         val connection = currentDigestConnectionScope() ?: return@synchronized false
@@ -6636,17 +6654,21 @@ class ViewerHost(
     private fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientStateImpl(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     internal fun clearSessionTransientStateBridge(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientState(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     @Volatile
@@ -10669,6 +10691,8 @@ class ViewerHost(
     fun activeAccountKey(): String = activeAccountKeyImpl()
 
     internal fun activePrimaryCompanionScope(): String = activePrimaryCompanionScopeImpl()
+
+    internal fun activePrimaryCanonicalCompanionScope(): String = activePrimaryCanonicalCompanionScopeImpl()
 
     /** Load and apply the persisted custom Favorites order for the active avatar and grid. */
     fun syncFavoriteLandmarkOrderFromPrefs() = syncFavoriteLandmarkOrderFromPrefsImpl()

@@ -48,51 +48,57 @@ class QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("ink")) {
-                QuickPrefsDrawer(
-                    host = host,
-                    onClose = {},
+        val previousDevMode = host.developerModeEnabled.value
+        host.setDeveloperModeEnabled(true)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Inline HudOverlayLayoutControls must no longer be embedded in QuickPrefsDrawer.
+            composeRule.onNodeWithTag("quick_prefs_hud_layout_controls").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_hud_layout_global_scale_slider").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_hud_layout_reset_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_hud_layout_edit_2d_button").assertDoesNotExist()
+
+            // Verify strict top-to-bottom section ordering by usage frequency.
+            val orderedTags = listOf(
+                "quick_routines_section",
+                "quick_prefs_privacy_shield",
+                "quick_prefs_accordion_lookat_privacy",
+                "quick_prefs_presence_online",
+                "quick_prefs_audio_master_mute",
+                "quick_prefs_accordion_audio_chimes",
+                "quick_prefs_accordion_sky_presets",
+                "quick_prefs_draw_distance",
+                "quick_prefs_accordion_graphics_advanced",
+                "quick_prefs_accordion_camera_motion",
+                "quick_prefs_accordion_touch_input",
+                "quick_prefs_accordion_labels",
+                "quick_prefs_accordion_parcel",
+                "quick_prefs_accordion_beacons",
+                "quick_prefs_hud_layout_settings_row",
+            )
+
+            val tops = orderedTags.map { tag ->
+                tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
+            }
+            for (i in 0 until tops.lastIndex) {
+                val (prevTag, prevTop) = tops[i]
+                val (nextTag, nextTop) = tops[i + 1]
+                assertTrue(
+                    "Expected '$prevTag' (top=$prevTop) to appear above '$nextTag' (top=$nextTop)",
+                    prevTop < nextTop,
                 )
             }
-        }
-        composeRule.waitForIdle()
-
-        // Inline HudOverlayLayoutControls must no longer be embedded in QuickPrefsDrawer.
-        composeRule.onNodeWithTag("quick_prefs_hud_layout_controls").assertDoesNotExist()
-        composeRule.onNodeWithTag("quick_prefs_hud_layout_global_scale_slider").assertDoesNotExist()
-        composeRule.onNodeWithTag("quick_prefs_hud_layout_reset_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("quick_prefs_hud_layout_edit_2d_button").assertDoesNotExist()
-
-        // Verify strict top-to-bottom section ordering by usage frequency.
-        val orderedTags = listOf(
-            "quick_routines_section",
-            "quick_prefs_privacy_shield",
-            "quick_prefs_accordion_lookat_privacy",
-            "quick_prefs_presence_online",
-            "quick_prefs_audio_master_mute",
-            "quick_prefs_accordion_audio_chimes",
-            "quick_prefs_accordion_sky_presets",
-            "quick_prefs_draw_distance",
-            "quick_prefs_accordion_graphics_advanced",
-            "quick_prefs_accordion_camera_motion",
-            "quick_prefs_accordion_touch_input",
-            "quick_prefs_accordion_labels",
-            "quick_prefs_accordion_parcel",
-            "quick_prefs_accordion_beacons",
-            "quick_prefs_hud_layout_settings_row",
-        )
-
-        val tops = orderedTags.map { tag ->
-            tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
-        }
-        for (i in 0 until tops.lastIndex) {
-            val (prevTag, prevTop) = tops[i]
-            val (nextTag, nextTop) = tops[i + 1]
-            assertTrue(
-                "Expected '$prevTag' (top=$prevTop) to appear above '$nextTag' (top=$nextTop)",
-                prevTop < nextTop,
-            )
+        } finally {
+            host.setDeveloperModeEnabled(previousDevMode)
         }
     }
 

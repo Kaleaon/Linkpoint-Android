@@ -37,9 +37,9 @@ internal fun ViewerSession.clearCircuitAndTelemetryIfCurrent(expected: Circuit) 
 internal fun ViewerSession.dispatchRootCircuitMessage(source: Circuit, rx: Received) {
     if (rx.id == Msg.SimStats) {
         synchronized(simTelemetryLock) {
-            if (circuit === source) onMessage(rx)
+            if (circuit === source) onMessage(rx, sourceCircuit = source)
         }
     } else {
-        onMessage(rx)
+        onMessage(rx, sourceCircuit = source)
     }
 }
