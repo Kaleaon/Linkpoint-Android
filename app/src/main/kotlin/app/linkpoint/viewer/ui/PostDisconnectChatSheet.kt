@@ -49,14 +49,15 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -183,6 +184,7 @@ internal fun PostDisconnectChatSheet(
     val conferenceSessions by host.session.conferenceSessions.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
 
     val localMessages = remember(chat) {
         PostDisconnectChatLogic.buildLocalTranscript(chat)
@@ -229,15 +231,18 @@ internal fun PostDisconnectChatSheet(
         closeTestTag = "post_disconnect_chat_close",
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
         scrollableBody = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 160.dp,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val isUnifiedChromeScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .then(if (isUnifiedChromeScroll) Modifier else Modifier.fillMaxHeight()),
         ) {
-            val useUnifiedCompactList = maxHeight < 360.dp
+            val useUnifiedCompactList = !isUnifiedChromeScroll && shouldUseUnifiedCompactDisconnectList(maxHeight)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String
@@ -317,7 +322,7 @@ internal fun PostDisconnectChatSheet(
 
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         contentColor = cs.error,
                         border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier = Modifier
@@ -396,7 +401,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedIm.inline) {
                                     val thread = imThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.Profile,
                                         selected = thread.key == selectedImThreadKey,
@@ -442,7 +447,7 @@ internal fun PostDisconnectChatSheet(
                             ) {
                                 for (threadIndex in partitionedGroups.inline) {
                                     val thread = groupThreads[threadIndex]
-                                    ThemedHudChip(
+                                    ThemedChip(
                                         label = thread.title,
                                         icon = LinkpointIcons.Avatar.NearbyGroup,
                                         selected = thread.key == selectedGroupThreadKey,
@@ -532,7 +537,34 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
-            if (useUnifiedCompactList) {
+            val retainedFriendIds = rememberFriendIds(host)
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    headerChrome()
+                    TranscriptList(
+                        messages = displayedMessages,
+                        emptyMessage = emptyMessage,
+                        clipboardLabel = clipboardLabel,
+                        rowTestTagPrefix = rowPrefix,
+                        readOnly = true,
+                        onCopiedMessage = {
+                            copiedConfirmation = true
+                            copiedAnnouncement = copiedText
+                        },
+                        selfId = selfId,
+                        chatFontSize = chatDisplayPrefs.chatFontSize,
+                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                        chatTextColors = chatDisplayPrefs.chatTextColors,
+                        friendIds = retainedFriendIds,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    footerChrome()
+                }
+            } else if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -544,16 +576,13 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = {
-                        item(key = "post_disconnect_header") {
-                            headerChrome()
-                        }
-                    },
-                    footerContent = {
-                        item(key = "post_disconnect_footer") {
-                            footerChrome()
-                        }
-                    },
+                    headerContent = headerChrome,
+                    footerContent = footerChrome,
+                    chatFontSize = chatDisplayPrefs.chatFontSize,
+                    showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                    showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                    chatTextColors = chatDisplayPrefs.chatTextColors,
+                    friendIds = retainedFriendIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -579,6 +608,11 @@ internal fun PostDisconnectChatSheet(
                                 copiedAnnouncement = copiedText
                             },
                             selfId = selfId,
+                            chatFontSize = chatDisplayPrefs.chatFontSize,
+                            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                            chatTextColors = chatDisplayPrefs.chatTextColors,
+                            friendIds = retainedFriendIds,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

@@ -188,17 +188,25 @@ class WaterShorelineAndShadowMaterialTest {
         assertEquals("lit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
         assertEquals("water_lit.mat must disable depthWrite", false, parsed.depthWrite)
-        assertEquals("water_lit.mat must declare reflections : screenspace", "screenspace", parsed.reflections)
+        assertEquals("water_lit.mat must declare reflections : default", "default", parsed.reflections)
         assertTrue("water_lit.mat must preserve specularAntiAliasing", parsed.specularAntiAliasing)
         assertNull("water_lit.mat must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
         assertFalse("water_lit.mat must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
-        assertNull("water_lit.mat must omit postLightingBlending so view fog attenuates the full water surface", parsed.postLightingBlending)
+        assertNull("water_lit.mat must omit postLightingBlending so material.emissive applies camera exposure once", parsed.postLightingBlending)
         assertFalse(
             "water_lit.mat must keep shadowReceiver enabled in variantFilter",
             "shadowReceiver" in parsed.variantFilter,
         )
         assertFalse(
-            "water_lit.mat must keep fog enabled in variantFilter",
+            "water_lit.mat must keep vsm enabled in variantFilter",
+            "vsm" in parsed.variantFilter,
+        )
+        assertFalse(
+            "water_lit.mat must keep ssr enabled in variantFilter",
+            "ssr" in parsed.variantFilter,
+        )
+        assertTrue(
+            "water_lit.mat must filter unused Filament fog variant because above-water haze uses pbr_aerial_fog.glsl",
             "fog" in parsed.variantFilter,
         )
         assertTrue(
@@ -219,6 +227,35 @@ class WaterShorelineAndShadowMaterialTest {
         assertTrue(
             "water_lit.mat un-exposes screen-space refraction samples before Filament applies exposure once",
             parsed.fragmentCode.contains("sampled /= max(cameraExposure, 1e-4);"),
+        )
+    }
+
+    @Test
+    fun waterMatAndWaterLitMatApplySharedAerialFogWithoutExtraSamplers() {
+        val samplerRegex = Regex("""\{\s*type\s*:\s*sampler""")
+        val waterRaw = mat("water.mat")
+        val waterParsed = MatFileParser.parse(waterRaw)
+        assertTrue("water.mat must include pbr_aerial_fog_params.glsl", waterRaw.contains("//!include pbr_aerial_fog_params.glsl"))
+        assertTrue("water.mat must include pbr_aerial_fog.glsl", waterRaw.contains("//!include pbr_aerial_fog.glsl"))
+        assertTrue("water.mat must filter unused Filament fog variant", "fog" in waterParsed.variantFilter)
+        assertFalse("water.mat must keep ssr unfiltered", "ssr" in waterParsed.variantFilter)
+        assertEquals("water.mat must keep exactly 7 user samplers", 7, samplerRegex.findAll(waterRaw).count())
+        val waterFragPosIdx = waterParsed.fragmentCode.indexOf("vec3 fragPos = vWorld.xyz;")
+        val waterFogMixIdx = waterParsed.fragmentCode.indexOf("color = mix(color, fogColor, fogFactor);")
+        val waterExposureIdx = waterParsed.fragmentCode.indexOf("color *= cameraExposure;")
+        assertTrue("water.mat evaluates aerial fog before applying cameraExposure", waterFragPosIdx in 0 until waterFogMixIdx && waterFogMixIdx < waterExposureIdx)
+
+        val waterLitRaw = mat("water_lit.mat")
+        val waterLitParsed = MatFileParser.parse(waterLitRaw)
+        assertTrue("water_lit.mat must include pbr_aerial_fog_params.glsl", waterLitRaw.contains("//!include pbr_aerial_fog_params.glsl"))
+        assertTrue("water_lit.mat must include pbr_aerial_fog.glsl", waterLitRaw.contains("//!include pbr_aerial_fog.glsl"))
+        assertEquals("water_lit.mat must keep exactly 7 user samplers", 7, samplerRegex.findAll(waterLitRaw).count())
+        assertTrue("water_lit.mat evaluates aerial fog from vWorld.xyz", waterLitParsed.fragmentCode.contains("vec3 fragPos = vWorld.xyz;"))
+        assertTrue("water_lit.mat attenuates dirDiffuse by aerial transmittance", waterLitParsed.fragmentCode.contains("dirDiffuse *= aerialTrans;"))
+        assertTrue("water_lit.mat attenuates reflectance by sqrt(aerialTrans)", waterLitParsed.fragmentCode.contains("* sqrt(aerialTrans);"))
+        assertTrue(
+            "water_lit.mat folds fogColor * fogFactor into unshadowedColor before emissive exposure",
+            waterLitParsed.fragmentCode.contains("unshadowedColor = unshadowedColor * aerialTrans + fogColor * fogFactor;"),
         )
     }
 }

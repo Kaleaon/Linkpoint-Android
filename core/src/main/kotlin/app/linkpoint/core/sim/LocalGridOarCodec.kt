@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.PARAMS_RENDER_MATERIAL
 import app.linkpoint.core.scene.PARAMS_SCULPT
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.REFLECTION_PROBE_PAYLOAD_SIZE
@@ -35,13 +36,11 @@ import app.linkpoint.core.util.XmlSupport
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.StringReader
 import java.util.Locale
 import java.util.UUID
-import java.util.zip.GZIPOutputStream
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
 
@@ -72,6 +71,7 @@ data class LocalScenePrim(
     val particles: ParticleParams? = null,
     val isAnimesh: Boolean = false,
     val pcode: Int = PCode.PRIM,
+    val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val updateFlags: Long = 0L,
     val text: String? = null,
@@ -278,8 +278,23 @@ object LocalGridOarCodec {
         output: OutputStream,
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
-        val tar = OpenSimTarArchive.TarWriter()
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
+        val bytesWritten = OpenSimTarArchive.writeGzip(output) { tar ->
+            writeOarTar(tar, regionName, prims, nonEmptyAssets)
+        }
+        return OarExportResult(
+            primCount = prims.size,
+            bytesWritten = bytesWritten,
+            assetCount = nonEmptyAssets.size,
+        )
+    }
+
+    private fun writeOarTar(
+        tar: OpenSimTarArchive.TarWriter,
+        regionName: String,
+        prims: List<LocalScenePrim>,
+        nonEmptyAssets: List<OarArchiveAsset>,
+    ) {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="8">""")
@@ -318,18 +333,6 @@ object LocalGridOarCodec {
             val assetPath = "assets/${asset.assetId}_$suffix"
             tar.add(assetPath, asset.data)
         }
-
-        val tarBytes = tar.finish()
-        val gzipBytes = ByteArrayOutputStream()
-        GZIPOutputStream(gzipBytes).use { gz -> gz.write(tarBytes) }
-        val payload = gzipBytes.toByteArray()
-        output.write(payload)
-        output.flush()
-        return OarExportResult(
-            primCount = prims.size,
-            bytesWritten = payload.size.toLong(),
-            assetCount = nonEmptyAssets.size,
-        )
     }
 
     fun importOar(
@@ -348,7 +351,7 @@ object LocalGridOarCodec {
             input = input,
             maxEntries = limits.maxEntries,
             maxTotalDecompressedBytes = limits.maxTotalDecompressedBytes,
-            strictEof = false,
+            strictEof = true,
             archiveLabel = "OAR",
             onMaxEntriesExceeded = { maxEntries ->
                 OarLimitExceededException(
@@ -431,7 +434,7 @@ object LocalGridOarCodec {
                 )
             }
 
-            val data = entry.readBytes(requireFull = false)
+            val data = entry.readBytes()
 
             when {
                 isSettingsXml && data.isNotEmpty() -> {
@@ -565,6 +568,7 @@ object LocalGridOarCodec {
         append("<Color><R>$colorR</R><G>$colorG</G><B>$colorB</B><A>$colorA</A></Color>")
         append("<Text>${escapeXml(prim.text.orEmpty())}</Text>")
         append("<LinkNum>$linkNum</LinkNum>")
+        append("<Material>${prim.physicalMaterial and PhysicalMaterial.MASK}</Material>")
         append("<ClickAction>${prim.clickAction}</ClickAction>")
 
         append("<Shape>")
@@ -722,6 +726,7 @@ object LocalGridOarCodec {
 
         val text = childText(partEl, "Text")?.takeIf { it.isNotEmpty() }
         val textColor = parseColor(XmlSupport.firstChildByTag(partEl, "Color"))
+        val physicalMaterial = childInt(partEl, "Material")?.and(PhysicalMaterial.MASK) ?: PhysicalMaterial.WOOD
         val clickAction = childInt(partEl, "ClickAction")?.coerceIn(0, 255) ?: ClickAction.TOUCH
         val updateFlags = parseObjectFlags(childText(partEl, "Flags"))
         val linkOrder = if (isRoot) {
@@ -774,6 +779,7 @@ object LocalGridOarCodec {
             particles = particles,
             isAnimesh = extra.isAnimesh,
             pcode = pcode,
+            physicalMaterial = physicalMaterial,
             clickAction = clickAction,
             updateFlags = updateFlags,
             text = text,

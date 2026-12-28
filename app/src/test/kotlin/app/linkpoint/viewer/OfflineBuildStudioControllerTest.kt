@@ -137,6 +137,65 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
+    fun editAfterSnapshotRemainsJournaledUntilNextAutosave() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        var afterMainCapture: (() -> Unit)? = null
+
+        val main = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                io.dispatch(
+                    context,
+                    Runnable {
+                        block.run()
+                        val edit = afterMainCapture
+                        afterMainCapture = null
+                        edit?.invoke()
+                    },
+                )
+            }
+        }
+
+        val controller = OfflineBuildStudioController(
+            filesDir = tempFilesDir,
+            studioLocalAssetStore = newAssetStore(),
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = io,
+            mainDispatcher = main,
+            autosaveDebounceMs = 60_000L,
+        )
+        controller.ensureLoaded()
+        val first = controller.state.createPrim()
+        var secondId: Long? = null
+        afterMainCapture = {
+            secondId = controller.state.createPrim(position = Vec3(130f, 130f, 26f)).localId
+        }
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val store = controller.projectStore()
+        assertNotNull(secondId)
+        assertEquals(listOf(first.localId), store.openWithRecovery().project!!.prims.map { it.localId })
+        assertEquals(listOf(secondId), store.readJournal().entries.map { it.localId })
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+
+        // A fresh controller must recover the late edit even before the next debounce.
+        val recovered = newController(debounceMs = 60_000L)
+        recovered.ensureLoaded()
+        assertEquals(setOf(first.localId, secondId), recovered.state.primsSnapshot().map { it.localId }.toSet())
+
+        // The original session still has active unsaved edits, so explicit recovery fails closed
+        // without discarding the late edit or clearing its journal entry.
+        assertTrue(runCatching { controller.recoverFromStore() }.isFailure)
+        assertEquals(setOf(first.localId, secondId), controller.state.primsSnapshot().map { it.localId }.toSet())
+        assertEquals(listOf(secondId), store.readJournal().entries.map { it.localId })
+
+        // Flushing again commits the late edit and clears the journal.
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertEquals(setOf(first.localId, secondId), store.openWithRecovery().project!!.prims.map { it.localId }.toSet())
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
     fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runTest {
         val controller1 = newController(debounceMs = 60_000L)
         controller1.ensureLoaded()
@@ -331,6 +390,18 @@ class OfflineBuildStudioControllerTest {
                     sy = 2f,
                     sz = 3f,
                     materialIds = listOf(matId),
+                    sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshId, type = 5),
+                ),
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 2L,
+                    name = "SculptColumn",
+                    x = 132f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    sculpt = app.linkpoint.core.scene.SculptInfo(assetId = sculptId, type = 1),
                 ),
             ),
             pbrMaterials = mapOf(
@@ -368,7 +439,7 @@ class OfflineBuildStudioControllerTest {
         assertNotNull(reloaded)
         assertEquals("proj-rich-import", reloaded!!.manifest.projectId)
         assertEquals("Imported Cathedral", reloaded.manifest.projectName)
-        assertEquals(2, reloaded.prims.size)
+        assertEquals(3, reloaded.prims.size)
         assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
         assertArrayEquals(meshBytes, reloaded.assets[meshId]?.bytes)
         assertArrayEquals(sculptBytes, reloaded.assets[sculptId]?.bytes)
@@ -461,7 +532,14 @@ class OfflineBuildStudioControllerTest {
         assertEquals(0, store.readJournal().entries.size)
 
         // Make two edits without flushing .pfs (simulating a crash before the 60s debounce fires).
-        val _ = controller1.state.updatePosition(prim1.localId, Vec3(134f, 128f, 25f))
+        assertTrue(
+            OfflineSceneBuildBackend(controller1.state).editObjectTransform(
+                localId = prim1.localId,
+                position = Vec3(134f, 128f, 25f),
+                rotation = null,
+                scale = null,
+            ) {},
+        )
         val prim2 = controller1.state.createPrim(
             preset = OfflinePrimShapePreset.SPHERE,
             position = Vec3(140f, 130f, 28f),
@@ -821,11 +899,38 @@ class OfflineBuildStudioControllerTest {
         val _ = controller.state.createPrim(position = Vec3(130f, 128f, 25f))
         assertTrue(controller.persistenceState.value.hasUnsavedChanges)
 
-        val _ = controller.recoverFromStore()
-        assertFalse(
-            "Recovering from store should clear hasUnsavedChanges",
-            controller.persistenceState.value.hasUnsavedChanges,
-        )
+        val currentPrims = controller.state.primsSnapshot()
+        val recovery = runCatching { controller.recoverFromStore() }
+        assertTrue("Recovery must not discard unsaved edits", recovery.isFailure)
+        assertEquals(currentPrims, controller.state.primsSnapshot())
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        advanceTimeBy(10L)
+        assertEquals(1, controller.projectStore().readJournal().entries.size)
+    }
+
+    @Test
+    fun recoveryWithEarlySessionEditPreservesHistoricalJournalExactly() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val original = first.state.createPrim(position = Vec3(128f, 128f, 25f))
+        val _ = first.state.updateFaceAppearance(original.localId) { it.copy(glow = 0.4f) }
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        val historical = store.readJournal().entries
+        assertEquals(listOf(1L, 2L), historical.map { it.sequence })
+
+        // A new controller edits before ensureLoaded initializes the historical sequence.
+        val second = newController(debounceMs = 60_000L)
+        val _ = second.state.createPrim(position = Vec3(144f, 128f, 25f))
+        advanceTimeBy(10L)
+        val before = store.readJournal().entries
+        assertEquals(listOf(1L, 2L, 1L), before.map { it.sequence })
+        val currentPrims = second.state.primsSnapshot()
+
+        assertTrue(runCatching { second.recoverFromStore() }.isFailure)
+        assertEquals(before, store.readJournal().entries)
+        assertEquals(currentPrims, second.state.primsSnapshot())
+        assertTrue(second.persistenceState.value.hasUnsavedChanges)
     }
 
     @Test
@@ -1119,7 +1224,14 @@ class OfflineBuildStudioControllerTest {
 
             // 3. flushPendingAutosaveNow() must dispatch prim capture to mainDispatcher and persist on ioDispatcher.
             withContext(trackingMainDispatcher) {
-                val _ = controller.state.updatePosition(prim.localId, Vec3(135f, 129f, 27f))
+                assertTrue(
+                    OfflineSceneBuildBackend(controller.state).editObjectTransform(
+                        localId = prim.localId,
+                        position = Vec3(135f, 129f, 27f),
+                        rotation = null,
+                        scale = null,
+                    ) {},
+                )
             }
             mainDispatchCount.set(0)
             val flushed = controller.flushPendingAutosaveNow()
@@ -1286,5 +1398,403 @@ class OfflineBuildStudioControllerTest {
             rawMainDispatcher.close()
             rawIoDispatcher.close()
         }
+    }
+
+    @Test
+    fun confirmedRecoveryDiscardsActiveSessionEditsAndRestoresSavedProject() = runTest {
+        val controller = newController(debounceMs = 60_000L)
+        controller.ensureLoaded()
+
+        val savedPrim = controller.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(controller.flushPendingAutosaveNow())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+
+        // Make unwanted edits in the active session without flushing .pfs.
+        val unwantedPrim = controller.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(140f, 128f, 26f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(2, controller.state.primsSnapshot().size)
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        val store = controller.projectStore()
+        assertEquals(1, store.readJournal().entries.size)
+        assertNotNull(store.readJournal().entries.single().sessionId)
+
+        // Default unconfirmed recovery remains fail-closed.
+        assertTrue(runCatching { controller.recoverFromStore() }.isFailure)
+        assertEquals(setOf(savedPrim.localId, unwantedPrim.localId), controller.state.primsSnapshot().map { it.localId }.toSet())
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        assertEquals(1, store.readJournal().entries.size)
+
+        // Confirmed recovery discards active session edits, prunes current-session journal, and restores saved .pfs.
+        val recovered = controller.recoverFromStore(discardSessionEdits = true)
+        assertEquals(1, recovered.project?.prims?.size)
+        assertEquals(0, recovered.replayedJournalEntries.size)
+        assertEquals(listOf(savedPrim.localId), controller.state.primsSnapshot().map { it.localId })
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+        assertFalse(controller.persistenceState.value.isWorking)
+        assertNull(controller.persistenceState.value.lastErrorMessage)
+        assertTrue(store.projectFile.isFile)
+
+        // Subsequent unconfirmed recovery succeeds cleanly because session edit tracking was reset.
+        val secondRecovery = controller.recoverFromStore()
+        assertEquals(listOf(savedPrim.localId), secondRecovery.project?.prims?.map { it.localId })
+        assertFalse(controller.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
+    fun confirmedRecoveryPrunesCurrentSessionJournalWhileReplayingPreSessionEntries() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val savedPrim = first.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(120f, 120f, 25f),
+        )
+        assertNotNull(first.flushPendingAutosaveNow())
+
+        // Pre-session crash-recovery edit persisted only to journal.jsonl.
+        val preSessionPrim = first.state.createPrim(
+            preset = OfflinePrimShapePreset.CYLINDER,
+            position = Vec3(126f, 120f, 25f),
+        )
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        val preSessionEntries = store.readJournal().entries
+        assertEquals(1, preSessionEntries.size)
+        val preSessionId = preSessionEntries.single().sessionId
+        assertNotNull(preSessionId)
+
+        // New controller makes an active-session edit before recovering.
+        val second = newController(debounceMs = 50L)
+        val unwantedPrim = second.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(150f, 128f, 28f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(2, store.readJournal().entries.size)
+
+        // Default recovery fails closed and preserves both journal entries.
+        assertTrue(runCatching { second.recoverFromStore() }.isFailure)
+        assertEquals(2, store.readJournal().entries.size)
+
+        // Confirmed recovery discards only current-session entries and replays the pre-session entry.
+        val recovered = second.recoverFromStore(discardSessionEdits = true)
+        assertEquals(1, recovered.replayedJournalEntries.size)
+        assertEquals(preSessionId, recovered.replayedJournalEntries.single().sessionId)
+        assertEquals(
+            setOf(savedPrim.localId, preSessionPrim.localId),
+            second.state.primsSnapshot().map { it.localId }.toSet(),
+        )
+        assertFalse(second.state.primsSnapshot().any { it.localId == unwantedPrim.localId })
+        assertEquals(preSessionEntries, store.readJournal().entries)
+        assertTrue(
+            "Replaying pre-session journal entries must publish hasUnsavedChanges = true",
+            second.persistenceState.value.hasUnsavedChanges,
+        )
+
+        // Scheduled debounced autosave flushes the replayed pre-session state to .pfs and clears journal.
+        advanceTimeBy(100L)
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertFalse(second.persistenceState.value.hasUnsavedChanges)
+        assertEquals(
+            setOf(savedPrim.localId, preSessionPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+    }
+
+    @Test
+    fun journalReplayInEnsureLoadedAndRecoverSyncsHasUnsavedChangesAndAutosaves() = runTest {
+        val writer = newController(debounceMs = 60_000L)
+        writer.ensureLoaded()
+        val basePrim = writer.state.createPrim(
+            preset = OfflinePrimShapePreset.BOX,
+            position = Vec3(128f, 128f, 25f),
+        )
+        assertNotNull(writer.flushPendingAutosaveNow())
+
+        // Leave an uncommitted journal entry on disk.
+        val journaledPrim = writer.state.createPrim(
+            preset = OfflinePrimShapePreset.SPHERE,
+            position = Vec3(136f, 128f, 26f),
+        )
+        advanceTimeBy(10L)
+        val store = writer.projectStore()
+        assertEquals(1, store.readJournal().entries.size)
+
+        // 1. ensureLoaded() replays the journal, publishes hasUnsavedChanges = true, and autosaves.
+        val startupController = newController(debounceMs = 50L)
+        startupController.ensureLoaded()
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId),
+            startupController.state.primsSnapshot().map { it.localId }.toSet(),
+        )
+        assertTrue(
+            "ensureLoaded() journal replay must publish hasUnsavedChanges = true",
+            startupController.persistenceState.value.hasUnsavedChanges,
+        )
+        advanceTimeBy(100L)
+        assertFalse(
+            "Debounced autosave after ensureLoaded() replay must clear hasUnsavedChanges",
+            startupController.persistenceState.value.hasUnsavedChanges,
+        )
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+
+        // 2. recoverFromStore() replaying a new uncommitted journal entry also publishes hasUnsavedChanges = true and autosaves.
+        val secondWriter = newController(debounceMs = 60_000L)
+        secondWriter.ensureLoaded()
+        val secondJournaledPrim = secondWriter.state.createPrim(
+            preset = OfflinePrimShapePreset.CYLINDER,
+            position = Vec3(142f, 128f, 27f),
+        )
+        advanceTimeBy(10L)
+        assertEquals(1, store.readJournal().entries.size)
+
+        val recoverController = newController(debounceMs = 50L)
+        val recovered = recoverController.recoverFromStore()
+        assertEquals(1, recovered.replayedJournalEntries.size)
+        assertTrue(
+            "recoverFromStore() journal replay must publish hasUnsavedChanges = true",
+            recoverController.persistenceState.value.hasUnsavedChanges,
+        )
+        advanceTimeBy(100L)
+        assertFalse(
+            "Debounced autosave after recoverFromStore() replay must clear hasUnsavedChanges",
+            recoverController.persistenceState.value.hasUnsavedChanges,
+        )
+        assertTrue(store.readJournal().entries.isEmpty())
+        assertEquals(
+            setOf(basePrim.localId, journaledPrim.localId, secondJournaledPrim.localId),
+            store.openWithRecovery().project!!.prims.map { it.localId }.toSet(),
+        )
+    }
+
+    @Test
+    fun standardUuidAndSyntheticNonPngTexturesSurviveImportAutosaveReloadAndExport() = runTest {
+        val standardJ2kId = UUID.fromString("12345678-1111-4222-8333-444444444444")
+        val syntheticLocalJ2kId = app.linkpoint.core.image.LocalTextureRegistry.generateSyntheticUuid(1L, 1_700_000_000_000L)
+        val standardJ2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20)
+        val syntheticJ2kBytes = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51, 0x00, 0x2F)
+
+        val sourceProject = PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "j2k-retention",
+                projectName = "J2K Texture Retention",
+            ),
+            regionName = "J2K Texture Retention",
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 10L,
+                    name = "Textured Wall",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 4f,
+                    sy = 0.5f,
+                    sz = 3f,
+                    textures = app.linkpoint.core.scene.TextureEntry(
+                        default = FaceAppearance(
+                            textureId = standardJ2kId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = mapOf(
+                            1 to FaceAppearance(
+                                textureId = syntheticLocalJ2kId,
+                                color = floatArrayOf(1f, 1f, 1f, 1f),
+                                repeatU = 1f,
+                                repeatV = 1f,
+                                glow = 0f,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                standardJ2kId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = standardJ2kId,
+                    extension = "j2k",
+                    bytes = standardJ2kBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                syntheticLocalJ2kId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = syntheticLocalJ2kId,
+                    extension = "j2k",
+                    bytes = syntheticJ2kBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+        val initialArchive = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller1 = newController(debounceMs = 60_000L)
+        val _ = controller1.importPfs(ByteArrayInputStream(initialArchive))
+        // retainedNonTextureAssetsSnapshot continues to expose only non-texture assets.
+        assertFalse(standardJ2kId in controller1.retainedNonTextureAssetsSnapshot())
+        assertFalse(syntheticLocalJ2kId in controller1.retainedNonTextureAssetsSnapshot())
+
+        // Mutate the prim and flush autosave so buildProjectSnapshot runs.
+        assertTrue(
+            OfflineSceneBuildBackend(controller1.state).editObjectTransform(
+                localId = 10L,
+                position = Vec3(130f, 128f, 26f),
+                rotation = null,
+                scale = null,
+            ) {},
+        )
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        // Reload in a fresh controller and verify both J2K textures survived autosave and export.
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        val exportedOut = ByteArrayOutputStream()
+        val _ = controller2.exportPfs(exportedOut)
+        val reimported = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedOut.toByteArray())).project
+
+        assertEquals("j2k", reimported.assets[standardJ2kId]?.extension)
+        assertArrayEquals(standardJ2kBytes, reimported.assets[standardJ2kId]?.bytes)
+        assertEquals("j2k", reimported.assets[syntheticLocalJ2kId]?.extension)
+        assertArrayEquals(syntheticJ2kBytes, reimported.assets[syntheticLocalJ2kId]?.bytes)
+    }
+
+    @Test
+    fun primDeletionPrunesUnreferencedAssetsAndInSessionUndoRestoresThemOnNextAutosave() = runTest {
+        val keptTexId = UUID.fromString("22222222-1111-4222-8333-000000000001")
+        val deletedTexId = UUID.fromString("22222222-1111-4222-8333-000000000002")
+        val deletedMeshId = UUID.fromString("22222222-1111-4222-8333-000000000003")
+        val deletedMatId = UUID.fromString("22222222-1111-4222-8333-000000000004")
+        val deletedPbrTexId = UUID.fromString("22222222-1111-4222-8333-000000000005")
+
+        val keptTexBytes = byteArrayOf(0x01, 0x02, 0x03)
+        val deletedTexBytes = byteArrayOf(0x04, 0x05, 0x06)
+        val deletedMeshBytes = byteArrayOf(0x07, 0x08, 0x09)
+        val deletedPbrTexBytes = byteArrayOf(0x0A, 0x0B, 0x0C)
+
+        val keptPrim = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 100L,
+            name = "KeptPrim",
+            x = 128f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = keptTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        val deletedPrim = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 200L,
+            name = "DeletedPrim",
+            x = 132f,
+            y = 128f,
+            z = 26f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            textures = app.linkpoint.core.scene.TextureEntry(
+                default = FaceAppearance(
+                    textureId = deletedTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(deletedMatId),
+            sculpt = app.linkpoint.core.scene.SculptInfo(assetId = deletedMeshId, type = 5),
+        )
+        val sourceProject = PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "prune-undo",
+                projectName = "Prune and Undo",
+            ),
+            regionName = "Prune and Undo",
+            prims = listOf(keptPrim, deletedPrim),
+            pbrMaterials = mapOf(
+                deletedMatId to app.linkpoint.core.scene.GltfMaterial(
+                    metallicFactor = 0.6f,
+                    textures = mapOf(app.linkpoint.core.scene.TextureSlot.BASE_COLOR to deletedPbrTexId),
+                ),
+            ),
+            assets = mapOf(
+                keptTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = keptTexId,
+                    extension = "j2k",
+                    bytes = keptTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                deletedTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deletedTexId,
+                    extension = "j2k",
+                    bytes = deletedTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+                deletedMeshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deletedMeshId,
+                    extension = "llmesh",
+                    bytes = deletedMeshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+                deletedPbrTexId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = deletedPbrTexId,
+                    extension = "j2k",
+                    bytes = deletedPbrTexBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.TEXTURE,
+                ),
+            ),
+        )
+        val archiveBytes = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(archiveBytes))
+
+        // Delete deletedPrim and flush autosave -> unreferenced assets and PBR material must be pruned.
+        controller.state.selectPrim(deletedPrim.localId)
+        assertEquals(1, controller.state.deleteSelectedPrims())
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val prunedAutosave = controller.projectStore().openWithRecovery().project!!
+        assertEquals(listOf(keptPrim.localId), prunedAutosave.prims.map { it.localId })
+        assertArrayEquals(keptTexBytes, prunedAutosave.assets[keptTexId]?.bytes)
+        assertFalse(deletedTexId in prunedAutosave.assets)
+        assertFalse(deletedMeshId in prunedAutosave.assets)
+        assertFalse(deletedMatId in prunedAutosave.assets)
+        assertFalse(deletedMatId in prunedAutosave.pbrMaterials)
+        assertFalse(deletedPbrTexId in prunedAutosave.assets)
+
+        // In-session undo restores deletedPrim and re-includes its retained assets on the next autosave.
+        assertNotNull(controller.state.undo())
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val restoredAutosave = controller.projectStore().openWithRecovery().project!!
+        assertEquals(setOf(keptPrim.localId, deletedPrim.localId), restoredAutosave.prims.map { it.localId }.toSet())
+        assertArrayEquals(keptTexBytes, restoredAutosave.assets[keptTexId]?.bytes)
+        assertArrayEquals(deletedTexBytes, restoredAutosave.assets[deletedTexId]?.bytes)
+        assertArrayEquals(deletedMeshBytes, restoredAutosave.assets[deletedMeshId]?.bytes)
+        assertArrayEquals(deletedPbrTexBytes, restoredAutosave.assets[deletedPbrTexId]?.bytes)
+        assertEquals(0.6f, restoredAutosave.pbrMaterials[deletedMatId]?.metallicFactor ?: -1f, 1e-4f)
     }
 }

@@ -327,6 +327,35 @@ class GroupRosterModerationComposeRobolectricTest {
         composeRule.onNodeWithTag("group_roster_error_banner").assertDoesNotExist()
     }
 
+    // Mirror c1170 / iOS s2101: eject success is a neutral polite
+    // status banner (tag matches the iOS identifier), dismissible,
+    // with no bottom action; failure stays on the error banner.
+    @Test
+    fun ejectStatusBannerDisplaysAndDismissesCleanly() {
+        var statusMessage by mutableStateOf<String?>("Ejected Marcus Thorne from the group.")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GroupRosterPanel(
+                    groupName = "Builders Guild",
+                    participants = emptyList(),
+                    onClose = {},
+                    onOpenProfile = { _, _ -> },
+                    onToggleBlock = { _, _, _ -> },
+                    canModerate = true,
+                    moderationStatus = statusMessage,
+                    onDismissStatus = { statusMessage = null },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("group_roster_eject_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ejected Marcus Thorne from the group.").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_roster_error_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_roster_status_dismiss").performClick()
+        composeRule.onNodeWithTag("group_roster_eject_status_banner").assertDoesNotExist()
+    }
+
     @Test
     fun buildGroupRosterParticipantsMapsRoleTitlesOwnerFlagsAndActiveVoiceState() {
         val ownerId = UUID.randomUUID()

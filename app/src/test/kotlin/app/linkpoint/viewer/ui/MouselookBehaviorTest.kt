@@ -2,23 +2,40 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
+import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.AoAnimEntry
+import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
+import kotlin.math.PI
 
 class MouselookBehaviorTest {
 
@@ -115,7 +132,7 @@ class MouselookBehaviorTest {
             )
         }
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
         val movementPulsesBlock = worldScreen
             .substringAfter("host.worldInput.movementPulses.collect")
             .substringBefore("host.worldInput.actions.collect")
@@ -162,10 +179,10 @@ class MouselookBehaviorTest {
 
     @Test
     fun filamentAndGlesRenderersWireParametricEyeHeightWithoutGlesHack() {
-        val worldRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val quickPrefs = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertFalse(
             "GlesWorldRenderer must not add the legacy + 0.6f offset to targetZ",
@@ -599,45 +616,165 @@ class MouselookBehaviorTest {
         assertFalse("Strafe right" in orbitActions)
     }
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"), File("../world/$relPath"), File("world/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
+    @Test
+    fun reactiveCameraModeFlowSyncsAoMouselookStandDisableAndSessionAcrossOverlayAndForcedSit() = runBlocking {
+        val rig = CameraRig()
+        val standItemId = UUID.fromString("20000000-0000-4000-8000-000000000000")
+        val standAnimId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val aoProfile = AoProfile(
+            enabled = true,
+            activeSetId = "ml",
+            sets = listOf(
+                AoSet(
+                    id = "ml",
+                    name = "Default",
+                    mouselookStandDisable = true,
+                    slots = mapOf(
+                        AoSlot.STAND to listOf(AoAnimEntry(itemId = standItemId, assetId = standAnimId, name = "Idle Stand")),
+                    ),
+                ),
+            ),
+        )
+        val aoController = ClientAoController()
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
 
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
         }
-        return files.joinToString("\n") { it.readText() }
+        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(http = stubHttp, scope = sessionScope)
+            var aoMouselookActive = false
+
+            val collectorJob = collectorScope.launch {
+                collectCameraMouselookMode(rig.modeFlow) { isMouselook ->
+                    aoMouselookActive = isMouselook
+                    session.setMouselook(isMouselook)
+                }
+            }
+
+            // Initial ORBIT state: Stand AO plays and session mouselook is false.
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+            val (_, initialRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 1_000L,
+            )
+            assertEquals(standAnimId, initialRuntime.playingAssetId)
+
+            // Overlay sheet selects MOUSELOOK while world input is inactive: AO stand suppresses and session updates immediately.
+            rig.selectMode(CameraMode.MOUSELOOK, avatarYaw = 0f)
+            assertTrue(aoMouselookActive)
+            assertTrue(session.isMouselookActive)
+            val (mlUpdates, mlRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 2_000L,
+            )
+            assertTrue("Entering mouselook must stop Stand AO animation", mlUpdates.any { it.first == standAnimId && !it.second })
+            assertEquals(null, mlRuntime.playingAssetId)
+
+            // Overlay sheet selects ORBIT: AO stand resumes and session mouselook clears immediately.
+            rig.selectMode(CameraMode.ORBIT, avatarYaw = 0f)
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+            val (_, orbitRuntime) = aoController.evaluate(
+                profile = aoProfile,
+                locomotion = AoLocomotionState(isMouselook = aoMouselookActive),
+                nowMs = 3_000L,
+            )
+            assertEquals(standAnimId, orbitRuntime.playingAssetId)
+
+            // Forced-mouselook sit transitions CameraRig without manual input: both AO and session update immediately.
+            rig.applySitCamera(
+                eyeOffset = Vec3(0f, 0f, 0.5f),
+                atOffset = Vec3(1f, 0f, 0.5f),
+                forceMouselook = true,
+                targetId = UUID.randomUUID(),
+            )
+            assertTrue(aoMouselookActive)
+            assertTrue(session.isMouselookActive)
+
+            rig.clearSitCamera()
+            assertFalse(aoMouselookActive)
+            assertFalse(session.isMouselookActive)
+
+            collectorJob.cancel()
+        } finally {
+            collectorScope.cancel()
+            sessionScope.cancel()
+        }
     }
+
+    @Test
+    fun seatedBankedMouselookRotatesEyeOffsetAndUpAcrossMonoAndStereo() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val bankRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (PI / 4.0).toFloat())
+        val avatar = SimObject(
+            localId = 43L,
+            fullId = avatarId,
+            parentId = 0L,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = bankRot,
+            scale = Vec3(0.45f, 0.6f, 2.09f),
+        )
+        scene.putForTest(avatar)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val seatedEyeHeight = coordinator.eyeOffsetZ(avatar, scene, isSeated = true)
+
+        val rig = CameraRig()
+        rig.updateSitFrame(avatar.position, Quat.IDENTITY)
+        rig.updateSeatedAvatarRotation(Quat.IDENTITY)
+        rig.toggleMouselook(avatarYaw = 0f)
+        rig.pitch = 0f
+
+        rig.updateSitFrame(avatar.position, bankRot)
+        rig.updateSeatedAvatarRotation(bankRot)
+
+        val mono = rig.resolveMono(avatar.position, avatarEyeHeight = seatedEyeHeight)
+        val (left, right) = rig.resolveStereoEyes(avatar.position, avatarEyeHeight = seatedEyeHeight)
+
+        val expectedEye = avatar.position + bankRot.rotate(Vec3(0f, 0f, seatedEyeHeight))
+        val expectedUp = bankRot.rotate(Vec3(0f, 0f, 1f))
+
+        assertEquals(expectedEye.x, mono.eye.x, 1e-4f)
+        assertEquals(expectedEye.y, mono.eye.y, 1e-4f)
+        assertEquals(expectedEye.z, mono.eye.z, 1e-4f)
+        assertEquals(expectedUp.x, mono.up.x, 1e-4f)
+        assertEquals(expectedUp.y, mono.up.y, 1e-4f)
+        assertEquals(expectedUp.z, mono.up.z, 1e-4f)
+        assertEquals(expectedUp.x, left.up.x, 1e-4f)
+        assertEquals(expectedUp.y, left.up.y, 1e-4f)
+        assertEquals(expectedUp.z, left.up.z, 1e-4f)
+        assertEquals(expectedUp.x, right.up.x, 1e-4f)
+        assertEquals(expectedUp.y, right.up.y, 1e-4f)
+        assertEquals(expectedUp.z, right.up.z, 1e-4f)
+    }
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 }

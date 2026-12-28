@@ -1,13 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,14 +28,19 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
+import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class GridConsoleComposeRobolectricTest {
@@ -206,53 +220,91 @@ class GridConsoleComposeRobolectricTest {
     }
 
     @Test
-    fun formatDisplayTimestampParsesIso8601AndFallsBackOnMalformedInput() {
+    fun formatDisplayTimestampParsesIso8601WithLocaleAndRtlIsolationAndFallsBackOnMalformedInput() {
+        val afternoonIso = "2026-04-01T14:22:19Z"
+        val afternoonMs = Instant.parse(afternoonIso).toEpochMilli()
+        val morningIso = "2026-04-01T09:05:03.456789Z"
+        val morningMs = Instant.parse(morningIso).toEpochMilli()
+        val offsetIso = "2026-04-01T16:22:19+02:00"
+
+        val expectedUsAfternoon = LocaleFormatters.formatLocalizedTime(afternoonMs, ZoneOffset.UTC, Locale.US)
+        val expectedDeAfternoon = LocaleFormatters.formatLocalizedTime(afternoonMs, ZoneOffset.UTC, Locale.GERMANY)
+        val expectedUsMorning = LocaleFormatters.formatLocalizedTime(morningMs, ZoneOffset.UTC, Locale.US)
+        val arabicLocale = Locale.forLanguageTag("ar")
+        val expectedArAfternoon = LocaleFormatters.isolateLtr(
+            LocaleFormatters.formatLocalizedTime(afternoonMs, ZoneOffset.UTC, arabicLocale),
+            locale = arabicLocale,
+        )
+
+        assertNotEquals(expectedUsAfternoon, expectedDeAfternoon)
         assertEquals(
-            "14:22:19",
-            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T14:22:19Z", ZoneOffset.UTC),
+            expectedUsAfternoon,
+            GridConsoleLogic.formatDisplayTimestamp(afternoonIso, ZoneOffset.UTC, Locale.US),
         )
         assertEquals(
-            "09:05:03",
-            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T09:05:03.456789Z", ZoneOffset.UTC),
+            expectedDeAfternoon,
+            GridConsoleLogic.formatDisplayTimestamp(afternoonIso, ZoneOffset.UTC, Locale.GERMANY),
         )
         assertEquals(
-            "14:22:19",
-            GridConsoleLogic.formatDisplayTimestamp("2026-04-01T16:22:19+02:00", ZoneOffset.UTC),
+            expectedUsMorning,
+            GridConsoleLogic.formatDisplayTimestamp(morningIso, ZoneOffset.UTC, Locale.US),
         )
+        assertEquals(
+            expectedDeAfternoon,
+            GridConsoleLogic.formatDisplayTimestamp(offsetIso, ZoneOffset.UTC, Locale.GERMANY),
+        )
+
+        val formattedArabic = GridConsoleLogic.formatDisplayTimestamp(afternoonIso, ZoneOffset.UTC, arabicLocale)
+        assertEquals(expectedArAfternoon, formattedArabic)
+        assertTrue(
+            "Expected LRI/PDI isolation for Arabic Grid Console timestamp: $formattedArabic",
+            formattedArabic.startsWith(LocaleFormatters.LRI) && formattedArabic.endsWith(LocaleFormatters.PDI),
+        )
+
         assertEquals(
             "raw-timestamp",
-            GridConsoleLogic.formatDisplayTimestamp("  raw-timestamp  ", ZoneOffset.UTC),
+            GridConsoleLogic.formatDisplayTimestamp("  raw-timestamp  ", ZoneOffset.UTC, Locale.GERMANY),
         )
         assertEquals(
             "",
-            GridConsoleLogic.formatDisplayTimestamp("   ", ZoneOffset.UTC),
+            GridConsoleLogic.formatDisplayTimestamp("   ", ZoneOffset.UTC, Locale.GERMANY),
         )
     }
 
     @Test
-    fun logRowsRenderTimestampSeverityCodeMessageAndNoLogsShowsStructuredHeading() {
+    fun logRowsRenderTimestampSeverityCodeMessageAndRespondToRuntimeLocaleChange() {
         val host = app.host
+        host.errorRecoveryManager.clearTelemetry()
         val entry = host.errorRecoveryManager.logTelemetry(
             category = "ERROR",
             code = "CAPS_FAIL",
             message = "Seed cap failed after 3 retries",
             details = mapOf("attempt" to "3"),
         )
-        val expectedTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp)}]"
+        val expectedUsTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp, locale = Locale.US)}]"
+        val expectedDeTimestamp = "[${GridConsoleLogic.formatDisplayTimestamp(entry.timestamp, locale = Locale.GERMANY)}]"
+        val rowMatcher = hasAnyAncestor(hasTestTag("grid_console_log_row_${entry.id}"))
+        var activeConfig by mutableStateOf(Configuration(app.resources.configuration).apply { setLocale(Locale.US) })
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(Modifier.fillMaxSize()) {
-                    GridConsoleScreen(host = host)
+            CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.fillMaxSize()) {
+                        GridConsoleScreen(host = host)
+                    }
                 }
             }
         }
 
-        val _ = composeRule.onNodeWithText(expectedTimestamp).assertIsDisplayed()
+        val _ = composeRule.onNode(hasText(expectedUsTimestamp) and rowMatcher).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("ERROR").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("CAPS_FAIL").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Seed cap failed after 3 retries", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("attempt=3", substring = true).assertIsDisplayed()
+
+        activeConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.GERMANY) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(hasText(expectedDeTimestamp) and rowMatcher).assertIsDisplayed()
 
         // Clear all logs -> NO_LOGS structured empty state heading & message without CLEAR FILTER CTA.
         val _ = composeRule.onNodeWithTag("grid_console_clear_button").performClick()

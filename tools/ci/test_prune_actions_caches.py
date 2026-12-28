@@ -18,12 +18,27 @@ from prune_actions_caches import (
     BYTES_PER_MIB,
     CANONICAL_SETUP_GRADLE_JOB,
     CANONICAL_SETUP_GRADLE_JOBS,
+    CUTOVER_RUNBOOK_PATH,
+    DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+    DEFAULT_MAX_TOTAL_MIB,
+    DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+    DRAIN_WORKFLOW_PATH,
+    LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
     MAIN_REF,
+    MONITORED_DYNAMIC_WORKFLOW_PATHS,
+    PruneCandidate,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
     _extract_v3_config_cache_scope,
+    _extract_v4_config_cache_scope,
+    _is_temurin_gradle_cache_key,
+    evaluate_legacy_auto_submission_drift,
+    format_legacy_auto_submission_drift_message,
+    format_step_summary_markdown,
     main,
     select_caches_to_delete,
+    summarize_dynamic_workflow_runs,
 )
 
 
@@ -58,8 +73,20 @@ args = sys.argv[1:]
 state.setdefault("calls", []).append(args)
 
 if args[:3] == ["api", "--paginate", "--slurp"]:
+    endpoint = args[3] if len(args) > 3 else ""
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    print(json.dumps(state["pages"]))
+    if "/actions/workflows" in endpoint:
+        print(json.dumps(state.get("workflow_pages", [])))
+    elif "/actions/runs" in endpoint:
+        if state.get("fail_runs_api"):
+            sys.stderr.write("502 bad gateway\\n")
+            sys.exit(1)
+        if "status=in_progress" in endpoint:
+            print(json.dumps(state.get("in_progress_run_pages", [])))
+        else:
+            print(json.dumps(state.get("queued_run_pages", [])))
+    else:
+        print(json.dumps(state.get("pages", [])))
     sys.exit(0)
 
 if args[:3] == ["api", "-X", "DELETE"]:
@@ -86,6 +113,10 @@ class PruneActionsCachesTest(unittest.TestCase):
             _cache(2, "gradle-build-cache-v2-Linux-core-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(9, "gradle-build-cache-v2-Linux-app-debug-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(10, "gradle-build-cache-v2-Linux-app-debug-new-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(11, "gradle-build-cache-v2-Linux-app-lint-debug-old-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(12, "gradle-build-cache-v2-Linux-app-lint-debug-new-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(13, "gradle-build-cache-v2-Linux-app-lint-release-old-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(14, "gradle-build-cache-v2-Linux-app-lint-release-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(3, "gradle-build-cache-v2-Linux-app-build-old-1", created_at="2026-12-21T01:00:00Z"),
             _cache(4, "gradle-build-cache-v2-Linux-app-build-new-1", created_at="2026-12-22T01:00:00Z"),
             _cache(5, "gradle-build-cache-v2-Linux-wear-test-old-1", created_at="2026-12-21T01:00:00Z"),
@@ -103,10 +134,12 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {1, 3, 5, 7, 9})
+        self.assertEqual(deleted_ids, {1, 3, 5, 7, 9, 11, 13})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[1], "superseded-gradle-build-cache:core")
         self.assertEqual(reasons[9], "superseded-gradle-build-cache:app-debug")
+        self.assertEqual(reasons[11], "superseded-gradle-build-cache:app-lint-debug")
+        self.assertEqual(reasons[13], "superseded-gradle-build-cache:app-lint-release")
         self.assertEqual(reasons[3], "superseded-gradle-build-cache:app-build")
         self.assertEqual(reasons[5], "superseded-gradle-build-cache:wear-test")
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
@@ -284,23 +317,89 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual({c.cache_id for c in candidates}, {101, 102})
         self.assertTrue(all(c.reason == "pr-duplicate-opensim-dist" for c in candidates))
 
+    def test_prunes_superseded_main_and_non_main_opensim_big_oar_caches(self) -> None:
+        caches = [
+            # Older main copies -> prune (110, 111), keep newest main copy (112).
+            _cache(
+                110,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-100-1",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                111,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-101-1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                112,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-102-1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Feature-branch and PR-merge copies -> delete unconditionally (113, 114).
+            _cache(
+                113,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-103-1",
+                ref="refs/heads/feature/opensim-test",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                114,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-104-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {110, 111, 113, 114})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[110], "superseded-main-opensim-big-oar")
+        self.assertEqual(reasons[111], "superseded-main-opensim-big-oar")
+        self.assertEqual(reasons[113], "non-main-opensim-big-oar")
+        self.assertEqual(reasons[114], "non-main-opensim-big-oar")
+
+    def test_prunes_non_main_opensim_big_oar_without_main_baseline(self) -> None:
+        caches = [
+            _cache(
+                120,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-200-1",
+                ref="refs/heads/feature/no-main-baseline",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                121,
+                "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-201-1",
+                ref="refs/pull/99/merge",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+        candidates = select_caches_to_delete(caches)
+        self.assertEqual({c.cache_id for c in candidates}, {120, 121})
+        self.assertTrue(all(c.reason == "non-main-opensim-big-oar" for c in candidates))
+
     def test_prunes_superseded_app_build_config_caches_and_preserves_sdk_ccache_big_oar(self) -> None:
         caches = [
             _cache(1, "gradle-config-cache-v2-Linux-app-build-legacyhash", created_at="2026-12-20T00:00:00Z"),
             _cache(2, "gradle-config-cache-v3-Linux-app-build-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
-            _cache(3, "gradle-config-cache-v3-Linux-app-build-hash1-sha2-1", created_at="2026-12-22T00:00:00Z"),
+            _cache(3, "gradle-config-cache-v4-Linux-app-build-hash1-10001-1", created_at="2026-12-21T12:00:00Z"),
+            _cache(8, "gradle-config-cache-v4-Linux-app-build-hash1-10002-1", created_at="2026-12-22T00:00:00Z"),
             # Protected caches that must never be deleted.
             _cache(4, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", created_at="2026-12-01T00:00:00Z"),
             _cache(5, "ccache-v1-Linux-app-build-ndk-28.2.13676358-abcd", created_at="2026-12-01T00:00:00Z"),
             _cache(6, "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-1-1", created_at="2026-12-01T00:00:00Z"),
-            # Legacy v2 config caches on main are now retired unconditionally.
+            # Legacy v2 config caches on main are retired unconditionally.
             _cache(7, "gradle-config-cache-v2-Linux-app-lint-debug-hash1", created_at="2026-12-01T00:00:00Z"),
         ]
         candidates = select_caches_to_delete(caches)
-        self.assertEqual({c.cache_id for c in candidates}, {1, 2, 7})
+        self.assertEqual({c.cache_id for c in candidates}, {1, 2, 3, 7})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[1], "legacy-gradle-config-cache-v2")
-        self.assertEqual(reasons[2], "superseded-gradle-config-cache-v3:app-build")
+        self.assertEqual(reasons[2], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[3], "superseded-gradle-config-cache-v4:app-build")
         self.assertEqual(reasons[7], "legacy-gradle-config-cache-v2")
 
     def test_retires_all_v2_config_caches_across_all_scopes_on_main(self) -> None:
@@ -345,26 +444,28 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(deleted_ids, {101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111})
         self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
 
-    def test_prunes_superseded_v3_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
+    def test_prunes_legacy_v3_and_superseded_v4_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
         caches = [
-            # main app-test-and-lint: keep newest (202), prune older (201).
+            # main legacy v3 entries -> delete unconditionally (201, 202, 203, 204).
             _cache(201, "gradle-config-cache-v3-Linux-app-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
             _cache(202, "gradle-config-cache-v3-Linux-app-test-and-lint-hash2-sha2-1", created_at="2026-12-22T00:00:00Z"),
-            # main wear-test-and-lint: keep newest (204), prune older (203).
-            _cache(203, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
-            _cache(204, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha2-2", created_at="2026-12-22T00:00:00Z"),
-            # main core-and-mockgrid composite scope: keep newest (206), prune older (205).
+            _cache(203, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1", created_at="2026-12-21T00:00:00Z"),
+            _cache(204, "gradle-config-cache-v3-Linux-app-checks-hash1", created_at="2026-12-22T00:00:00Z"),
+            # main v4 app-checks: keep newest (222), prune older (221).
+            _cache(221, "gradle-config-cache-v4-Linux-app-checks-hash1-10001-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(222, "gradle-config-cache-v4-Linux-app-checks-hash1-10002-1", created_at="2026-12-22T00:00:00Z"),
+            # main v4 core-and-mockgrid composite scope: keep newest (206), prune older (205).
             _cache(
                 205,
-                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha1-1",
+                "gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-10001-1",
                 created_at="2026-12-21T00:00:00Z",
             ),
             _cache(
                 206,
-                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha2-1",
+                "gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-10002-1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #42 app-lint-debug: delete all PR-scoped v3 config caches (207, 208).
+            # PR #42 app-lint-debug v4 and legacy v3: delete all PR-scoped config caches (207, 208, 223).
             _cache(
                 207,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha1-1",
@@ -373,14 +474,20 @@ class PruneActionsCachesTest(unittest.TestCase):
             ),
             _cache(
                 208,
-                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha2-1",
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10001-1",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #99 app-lint-debug: separate PR ref, single entry -> also delete (209).
+            _cache(
+                223,
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10002-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # PR #99 app-lint-debug v4: separate PR ref, single entry -> also delete (209).
             _cache(
                 209,
-                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha3-1",
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10003-1",
                 ref="refs/pull/99/merge",
                 created_at="2026-12-20T00:00:00Z",
             ),
@@ -388,17 +495,52 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {201, 203, 205, 207, 208, 209})
+        self.assertEqual(deleted_ids, {201, 202, 203, 204, 205, 207, 208, 209, 221, 223})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[201], "superseded-gradle-config-cache-v3:app-test-and-lint")
-        self.assertEqual(reasons[203], "superseded-gradle-config-cache-v3:wear-test-and-lint")
+        self.assertEqual(reasons[201], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[202], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[203], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[204], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[221], "superseded-gradle-config-cache-v4:app-checks")
         self.assertEqual(
             reasons[205],
-            "superseded-gradle-config-cache-v3:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+            "superseded-gradle-config-cache-v4:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
         )
         self.assertEqual(reasons[207], "pr-gradle-config-cache-v3:app-lint-debug")
-        self.assertEqual(reasons[208], "pr-gradle-config-cache-v3:app-lint-debug")
-        self.assertEqual(reasons[209], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[208], "pr-gradle-config-cache-v4:app-lint-debug")
+        self.assertEqual(reasons[223], "pr-gradle-config-cache-v4:app-lint-debug")
+        self.assertEqual(reasons[209], "pr-gradle-config-cache-v4:app-lint-debug")
+
+    def test_extract_v4_config_cache_scope_handles_run_suffixed_and_unsuffixed_keys(self) -> None:
+        digest = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
+        self.assertEqual(
+            _extract_v4_config_cache_scope(f"gradle-config-cache-v4-Linux-app-checks-{digest}-51991249086-1"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(f"gradle-config-cache-v4-Linux-app-checks-{digest}"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(
+                f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest}-51991249086-2"
+            ),
+            "app-unit-tests-shard-0-of-3",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(
+                f"gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-{digest}-51991249086-1"
+            ),
+            "core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+        )
+        for malformed in (
+            "gradle-config-cache-v3-Linux-app-checks-hash1",
+            "gradle-config-cache-v4-Linux-onlyscope",
+            "gradle-config-cache-v4-Linux-app-checks-",
+            "gradle-config-cache-v4-Linux--hash1",
+        ):
+            with self.subTest(key=malformed):
+                self.assertIsNone(_extract_v4_config_cache_scope(malformed))
 
     def test_extract_v3_config_cache_scope_handles_unsuffixed_and_legacy_suffixed_keys(self) -> None:
         digest = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
@@ -443,32 +585,40 @@ class PruneActionsCachesTest(unittest.TestCase):
             with self.subTest(key=malformed):
                 self.assertIsNone(_extract_v3_config_cache_scope(malformed))
 
-    def test_prunes_legacy_suffixed_v3_config_caches_when_unsuffixed_key_supersedes_and_prunes_unsuffixed_pr_refs(self) -> None:
+    def test_prunes_legacy_v3_and_superseded_v4_shard_and_pr_refs(self) -> None:
         digest1 = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
         digest2 = "99e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef999999"
         sha = "c47bd9d647e0f3c4d902c5f76307ff51debacd31"
         caches = [
-            # Rollout: legacy suffixed v3 entry superseded by newer unsuffixed v3 entry for app-checks.
+            # Rollout: legacy v3 entries on main are pruned unconditionally (210, 211).
             _cache(210, f"gradle-config-cache-v3-Linux-app-checks-{digest1}-{sha}-1", created_at="2026-12-21T00:00:00Z"),
             _cache(211, f"gradle-config-cache-v3-Linux-app-checks-{digest1}", created_at="2026-12-22T00:00:00Z"),
-            # Two unsuffixed v3 entries for the same shard scope (build script hash changed): keep newer (213), prune older (212).
-            _cache(212, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest1}", created_at="2026-12-21T00:00:00Z"),
-            _cache(213, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest2}", created_at="2026-12-22T00:00:00Z"),
-            # Unsuffixed v3 entry on a PR merge ref -> delete unconditionally (214).
+            # Two v4 entries for the same shard scope (build script or task hash changed): keep newer (213), prune older (212).
+            _cache(212, f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest1}-51991249085-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(213, f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest2}-51991249086-1", created_at="2026-12-22T00:00:00Z"),
+            # PR merge ref entries (v3 and v4) -> delete unconditionally (214, 215).
             _cache(
                 214,
                 f"gradle-config-cache-v3-Linux-app-lint-debug-{digest1}",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
+            _cache(
+                215,
+                f"gradle-config-cache-v4-Linux-app-lint-debug-{digest1}-51991249086-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T02:00:00Z",
+            ),
         ]
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {210, 212, 214})
+        self.assertEqual(deleted_ids, {210, 211, 212, 214, 215})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[210], "superseded-gradle-config-cache-v3:app-checks")
-        self.assertEqual(reasons[212], "superseded-gradle-config-cache-v3:app-unit-tests-shard-0-of-3")
+        self.assertEqual(reasons[210], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[211], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[212], "superseded-gradle-config-cache-v4:app-unit-tests-shard-0-of-3")
         self.assertEqual(reasons[214], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[215], "pr-gradle-config-cache-v4:app-lint-debug")
 
     def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [
@@ -537,14 +687,14 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Exact-key PR duplicate of main ccache-bin -> prune (303).
+            # Exact-key PR duplicate of main ccache-bin -> prune unconditionally (303).
             _cache(
                 303,
                 "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
-            # PR testing a new ccache version not yet on main -> preserve (304).
+            # PR testing a new ccache version not yet on main -> prune unconditionally (304).
             _cache(
                 304,
                 "ccache-bin-linux-x86_64-4.15.0-aaaaaaaa",
@@ -567,14 +717,14 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Exact-key PR duplicate of main android-gmd -> prune (313).
+            # Exact-key PR duplicate of main android-gmd -> prune unconditionally (313).
             _cache(
                 313,
                 "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
-            # PR testing AGP upgrade GMD key not on main -> preserve (314).
+            # PR testing AGP upgrade GMD key not on main -> prune unconditionally (314).
             _cache(
                 314,
                 "android-gmd-v4-Linux-agp-9.6.0-api34-aosp-atd-x86_64-rev1",
@@ -591,13 +741,193 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {301, 303, 310, 311, 313})
+        self.assertEqual(deleted_ids, {301, 303, 304, 310, 311, 313, 314})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[301], "superseded-ccache-bin")
-        self.assertEqual(reasons[303], "pr-duplicate-ccache-bin")
+        self.assertEqual(reasons[303], "non-main-ccache-bin")
+        self.assertEqual(reasons[304], "non-main-ccache-bin")
         self.assertEqual(reasons[310], "superseded-android-gmd")
         self.assertEqual(reasons[311], "superseded-android-gmd")
-        self.assertEqual(reasons[313], "pr-duplicate-android-gmd")
+        self.assertEqual(reasons[313], "non-main-android-gmd")
+        self.assertEqual(reasons[314], "non-main-android-gmd")
+
+    def test_prunes_android_sdk_filament_matc_and_firestore_emulator_tool_caches(self) -> None:
+        caches = [
+            # android-sdk-linux-* full on main: keep newest (352), prune older (351).
+            _cache(
+                351,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                352,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # android-sdk-linux-* slim on main: keep newest (354) separately from full, prune older (353).
+            _cache(
+                353,
+                "android-sdk-linux-37.0-37.0.0-v2",
+                ref=MAIN_REF,
+                created_at="2026-12-20T01:00:00Z",
+            ),
+            _cache(
+                354,
+                "android-sdk-linux-37.0-37.0.0-v3",
+                ref=MAIN_REF,
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # Non-main android-sdk-linux-* (PR merge & feature branch) -> prune unconditionally (355, 356).
+            _cache(
+                355,
+                "android-sdk-linux-37.0-37.0.0-v3",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                356,
+                "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+                ref="refs/heads/feature/sdk-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+            # filament-matc-linux-* on main: keep newest (362), prune older (361) and non-main (363, 364).
+            _cache(
+                361,
+                "filament-matc-linux-1.69.0-aaaa1111-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                362,
+                "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                363,
+                "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                364,
+                "filament-matc-linux-1.71.0-cccc3333-glibc-2.39",
+                ref="refs/heads/feature/filament-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+            # firestore-emulator-* on main: keep newest (372), prune older (371) and non-main (373, 374).
+            _cache(
+                371,
+                "firestore-emulator-v1.22.0-Linux-oldsha",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                372,
+                "firestore-emulator-v1.23.0-Linux-05fc86a1",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                373,
+                "firestore-emulator-v1.23.0-Linux-05fc86a1",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+            _cache(
+                374,
+                "firestore-emulator-v1.24.0-Linux-newsha",
+                ref="refs/heads/feature/emulator-bump",
+                created_at="2026-12-23T01:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {351, 353, 355, 356, 361, 363, 364, 371, 373, 374})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[351], "superseded-android-sdk:full")
+        self.assertEqual(reasons[353], "superseded-android-sdk:slim")
+        self.assertEqual(reasons[355], "non-main-android-sdk")
+        self.assertEqual(reasons[356], "non-main-android-sdk")
+        self.assertEqual(reasons[361], "superseded-filament-matc")
+        self.assertEqual(reasons[363], "non-main-filament-matc")
+        self.assertEqual(reasons[364], "non-main-filament-matc")
+        self.assertEqual(reasons[371], "superseded-firestore-emulator")
+        self.assertEqual(reasons[373], "non-main-firestore-emulator")
+        self.assertEqual(reasons[374], "non-main-firestore-emulator")
+
+    def test_prunes_all_35_pr_tool_caches_when_main_baselines_are_absent(self) -> None:
+        # Simulate the 2026-12-27 eviction incident: zero refs/heads/main tool baselines
+        # and 35 refs/pull/*/merge tool caches across all five prefixes.
+        pr_tool_caches: list[dict] = []
+        expected_reasons: dict[int, str] = {}
+        next_id = 1000
+
+        def add_pr_entries(count: int, key_template: str, reason: str, size_mib: int) -> None:
+            nonlocal next_id
+            for idx in range(count):
+                cache_id = next_id
+                next_id += 1
+                pr_tool_caches.append(
+                    _cache(
+                        cache_id,
+                        key_template,
+                        ref=f"refs/pull/{5100 + idx}/merge",
+                        created_at=f"2026-12-27T01:{idx:02d}:00Z",
+                        size_in_bytes=size_mib * BYTES_PER_MIB,
+                    )
+                )
+                expected_reasons[cache_id] = reason
+
+        add_pr_entries(10, "android-sdk-linux-37.0-37.0.0-v3", "non-main-android-sdk", 115)
+        add_pr_entries(
+            5,
+            "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3",
+            "non-main-android-sdk",
+            300,
+        )
+        add_pr_entries(
+            15,
+            "filament-matc-linux-1.70.0-bbbb2222-glibc-2.39",
+            "non-main-filament-matc",
+            66,
+        )
+        add_pr_entries(
+            2,
+            "firestore-emulator-v1.23.0-Linux-05fc86a1",
+            "non-main-firestore-emulator",
+            65,
+        )
+        add_pr_entries(
+            2,
+            "android-gmd-v5-Linux-api34-aosp-atd-x86_64-rev1",
+            "non-main-android-gmd",
+            544,
+        )
+        add_pr_entries(
+            1,
+            "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
+            "non-main-ccache-bin",
+            2,
+        )
+        self.assertEqual(len(pr_tool_caches), 35)
+
+        # Include an unrelated main baseline cache to ensure it is preserved.
+        main_gradle_home = _cache(
+            9999,
+            "gradle-home-v2|Linux-X64|app-checks-canonical",
+            ref=MAIN_REF,
+            created_at="2026-12-27T00:00:00Z",
+            size_in_bytes=100 * BYTES_PER_MIB,
+        )
+
+        candidates = select_caches_to_delete([*pr_tool_caches, main_gradle_home])
+        self.assertEqual({c.cache_id for c in candidates}, set(expected_reasons.keys()))
+        self.assertEqual({c.cache_id: c.reason for c in candidates}, expected_reasons)
+        self.assertNotIn(9999, {c.cache_id for c in candidates})
 
     def test_extract_ccache_v2_scope_parses_valid_keys_and_rejects_malformed_keys(self) -> None:
         self.assertEqual(
@@ -766,6 +1096,683 @@ class PruneActionsCachesTest(unittest.TestCase):
             self.assertIn("Skipping cache 4", live_proc.stdout)
             after_live = json.loads(state_file.read_text(encoding="utf-8"))
             self.assertEqual(after_live.get("deleted_ids"), [2])
+
+    def test_is_temurin_gradle_cache_key_matches_dependency_submission_keys(self) -> None:
+        self.assertTrue(_is_temurin_gradle_cache_key("Linux-jdk21-temurin-gradle-abc123"))
+        self.assertTrue(_is_temurin_gradle_cache_key("macOS-jdk17-temurin-gradle-v1-def456"))
+        for non_matching in (
+            "gradle-build-cache-v2-Linux-app-debug-abc",
+            "Linux-jdk21-temurin-gradle-",
+            "-temurin-gradle-abc123",
+            "temurin-gradle-abc123",
+            "android-sdk-linux-37.0-37.0.0",
+        ):
+            with self.subTest(key=non_matching):
+                self.assertFalse(_is_temurin_gradle_cache_key(non_matching))
+
+    def test_prunes_temurin_gradle_caches_and_respects_in_flight_buffer(self) -> None:
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        caches = [
+            # Main temurin-gradle caches: keep newest (502), prune older (501).
+            _cache(501, "Linux-jdk21-temurin-gradle-main-old", ref=MAIN_REF, created_at="2026-12-25T10:00:00Z"),
+            _cache(502, "Linux-jdk21-temurin-gradle-main-new", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z"),
+            # Non-main settled entries outside 15m safety buffer -> prune (503, 504, 505).
+            _cache(
+                503,
+                "Linux-jdk21-temurin-gradle-branch-1",
+                ref="refs/heads/stitch/feature-a",
+                created_at="2026-12-26T14:00:00Z",
+            ),
+            _cache(
+                504,
+                "Linux-jdk21-temurin-gradle-pr-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-26T14:30:00Z",
+            ),
+            _cache(
+                505,
+                "macOS-jdk17-temurin-gradle-branch-2",
+                ref="refs/heads/feature/other",
+                created_at="2026-12-26T14:44:00Z",
+            ),
+            # Non-main in-flight entry within 15m safety buffer -> preserve (506).
+            _cache(
+                506,
+                "Linux-jdk21-temurin-gradle-in-flight",
+                ref="refs/heads/stitch/in-flight",
+                created_at="2026-12-26T14:52:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {501, 503, 504, 505})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[501], "superseded-main-temurin-gradle")
+        self.assertEqual(reasons[503], "non-main-temurin-gradle")
+        self.assertEqual(reasons[504], "non-main-temurin-gradle")
+        self.assertEqual(reasons[505], "non-main-temurin-gradle")
+
+    def test_prunes_non_main_feature_branch_gradle_build_caches_but_preserves_pr_and_main(self) -> None:
+        caches = [
+            _cache(601, "gradle-build-cache-v2-Linux-app-debug-main", ref=MAIN_REF, created_at="2026-12-26T01:00:00Z"),
+            _cache(
+                602,
+                "gradle-build-cache-v2-Linux-app-debug-branch",
+                ref="refs/heads/stitch/feature-branch",
+                created_at="2026-12-26T02:00:00Z",
+                size_in_bytes=782_259_417,
+            ),
+            _cache(
+                603,
+                "gradle-build-cache-v2-Linux-core-branch",
+                ref="refs/heads/feature/stray",
+                created_at="2026-12-26T02:30:00Z",
+            ),
+            # PR merge ref build cache must remain untouched by feature-branch pruning.
+            _cache(
+                604,
+                "gradle-build-cache-v2-Linux-app-build-pr",
+                ref="refs/pull/88/merge",
+                created_at="2026-12-26T03:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {602, 603})
+        self.assertTrue(all(c.reason == "non-main-branch-gradle-build-cache" for c in candidates))
+
+    def test_2026_12_26_active_cache_snapshot_prunes_17_temurin_and_1_branch_build_cache_retaining_10_main(self) -> None:
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        # 17 non-main Linux-jdk21-temurin-gradle-* entries totaling 8,226,360,747 bytes.
+        base_temurin_size = 8_226_360_747 // 17
+        temurin_remainder = 8_226_360_747 - base_temurin_size * 17
+        temurin_entries = [
+            _cache(
+                700 + i,
+                f"Linux-jdk21-temurin-gradle-hash-{i:02d}",
+                ref=f"refs/heads/stitch/branch-{i:02d}",
+                created_at=f"2026-12-26T{i % 12:02d}:00:00Z",
+                size_in_bytes=base_temurin_size + (temurin_remainder if i == 0 else 0),
+            )
+            for i in range(17)
+        ]
+        # 1 non-main gradle-build-cache-v2-Linux-app-debug-* entry (782,259,417 bytes).
+        branch_build_entry = _cache(
+            750,
+            "gradle-build-cache-v2-Linux-app-debug-branch-abc",
+            ref="refs/heads/stitch/branch-debug",
+            created_at="2026-12-26T11:30:00Z",
+            size_in_bytes=782_259_417,
+        )
+        # 10 refs/heads/main entries totaling the remaining 1,664,255,125 bytes.
+        main_entries = [
+            _cache(801, "Linux-jdk21-temurin-gradle-main-latest", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=480_000_000),
+            _cache(802, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=300_000_000),
+            _cache(803, "filament-matc-1.82.0-linux", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=50_000_000),
+            _cache(804, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=120_000_000),
+            _cache(805, "gradle-home-v2|Linux-X64|app-checks-canonical", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=100_000_000),
+            _cache(806, "gradle-dependencies-v2-canonical", ref=MAIN_REF, created_at="2026-12-26T09:55:00Z", size_in_bytes=200_000_000),
+            _cache(807, "gradle-build-cache-v2-Linux-core-latest", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=120_000_000),
+            _cache(808, "gradle-config-cache-v4-Linux-app-checks-digest1", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=94_255_125),
+            _cache(809, "ccache-v2-Linux-app-build-ndk-28.2.13676358-abcd", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=100_000_000),
+            _cache(810, "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2", ref=MAIN_REF, created_at="2026-12-20T00:00:00Z", size_in_bytes=100_000_000),
+        ]
+        snapshot = [*temurin_entries, branch_build_entry, *main_entries]
+        self.assertEqual(len(snapshot), 28)
+        self.assertEqual(sum(item["size_in_bytes"] for item in snapshot), 10_672_875_289)
+
+        candidates = select_caches_to_delete(snapshot, now=now)
+        deleted_ids = {c.cache_id for c in candidates}
+        expected_deleted = {700 + i for i in range(17)} | {750}
+        self.assertEqual(deleted_ids, expected_deleted)
+        reasons = {c.cache_id: c.reason for c in candidates}
+        for i in range(17):
+            self.assertEqual(reasons[700 + i], "non-main-temurin-gradle")
+        self.assertEqual(reasons[750], "non-main-branch-gradle-build-cache")
+        for main_entry in main_entries:
+            self.assertNotIn(main_entry["id"], deleted_ids)
+
+    def test_budget_eviction_evicts_oldest_non_main_first_and_protects_main_baselines(self) -> None:
+        self.assertEqual(DEFAULT_MAX_TOTAL_MIB, 7168)
+        mib = BYTES_PER_MIB
+        now = datetime(2026, 12, 26, 15, 0, 0, tzinfo=timezone.utc)
+        # Protected refs/heads/main baseline caches totaling 5000 MiB.
+        main_baselines = [
+            _cache(901, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=1200 * mib),
+            _cache(902, "filament-matc-1.82.0-linux", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=300 * mib),
+            _cache(903, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref=MAIN_REF, created_at="2026-12-01T00:00:00Z", size_in_bytes=500 * mib),
+            _cache(904, "gradle-home-v2|Linux-X64|app-checks-canonical", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=800 * mib),
+            _cache(905, "gradle-build-cache-v2-Linux-app-build-active", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=900 * mib),
+            _cache(906, "gradle-config-cache-v4-Linux-app-checks-activehash", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=600 * mib),
+            _cache(907, "ccache-v2-Linux-app-build-ndk-28.2.13676358-active", ref=MAIN_REF, created_at="2026-12-26T10:00:00Z", size_in_bytes=700 * mib),
+        ]
+        # Synthetic unmanaged non-main caches totaling 3500 MiB (grand total = 8500 MiB > 7168 MiB).
+        # Oldest activity: 911 (Dec 23), then 912 (Dec 24), then 913 (Dec 25), newest 914 (Dec 26).
+        unmanaged_non_main = [
+            _cache(
+                911,
+                "custom-unmanaged-cache-oldest",
+                ref="refs/heads/stitch/old-branch",
+                created_at="2026-12-23T01:00:00Z",
+                last_accessed_at="2026-12-23T02:00:00Z",
+                size_in_bytes=1000 * mib,
+            ),
+            _cache(
+                912,
+                "custom-unmanaged-cache-second",
+                ref="refs/pull/101/merge",
+                created_at="2026-12-22T01:00:00Z",
+                last_accessed_at="2026-12-24T02:00:00Z",
+                size_in_bytes=1000 * mib,
+            ),
+            _cache(
+                913,
+                "custom-unmanaged-cache-third",
+                ref="refs/pull/102/merge",
+                created_at="2026-12-25T01:00:00Z",
+                last_accessed_at="2026-12-25T02:00:00Z",
+                size_in_bytes=800 * mib,
+            ),
+            _cache(
+                914,
+                "custom-unmanaged-cache-newest",
+                ref="refs/heads/stitch/active-branch",
+                created_at="2026-12-26T14:00:00Z",
+                last_accessed_at="2026-12-26T14:30:00Z",
+                size_in_bytes=700 * mib,
+            ),
+        ]
+
+        # Evicting 911 (1000 MiB) -> 7500 MiB (> 7168 MiB).
+        # Evicting 912 (1000 MiB) -> 6500 MiB (<= 7168 MiB) -> stop!
+        candidates = select_caches_to_delete([*main_baselines, *unmanaged_non_main], now=now)
+        self.assertEqual({c.cache_id for c in candidates}, {911, 912})
+        self.assertTrue(all(c.reason == "budget-eviction-non-main" for c in candidates))
+
+        # Even if max_total_mib is below the protected main baseline size (e.g., 4000 MiB),
+        # all non-main caches are evicted and all protected refs/heads/main baselines survive.
+        strict_candidates = select_caches_to_delete(
+            [*main_baselines, *unmanaged_non_main],
+            max_total_mib=4000,
+            now=now,
+        )
+        self.assertEqual({c.cache_id for c in strict_candidates}, {911, 912, 913, 914})
+        for baseline in main_baselines:
+            self.assertNotIn(baseline["id"], {c.cache_id for c in strict_candidates})
+
+    def test_cli_supports_max_total_mib_flag(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(1, "android-sdk-linux-37.0", ref=MAIN_REF, size_in_bytes=60 * mib),
+                            _cache(2, "custom-non-main-old", ref="refs/heads/feature/a", created_at="2026-12-20T00:00:00Z", size_in_bytes=50 * mib),
+                            _cache(3, "custom-non-main-new", ref="refs/heads/feature/b", created_at="2026-12-25T00:00:00Z", size_in_bytes=30 * mib),
+                        ]
+                    }
+                ],
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--max-total-mib",
+                    "100",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertIn("Deleted cache 2 (budget-eviction-non-main)", proc.stdout)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            self.assertEqual(after.get("deleted_ids"), [2])
+
+    def test_evaluate_legacy_auto_submission_drift_covers_active_disabled_missing_and_threshold(self) -> None:
+        self.assertEqual(
+            LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+            "dynamic/dependency-graph/auto-submission",
+        )
+        self.assertEqual(DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB, 512)
+
+        active_workflows = [
+            {
+                "id": 100,
+                "name": "Dependency Submission",
+                "path": ".github/workflows/dependency-submission.yml",
+                "state": "active",
+            },
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "active",
+            },
+        ]
+        active_report = evaluate_legacy_auto_submission_drift(active_workflows, [])
+        self.assertTrue(active_report.workflow_found)
+        self.assertEqual(active_report.workflow_id, 469393159)
+        self.assertEqual(active_report.workflow_state, "active")
+        self.assertTrue(active_report.workflow_active)
+        self.assertFalse(active_report.temurin_threshold_exceeded)
+        self.assertTrue(active_report.has_drift)
+        msg = format_legacy_auto_submission_drift_message(active_report, fail_on_drift=True)
+        self.assertIn("ERROR:", msg)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, msg)
+        self.assertIn("469393159", msg)
+
+        disabled_workflows = [
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "disabled_manually",
+            }
+        ]
+        disabled_report = evaluate_legacy_auto_submission_drift(disabled_workflows, [])
+        self.assertTrue(disabled_report.workflow_found)
+        self.assertFalse(disabled_report.workflow_active)
+        self.assertFalse(disabled_report.has_drift)
+
+        missing_report = evaluate_legacy_auto_submission_drift(
+            [{"id": 100, "path": ".github/workflows/ci.yml", "state": "active"}],
+            [],
+        )
+        self.assertFalse(missing_report.workflow_found)
+        self.assertIsNone(missing_report.workflow_state)
+        self.assertFalse(missing_report.workflow_active)
+        self.assertFalse(missing_report.has_drift)
+
+        # Threshold breach even when workflow is disabled:
+        temurin_candidates = [
+            PruneCandidate(
+                cache_id=1,
+                key="Linux-jdk21-temurin-gradle-a",
+                ref="refs/heads/stitch/a",
+                size_in_bytes=300 * BYTES_PER_MIB,
+                reason="non-main-temurin-gradle",
+            ),
+            PruneCandidate(
+                cache_id=2,
+                key="Linux-jdk21-temurin-gradle-b",
+                ref="refs/heads/stitch/b",
+                size_in_bytes=300 * BYTES_PER_MIB,
+                reason="non-main-temurin-gradle",
+            ),
+            # Unrelated reason must not count toward temurin threshold.
+            PruneCandidate(
+                cache_id=3,
+                key="gradle-build-cache-v2-Linux-core-old",
+                ref=MAIN_REF,
+                size_in_bytes=900 * BYTES_PER_MIB,
+                reason="superseded-gradle-build-cache:core",
+            ),
+        ]
+        threshold_report = evaluate_legacy_auto_submission_drift(
+            disabled_workflows,
+            temurin_candidates,
+            non_main_temurin_threshold_mib=512,
+        )
+        self.assertEqual(threshold_report.non_main_temurin_pruned_count, 2)
+        self.assertEqual(threshold_report.non_main_temurin_pruned_bytes, 600 * BYTES_PER_MIB)
+        self.assertTrue(threshold_report.temurin_threshold_exceeded)
+        self.assertTrue(threshold_report.has_drift)
+
+        exact_boundary_report = evaluate_legacy_auto_submission_drift(
+            disabled_workflows,
+            temurin_candidates,
+            non_main_temurin_threshold_mib=600,
+        )
+        self.assertFalse(exact_boundary_report.temurin_threshold_exceeded)
+        self.assertFalse(exact_boundary_report.has_drift)
+
+    def test_cli_drift_check_prunes_before_failing_and_writes_step_summary(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            script = str(Path(__file__).resolve().parent / "prune_actions_caches.py")
+
+            def run_case(
+                *,
+                caches: list[dict],
+                workflows: list[dict],
+                extra_args: list[str],
+            ) -> tuple[subprocess.CompletedProcess[str], dict, str]:
+                state_file = tmpdir / "state.json"
+                summary_file = tmpdir / "step_summary.md"
+                if summary_file.exists():
+                    summary_file.unlink()
+                state = {
+                    "pages": [{"actions_caches": caches}],
+                    "workflow_pages": [{"workflows": workflows}],
+                }
+                state_file.write_text(json.dumps(state), encoding="utf-8")
+                env = os.environ.copy()
+                env["PATH"] = f"{bin_dir}:{env['PATH']}"
+                env["FAKE_GH_STATE"] = str(state_file)
+                env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+                proc = subprocess.run(
+                    [sys.executable, script, "--repo", "Kaleaon/Linkpoint-Android", *extra_args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                after = json.loads(state_file.read_text(encoding="utf-8"))
+                summary = summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
+                return proc, after, summary
+
+            stale_caches = [
+                _cache(
+                    10,
+                    "Linux-jdk21-temurin-gradle-branch-1",
+                    ref="refs/heads/stitch/branch-1",
+                    created_at="2026-12-20T00:00:00Z",
+                    size_in_bytes=300 * mib,
+                ),
+                _cache(
+                    11,
+                    "Linux-jdk21-temurin-gradle-branch-2",
+                    ref="refs/heads/stitch/branch-2",
+                    created_at="2026-12-20T01:00:00Z",
+                    size_in_bytes=300 * mib,
+                ),
+            ]
+            active_wf = [
+                {
+                    "id": 469393159,
+                    "name": "Automatic Dependency Submission",
+                    "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                    "state": "active",
+                }
+            ]
+            disabled_wf = [
+                {
+                    "id": 469393159,
+                    "name": "Automatic Dependency Submission",
+                    "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                    "state": "disabled_manually",
+                }
+            ]
+
+            # 1. Active workflow + --check-legacy-auto-submission (warn-only): prunes and exits 0.
+            proc, after, summary = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--check-legacy-auto-submission"],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertEqual(after.get("deleted_ids"), [10, 11])
+            self.assertIn("WARNING:", proc.stderr)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, proc.stderr)
+            self.assertIn("WARNING (drift detected)", summary)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, summary)
+
+            # 2. Active workflow + --fail-on-legacy-auto-submission: MUST still prune BEFORE exiting 1.
+            proc, after, summary = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertEqual(after.get("deleted_ids"), [10, 11])
+            self.assertIn("ERROR:", proc.stderr)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, proc.stderr)
+            self.assertIn("FAILED (drift detected)", summary)
+            self.assertIn("dynamic/dependency-graph/auto-submission", summary)
+
+            # 3. Dry-run with active workflow: never deletes, exits 0 for warn-only and 1 for fail.
+            proc_dry_warn, after_dry_warn, _ = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--dry-run", "--check-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_dry_warn.returncode, 0)
+            self.assertEqual(after_dry_warn.get("deleted_ids", []), [])
+            self.assertIn("[dry-run] Would delete cache 10", proc_dry_warn.stdout)
+
+            proc_dry_fail, after_dry_fail, _ = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--dry-run", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_dry_fail.returncode, 1)
+            self.assertEqual(after_dry_fail.get("deleted_ids", []), [])
+
+            # 4. Disabled workflow + zero caches to prune: still runs drift check, writes OK summary, exits 0.
+            proc_disabled, after_disabled, summary_disabled = run_case(
+                caches=[],
+                workflows=disabled_wf,
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_disabled.returncode, 0, msg=proc_disabled.stderr)
+            self.assertIn("Legacy auto-submission drift check OK", proc_disabled.stdout)
+            self.assertIn("disabled_manually", summary_disabled)
+            self.assertIn("OK", summary_disabled)
+
+            # 5. Missing workflow + zero caches to prune: exits 0.
+            proc_missing, _, summary_missing = run_case(
+                caches=[],
+                workflows=[{"id": 1, "path": ".github/workflows/ci.yml", "state": "active"}],
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_missing.returncode, 0, msg=proc_missing.stderr)
+            self.assertIn("not found", summary_missing)
+
+            # 6. Disabled workflow + temurin pruned bytes exceeding threshold: prunes first, then exits 1.
+            proc_thresh, after_thresh, summary_thresh = run_case(
+                caches=stale_caches,
+                workflows=disabled_wf,
+                extra_args=[
+                    "--check-legacy-auto-submission",
+                    "--fail-on-legacy-auto-submission",
+                    "--non-main-temurin-drift-mib",
+                    "512",
+                ],
+            )
+            self.assertEqual(proc_thresh.returncode, 1)
+            self.assertEqual(after_thresh.get("deleted_ids"), [10, 11])
+            self.assertIn("exceeds threshold 512 MiB", proc_thresh.stderr)
+            self.assertIn("FAILED (drift detected)", summary_thresh)
+
+    def test_prune_actions_caches_workflow_wires_legacy_auto_submission_drift_check(self) -> None:
+        workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "prune-actions-caches.yml"
+        )
+        content = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("cron: '15 * * * *'", content)
+        self.assertIn(
+            'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission',
+            content,
+        )
+        self.assertIn(
+            'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission',
+            content,
+        )
+
+
+    def test_dual_dynamic_workflow_drift_and_queue_saturation_telemetry(self) -> None:
+        self.assertEqual(
+            MONITORED_DYNAMIC_WORKFLOW_PATHS,
+            (
+                LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+            ),
+        )
+        self.assertEqual(DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD, 10)
+
+        # CodeQL Default Setup active while auto-submission is disabled -> still flags drift!
+        workflows_codeql_only = [
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "disabled_manually",
+            },
+            {
+                "id": 999000111,
+                "name": "CodeQL",
+                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                "state": "active",
+            },
+        ]
+        queued_runs = [
+            *[{"id": i, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH} for i in range(1, 8)],
+            *[{"id": i, "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH} for i in range(8, 13)],
+            {"id": 99, "path": ".github/workflows/ci.yml"},
+        ]
+        in_progress_runs = [
+            {"id": 200, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH},
+            {"id": 201, "path": ".github/workflows/pr-audit.yml"},
+        ]
+        queue_snapshot = summarize_dynamic_workflow_runs(
+            queued_runs,
+            in_progress_runs,
+            warning_threshold=10,
+        )
+        self.assertEqual(queue_snapshot.total_queued, 13)
+        self.assertEqual(queue_snapshot.dynamic_queued, 12)
+        self.assertEqual(queue_snapshot.total_in_progress, 2)
+        self.assertEqual(queue_snapshot.dynamic_in_progress, 1)
+        self.assertTrue(queue_snapshot.queue_saturated)
+
+        report = evaluate_legacy_auto_submission_drift(
+            workflows_codeql_only,
+            [],
+            queue_snapshot=queue_snapshot,
+        )
+        self.assertFalse(report.workflow_active)
+        self.assertTrue(report.any_workflow_active)
+        self.assertTrue(report.has_drift)
+        self.assertEqual(len(report.monitored_workflows), 2)
+        self.assertEqual(
+            [wf.workflow_path for wf in report.active_workflows],
+            [LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH],
+        )
+
+        msg = format_legacy_auto_submission_drift_message(report, fail_on_drift=True)
+        self.assertIn("ERROR:", msg)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, msg)
+        self.assertIn("WARNING: Queued dynamic/* workflow runs (12 of 13 total)", msg)
+        self.assertIn(DRAIN_WORKFLOW_PATH, msg)
+
+        summary = format_step_summary_markdown(
+            deleted=2,
+            freed_bytes=100 * BYTES_PER_MIB,
+            dry_run=False,
+            drift_report=report,
+            fail_on_drift=True,
+        )
+        self.assertIn(LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH, summary)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+        self.assertIn("Queued `dynamic/*` runs: **12** of **13** total", summary)
+        self.assertIn("> **WARNING**: **12** queued `dynamic/*` workflow run(s)", summary)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, summary)
+
+    def test_cli_prunes_before_codeql_drift_failure_and_fails_open_on_runs_api_error(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            summary_file = tmpdir / "summary.md"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(
+                                21,
+                                "Linux-jdk21-temurin-gradle-branch-codeql",
+                                ref="refs/heads/stitch/test",
+                                created_at="2026-12-20T00:00:00Z",
+                                size_in_bytes=100 * mib,
+                            )
+                        ]
+                    }
+                ],
+                "workflow_pages": [
+                    {
+                        "workflows": [
+                            {
+                                "id": 469393159,
+                                "name": "Automatic Dependency Submission",
+                                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                                "state": "disabled_manually",
+                            },
+                            {
+                                "id": 999000111,
+                                "name": "CodeQL",
+                                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                                "state": "active",
+                            },
+                        ]
+                    }
+                ],
+                "fail_runs_api": True,
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+            env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--check-legacy-auto-submission",
+                    "--fail-on-legacy-auto-submission",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            # Cache pruning MUST have completed before drift check failed.
+            self.assertEqual(after.get("deleted_ids"), [21])
+            summary = summary_file.read_text(encoding="utf-8")
+            self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+            self.assertIn("unavailable (fail-open)", summary)
 
 
 if __name__ == "__main__":

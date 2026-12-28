@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.ViewerSession
@@ -30,8 +31,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -44,6 +47,14 @@ import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
 
 class BackgroundNotificationManagerTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     private class RecordingPoster : BackgroundNotificationPoster {
         data class PostedConversation(
@@ -128,7 +139,7 @@ class BackgroundNotificationManagerTest {
         isVipFriend: (UUID) -> Boolean = { false },
         isPrivacyShieldActive: () -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = RecordingPoster()
         val manager = BackgroundNotificationManager(
@@ -917,7 +928,7 @@ class BackgroundNotificationManagerTest {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
 
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent(intent)"))
         assertTrue(mainActivity.contains("NotificationDeepLink.clearFromIntent(intent)"))
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink(deepLink)"))
@@ -926,7 +937,7 @@ class BackgroundNotificationManagerTest {
         assertFalse(mainActivity.contains("ChatNotificationDeepLink"))
         assertFalse(mainActivity.contains("handleChatNotificationDeepLink"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(viewerHost.contains("val backgroundNotifications = BackgroundNotificationManager("))
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
         assertTrue(viewerHost.contains("backgroundNotifications.onAppForegrounded()"))
@@ -938,11 +949,10 @@ class BackgroundNotificationManagerTest {
         assertFalse(viewerHost.contains("chatNotifications"))
         assertFalse(viewerHost.contains("handleChatNotificationDeepLink"))
 
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(root.contains("host.chatTabTarget.collectAsState"))
 
-        val chatScreen = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
-            .joinToString("\n") { resolveAppFile(it).readText() }
+        val chatScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm("))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
@@ -1260,14 +1270,16 @@ class BackgroundNotificationManagerTest {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
 
-        val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
+        val mainActivity = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer")
         assertTrue(mainActivity.contains("NotificationDeepLink.parseFromIntent"))
         assertTrue(mainActivity.contains("host.handleNotificationDeepLink"))
         assertFalse(mainActivity.contains("viewer.notifications"))
 
-        val viewerHost = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHost = listOf("ViewerHost", "wireSessionAndRegionCollectors").joinToString("\n") {
+            KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = it)
+        }
         assertTrue(viewerHost.contains("backgroundNotifications.start()"))
-        assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
+        assertTrue(viewerHost.contains("backgroundNotifications::onIncomingGroupNotice"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelPrimaryBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
     }
@@ -1506,7 +1518,7 @@ class BackgroundNotificationManagerTest {
 
     @Test
     fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
-        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        val source = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(
             source.contains(
                 "fun postConversation(\n        snapshot: UnreadConversationSnapshot,\n        onlyAlertOnce: Boolean = false,\n        silent: Boolean = false,\n    )",
@@ -1803,14 +1815,14 @@ class BackgroundNotificationManagerTest {
         assertEquals("always", bubbleAttrs.getNamedItem("android:documentLaunchMode")?.nodeValue)
         assertEquals("false", bubbleAttrs.getNamedItem("android:exported")?.nodeValue)
 
-        val bgSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        val bgSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         assertTrue(bgSrc.contains("ShortcutManagerCompat.pushDynamicShortcut"))
         assertTrue(bgSrc.contains(".setLongLived(true)"))
         assertTrue(bgSrc.contains(".setShortcutId("))
         assertTrue(bgSrc.contains("NotificationCompat.BubbleMetadata.Builder("))
         assertTrue(bgSrc.contains(".setDesiredHeight("))
 
-        val bubbleActivitySrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt").readText()
+        val bubbleActivitySrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer", symbolName = "BubbleChatActivity")
         assertTrue(bubbleActivitySrc.contains("ViewerService::class.java"))
         assertTrue(bubbleActivitySrc.contains("BubbleChatPanel("))
         assertFalse(
@@ -1954,7 +1966,7 @@ class BackgroundNotificationManagerTest {
     @Test
     fun `transient disconnect with willAutoReconnect preserves posted notifications and presentation queue while terminal clear preserves FGS ID 1`() {
         val (manager, poster, _) = createTestFixture()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
         val presentation = NotificationPresentationCoordinator(
             scope = scope,
             isDoNotDisturb = { false },

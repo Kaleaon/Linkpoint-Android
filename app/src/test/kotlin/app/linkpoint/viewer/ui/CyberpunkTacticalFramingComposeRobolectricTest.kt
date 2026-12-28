@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
@@ -273,6 +276,33 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         var expectedClicks = 0
         for (targetPalette in cyberpunkTestPalettes) {
             for (targetPack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.PIP_BOY, LayoutPacks.DEFAULT)) {
+                val cs = buildLinkpointColorScheme(targetPalette, targetPack)
+                val look = LookResolver.resolve(
+                    targetPack,
+                    cs,
+                    buildLinkpointExtraColors(targetPalette, targetPack),
+                )
+                val rootStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = targetPack.navChrome)
+                val headerStyle = resolveTouchCockpitHeaderFrameStyle(
+                    navChrome = targetPack.navChrome,
+                    fallbackBorder = look.viewportOverlayBorder,
+                )
+                if (targetPack == LayoutPacks.CYBERPUNK) {
+                    assertNotNull(
+                        "CYBERPUNK look.viewportOverlayBorder must remain non-null for ${targetPalette.key}",
+                        look.viewportOverlayBorder,
+                    )
+                    assertEquals(CutCornerShape(8.dp), rootStyle.shape)
+                    assertEquals(8.dp, rootStyle.chamferSize)
+                    assertFalse(rootStyle.showChevronNotches)
+                    assertEquals(CutCornerShape(6.dp), headerStyle.shape)
+                    assertEquals(6.dp, headerStyle.chamferSize)
+                    assertNull(
+                        "CYBERPUNK TouchCockpitHeader must suppress viewportOverlayBorder (${targetPalette.key})",
+                        headerStyle.border,
+                    )
+                }
+
                 composeRule.runOnIdle {
                     palette = targetPalette
                     layout = targetPack
@@ -316,6 +346,13 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 }
             }
         }
+
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_my_profile"))
 
         for (targetPalette in cyberpunkTestPalettes) {
             val cs = buildLinkpointColorScheme(targetPalette, cyberpunkPack)
@@ -624,7 +661,108 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
     }
 
     @Test
+    fun unifiedChamferedContainerFrameResolverAlignsCyberpunkAndPreservesSiblingChromes() {
+        val fallbackBorder = BorderStroke(1.dp, Color(0xFF00F0FF))
+
+        // Cyberpunk: 8.dp root chamfer, 6.dp header chamfer with border suppressed, 5.dp split toggle chamfer
+        val cyberRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.CYBERPUNK)
+        assertEquals(CutCornerShape(8.dp), cyberRoot.shape)
+        assertEquals(8.dp, cyberRoot.chamferSize)
+        assertFalse(cyberRoot.showChevronNotches)
+        assertEquals(
+            ChamferedContainerFrameStyle(
+                shape = CutCornerShape(8.dp),
+                chamferSize = 8.dp,
+                border = null,
+                showChevronNotches = false,
+            ),
+            resolveChamferedContainerFrameStyle(
+                navChrome = NavChrome.CYBERPUNK,
+                role = ChamferedContainerFrameRole.TOUCH_COCKPIT_ROOT,
+                fallbackBorder = fallbackBorder,
+            ),
+        )
+
+        val cyberHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.CYBERPUNK,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(CutCornerShape(6.dp), cyberHeader.shape)
+        assertEquals(6.dp, cyberHeader.chamferSize)
+        assertNull("CYBERPUNK TouchCockpitHeader must suppress fallbackBorder", cyberHeader.border)
+
+        val cyberToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.CYBERPUNK)
+        assertEquals(CutCornerShape(5.dp), cyberToggle.shape)
+        assertEquals(5.dp, cyberToggle.chamferSize)
+        assertNull(cyberToggle.border)
+        assertEquals(CutCornerShape(5.dp), resolveNonWorldSplitToggleShape(navChrome = NavChrome.CYBERPUNK))
+
+        // Stargate: 6.dp root chamfer, rectangular header with border suppressed, 5.dp split toggle chamfer
+        val stargateRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
+        assertEquals(CutCornerShape(6.dp), stargateRoot.shape)
+        assertEquals(6.dp, stargateRoot.chamferSize)
+        assertFalse(stargateRoot.showChevronNotches)
+        val stargateHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.STARGATE_COMMAND,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(RectangleShape, stargateHeader.shape)
+        assertEquals(0.dp, stargateHeader.chamferSize)
+        assertNull(stargateHeader.border)
+        val stargateToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.STARGATE_COMMAND)
+        assertEquals(CutCornerShape(5.dp), stargateToggle.shape)
+        assertEquals(5.dp, stargateToggle.chamferSize)
+
+        // Art Deco (LEFT_RAIL): rectangular root & toggle, header suppresses border
+        val artDecoRoot = resolveWorldTouchCockpitRootFrameStyle(navChrome = NavChrome.LEFT_RAIL)
+        assertEquals(RectangleShape, artDecoRoot.shape)
+        assertEquals(0.dp, artDecoRoot.chamferSize)
+        val artDecoHeader = resolveTouchCockpitHeaderFrameStyle(
+            navChrome = NavChrome.LEFT_RAIL,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(RectangleShape, artDecoHeader.shape)
+        assertEquals(0.dp, artDecoHeader.chamferSize)
+        assertNull(artDecoHeader.border)
+        val artDecoToggle = resolveNonWorldSplitToggleFrameStyle(navChrome = NavChrome.LEFT_RAIL)
+        assertEquals(RectangleShape, artDecoToggle.shape)
+        assertEquals(0.dp, artDecoToggle.chamferSize)
+
+        // Pip-Boy and Default: rectangular everywhere, header preserves fallbackBorder
+        for (chrome in listOf(NavChrome.PIP_BOY, LayoutPacks.DEFAULT.navChrome)) {
+            val root = resolveWorldTouchCockpitRootFrameStyle(navChrome = chrome)
+            assertEquals("Expected RectangleShape root for $chrome", RectangleShape, root.shape)
+            assertEquals("Expected 0.dp root chamfer for $chrome", 0.dp, root.chamferSize)
+
+            val header = resolveTouchCockpitHeaderFrameStyle(
+                navChrome = chrome,
+                fallbackBorder = fallbackBorder,
+            )
+            assertEquals("Expected RectangleShape header for $chrome", RectangleShape, header.shape)
+            assertEquals("Expected 0.dp header chamfer for $chrome", 0.dp, header.chamferSize)
+            assertEquals("Expected preserved header border for $chrome", fallbackBorder, header.border)
+
+            val toggle = resolveNonWorldSplitToggleFrameStyle(navChrome = chrome)
+            assertEquals("Expected RectangleShape toggle for $chrome", RectangleShape, toggle.shape)
+            assertEquals("Expected 0.dp toggle chamfer for $chrome", 0.dp, toggle.chamferSize)
+            assertEquals(RectangleShape, resolveNonWorldSplitToggleShape(navChrome = chrome))
+        }
+    }
+
+    @Test
     fun adaptiveNonWorldSplitHostRendersCyberpunkRailBarAndHingeWith48dpTargets() {
+        val cyberToggleStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = LayoutPacks.CYBERPUNK.navChrome)
+        assertEquals(
+            "CYBERPUNK split-host toggles must clip to CutCornerShape(5.dp)",
+            CutCornerShape(5.dp),
+            cyberToggleStyle.shape,
+        )
+        assertEquals(5.dp, cyberToggleStyle.chamferSize)
+        assertEquals(
+            CutCornerShape(5.dp),
+            resolveNonWorldSplitToggleShape(navChrome = LayoutPacks.CYBERPUNK.navChrome),
+        )
+
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var palette by mutableStateOf(cyberpunkTestPalettes.first())
         var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
@@ -793,14 +931,17 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 palette = targetPalette
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
+            val row = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(56.dp)
-            val _ = composeRule.onNodeWithTag("command_palette_run_$firstRoutineEntryId")
+            val _ = composeRule.onNodeWithTag(
+                "command_palette_run_$firstRoutineEntryId",
+                useUnmergedTree = true,
+            )
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-                .performClick()
+            val _ = row.performClick()
             composeRule.waitForIdle()
             assertEquals(
                 "Routine run callback must fire for ${targetPalette.key}",
@@ -833,6 +974,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     border = sampleBorder,
                     showChevronNotches = showTopTicks,
                     showTopEdgeTicks = showTopTicks,
+                    highContrast = cyberLook.highContrast,
                 )
                 assertTrue("Expected isTacticalFrame=true for CYBERPUNK ${palette.key}/$label", spec.isTacticalFrame)
                 assertEquals(SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS, spec.surfaceCornerFrame)
@@ -887,6 +1029,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 colorScheme = stargateCs,
                 containerColor = stargateCs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertTrue("Expected isTacticalFrame=true for STARGATE ${palette.key}", stargateSpec.isTacticalFrame)
             assertNull(
@@ -928,6 +1071,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
                 border = sampleBorder,
+                highContrast = false,
             )
             assertFalse("Expected isTacticalFrame=false for ${pack.key}", spec.isTacticalFrame)
             assertNull("Expected null dividerColor for ${pack.key}", spec.dividerColor)
@@ -1066,5 +1210,88 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(56.dp)
+    }
+
+    @Test
+    fun cyberpunkSnackbarAndChromeFramingEnforceHighContrastFloorsAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val highContrastModes = listOf(
+            "HIGH_CONTRAST" to LayoutPacks.CYBERPUNK,
+            "OLED_VOID_HIGH_CONTRAST" to LayoutPacks.CYBERPUNK.copy(useVoidBackground = true),
+        )
+        val sampleBorder = BorderStroke(2.dp, Color(0xFF00F0FF))
+
+        for ((modeName, cyberPack) in highContrastModes) {
+            for (palette in Palettes.ALL) {
+                val id = "$modeName/${palette.key}"
+                val cs = buildLinkpointColorScheme(palette, cyberPack, highContrast = true)
+                val lp = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = cyberPack,
+                    scheme = cs,
+                    highContrast = true,
+                )
+                val look = LookResolver.resolve(cyberPack, cs, lp, highContrast = true)
+
+                assertTrue("$id must enable highContrast on ResolvedLook", look.highContrast)
+                assertEquals("$id textFloor must be 7.0:1", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, look.textFloor, 0.0)
+                assertEquals("$id chromeFloor must be 4.5:1", ColorContrast.WCAG_HIGH_CONTRAST_CHROME, look.chromeFloor, 0.0)
+
+                val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, cyberPack)
+                val snackbarBg = snackbarStyle.containerColor.copy(alpha = 1f)
+                assertTrue(
+                    "$id snackbar contentColor contrast < ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(snackbarStyle.contentColor, snackbarBg) >= look.textFloor,
+                )
+                assertTrue(
+                    "$id snackbar actionContentColor contrast < ${look.textFloor}:1",
+                    ColorContrast.contrastRatio(snackbarStyle.actionContentColor, snackbarBg) >= look.textFloor,
+                )
+                val snackbarBorder = requireNotNull(snackbarStyle.border) {
+                    "$id snackbar border must be non-null in High Contrast"
+                }
+                val snackbarBorderColor = (snackbarBorder.brush as SolidColor).value
+                assertTrue(
+                    "$id snackbar border contrast < ${look.chromeFloor}:1",
+                    ColorContrast.contrastRatio(snackbarBorderColor, snackbarBg) >= look.chromeFloor,
+                )
+
+                val containers = listOf(
+                    "chatComposer(surfaceContainerLow)" to cs.surfaceContainerLow,
+                    "snackbar(inverseSurface)" to cs.inverseSurface,
+                )
+                for ((label, bg) in containers) {
+                    val opaqueBg = bg.copy(alpha = 1f)
+                    val showTopTicks = label != "snackbar(inverseSurface)"
+                    val spec = resolveChromeSurfaceFramingSpec(
+                        pack = cyberPack,
+                        colorScheme = cs,
+                        containerColor = bg,
+                        border = sampleBorder,
+                        showChevronNotches = showTopTicks,
+                        showTopEdgeTicks = showTopTicks,
+                        highContrast = look.highContrast,
+                    )
+                    val dividerColor = requireNotNull(spec.dividerColor) {
+                        "$id/$label dividerColor must be non-null"
+                    }
+                    assertTrue(
+                        "$id/$label divider contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(dividerColor, opaqueBg) >= look.chromeFloor,
+                    )
+                    val cyberColors = requireNotNull(spec.cyberpunkTacticalColors) {
+                        "$id/$label cyberpunkTacticalColors must be non-null"
+                    }
+                    assertTrue(
+                        "$id/$label tactical border contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(cyberColors.border, opaqueBg) >= look.chromeFloor,
+                    )
+                    assertTrue(
+                        "$id/$label tactical tick contrast < ${look.chromeFloor}:1",
+                        ColorContrast.contrastRatio(cyberColors.tick, opaqueBg) >= look.chromeFloor,
+                    )
+                }
+            }
+        }
     }
 }

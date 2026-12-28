@@ -96,10 +96,13 @@ class ParcelAudioBarComposeRobolectricTest {
             }
         }
 
-        // PLAYING -> LIVE badge, title, 48dp touch targets, semantics
+        // PLAYING -> LIVE badge, title, 48dp touch targets, semantics (starts collapsed; expand to inspect volume)
         val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_title").assertTextEquals("Synthwave - Night Drive")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge").assertTextContains("LIVE")
+        composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertTextEquals("65%")
         composeRule.onNodeWithTag("parcel_audio_bar_alert").assertDoesNotExist()
 
@@ -239,6 +242,8 @@ class ParcelAudioBarComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertTextEquals("42%")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button").performClick()
         composeRule.waitForIdle()
@@ -312,7 +317,7 @@ class ParcelAudioBarComposeRobolectricTest {
         )) {
             composeRule.runOnUiThread { activeChrome = chrome }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_sound_button").assertExists()
             val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         }
     }
@@ -459,6 +464,8 @@ class ParcelAudioBarComposeRobolectricTest {
             .assertTextEquals("Skeuomorph Lounge")
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge")
             .assertTextContains("LIVE")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent")
             .assertTextEquals("60%")
 
@@ -580,5 +587,76 @@ class ParcelAudioBarComposeRobolectricTest {
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun highContrastAndLiquidGlassFloatingOverlaySuppressPillDividerWhileDockedPreservesIt() {
+        var activePack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var floatingOverlay by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Liquid Pill Stream", station = "Prism FM"),
+        )
+        val settings = AudioSettings(musicOn = true, musicVolume = 0.75f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                ParcelAudioBarContent(
+                    audioState = state,
+                    audioSettings = settings,
+                    compact = false,
+                    floatingOverlay = floatingOverlay,
+                    onPrimaryAction = {},
+                    onToggleMusicMute = {},
+                    onVolumeChange = {},
+                )
+            }
+        }
+
+        // 1. Floating LIQUID_GLASS pill suppresses bottom divider
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+
+        // 2. Floating LIQUID_GLASS pill in High Contrast still suppresses bottom divider and keeps 48dp controls
+        composeRule.runOnUiThread {
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // 3. Docked LIQUID_GLASS mode displays bottom divider (both High Contrast and standard)
+        composeRule.runOnUiThread {
+            floatingOverlay = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+
+        // 4. Non-Liquid Glass floating bar (0.dp corner radius) retains bottom divider
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.ORBITAL
+            floatingOverlay = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
     }
 }

@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.FaceAppearance
@@ -124,7 +125,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
 
     val revealSnap = avatarRevealCoordinator.updateAvatar(
         avatarLocalId = localId,
-        nowMs = System.currentTimeMillis(),
+        nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
         worldPosZ = d.worldCenterPos.z,
         avatarScaleZ = o.scale.z,
         hasPendingBodyTextures = anyPendingBodyTex,
@@ -205,8 +206,13 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
         val alphaCutoff = if (useAlphaMask) 0.5f else 0f
         val (r, g, b) =
             when {
-                isJelly -> Triple(0.55f, 0.62f, 0.72f)
+                isJelly -> {
+                    val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, localId))
+                    Triple(rgba[0], rgba[1], rgba[2])
+                }
+
                 glesTex != null -> Triple(1f, 1f, 1f)
+
                 else -> Triple(0.84f, 0.70f, 0.60f)
             }
         val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
@@ -311,6 +317,7 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     val highlightTransparent = renderDebugFilter.highlightTransparent
     var anyPendingTextures = false
     for ((localId, d) in drawn.entries) {
+        if (d.hiddenByOcclusion) continue
         val o = session.scene.get(localId) ?: continue
         if (buildDrawItemsForObject(
                 tex = tex,

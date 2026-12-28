@@ -46,39 +46,52 @@ class MicrophonePermissionControllerTest {
     }
 
     @Test
-    fun `resolveRuntimePermissionAction covers all grant, prior-request, and rationale combinations`() {
-        val cases = listOf(
-            Triple(true, false, false) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, false, true) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, true, false) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, true, true) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(false, false, false) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, false, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, false) to Pair(RuntimePermissionAction.SHOW_SETTINGS_RECOVERY, true),
-        )
-        for ((input, expected) in cases) {
-            val (isGranted, alreadyRequested, shouldShowRationale) = input
-            val (expectedAction, expectedPermanent) = expected
-            assertEquals(
-                "Action mismatch for isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
-                expectedAction,
-                resolveRuntimePermissionAction(
-                    isGranted = isGranted,
-                    alreadyRequested = alreadyRequested,
-                    shouldShowRationale = shouldShowRationale,
-                ),
-            )
-            assertEquals(
-                "Permanent denial mismatch for isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
-                expectedPermanent,
-                isRuntimePermissionPermanentlyDenied(
-                    isGranted = isGranted,
-                    alreadyRequested = alreadyRequested,
-                    shouldShowRationale = shouldShowRationale,
-                ),
+    fun `resolveRuntimePermissionAction always launches OS prompt when not granted and permanent denial is evaluated post-callback`() {
+        assertEquals(RuntimePermissionAction.GRANTED, resolveRuntimePermissionAction(isGranted = true))
+        assertEquals(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, resolveRuntimePermissionAction(isGranted = false))
+
+        assertFalse(isRuntimePermissionPermanentlyDenied(granted = true, shouldShowRationale = false))
+        assertFalse(isRuntimePermissionPermanentlyDenied(granted = true, shouldShowRationale = true))
+        assertFalse(isRuntimePermissionPermanentlyDenied(granted = false, shouldShowRationale = true))
+        assertTrue(isRuntimePermissionPermanentlyDenied(granted = false, shouldShowRationale = false))
+    }
+
+    @Test
+    fun `one-time expiry or revocation with alreadyRequested true and rationale false still launches OS prompt and succeeds on grant`() {
+        var promptLaunches = 0
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: MicrophonePermissionRequester? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                requester = rememberMicrophonePermissionRequester(
+                    reason = MicrophonePermissionReason.VOICE,
+                    hasRequestedPermission = { true },
+                    markPermissionRequested = {},
+                    checkPermission = { false },
+                    shouldShowRationale = { false },
+                    launchPermissionRequest = { onResult ->
+                        promptLaunches++
+                        onResult(true)
+                    },
+                    openSettings = { error("Should not open Settings when OS prompt is granted") },
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
             )
         }
+        composeRule.waitForIdle()
+
+        assertEquals(1, promptLaunches)
+        assertEquals(1, grantedCount)
+        assertEquals(0, deniedCount)
+        composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertDoesNotExist()
     }
 
     @Test
@@ -199,6 +212,7 @@ class MicrophonePermissionControllerTest {
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
         var hasMic = false
+        var promptLaunches = 0
         var settingsOpened = 0
         var grantedCount = 0
         var deniedCount = 0
@@ -213,7 +227,10 @@ class MicrophonePermissionControllerTest {
                         markPermissionRequested = {},
                         checkPermission = { hasMic },
                         shouldShowRationale = { false },
-                        launchPermissionRequest = { error("Should not launch runtime prompt when permanently denied") },
+                        launchPermissionRequest = { onResult ->
+                            promptLaunches++
+                            onResult(false)
+                        },
                         openSettings = {
                             settingsOpened++
                             true
@@ -231,6 +248,7 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
 
+        assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_dictation_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button").performClick()
@@ -262,12 +280,13 @@ class MicrophonePermissionControllerTest {
     }
 
     @Test
-    fun `returning from settings without granting permission clears pending continuation`() {
+    fun `returning from settings without granting permission invokes onDenied and clears pending continuation`() {
         val fakeLifecycleOwner = FakeLifecycleOwner()
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
         var hasMic = false
         var grantedCount = 0
+        var deniedCount = 0
         var requester: MicrophonePermissionRequester? = null
 
         composeRule.setContent {
@@ -279,7 +298,7 @@ class MicrophonePermissionControllerTest {
                         markPermissionRequested = {},
                         checkPermission = { hasMic },
                         shouldShowRationale = { false },
-                        launchPermissionRequest = {},
+                        launchPermissionRequest = { onResult -> onResult(false) },
                         openSettings = { true },
                     )
                 }
@@ -287,20 +306,24 @@ class MicrophonePermissionControllerTest {
         }
 
         composeRule.runOnIdle {
-            requester!!.request(onGranted = { grantedCount++ })
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
         }
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button").performClick()
         composeRule.waitForIdle()
 
-        // Return without granting RECORD_AUDIO.
+        // Return without granting RECORD_AUDIO: invokes onDenied so callers enter fallback.
         composeRule.runOnIdle {
             fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
             fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
         composeRule.waitForIdle()
         assertEquals(0, grantedCount)
+        assertEquals(1, deniedCount)
 
         // Even if permission is granted later, the cleared continuation must not run.
         composeRule.runOnIdle {
@@ -310,6 +333,7 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, grantedCount)
+        assertEquals(1, deniedCount)
     }
 
     @Test
@@ -332,7 +356,7 @@ class MicrophonePermissionControllerTest {
                             markPermissionRequested = {},
                             checkPermission = { hasMic },
                             shouldShowRationale = { false },
-                            launchPermissionRequest = {},
+                            launchPermissionRequest = { onResult -> onResult(false) },
                             openSettings = { true },
                         )
                     }
@@ -363,40 +387,30 @@ class MicrophonePermissionControllerTest {
     }
 
     @Test
-    fun `resolveRuntimePermissionAction covers all eight combinations for CAMERA and RECORD_AUDIO`() {
-        val cases = listOf(
-            Triple(true, false, false) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, false, true) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, true, false) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(true, true, true) to Pair(RuntimePermissionAction.GRANTED, false),
-            Triple(false, false, false) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, false, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, true) to Pair(RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION, false),
-            Triple(false, true, false) to Pair(RuntimePermissionAction.SHOW_SETTINGS_RECOVERY, true),
-        )
+    fun `resolveRuntimePermissionAction and permanent denial decision hold for both CAMERA and RECORD_AUDIO`() {
         for (permission in listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) {
-            for ((input, expected) in cases) {
-                val (isGranted, alreadyRequested, shouldShowRationale) = input
-                val (expectedAction, expectedPermanent) = expected
-                assertEquals(
-                    "Action mismatch for permission=$permission isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
-                    expectedAction,
-                    resolveRuntimePermissionAction(
-                        isGranted = isGranted,
-                        alreadyRequested = alreadyRequested,
-                        shouldShowRationale = shouldShowRationale,
-                    ),
-                )
-                assertEquals(
-                    "Permanent denial mismatch for permission=$permission isGranted=$isGranted alreadyRequested=$alreadyRequested shouldShowRationale=$shouldShowRationale",
-                    expectedPermanent,
-                    isRuntimePermissionPermanentlyDenied(
-                        isGranted = isGranted,
-                        alreadyRequested = alreadyRequested,
-                        shouldShowRationale = shouldShowRationale,
-                    ),
-                )
-            }
+            assertEquals(
+                "Action mismatch for permission=$permission isGranted=true",
+                RuntimePermissionAction.GRANTED,
+                resolveRuntimePermissionAction(isGranted = true),
+            )
+            assertEquals(
+                "Action mismatch for permission=$permission isGranted=false",
+                RuntimePermissionAction.REQUEST_RUNTIME_PERMISSION,
+                resolveRuntimePermissionAction(isGranted = false),
+            )
+            assertFalse(
+                "Granted callback for $permission must not be permanently denied",
+                isRuntimePermissionPermanentlyDenied(granted = true, shouldShowRationale = false),
+            )
+            assertFalse(
+                "Denial with rationale for $permission must not be permanently denied",
+                isRuntimePermissionPermanentlyDenied(granted = false, shouldShowRationale = true),
+            )
+            assertTrue(
+                "Denial without rationale for $permission must be permanently denied",
+                isRuntimePermissionPermanentlyDenied(granted = false, shouldShowRationale = false),
+            )
         }
     }
 
@@ -407,6 +421,7 @@ class MicrophonePermissionControllerTest {
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
         var hasMic = false
+        var promptLaunches = 0
         var settingsOpened = 0
         var grantedCount = 0
         var requester: MicrophonePermissionRequester? = null
@@ -420,7 +435,10 @@ class MicrophonePermissionControllerTest {
                         markPermissionRequested = {},
                         checkPermission = { hasMic },
                         shouldShowRationale = { false },
-                        launchPermissionRequest = { error("Should not launch runtime prompt when permanently denied") },
+                        launchPermissionRequest = { onResult ->
+                            promptLaunches++
+                            onResult(false)
+                        },
                         openSettings = {
                             settingsOpened++
                             true
@@ -435,6 +453,7 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
 
+        assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button")
@@ -459,6 +478,7 @@ class MicrophonePermissionControllerTest {
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
         var hasCamera = false
+        var promptLaunches = 0
         var settingsOpened = 0
         var grantedCount = 0
         var deniedCount = 0
@@ -473,7 +493,10 @@ class MicrophonePermissionControllerTest {
                         markPermissionRequested = {},
                         checkPermission = { hasCamera },
                         shouldShowRationale = { false },
-                        launchPermissionRequest = { error("Should not launch runtime prompt when permanently denied") },
+                        launchPermissionRequest = { onResult ->
+                            promptLaunches++
+                            onResult(false)
+                        },
                         openSettings = {
                             settingsOpened++
                             true
@@ -491,6 +514,7 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
 
+        assertEquals(1, promptLaunches)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button").assertHeightIsAtLeast(48.dp)
@@ -607,17 +631,18 @@ class MicrophonePermissionControllerTest {
         assertEquals(1, deniedCount)
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
 
-        // 2. Permanent denial (already requested, rationale false): shows recovery dialog and dismiss invokes onDenied.
+        // 2. Permanent denial (OS callback returns denied with rationale false): launches prompt first, then shows recovery dialog.
         composeRule.runOnIdle {
             shouldShowRationale = false
             requester!!.request(
                 onGranted = { grantedCount++ },
                 onDenied = { deniedCount++ },
             )
+            pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
 
-        assertEquals(1, runtimeLaunchCount)
+        assertEquals(2, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(expectedTitleRes)).assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(expectedBodyRes)).assertIsDisplayed()
@@ -631,15 +656,17 @@ class MicrophonePermissionControllerTest {
         assertEquals(0, grantedCount)
         assertEquals(2, deniedCount)
 
-        // 3. Re-request -> Open Settings -> return on ON_RESUME without granting: clears pending request without activating.
+        // 3. Re-request -> OS callback returns denied without rationale -> Open Settings -> return on ON_RESUME without granting: invokes onDenied and clears pending request.
         composeRule.runOnIdle {
             requester!!.request(
                 onGranted = { grantedCount++ },
                 onDenied = { deniedCount++ },
             )
+            pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
 
+        assertEquals(3, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -652,17 +679,19 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
         assertEquals(0, grantedCount)
-        assertEquals(2, deniedCount)
+        assertEquals(3, deniedCount)
 
-        // 4. Re-request -> Open Settings -> grant CAMERA -> ON_RESUME auto-continues.
+        // 4. Re-request -> OS callback returns denied without rationale -> Open Settings -> grant CAMERA -> ON_RESUME auto-continues.
         composeRule.runOnIdle {
             requester!!.request(
                 onGranted = { grantedCount++ },
                 onDenied = { deniedCount++ },
             )
+            pendingRuntimeResult!!.invoke(false)
         }
         composeRule.waitForIdle()
 
+        assertEquals(4, runtimeLaunchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button").performClick()
         composeRule.waitForIdle()
 
@@ -674,6 +703,131 @@ class MicrophonePermissionControllerTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, grantedCount)
-        assertEquals(2, deniedCount)
+        assertEquals(3, deniedCount)
+    }
+
+    @Test
+    fun `dismissRecovery closes recovery dialog and clears pending request`() {
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var hasCamera = false
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: CameraPermissionRequester? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { false },
+                        launchPermissionRequest = { onResult -> onResult(false) },
+                        openSettings = { true },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            requester!!.dismissRecovery()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Later permission grant on ON_RESUME must not invoke the cleared pending continuation.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+    }
+
+    @Test
+    fun `ON_RESUME grant while recovery dialog is visible closes dialog and invokes onGranted once`() {
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        var hasCamera = false
+        var grantedCount = 0
+        var deniedCount = 0
+        var requester: CameraPermissionRequester? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    requester = rememberCameraPermissionRequester(
+                        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+                        hasRequestedPermission = { true },
+                        markPermissionRequested = {},
+                        checkPermission = { hasCamera },
+                        shouldShowRationale = { false },
+                        launchPermissionRequest = { onResult -> onResult(false) },
+                        openSettings = { true },
+                    )
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            requester!!.request(
+                onGranted = { grantedCount++ },
+                onDenied = { deniedCount++ },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+
+        // Resuming while still denied keeps the recovery dialog visible.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        assertEquals(0, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Granting permission before ON_RESUME closes the recovery dialog and resumes once.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            hasCamera = true
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+        assertEquals(1, grantedCount)
+        assertEquals(0, deniedCount)
+
+        // Subsequent resume must not re-invoke onGranted.
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, grantedCount)
     }
 }

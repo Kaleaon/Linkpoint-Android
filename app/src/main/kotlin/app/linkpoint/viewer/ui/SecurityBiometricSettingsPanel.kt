@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,18 +24,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -56,6 +67,9 @@ internal fun SecurityBiometricSettingsPanel(
     var customThresholdInput by rememberSaveable(paymentThreshold) {
         mutableStateOf(paymentThreshold.toString())
     }
+    var showClearHistorySheet by rememberSaveable { mutableStateOf(false) }
+    var clearHistoryStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    val density = LocalLinkpointDensity.current
 
     val subtitle =
         if (!capability.isAvailable) {
@@ -213,5 +227,54 @@ internal fun SecurityBiometricSettingsPanel(
         )
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         SettingsLookAtPrivacySection(host = host)
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_clear_history_row"),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.settings_clear_history_title))
+            Text(
+                text = stringResource(R.string.settings_clear_history_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedButton(
+                onClick = { showClearHistorySheet = true },
+                variant = ThemedButtonVariant.OUTLINED,
+                shape = buttonShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_clear_history_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(density.compactSpacing))
+                Text(stringResource(R.string.settings_clear_history_button))
+            }
+            val statusMessage = clearHistoryStatus
+            if (!statusMessage.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = statusMessage,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("settings_clear_history_status"),
+                )
+            }
+        }
+    }
+
+    if (showClearHistorySheet) {
+        ClearHistorySheet(
+            host = host,
+            onDismissRequest = { showClearHistorySheet = false },
+            onCleared = { summary -> clearHistoryStatus = summary },
+        )
     }
 }

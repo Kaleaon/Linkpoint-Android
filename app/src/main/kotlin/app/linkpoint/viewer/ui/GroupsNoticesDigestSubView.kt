@@ -25,10 +25,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -39,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -83,7 +83,8 @@ internal fun GroupsNoticesDigestSubView(
         mergedNotices.mapNotNull { item -> item.liveNotice?.let { item.noticeId to it } }.toMap()
     }
 
-    fun requestNoticeBodySafe(noticeId: UUID) {
+    fun requestNoticeBodySafe(groupId: UUID, noticeId: UUID) {
+        if (!host.isDigestNoticeActionAllowed(groupId, noticeId)) return
         noticeLoadError = null
         loadingNoticeId = noticeId
         noticeLoadAttempt++
@@ -283,6 +284,7 @@ internal fun GroupsNoticesDigestSubView(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.group_notices_search_placeholder),
                     placeholder = { Text(stringResource(R.string.group_notices_search_placeholder)) },
                     leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
@@ -512,7 +514,9 @@ internal fun GroupsNoticesDigestSubView(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("groups_digest_row_${item.noticeId}")
                             .audioClickable(role = Role.Button) {
-                                host.markDigestNoticeRead(item.noticeId)
+                                if (host.isDigestNoticeActionAllowed(item.groupId, item.noticeId)) {
+                                    host.markDigestNoticeRead(item.noticeId)
+                                }
                                 if (isExpanded) {
                                     expandedNoticeId = null
                                     if (loadingNoticeId == item.noticeId) {
@@ -524,7 +528,7 @@ internal fun GroupsNoticesDigestSubView(
                                 } else {
                                     expandedNoticeId = item.noticeId
                                     if (loadedNotice == null) {
-                                        requestNoticeBodySafe(item.noticeId)
+                                        requestNoticeBodySafe(item.groupId, item.noticeId)
                                     } else {
                                         loadingNoticeId = null
                                         if (noticeLoadError?.first == item.noticeId) {
@@ -649,19 +653,22 @@ internal fun GroupsNoticesDigestSubView(
                                     host = host,
                                     exportScope = uiScope,
                                     showGroupName = true,
+                                    digestScoped = true,
                                 )
                             }
                         } else if (isLoading) {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 16.dp,
-                                label = stringResource(R.string.group_notice_loading),
-                                labelStyle = MaterialTheme.typography.bodySmall,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .linkpointPoliteStatus()
                                     .testTag("groups_digest_inline_loading_${item.noticeId}"),
-                            )
+                            ) {
+                                SkeletonDetail(
+                                    contentDescription = stringResource(R.string.group_notice_loading),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         } else if (noticeError != null) {
                             Row(
                                 modifier = Modifier
@@ -678,7 +685,7 @@ internal fun GroupsNoticesDigestSubView(
                                     modifier = Modifier.weight(1f),
                                 )
                                 ThemedButton(
-                                    onClick = { requestNoticeBodySafe(item.noticeId) },
+                                    onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)

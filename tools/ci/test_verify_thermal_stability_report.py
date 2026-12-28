@@ -10,7 +10,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import baseline_common
 import verify_thermal_stability_report as verifier
 
 
@@ -84,6 +86,7 @@ def _valid_report(
         "suiteName": "ThermalStabilityInstrumentationTest",
         "backend": backend,
         "deviceSdkInt": 34,
+        "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
         "phases": [
             _valid_phase(
                 "nominal",
@@ -476,6 +479,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 "deviceSdkInt": 34,
                 "executionProfile": "software_emulator",
                 "isSoftwareEmulator": True,
+                "workloadContract": baseline_common.build_report_workload_contract("teleport-churn"),
                 "phases": [
                     _valid_phase(
                         "nominal",
@@ -895,7 +899,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 encoding="utf-8",
             )
             out_path = root / "candidate_baseline.json"
-            rc = verifier.main([
+            args = [
                 "--results-dir",
                 str(root),
                 "--write-baseline",
@@ -908,19 +912,26 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 "pixel6Api34Atd",
                 "--provenance-gpu-mode",
                 "swiftshader_indirect",
-            ])
-            self.assertEqual(rc, 0)
-            self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
-            parsed = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(
-                parsed["provenance"],
-                {
-                    "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
-                    "timestampUtc": "2026-12-21T20:00:00Z",
-                    "deviceProfile": "pixel6Api34Atd",
-                    "gpuMode": "swiftshader_indirect",
-                },
-            )
+            ]
+            # Isolate optional CI provenance, and independently exercise its real fallback.
+            for workflow, run_id in (("", ""), ("Thermal Test CI", "123456789")):
+                with self.subTest(workflow=workflow), mock.patch.dict(
+                    os.environ, {"GITHUB_WORKFLOW": workflow, "GITHUB_RUN_ID": run_id}
+                ):
+                    rc = verifier.main(args)
+                    self.assertEqual(rc, 0)
+                    self.assertEqual(verifier.main(["--validate-baseline", str(out_path)]), 0)
+                    parsed = json.loads(out_path.read_text(encoding="utf-8"))
+                    expected = {
+                        "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
+                        "timestampUtc": "2026-12-21T20:00:00Z",
+                        "deviceProfile": "pixel6Api34Atd",
+                        "gpuMode": "swiftshader_indirect",
+                    }
+                    if workflow:
+                        expected["workflow"] = workflow
+                        expected["runId"] = run_id
+                    self.assertEqual(parsed["provenance"], expected)
 
     def test_no_fail_on_regression_exits_zero_on_hard_regression_and_writes_candidate(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
@@ -2127,6 +2138,7 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             "executionProfile": "physical_device",
             "viewportWidthPx": 1080,
             "viewportHeightPx": 2400,
+            "workloadContract": baseline_common.build_report_workload_contract("dense-pbr"),
             "workload": {
                 "textureSizePx": 512,
                 "primTexturesPerRegion": 32,
@@ -2263,6 +2275,212 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         )
         self.assertEqual(candidate_errors, [])
         self.assertTrue(any("exceeds maxAllowedPacingRatio" in w for w in breach_warnings), breach_warnings)
+
+    def test_require_hardware_soak_accepts_physical_and_rejects_emulator_swgl_or_512x512(self) -> None:
+        def _hardware_report(**overrides: object) -> dict:
+            rep = _valid_report("filament-vulkan")
+            rep.update({
+                "executionProfile": "physical_device",
+                "soakClassification": "hardware_soak",
+                "usedSoftwareGlFallback": False,
+                "thermalOverrideActive": True,
+                "viewportWidthPx": 1080,
+                "viewportHeightPx": 2400,
+                "enforceStrictHardwarePacingGate": True,
+                "isSoftwareEmulator": False,
+                "phaseSampleCount": 24,
+                "phaseSampleIntervalMs": 500,
+                "phaseSamplingWindowMs": 11500,
+            })
+            rep.update(overrides)
+            return rep
+
+        # 1. Valid physical hardware report passes and writes baseline candidate.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hw_dir = root / "hw"
+            hw_dir.mkdir()
+            (hw_dir / "thermal-stability-report-filament-vulkan.json").write_text(
+                json.dumps(_hardware_report()), encoding="utf-8"
+            )
+            (hw_dir / "thermal-stability-diagnostics-filament-vulkan-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            out_baseline = root / "hw_baseline.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = verifier.main([
+                    "--results-dir", str(hw_dir),
+                    "--require-hardware-soak",
+                    "--write-baseline", str(out_baseline),
+                    "--provenance-commit-sha", "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+                    "--provenance-timestamp-utc", "2026-12-26T00:00:00Z",
+                    "--provenance-device-profile", "redfin-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(out_baseline.is_file())
+
+            # 2. Emulator functional report fails and refuses to write baseline even with --allow-ceiling-breach-candidate.
+            emu_dir = root / "emu"
+            emu_dir.mkdir()
+            (emu_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_hardware_report(
+                    soakClassification="emulator_functional",
+                    isSoftwareEmulator=True,
+                    enforceStrictHardwarePacingGate=False,
+                    viewportWidthPx=512,
+                    viewportHeightPx=512,
+                    phaseSampleCount=12,
+                    phaseSampleIntervalMs=350,
+                    phaseSamplingWindowMs=3850,
+                )),
+                encoding="utf-8",
+            )
+            (emu_dir / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            emu_out = root / "emu_baseline.json"
+            emu_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(emu_stderr):
+                rc_emu = verifier.main([
+                    "--results-dir", str(emu_dir),
+                    "--require-hardware-soak",
+                    "--write-baseline", str(emu_out),
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_emu, 1)
+            self.assertFalse(emu_out.exists())
+            err_text = emu_stderr.getvalue()
+            self.assertIn("soakClassification", err_text)
+            self.assertIn("512x512", err_text)
+            self.assertIn("phaseSampleCount", err_text)
+
+            # 3. usedSoftwareGlFallback=True fails under --require-hardware-soak.
+            _, sw_errors = verifier.validate_report_payload(
+                _hardware_report(usedSoftwareGlFallback=True),
+                "sw.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(any("usedSoftwareGlFallback=True" in e for e in sw_errors), sw_errors)
+
+            # 4. 512x512 viewport fails under --require-hardware-soak even if classification is hardware_soak.
+            _, vp_errors = verifier.validate_report_payload(
+                _hardware_report(viewportWidthPx=512, viewportHeightPx=512),
+                "vp.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(any("512x512" in e for e in vp_errors), vp_errors)
+
+            # 5. Summary validation rejects missing soakClassification and missing usedSoftwareGlFallback.
+            missing_summary = _hardware_report()
+            missing_summary.pop("soakClassification", None)
+            missing_summary.pop("usedSoftwareGlFallback", None)
+            _, missing_summary_errors = verifier.validate_report_payload(
+                missing_summary,
+                "missing_summary.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(
+                any("soakClassification" in e for e in missing_summary_errors),
+                missing_summary_errors,
+            )
+            self.assertTrue(
+                any("usedSoftwareGlFallback=None" in e for e in missing_summary_errors),
+                missing_summary_errors,
+            )
+
+            # 6. Live soak validation accepts explicit physical hardware flags and rejects missing ones.
+            valid_live = self._valid_live_soak_report("filament-vulkan")
+            valid_live["soakClassification"] = "hardware_soak"
+            valid_live["usedSoftwareGlFallback"] = False
+            _, valid_live_errors = verifier.validate_live_soak_report_payload(
+                valid_live,
+                "live_ok.json",
+                require_hardware_soak=True,
+            )
+            self.assertEqual(valid_live_errors, [])
+
+            missing_live = self._valid_live_soak_report("filament-vulkan")
+            missing_live.pop("soakClassification", None)
+            missing_live.pop("usedSoftwareGlFallback", None)
+            _, missing_live_errors = verifier.validate_live_soak_report_payload(
+                missing_live,
+                "live_missing.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(
+                any("soakClassification" in e for e in missing_live_errors),
+                missing_live_errors,
+            )
+            self.assertTrue(
+                any("usedSoftwareGlFallback=None" in e for e in missing_live_errors),
+                missing_live_errors,
+            )
+
+    def test_workload_contract_validation_for_reports_live_soak_and_baselines(self) -> None:
+        # 1. Thermal stability report missing workloadContract fails.
+        no_contract = _valid_report("filament")
+        no_contract.pop("workloadContract", None)
+        _, no_contract_errors = verifier.validate_report_payload(no_contract, "no_contract.json")
+        self.assertTrue(any("workloadContract" in e for e in no_contract_errors), no_contract_errors)
+
+        # 2. Thermal stability report with wrong tierId fails.
+        wrong_tier = _valid_report("filament")
+        wrong_tier["workloadContract"] = baseline_common.build_report_workload_contract("dense-pbr")
+        _, wrong_tier_errors = verifier.validate_report_payload(wrong_tier, "wrong_tier.json")
+        self.assertTrue(any("workloadContract.tierId" in e for e in wrong_tier_errors), wrong_tier_errors)
+
+        # 3. Live soak report missing workloadContract or wrong tierFingerprint fails.
+        live_no_contract = self._valid_live_soak_report("filament-vulkan")
+        live_no_contract.pop("workloadContract", None)
+        _, live_missing_errors = verifier.validate_live_soak_report_payload(
+            live_no_contract, "live_no_contract.json"
+        )
+        self.assertTrue(any("workloadContract" in e for e in live_missing_errors), live_missing_errors)
+
+        live_bad_fp = self._valid_live_soak_report("filament-vulkan")
+        live_bad_fp["workloadContract"]["tierFingerprint"] = "f" * 64
+        _, live_fp_errors = verifier.validate_live_soak_report_payload(live_bad_fp, "live_bad_fp.json")
+        self.assertTrue(any("tierFingerprint" in e for e in live_fp_errors), live_fp_errors)
+
+        # 4. Baseline validation enforces workloadContract and pendingCalibration.
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline_doc = verifier.load_baseline(baseline_path)
+        assert baseline_doc is not None
+
+        no_base_contract = json.loads(json.dumps(baseline_doc))
+        no_base_contract.pop("workloadContract", None)
+        with self.assertRaisesRegex(ValueError, "workloadContract"):
+            verifier.validate_baseline_document(no_base_contract, "no_base_contract.json")
+
+        canonical = baseline_common.load_canonical_workload_contract()
+        stale_pending = json.loads(json.dumps(baseline_doc))
+        stale_pending["workloadContract"]["manifestSha256"] = "0" * 64
+        stale_pending["workloadContract"]["pendingCalibration"] = {
+            "reason": "Stale target",
+            "targetManifestSha256": "3" * 64,
+            "targetTierFingerprints": {
+                "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "is stale"):
+            verifier.validate_baseline_document(stale_pending, "stale_pending.json")
+
+        redundant_pending = json.loads(json.dumps(baseline_doc))
+        redundant_pending["workloadContract"] = baseline_common.build_baseline_workload_contract(
+            ("teleport-churn", "dense-pbr")
+        )
+        redundant_pending["workloadContract"]["pendingCalibration"] = {
+            "reason": "Should be removed once refreshed",
+            "targetManifestSha256": canonical["manifestSha256"],
+            "targetTierFingerprints": {
+                "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                "dense-pbr": canonical["tierFingerprints"]["dense-pbr"],
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
+            verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
 
 if __name__ == "__main__":

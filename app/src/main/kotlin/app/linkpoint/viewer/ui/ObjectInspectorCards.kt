@@ -15,12 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +49,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -72,12 +67,12 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP = 600
 private const val FLAG_SCRIPTED_MASK = 0x00000004L
 internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
@@ -287,65 +282,65 @@ internal fun ObjectInspectorCategorizedGrid(
         )
     }
 
+    val movableOwnershipCard = rememberMovableSlot(ownershipCard)
+    val movableGeometryCard = rememberMovableSlot(geometryCard)
+    val movablePermissionsCard = rememberMovableSlot(permissionsCard)
+    val movableScriptsCard = rememberMovableSlot(scriptsCard)
+
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val effectiveFontScale = currentEffectiveFontScale()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_object_details_section"),
     ) {
-        val useTwoColumns = !compactSingleColumn && maxWidth >= OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP.dp
-        if (useTwoColumns) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_two_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
+        val useTwoColumns = !compactSingleColumn &&
+            windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) &&
+            effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(
+                    if (useTwoColumns) {
+                        "object_inspector_grid_two_column"
+                    } else {
+                        "object_inspector_grid_single_column"
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(cardGap),
+        ) {
+            if (useTwoColumns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    ownershipCard(Modifier.weight(1f))
-                    geometryCard(Modifier.weight(1f))
+                    movableOwnershipCard(Modifier.weight(1f))
+                    movableGeometryCard(Modifier.weight(1f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(cardGap),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    permissionsCard(Modifier.weight(1f))
-                    scriptsCard(Modifier.weight(1f))
+                    movablePermissionsCard(Modifier.weight(1f))
+                    movableScriptsCard(Modifier.weight(1f))
                 }
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            } else {
+                movableOwnershipCard(Modifier.fillMaxWidth())
+                movableGeometryCard(Modifier.fillMaxWidth())
+                movablePermissionsCard(Modifier.fillMaxWidth())
+                movableScriptsCard(Modifier.fillMaxWidth())
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("object_inspector_grid_single_column"),
-                verticalArrangement = Arrangement.spacedBy(cardGap),
-            ) {
-                ownershipCard(Modifier.fillMaxWidth())
-                geometryCard(Modifier.fillMaxWidth())
-                permissionsCard(Modifier.fillMaxWidth())
-                scriptsCard(Modifier.fillMaxWidth())
-                if (showLinksetPartsCard) {
-                    ObjectInspectorLinksetPartsCard(
-                        objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
-                        parts = linksetParts,
-                        onOpenProfile = onOpenProfile,
-                        onRequestPartProperties = onRequestLinksetPartProperties,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            if (showLinksetPartsCard) {
+                ObjectInspectorLinksetPartsCard(
+                    objectKey = hit.obj.localId to (hit.fullId ?: hit.obj.fullId),
+                    parts = linksetParts,
+                    onOpenProfile = onOpenProfile,
+                    onRequestPartProperties = onRequestLinksetPartProperties,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -1063,7 +1058,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_touch"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.TouchApp,
+                        imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1086,7 +1081,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_pay"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AttachMoney,
+                        imageVector = LinkpointIcons.World.PayLinden,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1187,7 +1182,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_teleport"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Place,
+                            imageVector = LinkpointIcons.World.LocationPlace,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1210,7 +1205,7 @@ internal fun ObjectInspectorHeroCard(
                         .testTag("area_search_inspect_focus"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CenterFocusStrong,
+                        imageVector = LinkpointIcons.World.FocusCamera,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1262,7 +1257,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_buy"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ShoppingCart,
+                            imageVector = LinkpointIcons.Inventory.ShoppingCart,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

@@ -1,0 +1,147 @@
+package app.linkpoint.viewer.ui
+
+import app.linkpoint.viewer.data.NavigationLayoutSettings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NavigationRecoveryAndDynamicTabsTest {
+
+    @Test
+    fun navigationLayoutSettings_restoresPinnedRecoveryDestinationsWhenOmittedOrHidden() {
+        val normalized = NavigationLayoutSettings(
+            destinationOrder = listOf("chat", "inventory", "map"),
+            hiddenDestinationKeys = setOf("world", "more", "inventory"),
+        ).normalized()
+        val projection = normalized.toProjection()
+
+        assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(normalized.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(NavDestination.WORLD in projection.compactItems)
+        assertTrue(NavDestination.MORE in projection.compactItems)
+        assertFalse(NavDestination.INVENTORY in projection.compactItems)
+        assertEquals(NavDestination.ALL_ITEMS.size, normalized.destinationOrder.size)
+    }
+
+    @Test
+    fun navigationLayoutSettings_repairsPersistedHiddenRecoveryRoutes() {
+        val decoded = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.decodeKeyList("MAP,WORLD,CHAT,MORE"),
+            hiddenDestinationKeys = NavigationLayoutSettings.decodeKeyList("WORLD,MORE,MAP").toSet(),
+        ).normalized()
+        val projection = decoded.toProjection()
+
+        assertFalse(decoded.isHidden(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(decoded.isHidden(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(decoded.isHidden(NavigationLayoutSettings.KEY_MAP))
+        assertTrue(NavDestination.WORLD in projection.compactItems)
+        assertTrue(NavDestination.MORE in projection.compactItems)
+        assertEquals(NavDestination.WORLD, projection.compactItems.first())
+    }
+
+    @Test
+    fun toggleHidden_refusesToHidePinnedRecoveryDestinationsButAllowsOtherTabs() {
+        val baseline = NavigationLayoutSettings.DEFAULT
+
+        val afterWorldHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_WORLD)
+        assertFalse(afterWorldHide.isHidden(NavigationLayoutSettings.KEY_WORLD))
+
+        val afterMoreHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_MORE)
+        assertFalse(afterMoreHide.isHidden(NavigationLayoutSettings.KEY_MORE))
+
+        val afterInventoryHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
+        assertTrue(afterInventoryHide.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertFalse(NavDestination.INVENTORY in afterInventoryHide.toProjection().compactItems)
+
+        val afterInventoryRestore = afterInventoryHide.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
+        assertFalse(afterInventoryRestore.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(NavDestination.INVENTORY in afterInventoryRestore.toProjection().compactItems)
+    }
+
+    @Test
+    fun swapAndMoveUp_allowReorderingPinnedRecoveryDestinations() {
+        val baseline = NavigationLayoutSettings.DEFAULT
+        val worldFirst = baseline.swap(NavigationLayoutSettings.KEY_WORLD, NavigationLayoutSettings.KEY_CHAT)
+        assertEquals(NavigationLayoutSettings.KEY_WORLD, worldFirst.destinationOrder.first())
+        assertEquals(NavDestination.WORLD, worldFirst.toProjection().compactItems.first())
+
+        val moreSecond = worldFirst.swap(NavigationLayoutSettings.KEY_MORE, NavigationLayoutSettings.KEY_FRIENDS)
+        assertEquals(NavigationLayoutSettings.KEY_MORE, moreSecond.destinationOrder[1])
+        assertEquals(listOf(NavDestination.WORLD, NavDestination.MORE), moreSecond.toProjection().compactItems.take(2))
+    }
+
+    @Test
+    fun canHide_marksPinnedRecoveryDestinationsNonToggleable() {
+        val baseline = NavigationLayoutSettings.DEFAULT
+        assertFalse(baseline.canHide(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(baseline.canHide(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(baseline.canHide(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(baseline.canHide(NavigationLayoutSettings.KEY_GROUPS))
+    }
+
+    @Test
+    fun compactSelection_projectsHiddenPrimaryDestinationsToMoreAndHandlesCustomVisibleLists() {
+        val withoutInventoryAndMap = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.WORLD,
+            NavDestination.MORE,
+        )
+
+        assertEquals(NavDestination.CHAT, NavDestination.CHAT.compactSelection(withoutInventoryAndMap))
+        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection(withoutInventoryAndMap))
+        assertEquals(NavDestination.MORE, NavDestination.INVENTORY.compactSelection(withoutInventoryAndMap))
+        assertEquals(NavDestination.MORE, NavDestination.MAP.compactSelection(withoutInventoryAndMap))
+        assertEquals(NavDestination.MORE, NavDestination.OUTFITS.compactSelection(withoutInventoryAndMap))
+
+        val withoutFriends = listOf(NavDestination.WORLD, NavDestination.MORE)
+        assertEquals(NavDestination.MORE, NavDestination.RADAR.compactSelection(withoutFriends))
+        assertEquals(NavDestination.MORE, NavDestination.FRIENDS.compactSelection(withoutFriends))
+
+        // Defensive fallback if MORE is ever absent from a custom subset
+        val noMoreSubset = listOf(NavDestination.WORLD, NavDestination.CHAT)
+        assertEquals(NavDestination.WORLD, NavDestination.INVENTORY.compactSelection(noMoreSubset))
+    }
+
+    @Test
+    fun resolveMetroOverflowDestinations_subtractsActiveVisiblePivotFromAllItems() {
+        val defaultOverflow = resolveMetroOverflowDestinations(NavDestination.COMPACT_PIVOT_ITEMS)
+        assertFalse(NavDestination.INVENTORY in defaultOverflow)
+        assertTrue(NavDestination.MAP in defaultOverflow)
+        assertTrue(NavDestination.MORE in defaultOverflow)
+
+        val pivotWithoutInventory = NavDestination.COMPACT_PIVOT_ITEMS.filterNot { it == NavDestination.INVENTORY }
+        val customOverflow = resolveMetroOverflowDestinations(pivotWithoutInventory)
+        assertTrue(
+            "Hidden pivot destination INVENTORY must surface in Metro overflow",
+            NavDestination.INVENTORY in customOverflow,
+        )
+        assertEquals(
+            NavDestination.ALL_ITEMS.filterNot { it in pivotWithoutInventory },
+            customOverflow,
+        )
+    }
+
+    @Test
+    fun moreHubDynamicResolution_surfacesDisplacedPrimaryTabsAndDeduplicatesWhenVisible() {
+        val defaultVisible = NavDestination.COMPACT_ITEMS
+        assertNull(resolveMoreScreenSection(MoreScreen.INVENTORY, defaultVisible))
+        assertTrue(resolveHiddenPrimaryDestinationsForSection(MoreSection.WORLD_AND_ASSETS, defaultVisible).isEmpty())
+        assertTrue(resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, defaultVisible).isEmpty())
+
+        val hiddenPrimary = listOf(NavDestination.WORLD, NavDestination.MORE)
+        assertEquals(MoreSection.WORLD_AND_ASSETS, resolveMoreScreenSection(MoreScreen.INVENTORY, hiddenPrimary))
+        assertTrue(MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, hiddenPrimary))
+        assertEquals(
+            listOf(NavDestination.MAP),
+            resolveHiddenPrimaryDestinationsForSection(MoreSection.WORLD_AND_ASSETS, hiddenPrimary),
+        )
+        assertEquals(
+            listOf(NavDestination.CHAT, NavDestination.FRIENDS),
+            resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, hiddenPrimary),
+        )
+    }
+}

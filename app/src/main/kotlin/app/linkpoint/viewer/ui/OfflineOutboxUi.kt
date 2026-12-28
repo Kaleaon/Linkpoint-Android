@@ -18,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -65,13 +62,19 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -140,6 +143,9 @@ internal fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY ->
         context.getString(R.string.offline_outbox_sync_error_inventory_not_ready)
 
+    OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA ->
+        context.getString(R.string.offline_outbox_sync_error_im_rlva)
+
     OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA ->
         context.getString(R.string.offline_outbox_sync_error_outfit_rlva)
 
@@ -185,6 +191,9 @@ internal fun formatOfflineOutboxSyncFailure(
 
     OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH ->
         context.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch)
+
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS ->
+        context.getString(R.string.offline_outbox_sync_error_build_linkset_warnings)
 
     OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED ->
         context.getString(R.string.offline_outbox_sync_error_build_interrupted)
@@ -254,7 +263,7 @@ internal fun OfflineOutboxTab(
                         .testTag("offline_outbox_compose_notecard_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                        imageVector = LinkpointIcons.Inventory.NoteAdd,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -267,7 +276,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = stringResource(R.string.offline_outbox_encryption_unavailable),
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("offline_outbox_encryption_error"),
                 )
@@ -277,7 +286,7 @@ internal fun OfflineOutboxTab(
                 ThemedInlineStatusBanner(
                     message = err,
                     tone = StatusBadgeTone.ERROR,
-                    icon = Icons.Filled.ErrorOutline,
+                    icon = LinkpointIcons.Status.ErrorOutline,
                     liveRegionMode = LiveRegionMode.Assertive,
                     trailingAction = {
                         ThemedIconButton(
@@ -301,9 +310,9 @@ internal fun OfflineOutboxTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -329,7 +338,7 @@ internal fun OfflineOutboxTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -523,7 +532,7 @@ internal fun OfflineOutboxItemCard(
     val isStale = remember(item.createdAtMs) { item.isStale() }
     val (icon, title, subtitle) = when (val payload = item.payload) {
         is OfflineOutboxPayload.QueuedImReply -> Triple(
-            Icons.AutoMirrored.Filled.Chat,
+            LinkpointIcons.Comms.ChatThread,
             stringResource(R.string.offline_outbox_item_im_title, payload.peerDisplayName),
             payload.messageBody,
         )
@@ -1378,6 +1387,49 @@ internal fun OfflineOutboxReviewSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            val syncLabel = if (approvedCount == items.size) {
+                stringResource(R.string.offline_outbox_review_sync_all, approvedCount)
+            } else {
+                stringResource(R.string.offline_outbox_review_sync_selected, approvedCount)
+            }
+            val syncingLabel = stringResource(R.string.offline_outbox_review_syncing)
+            val footerSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            AdaptiveCardActionBar(
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = footerSpacing,
+                verticalSpacing = footerSpacing,
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.offline_outbox_review_later),
+                        onClick = onDismiss,
+                        enabled = !syncing,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "offline_outbox_review_later_button",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = if (syncing) syncingLabel else syncLabel,
+                        onClick = { host.syncApprovedOutboxItems(selectedIds) },
+                        icon = if (syncing) null else LinkpointIcons.Comms.Send,
+                        enabled = !syncing && approvedCount > 0,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "offline_outbox_review_sync_button",
+                        customContent = if (syncing) {
+                            {
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Inline,
+                                    size = 18.dp,
+                                    label = syncingLabel,
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ),
+                ),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
@@ -1396,77 +1448,29 @@ internal fun OfflineOutboxReviewSheet(
                 )
             }
 
-            LazyColumn(
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            CompactChromeAdaptiveList(
+                items = items,
+                key = { it.id },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    OfflineOutboxItemCard(
-                        item = item,
-                        selectable = true,
-                        selected = item.id in selectedIds,
-                        enabled = !syncing,
-                        onToggleSelected = { checked ->
-                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
-                        },
-                        onEdit = { editingItem = item },
-                        onDiscard = { pendingDiscardItem = item },
-                        onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
+            ) { item ->
+                OfflineOutboxItemCard(
+                    item = item,
+                    selectable = true,
+                    selected = item.id in selectedIds,
                     enabled = !syncing,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_outbox_review_later_button"),
-                ) {
-                    Text(stringResource(R.string.offline_outbox_review_later))
-                }
-                ThemedButton(
-                    onClick = { host.syncApprovedOutboxItems(selectedIds) },
-                    enabled = !syncing && approvedCount > 0,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_outbox_review_sync_button"),
-                ) {
-                    if (syncing) {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            size = 18.dp,
-                            label = stringResource(R.string.offline_outbox_review_syncing),
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
-                        )
-                    } else {
-                        Icon(
-                            imageVector = LinkpointIcons.Comms.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (approvedCount == items.size) {
-                                stringResource(R.string.offline_outbox_review_sync_all, approvedCount)
-                            } else {
-                                stringResource(R.string.offline_outbox_review_sync_selected, approvedCount)
-                            },
-                        )
-                    }
-                }
+                    onToggleSelected = { checked ->
+                        deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
+                    },
+                    onEdit = { editingItem = item },
+                    onDiscard = { pendingDiscardItem = item },
+                    onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
+                )
             }
         }
     }

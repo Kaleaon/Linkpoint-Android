@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.viewer.R
@@ -11,13 +12,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 
 class LindenPaymentModalTest {
-
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun payPriceReplyControlsPresetButtonsAndCustomInputVisibility() {
@@ -218,7 +216,7 @@ class LindenPaymentModalTest {
 
     @Test
     fun entryPointsTopBarPillAndThemeGuardrailsAreWiredAcrossAllSixShells() {
-        val modalSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt").readText()
+        val modalSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("Modal must use branded LinkpointLoadingState", modalSrc.contains("LinkpointLoadingState"))
         assertTrue("Modal must use theme-adaptive ThemedDialog", modalSrc.contains("ThemedDialog"))
         assertFalse("Modal must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(modalSrc))
@@ -228,24 +226,24 @@ class LindenPaymentModalTest {
         assertTrue("Modal must expose confirm Buy L$ shortfall button", modalSrc.contains("payment_confirm_buy_l_button"))
         assertTrue("Modal must launch validated Buy L$ URL", modalSrc.contains("launchValidatedHttpsUrl("))
 
-        val worldSheetSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt").readText()
+        val worldSheetSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertFalse("WorldActionSheet must not send unconfirmed single-tap payObject", worldSheetSrc.contains("session.payObject("))
         assertTrue("WorldActionSheet must open confirmed LindenPaymentModal", worldSheetSrc.contains("host.openPaymentModal("))
 
-        val profileSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt").readText()
+        val profileSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("ProfileScreen must offer Pay L$ action", profileSrc.contains("host.openPaymentModal(PaymentTarget.Resident("))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertEquals(
             "Both FriendsScreen and RadarScreen must wire Pay L$ modal actions",
             2,
             Regex("""host\.openPaymentModal\(PaymentTarget\.Resident\(""").findAll(peopleSrc).count(),
         )
 
-        val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("AreaSearchPanel must offer Pay L$ action", areaSearchSrc.contains("host.openPaymentModal("))
 
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue("Top bar balance pill must be tappable", rootSrc.contains("topbar_balance_pill"))
         assertTrue("Root must mount BalanceAndPaymentsDialog", rootSrc.contains("BalanceAndPaymentsDialog("))
         assertTrue("Root must mount LindenPaymentModal", rootSrc.contains("LindenPaymentModal("))

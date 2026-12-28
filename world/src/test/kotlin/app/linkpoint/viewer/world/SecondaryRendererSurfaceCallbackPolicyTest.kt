@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.MemoryTrimTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -349,5 +350,48 @@ class SecondaryRendererSurfaceCallbackPolicyTest {
         surfaceDestroyed(holderB)
         assertEquals(1, detachCalls)
         assertEquals("B", activeEglOwner)
+    }
+
+    @Test
+    fun `replacement stop schedules trim previously waiting for a render frame`() {
+        val pending = PendingTrimSignal()
+        val posted = mutableListOf<Runnable>()
+        var started = true
+        var drained = 0
+        val dispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pending,
+            postToMain = { posted += it },
+            removeFromMain = { runnable -> val _ = posted.remove(runnable) },
+            isStarted = { started },
+            isDestroyed = { false },
+            onDrainStopped = {
+                assertEquals(MemoryTrimTier.AGGRESSIVE, pending.consumeTier())
+                drained++
+            },
+        )
+        val old = FakeSurfaceView(FakeHolder("old", surfaceValid = true))
+        val replacement = FakeSurfaceView(FakeHolder("replacement", surfaceValid = false))
+        dispatcher.requestTrim(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(pending.isPending)
+        assertTrue(posted.isEmpty())
+
+        SurfaceCallbackPolicy.attach(
+            previousSurface = old,
+            newSurface = replacement,
+            holderOf = { it.holder },
+            removeCallback = {},
+            addCallback = {},
+            onReplaceSurface = {
+                started = false
+                dispatcher.onStopped()
+            },
+            onAttachSurface = {},
+        )
+        assertEquals(1, posted.size)
+        posted.removeAt(0).run()
+        assertEquals(1, drained)
+        assertFalse(pending.isPending)
+        dispatcher.onStopped()
+        assertTrue(posted.isEmpty())
     }
 }
