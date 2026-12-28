@@ -467,6 +467,34 @@ fun shouldDockPipBoyTelemetryInRail(
     return !metrics.requiresScroll
 }
 
+/** Relocate telemetry when all destinations fit alone but the rail chrome cannot fit them together. */
+fun shouldRelocatePipBoyRailTelemetry(
+    availableHeight: Dp,
+    baseGap: Dp,
+    dividerThickness: Dp,
+    fontScale: Float,
+): Boolean {
+    fun requiresScroll(dockTelemetry: Boolean): Boolean {
+        val budget = resolvePipBoyRailChromeBudget(
+            baseGap = baseGap,
+            mergeHeaderIntoRail = false,
+            dockTelemetryInRail = dockTelemetry,
+            dividerThickness = dividerThickness,
+            fontScale = fontScale,
+        )
+        return computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseHeaderHeight = budget.baseHeaderHeight,
+            minHeaderHeight = budget.minHeaderHeight,
+            baseGap = baseGap,
+            extraFixedHeight = budget.extraFixedHeight,
+        ).requiresScroll
+    }
+    return !requiresScroll(dockTelemetry = false) && requiresScroll(dockTelemetry = true)
+}
+
 private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
 
 /**
