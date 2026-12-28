@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -670,7 +671,7 @@ class VoiceLiveCaptionUiRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
         val minTouchPx = 48f * density
-        var activeScale by mutableStateOf(0.75f)
+        var activeScale by mutableFloatStateOf(0.75f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -894,5 +895,21 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed().performClick()
         assertEquals(initialSegments, segments)
         composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun pendingTranscriptExportCannotBeReplacedByNewSessionText() {
+        val export = PendingVoiceCaptionExport()
+        assertFalse(export.begin(""))
+        assertTrue(export.begin("Transcript selected when Save was pressed"))
+        assertFalse(export.begin("New session transcript"))
+        assertEquals("Transcript selected when Save was pressed", export.take())
+        assertEquals(null, export.take())
+
+        assertTrue(export.begin("Cancelled transcript"))
+        export.cancel()
+        assertEquals(null, export.take())
+        assertTrue(export.begin("Next explicit request"))
+        assertEquals("Next explicit request", export.take())
     }
 }

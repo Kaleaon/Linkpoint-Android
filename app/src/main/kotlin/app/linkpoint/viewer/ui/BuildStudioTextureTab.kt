@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -63,19 +63,27 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -382,6 +390,12 @@ internal fun BuildStudioTextureTab(
     var selectedSwatchId by remember(swatchSession) { mutableStateOf<UUID?>(null) }
     var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
     var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
+    var showClearUnpinnedConfirm by remember(swatchSession) { mutableStateOf(false) }
+    var swatchInlineUndo by remember(swatchSession) { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var swatchUndoJob by remember(swatchSession) { mutableStateOf<Job?>(null) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val insideModalWindow = LocalInsideModalWindow.current
+    val undoActionLabel = stringResource(R.string.action_undo)
 
     if (!canModifyObject) {
         ThemedSurface(
@@ -582,15 +596,108 @@ internal fun BuildStudioTextureTab(
             },
             onTogglePin = { id -> swatchSession.togglePin(id) },
             onRemoveSwatch = { id ->
-                swatchSession.remove(id)
-                if (selectedSwatchId == id) selectedSwatchId = null
+                val wasSelected = selectedSwatchId == id
+                val removedSnapshot = swatchSession.removeWithSnapshot(id)
+                if (removedSnapshot != null) {
+                    if (wasSelected) selectedSwatchId = null
+                    val swatchLabel = removedSnapshot.swatch.label.ifBlank {
+                        resources.getString(
+                            R.string.world_build_studio_swatch_default_face_label,
+                            (removedSnapshot.swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                        )
+                    }
+                    val removedMessage = resources.getString(
+                        R.string.world_build_studio_swatch_removed_notice,
+                        swatchLabel,
+                    )
+                    val restoreRemovedSwatch: () -> Unit = {
+                        val restored = swatchSession.restore(removedSnapshot)
+                        if (restored && wasSelected) {
+                            selectedSwatchId = removedSnapshot.swatch.id
+                        }
+                    }
+                    val hostSnack = snackbarHostState
+                    if (hostSnack != null && !insideModalWindow) {
+                        swatchInlineUndo = null
+                        swatchUndoJob?.cancel()
+                        swatchUndoJob = scope.launch {
+                            try {
+                                val _ = showUndoSnackbar(
+                                    hostState = hostSnack,
+                                    message = removedMessage,
+                                    undoLabel = undoActionLabel,
+                                    onUndo = restoreRemovedSwatch,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            }
+                        }
+                    } else {
+                        swatchInlineUndo = removedMessage to {
+                            swatchInlineUndo = null
+                            restoreRemovedSwatch()
+                        }
+                    }
+                }
             },
             onClearUnpinned = {
-                swatchSession.clearUnpinned()
-                selectedSwatchId = null
+                if (materialSwatches.any { !it.pinned }) {
+                    showClearUnpinnedConfirm = true
+                }
             },
             onChannelsChange = { swatchChannels = it },
         )
+        swatchInlineUndo?.let { (message, onUndo) ->
+            ThemedInlineStatusBanner(
+                message = message,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = LinkpointIcons.Status.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                trailingAction = {
+                    ThemedButton(
+                        onClick = onUndo,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("build_swatch_undo_action"),
+                    ) {
+                        Text(undoActionLabel)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("build_swatch_undo_banner"),
+            )
+        }
+    }
+
+    if (showClearUnpinnedConfirm) {
+        val unpinnedCount = materialSwatches.count { !it.pinned }
+        if (unpinnedCount > 0) {
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.world_build_studio_swatch_clear_confirm_title),
+                message = pluralStringResource(
+                    R.plurals.world_build_studio_swatch_clear_confirm_message,
+                    unpinnedCount,
+                    unpinnedCount,
+                ),
+                confirmLabel = stringResource(R.string.world_build_studio_swatch_clear_confirm_action),
+                onConfirm = {
+                    showClearUnpinnedConfirm = false
+                    swatchInlineUndo = null
+                    swatchUndoJob?.cancel()
+                    swatchSession.clearUnpinned()
+                    if (selectedSwatchId != null && swatchSession.swatches.value.none { it.id == selectedSwatchId }) {
+                        selectedSwatchId = null
+                    }
+                },
+                onDismiss = { showClearUnpinnedConfirm = false },
+                confirmTestTag = "build_swatch_clear_confirm",
+                dismissTestTag = "build_swatch_clear_dismiss",
+            )
+        } else {
+            showClearUnpinnedConfirm = false
+        }
     }
 
     when (textureMode) {
@@ -664,7 +771,7 @@ internal fun BuildStudioTextureTab(
                         .testTag("build_paste_face"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentPaste,
+                        imageVector = LinkpointIcons.Action.Paste,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

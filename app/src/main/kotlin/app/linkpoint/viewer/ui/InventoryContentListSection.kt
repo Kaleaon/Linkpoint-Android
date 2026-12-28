@@ -96,6 +96,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
+    onFolderFocused: ((InventoryFolder) -> Unit)? = null,
     leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
     otherPaneTarget: InventoryOtherPaneTarget? = null,
     isTargetForOtherPane: Boolean = false,
@@ -139,7 +140,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         .testTag("inventory_content_list"),
                 ) {
                     leadingHeaderItems.forEach { headerItem ->
-                        item(key = headerItem.key) {
+                        item(key = headerItem.key, contentType = headerItem.key) {
                             headerItem.content()
                         }
                     }
@@ -191,7 +192,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         .testTag("inventory_content_list"),
                 ) {
                     leadingHeaderItems.forEach { headerItem ->
-                        item(key = headerItem.key) {
+                        item(key = headerItem.key, contentType = headerItem.key) {
                             headerItem.content()
                         }
                     }
@@ -234,7 +235,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         .testTag("inventory_content_list"),
                 ) {
                     leadingHeaderItems.forEach { headerItem ->
-                        item(key = headerItem.key) {
+                        item(key = headerItem.key, contentType = headerItem.key) {
                             headerItem.content()
                         }
                     }
@@ -264,6 +265,7 @@ internal fun ColumnScope.InventoryContentListSection(
                 leadingHeaderItems.forEach { headerItem ->
                     item(
                         key = headerItem.key,
+                        contentType = headerItem.key,
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
                         headerItem.content()
@@ -304,6 +306,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onFocused = onFolderFocused?.let { focusFolder -> { focusFolder(f) } },
                         onToggleSelect = { selectionState = selectionState.toggle(f.id) },
                         onEnterMultiSelect = {
                             if (!isLibraryTab) {
@@ -349,7 +352,7 @@ internal fun ColumnScope.InventoryContentListSection(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
                 leadingHeaderItems.forEach { headerItem ->
-                    item(key = headerItem.key) {
+                    item(key = headerItem.key, contentType = headerItem.key) {
                         headerItem.content()
                     }
                 }
@@ -387,6 +390,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             }
                         },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
+                        onFocused = onFolderFocused?.let { focusFolder -> { focusFolder(f) } },
                         onToggleSelect = { selectionState = selectionState.toggle(f.id) },
                         onEnterMultiSelect = {
                             if (!isLibraryTab) {

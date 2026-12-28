@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -44,8 +45,6 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -72,7 +71,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
      * the teardown, which can dismiss a just-opened drawer (the drawer node
      * then never displays). Wait for the tracked grid-cache jobs to finish
      * before opening/asserting. The switch teardown runs via
-     * `withContext(Dispatchers.Main)` (`withStreamingCacheResetLocked`), and
+     * a Main-dispatcher `withContext` (`withStreamingCacheResetLocked`), and
      * this class runs on Robolectric's paused looper, so [composeRule.waitUntil]
      * alone never executes it -- the tracked job then never completes and the
      * wait times out. Pump the main looper inside the wait condition, the same
@@ -82,7 +81,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     private fun selectGridAndAwaitCacheIdle(host: ViewerHost, gridKey: String) {
         host.selectActiveGrid(gridKey)
         val idle = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()

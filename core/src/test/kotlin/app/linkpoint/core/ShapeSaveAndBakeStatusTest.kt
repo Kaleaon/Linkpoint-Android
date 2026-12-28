@@ -31,7 +31,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -326,7 +325,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -536,7 +535,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -706,7 +705,7 @@ class ShapeSaveAndBakeStatusTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(
             fakeHttp,
             scope,
@@ -899,7 +898,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1188,7 +1187,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1543,7 +1542,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -1850,7 +1849,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 fakeHttp,
                 scope,
@@ -2097,8 +2096,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2271,7 +2270,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2425,7 +2424,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2588,7 +2587,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2757,8 +2756,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -2945,8 +2944,8 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val callerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
+            val callerScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3183,7 +3182,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3404,7 +3403,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3638,7 +3637,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -3834,7 +3833,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sessionScope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = sessionScope,
@@ -4052,7 +4051,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = scope,
@@ -4214,7 +4213,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = fakeHttp, scope = scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
@@ -4259,6 +4258,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhileDirty, mergedAppearanceWhileDirty.persistedVisualParams)
                 val mergedWhileDirty = mergedAppearanceWhileDirty.visualParams
                 assertEquals(
                     "Dirty SOCKS slot must preserve local uncurated wire byte",
@@ -4293,6 +4293,7 @@ class ShapeSaveAndBakeStatusTest {
                     }
                 }
 
+                assertArrayEquals(serverParamsWhenClean, mergedAppearanceWhenClean.persistedVisualParams)
                 val mergedWhenClean = mergedAppearanceWhenClean.visualParams
                 assertEquals(
                     "Clean SOCKS slot must adopt server wire byte",
@@ -4433,7 +4434,7 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = fakeHttp,
                 scope = scope,

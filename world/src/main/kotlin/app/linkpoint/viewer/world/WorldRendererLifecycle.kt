@@ -243,6 +243,7 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
         externalViewportWidth = 0
         externalViewportHeight = 0
         val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
+        secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
         externalDisplayMirrorPacer.reset()
         surfaceFrameRateApplier.reset()
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
@@ -363,7 +364,15 @@ internal fun WorldRenderer.warmCoreMaterialVariants() {
 }
 
 internal fun WorldRenderer.drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind: Boolean): Int {
-    if (destroyed || !shaderVariantWarmupSupported || gpuFallenBehind) return 0
+    if (!MaterialVariantWarmupCoordinator.canDrainSecondaryOnIdleFrame(
+            destroyed = destroyed,
+            shaderVariantWarmupSupported = shaderVariantWarmupSupported,
+            firstFrameCompleted = firstFrameGate.hasCompleted,
+            gpuFallenBehind = gpuFallenBehind,
+        )
+    ) {
+        return 0
+    }
     if (!materials.hasPendingSecondaryWarmups) return 0
     val dispatched = materials.drainSecondaryWarmups()
     if (dispatched > 0) {
@@ -419,6 +428,11 @@ internal fun WorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
     val activeFaces = diagnosticsDelegate.collectActiveGpuFaces()
+    val currentJellyFaces = jellyDollSilhouetteFaces
+    if (currentJellyFaces != null && lacksWireframeIndices(currentJellyFaces) && currentJellyFaces.none { it in activeFaces }) {
+        currentJellyFaces.forEach { it.destroy(engine) }
+        jellyDollSilhouetteFaces = null
+    }
     val activeMorphBuffers = diagnosticsDelegate.collectActiveMorphTargetBuffers()
     val _ = primCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -440,6 +454,7 @@ internal fun WorldRenderer.evictWireframeIndexBuffers() {
     sculptCache.collectAllFaces(allFaces)
     meshCache.collectAllFaces(allFaces)
     riggedMeshCache.collectAllFaces(allFaces)
+    jellyDollSilhouetteFaces?.let { allFaces.addAll(it) }
     for (face in allFaces) {
         face.destroyWireframeIndexBuffer(engine)
     }

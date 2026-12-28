@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -13,7 +14,6 @@ import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.tools.MapTiles
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -491,8 +491,8 @@ class InteractiveMapSearchTeleportTest {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val uncaught = CopyOnWriteArrayList<Throwable>()
         val handler = CoroutineExceptionHandler { _, throwable -> uncaught.add(throwable) }
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
-        val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + handler)
+        val sessionScope = CoroutineScope(SupervisorJob() + liveIoTestDispatcher() + handler)
+        val uiScope = CoroutineScope(SupervisorJob() + liveIoTestDispatcher() + handler)
         try {
             val session = ViewerSession(
                 http = http,

@@ -494,4 +494,38 @@ class BuildStudioMaterialSwatchLogicTest {
             missingUuidOutcome,
         )
     }
+
+    @Test
+    fun removeWithSnapshotAndRestorePreservesIndexAndRespectsPinnedCapacity() {
+        val session = BuildStudioMaterialSwatchSession()
+        val first = sampleSwatch("First")
+        val second = sampleSwatch("Second")
+        val third = sampleSwatch("Third")
+        val _ = session.add(first)
+        val _ = session.add(second)
+        val _ = session.add(third)
+        // add() prepends: [third, second, first]
+        assertEquals(listOf(third.id, second.id, first.id), session.swatches.value.map { it.id })
+
+        // Removing middle swatch captures index 1 and restores it back to index 1.
+        val snapshot = requireNotNull(session.removeWithSnapshot(second.id))
+        assertEquals(1, snapshot.index)
+        assertEquals(second.id, snapshot.swatch.id)
+        assertEquals(listOf(third.id, first.id), session.swatches.value.map { it.id })
+
+        assertTrue(session.restore(snapshot))
+        assertEquals(listOf(third.id, second.id, first.id), session.swatches.value.map { it.id })
+
+        // Removing missing ID returns null.
+        assertEquals(null, session.removeWithSnapshot(UUID.randomUUID()))
+
+        // When tray is full with all pinned swatches, restore refuses to evict pinned entries.
+        session.clearAll()
+        repeat(BuildStudioMaterialSwatchSession.MAX_SWATCHES) { i ->
+            val _ = session.add(sampleSwatch("Pinned $i", pinned = true))
+        }
+        assertFalse(session.restore(snapshot))
+        assertEquals(BuildStudioMaterialSwatchSession.MAX_SWATCHES, session.swatches.value.size)
+        assertFalse(session.swatches.value.any { it.id == second.id })
+    }
 }

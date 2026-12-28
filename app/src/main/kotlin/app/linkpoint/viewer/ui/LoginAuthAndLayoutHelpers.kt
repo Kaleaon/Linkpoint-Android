@@ -293,12 +293,26 @@ internal fun resolveStartupOverlayBackTransition(
 
     StartupOverlay.DEBUG_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.DEVELOPER_SETTINGS)
 
-    StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
+    StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS, StartupOverlay.SOUND -> StartupOverlayBackTransition(StartupOverlay.SETTINGS)
 
-    StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
+    StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> StartupOverlayBackTransition(StartupOverlay.NONE)
 
     StartupOverlay.NONE -> StartupOverlayBackTransition(StartupOverlay.NONE)
 }
+
+/**
+ * Returns `true` when the book-posture login top bar should wrap onto multiple rows,
+ * delegating to [shouldWrapLoginTopBar] with the leading pane width (or fallback width
+ * when the hinge span is unavailable) and effective font scale.
+ */
+internal fun shouldWrapBookLoginTopBar(
+    leadingPaneWidthDp: Dp?,
+    fallbackLeadingPaneWidthDp: Dp,
+    effectiveFontScale: Float,
+): Boolean = shouldWrapLoginTopBar(
+    containerWidth = leadingPaneWidthDp ?: fallbackLeadingPaneWidthDp,
+    effectiveFontScale = effectiveFontScale,
+)
 
 @Composable
 internal fun LoginResponsiveLayout(
@@ -312,7 +326,6 @@ internal fun LoginResponsiveLayout(
     savedReports: List<BugReport>,
     loginFormCard: @Composable (Modifier) -> Unit,
     onOpenLanguagePicker: () -> Unit,
-    onOpenSound: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenSettings: () -> Unit,
     onCompactPaneChange: (CompactLoginPane) -> Unit,
@@ -458,7 +471,8 @@ internal fun LoginResponsiveLayout(
                         .testTag("login_scroll_container"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Sound mixer + Appearance + Settings.
+                    // Startup top bar: Master audio mute first (WCAG 1.4.2 / G170) + Language + Appearance + Proxy + Settings.
+                    // Full Sound settings are routed through Settings per the pre-login header contract.
                     // Measure fixed chips at their natural single-line width first; let the longer
                     // layout/palette chip absorb remaining space (or wrap cleanly via FlowRow on narrow screens / large font scales).
                     LoginTopBar(
@@ -469,7 +483,6 @@ internal fun LoginResponsiveLayout(
                         layoutKey = layoutKey,
                         appLanguageTag = appLanguageTag,
                         onOpenLanguagePicker = onOpenLanguagePicker,
-                        onOpenSound = onOpenSound,
                         onOpenAppearance = onOpenAppearance,
                         onOpenSettings = onOpenSettings,
                     )
@@ -532,6 +545,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,
@@ -555,6 +569,7 @@ internal fun LoginResponsiveLayout(
                                     )
                                     ThemedChip(
                                         label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        labelMaxLines = 2,
                                         icon = splashIcon,
                                         selected = compactPane == CompactLoginPane.SPLASH,
                                         role = Role.Tab,
@@ -606,9 +621,11 @@ internal fun LoginResponsiveLayout(
                         Box(modifier = paneModifier.testTag("login_split_primary_pane")) {
                             when {
                                 isBookTwoPane || isBookFormOnly -> {
-                                    val leadingPaneWidthDp =
-                                        LocalFoldableLeadingPaneSpanDp.current ?: fallbackBookLeadingPaneWidthDp
-                                    val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
+                                    val bookWrapTopBar = shouldWrapBookLoginTopBar(
+                                        leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current,
+                                        fallbackLeadingPaneWidthDp = fallbackBookLeadingPaneWidthDp,
+                                        effectiveFontScale = effectiveScale,
+                                    )
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -625,7 +642,6 @@ internal fun LoginResponsiveLayout(
                                             layoutKey = layoutKey,
                                             appLanguageTag = appLanguageTag,
                                             onOpenLanguagePicker = onOpenLanguagePicker,
-                                            onOpenSound = onOpenSound,
                                             onOpenAppearance = onOpenAppearance,
                                             onOpenSettings = onOpenSettings,
                                         )
@@ -680,7 +696,6 @@ internal fun LoginResponsiveLayout(
                                             layoutKey = layoutKey,
                                             appLanguageTag = appLanguageTag,
                                             onOpenLanguagePicker = onOpenLanguagePicker,
-                                            onOpenSound = onOpenSound,
                                             onOpenAppearance = onOpenAppearance,
                                             onOpenSettings = onOpenSettings,
                                         )
@@ -736,7 +751,6 @@ internal fun LoginResponsiveLayout(
                                     layoutKey = layoutKey,
                                     appLanguageTag = appLanguageTag,
                                     onOpenLanguagePicker = onOpenLanguagePicker,
-                                    onOpenSound = onOpenSound,
                                     onOpenAppearance = onOpenAppearance,
                                     onOpenSettings = onOpenSettings,
                                 )

@@ -73,6 +73,10 @@ FIXTURE_FILES = (
     "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/resources/robolectric.properties",
+    "viewer-host/build.gradle.kts",
+    "viewer-host/src/test/resources/robolectric.properties",
+    "viewer-theme/build.gradle.kts",
+    "viewer-ui-state/build.gradle.kts",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
     "wear/src/test/resources/robolectric.properties",
@@ -316,6 +320,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 data = json.loads(baseline.read_text(encoding="utf-8"))
                 data["commit"]["workflow"] = "Benchmark Baseline Refresh"
                 data["commit"]["runId"] = "567890123"
+                data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data["benchmarks"])
                 del data["commit"][missing_field]
                 baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
@@ -334,6 +339,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         data_valid = json.loads(baseline_valid.read_text(encoding="utf-8"))
         data_valid["commit"]["workflow"] = "Benchmark Baseline Refresh"
         data_valid["commit"]["runId"] = "567890123"
+        data_valid["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(data_valid["benchmarks"])
         baseline_valid.write_text(json.dumps(data_valid, indent=2) + "\n", encoding="utf-8")
 
         result_valid = self._run_guardrails(
@@ -424,34 +430,53 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
 
-        # Injecting 0.0 elapsedMs must fail guardrails even without provenance metadata.
-        zero_without_provenance = json.loads(json.dumps(data))
-        zero_without_provenance["metrics"][
+        # Stripping both commit.workflow and commit.runId must fail guardrails by default
+        # without setting OPENSIM_LIVE_LATENCY_STRICT=1.
+        missing_both = json.loads(json.dumps(data))
+        missing_both["commit"].pop("workflow", None)
+        missing_both["commit"].pop("runId", None)
+        baseline.write_text(json.dumps(missing_both, indent=2) + "\n", encoding="utf-8")
+        result_missing_both = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_both.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_both.stderr)
+        self.assertIn("workflow", result_missing_both.stderr)
+
+        # Stripping commit.workflow alone must fail guardrails by default.
+        missing_workflow = json.loads(json.dumps(data))
+        missing_workflow["commit"].pop("workflow", None)
+        baseline.write_text(json.dumps(missing_workflow, indent=2) + "\n", encoding="utf-8")
+        result_missing_workflow = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_workflow.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_workflow.stderr)
+        self.assertIn("workflow", result_missing_workflow.stderr)
+
+        # Stripping commit.runId alone must fail guardrails by default.
+        missing_run_id = json.loads(json.dumps(data))
+        missing_run_id["commit"].pop("runId", None)
+        baseline.write_text(json.dumps(missing_run_id, indent=2) + "\n", encoding="utf-8")
+        result_missing_run_id = self._run_guardrails(fixture)
+        self.assertNotEqual(result_missing_run_id.returncode, 0)
+        self.assertIn("Latency baseline validation failed", result_missing_run_id.stderr)
+        self.assertIn("runId", result_missing_run_id.stderr)
+
+        # Injecting 0.0 elapsedMs must fail guardrails even with valid provenance metadata.
+        zero_with_provenance = json.loads(json.dumps(data))
+        zero_with_provenance["metrics"][
             "OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"
         ]["elapsedMs"] = 0.0
-        baseline.write_text(json.dumps(zero_without_provenance, indent=2) + "\n", encoding="utf-8")
+        baseline.write_text(json.dumps(zero_with_provenance, indent=2) + "\n", encoding="utf-8")
         result_zero_default = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero_default.returncode, 0)
         self.assertIn("Latency baseline validation failed", result_zero_default.stderr)
         self.assertIn("elapsedMs", result_zero_default.stderr)
 
-        # Adding commit.workflow alone activates --require-run-provenance via auto-ratchet,
-        # which rejects missing runId.
-        data["commit"]["workflow"] = "OpenSim Live Latency Baseline Refresh"
-        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Latency baseline validation failed", result.stderr)
-        self.assertIn("runId", result.stderr)
-
-        # Adding runId with 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
-        data["commit"]["runId"] = "51525520576"
-        data["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
+        # Setting 0.0 elapsedMs still fails even if allowZeroElapsedMs: true is set.
+        zero_allow = json.loads(json.dumps(data))
+        zero_allow["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"] = {
             "elapsedMs": 0.0,
             "allowZeroElapsedMs": True,
         }
-        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        baseline.write_text(json.dumps(zero_allow, indent=2) + "\n", encoding="utf-8")
         result_zero = self._run_guardrails(fixture)
         self.assertNotEqual(result_zero.returncode, 0)
         self.assertIn("Latency baseline validation failed", result_zero.stderr)
@@ -626,22 +651,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_downstream_job_omits_detect_changes_need(self) -> None:
         downstream_jobs = (
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
+            ("firestore-rules-tests", "    name: Firestore Rules Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
+            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes, repo-guardrails]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -688,7 +715,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         gate_target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(gate_target, content2)
         workflow_path2.write_text(
@@ -696,7 +723,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gate_target,
                 "  verify-gate:\n"
                 "    name: Verify Gate\n"
-                "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -725,13 +752,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -749,13 +776,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -1807,7 +1834,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
         ci_path = fixture_ci / ".github/workflows/ci.yml"
         ci_content = ci_path.read_text(encoding="utf-8")
-        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        target_ci = "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}"
         self.assertIn(target_ci, ci_content)
         ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
         res_ci = self._run_guardrails(fixture_ci)
@@ -1817,7 +1844,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_ci_cancel_main = self._create_repo_fixture(writable_dirs=(".github",))
         ci_cancel_main_path = fixture_ci_cancel_main / ".github/workflows/ci.yml"
         ci_cancel_main_path.write_text(
-            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}", 1),
+            ci_content.replace(target_ci, "cancel-in-progress: ${{ github.event_name == 'pull_request' }}", 1),
             encoding="utf-8",
         )
         res_ci_cancel_main = self._run_guardrails(fixture_ci_cancel_main)
@@ -1839,7 +1866,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
-        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]"
+        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]"
         self.assertIn(target_build_needs, reusable_content)
         reusable_path.write_text(
             reusable_content.replace(
@@ -2642,7 +2669,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 70\n"
@@ -3937,6 +3964,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_wear_contract_test_task(self) -> None:
+        task = ":wear-contract:test"
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                f'.githooks/pre-commit: missing required CI task "{task}"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                f'AGENTS.md: missing required CI task "{task}"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path, task=task):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(task, content)
+                target_path.write_text(
+                    content.replace(task, "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_pre_commit_or_agents_md_or_ci_omits_core_settings_test_task(self) -> None:
         task = ":core:settingsTest"
         cases = (
@@ -5084,6 +5145,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "linkpoint.mediaAudioTestMaxParallelForks",
                 "linkpoint.mediaAudioTestMaxHeapSize",
             ),
+            (
+                ":viewer-host",
+                "viewer-host/build.gradle.kts",
+                "linkpoint.viewerHostTestMaxParallelForks",
+                "linkpoint.viewerHostTestMaxHeapSize",
+            ),
+            (
+                ":viewer-theme",
+                "viewer-theme/build.gradle.kts",
+                "linkpoint.viewerThemeTestMaxParallelForks",
+                "linkpoint.viewerThemeTestMaxHeapSize",
+            ),
+            (
+                ":viewer-ui-state",
+                "viewer-ui-state/build.gradle.kts",
+                "linkpoint.viewerUiStateTestMaxParallelForks",
+                "linkpoint.viewerUiStateTestMaxHeapSize",
+            ),
         )
         for module_name, rel_path, fork_prop, heap_prop in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
@@ -5247,6 +5326,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 'val _forkEvery = resolveConfiguredTestForkEvery(providers, "linkpoint.worldTestForkEvery", 64L)\n'
                 'val _maxForks = "linkpoint.maxTestForks" + "linkpoint.worldTestMaxParallelForks" + "linkpoint.worldTestMaxHeapSize"\n'
                 "configureTestWorkerIsolation(test, _forkEvery, DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE)\n"
+                "configureUnitTestMethodTimeoutWatchdog(test)\n"
             )
             world_gradle.write_text(
                 content.replace(target, "", 1) + inline_worker_tokens,
@@ -5506,7 +5586,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
-        self.assertIn("6 BOM-managed skipped", result.stdout)
+        self.assertIn("9 BOM-managed skipped", result.stdout)
 
     def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
@@ -5628,7 +5708,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("8 [plugins], and 0 ktlint entries", result.stdout)
+            self.assertIn("11 [plugins], and 0 ktlint entries", result.stdout)
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()
@@ -6094,13 +6174,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-checks",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
-                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
+                "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
-                "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
@@ -7107,12 +7187,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         original = workflow.read_text(encoding="utf-8")
-        needle = "            :core:test :mockgrid:test :wear-contract:test \\\n"
+        needle = "            :app:assembleDebugAndroidTest \\\n"
         self.assertIn(needle, original)
         workflow.write_text(
             original.replace(
                 needle,
-                "            :core:test :mockgrid:test :wear-contract:test :dry-run-only:test \\\n",
+                "            :app:assembleDebugAndroidTest :dry-run-only:test \\\n",
                 1,
             ),
             encoding="utf-8",
@@ -7403,6 +7483,399 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     f"{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: :core:compileExtraDocOnlyTaskKotlin",
                     result.stderr,
                 )
+
+    def test_fails_when_app_compile_debug_omits_extracted_android_library_module(self) -> None:
+        for mod in (":viewer-host", ":viewer-theme", ":viewer-ui-state"):
+            task = f"{mod}:compileDebugKotlin"
+            with self.subTest(module=mod, case="missing_from_run_step"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertIn(target, content)
+                workflow.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"reusable-verify.yml (job app-compile-debug): must run {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(module=mod, case="missing_from_task_signature"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                target = f" {task} "
+                self.assertIn(target, content)
+                workflow.write_text(content.replace(target, " ", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {task}",
+                    result.stderr,
+                )
+
+    def test_dynamic_android_library_discovery_enforces_future_module_and_ignores_pure_jvm_module(
+        self,
+    ) -> None:
+        future_mod = ":viewer-future-panel"
+        future_dir = "viewer-future-panel"
+        future_task = f"{future_mod}:compileDebugKotlin"
+        future_heap_prop = "linkpoint.viewerFuturePanelTestMaxHeapSize"
+        future_forks_prop = "linkpoint.viewerFuturePanelTestMaxParallelForks"
+
+        with self.subTest(case="future_android_library_omitted_from_app_compile_debug"):
+            fixture = self._create_repo_fixture()
+            settings = fixture / "settings.gradle.kts"
+            settings_content = settings.read_text(encoding="utf-8")
+            anchor = '    include(":viewer-ui-state")\n'
+            self.assertIn(anchor, settings_content)
+            settings.write_text(
+                settings_content.replace(anchor, anchor + f'    include("{future_mod}")\n', 1),
+                encoding="utf-8",
+            )
+            future_build = fixture / future_dir / "build.gradle.kts"
+            future_build.parent.mkdir(parents=True, exist_ok=True)
+            future_build.write_text(
+                'plugins {\n    id("linkpoint.android-library")\n    alias(libs.plugins.android.library)\n}\n',
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug): must run {future_task}",
+                result.stderr,
+            )
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {future_task}",
+                result.stderr,
+            )
+
+        def register_verification_metadata_task(
+            fixture: Path,
+            module_dir: str,
+            task_name: str,
+        ) -> None:
+            refresh_wf = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            refresh_content = refresh_wf.read_text(encoding="utf-8")
+            refresh_anchor = "            :mockgrid:compileTestKotlin \\\n"
+            self.assertEqual(refresh_content.count(refresh_anchor), 2)
+            refresh_wf.write_text(
+                refresh_content.replace(
+                    refresh_anchor,
+                    refresh_anchor + f"            {task_name} \\\n",
+                ),
+                encoding="utf-8",
+            )
+            for doc_rel in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+                doc_path = fixture / doc_rel
+                doc_content = doc_path.read_text(encoding="utf-8")
+                idx = doc_content.index("--write-verification-metadata")
+                start = doc_content.rfind("`", 0, idx)
+                end = doc_content.find("`", idx)
+                cmd = doc_content[start : end + 1]
+                doc_anchor = " :mockgrid:compileTestKotlin "
+                self.assertIn(doc_anchor, cmd)
+                doc_path.write_text(
+                    doc_content[:start]
+                    + cmd.replace(doc_anchor, f" :mockgrid:compileTestKotlin {task_name} ", 1)
+                    + doc_content[end + 1 :],
+                    encoding="utf-8",
+                )
+            build_rel = f"{module_dir}/build.gradle.kts"
+            sensitive_path = fixture / ".github/sensitive-paths.json"
+            sensitive_data = json.loads(sensitive_path.read_text(encoding="utf-8"))
+            sensitive_data["categories"]["security"]["paths"].append(build_rel)
+            sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
+            codeowners_path = fixture / ".github/CODEOWNERS"
+            codeowners_content = codeowners_path.read_text(encoding="utf-8")
+            codeowners_path.write_text(
+                codeowners_content + f"/{build_rel} @Kaleaon\n",
+                encoding="utf-8",
+            )
+
+        with self.subTest(case="future_android_library_enforces_unit_test_memory_and_fork_guardrails"):
+            for violation_case, extra_gradle, expected_err in (
+                (
+                    "hardcoded_2g_heap",
+                    'plugins {\n    id("linkpoint.android-library")\n}\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
+                    f'must not hardcode maxHeapSize = "2g"; use {future_heap_prop} with 1536m default.',
+                ),
+                (
+                    "available_processors_outside_do_first",
+                    'plugins {\n    id("linkpoint.android-library")\n}\ntasks.withType<Test>().configureEach { maxParallelForks = Runtime.getRuntime().availableProcessors() }\n',
+                    "availableProcessors() must be evaluated inside doFirst",
+                ),
+                (
+                    "raw_android_library_without_convention_plugin",
+                    "plugins {\n    alias(libs.plugins.android.library)\n}\n",
+                    f"-P{future_forks_prop} support",
+                ),
+            ):
+                with self.subTest(violation=violation_case):
+                    fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                    settings = fixture / "settings.gradle.kts"
+                    settings_content = settings.read_text(encoding="utf-8")
+                    anchor = '    include(":viewer-ui-state")\n'
+                    settings.write_text(
+                        settings_content.replace(anchor, anchor + f'    include("{future_mod}")\n', 1),
+                        encoding="utf-8",
+                    )
+                    workflow = fixture / ".github/workflows/reusable-verify.yml"
+                    wf_content = workflow.read_text(encoding="utf-8")
+                    wf_content = wf_content.replace(
+                        " :viewer-ui-state:compileDebugKotlin ",
+                        f" :viewer-ui-state:compileDebugKotlin {future_task} ",
+                        1,
+                    ).replace(
+                        "            :viewer-ui-state:compileDebugKotlin \\\n",
+                        f"            :viewer-ui-state:compileDebugKotlin \\\n            {future_task} \\\n",
+                        1,
+                    )
+                    workflow.write_text(wf_content, encoding="utf-8")
+                    register_verification_metadata_task(
+                        fixture,
+                        future_dir,
+                        f"{future_mod}:compileDebugUnitTestKotlin",
+                    )
+                    auto_publish = fixture / "docs/AUTO-PUBLISH.md"
+                    ap_content = auto_publish.read_text(encoding="utf-8")
+                    auto_publish.write_text(
+                        ap_content + f"\n<!-- {future_mod} -->\n`{future_mod}`\n",
+                        encoding="utf-8",
+                    )
+                    future_build = fixture / future_dir / "build.gradle.kts"
+                    future_build.parent.mkdir(parents=True, exist_ok=True)
+                    future_build.write_text(extra_gradle, encoding="utf-8")
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"{future_dir}/build.gradle.kts:", result.stderr)
+                    self.assertIn(expected_err, result.stderr)
+
+        with self.subTest(case="pure_jvm_module_does_not_trigger_false_positives"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            settings = fixture / "settings.gradle.kts"
+            settings_content = settings.read_text(encoding="utf-8")
+            anchor = 'include(":core")\n'
+            self.assertIn(anchor, settings_content)
+            settings.write_text(
+                settings_content.replace(anchor, anchor + 'include(":future-jvm-tool")\n', 1),
+                encoding="utf-8",
+            )
+            register_verification_metadata_task(
+                fixture,
+                "future-jvm-tool",
+                ":future-jvm-tool:compileTestKotlin",
+            )
+            jvm_build = fixture / "future-jvm-tool" / "build.gradle.kts"
+            jvm_build.parent.mkdir(parents=True, exist_ok=True)
+            jvm_build.write_text(
+                'plugins {\n    kotlin("jvm")\n}\n',
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Pure-JVM module should not trigger Android library guardrails.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
+    def test_no_configuration_cache_requires_isolated_projects_false_override(self) -> None:
+        negative_cases = (
+            (
+                "refresh-verification-metadata.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "every --write-verification-metadata command must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "pss-soak-baseline-refresh.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "Gradle Managed Device invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "physical-device-lab.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "physical-device-lab.yml (job build-instrumentation-apks): build job must invoke Gradle with -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache",
+            ),
+            (
+                "spotless-apply.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "reusable-verify.yml",
+                "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                "passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true",
+            ),
+            (
+                "dependency-submission.yml",
+                "-Dorg.gradle.unsafe.isolated-projects=false ",
+                "Gradle action gradle/actions/dependency-submission",
+            ),
+        )
+        for wf_name, needle, expected_err in negative_cases:
+            with self.subTest(case="missing-override", workflow=wf_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / wf_name
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(needle, content)
+                wf_path.write_text(content.replace(needle, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_err, result.stderr)
+
+        with self.subTest(case="isolated-projects-disabled-in-gradle-properties"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            props_path = fixture / "gradle.properties"
+            props_content = props_path.read_text(encoding="utf-8")
+            self.assertIn("org.gradle.unsafe.isolated-projects=true", props_content)
+            props_path.write_text(
+                props_content.replace(
+                    "org.gradle.unsafe.isolated-projects=true",
+                    "org.gradle.unsafe.isolated-projects=false",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            wf_path = fixture / ".github/workflows/spotless-apply.yml"
+            wf_content = wf_path.read_text(encoding="utf-8")
+            wf_path.write_text(
+                wf_content.replace(
+                    "            -Dorg.gradle.unsafe.isolated-projects=false \\\n",
+                    "",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected guardrails to pass when isolated-projects=false.\nstderr:\n{result.stderr}",
+            )
+
+    def test_manual_write_workflows_require_main_ref_guard_and_pinned_summarizer_checkout(self) -> None:
+        unguarded_cases = (
+            (
+                "pr-branch-cleanup.yml",
+                "post-merge-push-guard",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n",
+                "    if: github.event_name == 'workflow_dispatch'\n",
+            ),
+            (
+                "refresh-verification-metadata.yml",
+                "commit-and-comment",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n",
+                "    if: github.event_name == 'workflow_dispatch'\n",
+            ),
+            (
+                "drain-dynamic-runs.yml",
+                "drain-dynamic-runs",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "prune-actions-caches.yml",
+                "prune-superseded-caches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+        )
+        for wf_name, job_id, target, replacement in unguarded_cases:
+            with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / wf_name
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{wf_name} (job {job_id}): workflow_dispatch job with write permissions",
+                    result.stderr,
+                )
+                self.assertIn("must guard execution to refs/heads/main", result.stderr)
+
+        with self.subTest(case="synthetic-write-all-rejected-and-environment-accepted"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            synthetic_wf = fixture / ".github/workflows/synthetic-manual-write.yml"
+            synthetic_wf.write_text(
+                "name: Synthetic Manual Write\n"
+                "on:\n"
+                "  workflow_dispatch:\n"
+                "permissions: write-all\n"
+                "jobs:\n"
+                "  write-job:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: echo ok\n",
+                encoding="utf-8",
+            )
+            result_rejected = self._run_guardrails(fixture)
+            self.assertNotEqual(result_rejected.returncode, 0)
+            self.assertIn(
+                "synthetic-manual-write.yml (job write-job): workflow_dispatch job with write permissions (write-all)",
+                result_rejected.stderr,
+            )
+
+            synthetic_wf.write_text(
+                "name: Synthetic Manual Write\n"
+                "on:\n"
+                "  workflow_dispatch:\n"
+                "permissions: write-all\n"
+                "jobs:\n"
+                "  write-job:\n"
+                "    environment: production-release\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: echo ok\n",
+                encoding="utf-8",
+            )
+            result_accepted = self._run_guardrails(fixture)
+            self.assertEqual(
+                result_accepted.returncode,
+                0,
+                msg=f"Expected protected environment to satisfy manual write guard.\nstderr:\n{result_accepted.stderr}",
+            )
+
+        for case_name, replacement in (
+            ("omitted-ref", ""),
+            ("non-main-ref", "          ref: ${{ github.ref_name }}\n"),
+        ):
+            with self.subTest(case=f"summarizer-checkout-{case_name}"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                target = (
+                    "      - name: Check out trusted default branch to stage diff summarizer\n"
+                    "        if: steps.validate.outputs.should_run == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    "          ref: main\n"
+                    "          path: trusted-base\n"
+                )
+                updated = (
+                    "      - name: Check out trusted default branch to stage diff summarizer\n"
+                    "        if: steps.validate.outputs.should_run == 'true'\n"
+                    "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+                    "        with:\n"
+                    f"{replacement}"
+                    "          path: trusted-base\n"
+                )
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, updated, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
 
 
 def load_tests(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
@@ -104,6 +104,23 @@ fun FriendsScreen(
     var showSetsManager by remember { mutableStateOf(false) }
     var confirmBatchTeleport by remember { mutableStateOf<PendingBatchTeleport?>(null) }
     var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var friendsActionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var conferenceSelectionFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val conferenceStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            if ((friendsActionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
+                friendsActionFeedback = AsyncActionFeedback.Idle
+            }
+            if ((batchTeleportFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
+                batchTeleportFeedback = AsyncActionFeedback.Idle
+            }
+            if ((conferenceSelectionFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
+                conferenceSelectionFeedback = AsyncActionFeedback.Idle
+            }
+        }
+    }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -166,6 +183,7 @@ fun FriendsScreen(
         onClearSelectionMode = {
             conferenceSelectMode = false
             selectedConferenceIds = emptySet()
+            conferenceSelectionFeedback = AsyncActionFeedback.Idle
         },
         onBatchTeleportFeedback = { batchTeleportFeedback = it },
         onCloseRallySheet = { showRallySheet = false },
@@ -297,6 +315,7 @@ fun FriendsScreen(
                                             onToggleConferenceSelect = {
                                                 conferenceSelectMode = !conferenceSelectMode
                                                 selectedConferenceIds = emptySet()
+                                                conferenceSelectionFeedback = AsyncActionFeedback.Idle
                                                 if (conferenceSelectMode) selectedFriendId = null
                                             },
                                             sortOrder = sortOrder,
@@ -309,6 +328,15 @@ fun FriendsScreen(
                                                 host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
                                                 host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
                                             },
+                                        )
+                                        LinkpointInlineStatusBanner(
+                                            feedback = friendsActionFeedback,
+                                            onDismiss = { friendsActionFeedback = AsyncActionFeedback.Idle },
+                                            testTag = "friends_action_feedback_banner",
+                                            modifier = Modifier.padding(
+                                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                                            ),
                                         )
                                         ThemedHorizontalDivider()
                                         if (pendingFriendOffers.isNotEmpty()) {
@@ -371,15 +399,28 @@ fun FriendsScreen(
                                                 feedback = batchTeleportFeedback,
                                                 onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
                                                 onStartConference = {
-                                                    val sid = runCatching {
-                                                        host.session.startConferenceSession(
+                                                    var sid: UUID? = null
+                                                    val ran = runConnectedSessionAction(
+                                                        session = host.session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = {
+                                                            batchTeleportFeedback = AsyncActionFeedback.Error(it)
+                                                        },
+                                                    ) {
+                                                        sid = host.session.startConferenceSession(
                                                             participantIds = onlineRecipients.map { it.id },
                                                             title = currentSet.name,
                                                         )
-                                                    }.getOrNull()
-                                                    if (sid != null) {
-                                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                                        host.conferenceTarget.value = sid to title
+                                                    }
+                                                    if (ran) {
+                                                        val startedId = sid
+                                                        if (startedId != null) {
+                                                            batchTeleportFeedback = AsyncActionFeedback.Idle
+                                                            val title = host.session.conferenceSessions.value[startedId]?.title.orEmpty()
+                                                            host.conferenceTarget.value = startedId to title
+                                                        } else {
+                                                            batchTeleportFeedback = AsyncActionFeedback.Error(conferenceStartFailedMsg)
+                                                        }
                                                     }
                                                 },
                                                 onRequestBatchTeleport = {
@@ -470,7 +511,13 @@ fun FriendsScreen(
                                                     host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
                                                 },
                                                 onToggleRight = { updatedMask ->
-                                                    val _ = runConnectedSessionAction(host.session) {
+                                                    val _ = runConnectedSessionAction(
+                                                        session = host.session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = {
+                                                            friendsActionFeedback = AsyncActionFeedback.Error(it)
+                                                        },
+                                                    ) {
                                                         host.session.grantFriendRights(f.id, updatedMask)
                                                     }
                                                 },
@@ -491,20 +538,38 @@ fun FriendsScreen(
                             }
                             ConferenceSelectionActionBar(
                                 selectedCount = selectedConferenceIds.size,
+                                isConnected = isConnected,
+                                feedback = conferenceSelectionFeedback,
+                                onDismissFeedback = { conferenceSelectionFeedback = AsyncActionFeedback.Idle },
+                                feedbackTestTag = "friends_conference_feedback_banner",
                                 onStart = {
-                                    val sid = runCatching {
-                                        host.session.startConferenceSession(selectedConferenceIds)
-                                    }.getOrNull()
-                                    if (sid != null) {
-                                        val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                        conferenceSelectMode = false
-                                        selectedConferenceIds = emptySet()
-                                        host.conferenceTarget.value = sid to title
+                                    var sid: UUID? = null
+                                    val ran = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = {
+                                            conferenceSelectionFeedback = AsyncActionFeedback.Error(it)
+                                        },
+                                    ) {
+                                        sid = host.session.startConferenceSession(selectedConferenceIds)
+                                    }
+                                    if (ran) {
+                                        val startedId = sid
+                                        if (startedId != null) {
+                                            val title = host.session.conferenceSessions.value[startedId]?.title.orEmpty()
+                                            conferenceSelectMode = false
+                                            selectedConferenceIds = emptySet()
+                                            conferenceSelectionFeedback = AsyncActionFeedback.Idle
+                                            host.conferenceTarget.value = startedId to title
+                                        } else {
+                                            conferenceSelectionFeedback = AsyncActionFeedback.Error(conferenceStartFailedMsg)
+                                        }
                                     }
                                 },
                                 onCancel = {
                                     conferenceSelectMode = false
                                     selectedConferenceIds = emptySet()
+                                    conferenceSelectionFeedback = AsyncActionFeedback.Idle
                                 },
                                 barTestTag = "friends_conference_action_bar",
                                 buttonTestTag = "friends_conference_start_btn",
@@ -656,7 +721,8 @@ private fun FriendsHeaderSection(
                 val currentSortLabel = stringResource(sortOrder.labelRes)
                 ThemedChip(
                     label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
-                    icon = Icons.AutoMirrored.Filled.Sort,
+                    labelMaxLines = 2,
+                    icon = LinkpointIcons.Action.Sort,
                     active = sortOrder != FriendSortOrder.STATUS,
                     stateDescription = currentSortLabel,
                     onClick = { onSortMenuExpandedChange(true) },

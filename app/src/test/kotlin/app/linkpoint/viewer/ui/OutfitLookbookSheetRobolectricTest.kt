@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -98,7 +99,7 @@ class OutfitLookbookSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("outfit_lookbook_search_field").assertIsDisplayed()
 
         // Closing invokes onClose
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("outfit_lookbook_close").performClick()
         assertTrue(closed)
     }
 
@@ -622,7 +623,7 @@ class OutfitLookbookSheetRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val closeBounds = composeRule.onNodeWithTag("tool_panel_close")
+        val closeBounds = composeRule.onNodeWithTag("outfit_lookbook_close")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()
@@ -920,6 +921,96 @@ class OutfitLookbookSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_broken").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_broken_btn").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun wardrobeHygieneDrawerDisplaysCategoryBreadcrumbsForNestedOutfitsAndKeepsRootUnprefixed() {
+        val myOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000f50")
+        val formalCatId = UUID.fromString("00000000-0000-4000-8000-000000000f51")
+        val casualCatId = UUID.fromString("00000000-0000-4000-8000-000000000f52")
+        val rootEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000f53")
+        val nestedEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000f54")
+        val rootDupId = UUID.fromString("00000000-0000-4000-8000-000000000f55")
+        val nestedDupId = UUID.fromString("00000000-0000-4000-8000-000000000f56")
+
+        val rootEmpty = InventoryFolder(rootEmptyId, myOutfitsId, "Root Draft", 47, 1)
+        val nestedEmpty = InventoryFolder(nestedEmptyId, formalCatId, "Gala Draft", 47, 1)
+        val rootDup = InventoryFolder(rootDupId, myOutfitsId, "Black Tie", 47, 1)
+        val nestedDup = InventoryFolder(nestedDupId, casualCatId, "Black Tie", 47, 1)
+
+        val report = app.linkpoint.viewer.data.WardrobeHygieneReport(
+            emptyFolders = listOf(nestedEmpty, rootEmpty),
+            duplicateGroups = listOf(
+                app.linkpoint.viewer.data.DuplicateOutfitGroup(
+                    folders = listOf(rootDup, nestedDup),
+                    targetItemCount = 2,
+                ),
+            ),
+            unwornOutfits = listOf(
+                app.linkpoint.viewer.data.UnwornOutfitEntry(
+                    folder = nestedEmpty,
+                    wearCount = 0,
+                    lastWornAtMs = null,
+                    daysSinceWorn = null,
+                ),
+                app.linkpoint.viewer.data.UnwornOutfitEntry(
+                    folder = rootEmpty,
+                    wearCount = 0,
+                    lastWornAtMs = null,
+                    daysSinceWorn = null,
+                ),
+            ),
+            isCrawlComplete = true,
+            relativePathsByFolderId = mapOf(
+                nestedEmptyId to "Formal / Evening",
+                nestedDupId to "Casual",
+            ),
+        )
+
+        val deletedIds = ArrayList<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WardrobeHygieneDrawer(
+                    report = report,
+                    isConnected = true,
+                    isCleaning = false,
+                    onClose = {},
+                    onConfirmCleanBrokenLinks = {},
+                    onConfirmDeleteEmptyFolders = { folders ->
+                        val _ = deletedIds.addAll(folders.map { it.id })
+                    },
+                    onConfirmCleanAll = { _, folders ->
+                        val _ = deletedIds.addAll(folders.map { it.id })
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Empty folders section: nested outfit has breadcrumb prefix, root outfit is unprefixed.
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_empty").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Formal / Evening / Gala Draft").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Root Draft").assertIsDisplayed()
+
+        // Confirming empty folder cleanup passes only the real outfit folders.
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_clean_empty_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(nestedEmptyId, rootEmptyId), deletedIds)
+
+        // Duplicates section: root outfit unprefixed, nested outfit prefixed with category path.
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_duplicates").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Black Tie, Casual / Black Tie", substring = true).assertIsDisplayed()
+
+        // Unworn section: nested outfit prefixed, root outfit unprefixed.
+        val _ = composeRule.onNodeWithTag("wardrobe_hygiene_row_unworn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Formal / Evening / Gala Draft — ", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Root Draft — ", substring = true).assertIsDisplayed()
     }
 
     @Test

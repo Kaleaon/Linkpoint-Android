@@ -80,6 +80,10 @@ class AccessibleControlsTest {
             File("viewer-data/$relativePath"),
             File("../viewer-host/$relativePath"),
             File("viewer-host/$relativePath"),
+            File("../viewer-theme/$relativePath"),
+            File("viewer-theme/$relativePath"),
+            File("../viewer-ui-state/$relativePath"),
+            File("viewer-ui-state/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -155,9 +159,10 @@ class AccessibleControlsTest {
         // Production triggers must not fall back to English state labels: the composable
         // dropdown selector defaults to the localized a11y resources, and the non-composable
         // modifier requires callers to pass localized labels explicitly.
-        val controlsSrc = resolveAppFile(
-            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
-        ).readText()
+        val controlsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleToggleAndMenuControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleSemanticsAndAnnouncers.kt",
+        ).joinToString("\n") { resolveAppFile(it).readText() }
         val selectorFn = controlsSrc
             .substringAfter("fun ThemedDropdownSelector(")
             .substringBefore("menuContent:")
@@ -1215,6 +1220,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLiveOverlayAndMinimap.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTabsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapScreenAccessibility.kt",
@@ -1226,6 +1234,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminStateUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelGridAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelMediaConfigCard.kt",
@@ -1261,6 +1272,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePackSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt",
@@ -1617,14 +1631,25 @@ class AccessibleControlsTest {
 
     @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        val appUiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val viewerThemeUiDir = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+        val uiDirs = listOf(appUiDir, viewerThemeUiDir)
+        for (uiDir in uiDirs) {
+            assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        }
         val ktFiles =
-            uiDir
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            uiDirs
+                .flatMap { uiDir ->
+                    uiDir
+                        .walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" }
+                        .toList()
+                }
                 .sortedBy { it.path }
-                .toList()
         val callPattern = Regex("""\bThemedHudChip\s*\(""")
         val activePattern = Regex("""\bactive\s*=\s*([^,\n)]+)""")
         val stateParamPattern = Regex("""\b(selected|checked|stateDescription)\s*=""")
@@ -1745,7 +1770,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
@@ -1872,8 +1898,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Find, replace, go-to-line, and the source editor itself.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 4,
+                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
+                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
         val rawFocusMutation = Regex("""\.textInputFocused\s*=""")
@@ -2156,7 +2183,7 @@ class AccessibleControlsTest {
     fun panelTextFieldsAttachWorldTextInputFocusGuard() {
         val guardedScreens =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt" to "map_destination_input",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to "map_destination_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt" to "grid_search_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt" to "poser_save_name_input",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to "build_texture_mode_toggle",
@@ -2500,6 +2527,59 @@ class AccessibleControlsTest {
                 """.trimIndent(),
             )
         assertEquals(1, badNullLabel.size)
+
+        // Nested trailingIcon / leadingIcon / placeholder / supportingText contentDescription
+        // must NOT satisfy the field label requirement.
+        val (_, badTrailingIconOnly) =
+            ThemedTextFieldSourceScanner.scanLabelViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    placeholder = { Text("Search notices") },
+                    trailingIcon = {
+                        ThemedIconButton(onClick = { v = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear")
+                        }
+                    },
+                )
+                """.trimIndent(),
+            )
+        assertEquals(1, badTrailingIconOnly.size)
+
+        val (_, badLeadingIconOnly) =
+            ThemedTextFieldSourceScanner.scanLabelViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    placeholder = { Text("Search") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = "Search icon")
+                    },
+                )
+                """.trimIndent(),
+            )
+        assertEquals(1, badLeadingIconOnly.size)
+
+        val (_, badBlankAccessibilityLabelWithTrailingIcon) =
+            ThemedTextFieldSourceScanner.scanLabelViolations(
+                "Sample.kt",
+                """
+                ThemedTextField(
+                    value = v,
+                    onValueChange = { v = it },
+                    placeholder = { Text("Search") },
+                    accessibilityLabel = "   ",
+                    trailingIcon = {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+                    },
+                )
+                """.trimIndent(),
+            )
+        assertEquals(1, badBlankAccessibilityLabelWithTrailingIcon.size)
 
         // Verify the scanner accepts label, accessibilityLabel, contentDescription, and linkpointFieldLabel.
         val (_, okLabel) =
@@ -2885,7 +2965,7 @@ class AccessibleControlsTest {
         // Source guardrail: interactive pointerInput containers in viewer/ui/ (outside components/ and MapScreen baseline)
         // must pair with focusable()/linkpointFocusable() and onKeyEvent (passive PointerEventPass.Final observers are exempt).
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val legacyExemptFiles = setOf("MapScreen.kt")
+        val legacyExemptFiles = emptySet<String>()
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -3867,7 +3947,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiBasicTextFieldsAttachFocusRing() {
-        val approvedWrapperFiles = setOf("components/AccessibleControls.kt")
+        val approvedWrapperFiles = setOf("components/AccessibleFocusAndTextField.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in approvedWrapperFiles) continue
@@ -3876,7 +3956,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
-                "outside components/AccessibleControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/AccessibleFocusAndTextField.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -3908,7 +3988,7 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiFilesAvoidRawMaterial3InteractiveControls() {
-        val excludedWrapperFiles = setOf("components/SkinNativeControls.kt")
+        val excludedWrapperFiles = setOf("components/SkinSliderControl.kt")
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in excludedWrapperFiles) continue
@@ -3917,7 +3997,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw Material 3 Switch/Checkbox/RadioButton/Slider imports or calls " +
-                "outside components/SkinNativeControls.kt, found:\n${violations.joinToString("\n")}",
+                "outside components/SkinSliderControl.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -4111,9 +4191,12 @@ internal object ThemedTextFieldSourceScanner {
     private val callPattern = Regex("""\bThemedTextField\s*\(""")
     private val isErrorPattern = Regex("""\bisError\s*=\s*([^,\n)]+)""")
     private val errorSemanticsPattern = Regex("""\berrorMessage\s*=|\.linkpointFieldError\s*\(""")
-    private val labelSemanticsPattern = Regex(
-        """\blabel\s*=(?!\s*null\b)|\baccessibilityLabel\s*=(?!\s*(?:null\b|"\s*"))|\bcontentDescription\s*=(?!\s*(?:null\b|"\s*"))|\.linkpointFieldLabel\s*\(""",
-    )
+    private val namedArgumentPattern = Regex("""^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
+    private val nullLiteralPattern = Regex("""^null\b""")
+    private val blankStringLiteralPattern = Regex("^\"\\s*\"$|^\"\"\"\\s*\"\"\"$")
+    private val modifierFieldLabelPattern = Regex("""\.linkpointFieldLabel\s*\(""")
+    private val modifierSemanticsPattern = Regex("""\.(?:clearAndSetS|s)emantics\b""")
+    private val contentDescriptionPattern = Regex("""\bcontentDescription\s*=(?!\s*(?:null\b|"\s*"))""")
 
     private fun extractCalls(source: String): List<Pair<Int, String>> {
         val calls = mutableListOf<Pair<Int, String>>()
@@ -4123,10 +4206,30 @@ internal object ThemedTextFieldSourceScanner {
             var depth = 0
             var i = match.range.last
             var inStr = false
+            var inRawStr = false
+            var inChar = false
             var escaped = false
+            var inLineComment = false
+            var blockCommentDepth = 0
             while (i < source.length) {
                 val ch = source[i]
-                if (inStr) {
+                val next = if (i + 1 < source.length) source[i + 1] else '\u0000'
+                if (inLineComment) {
+                    if (ch == '\n') inLineComment = false
+                } else if (blockCommentDepth > 0) {
+                    if (ch == '/' && next == '*') {
+                        blockCommentDepth++
+                        i++
+                    } else if (ch == '*' && next == '/') {
+                        blockCommentDepth--
+                        i++
+                    }
+                } else if (inRawStr) {
+                    if (ch == '"' && i + 2 < source.length && source[i + 1] == '"' && source[i + 2] == '"') {
+                        inRawStr = false
+                        i += 2
+                    }
+                } else if (inStr) {
                     if (escaped) {
                         escaped = false
                     } else if (ch == '\\') {
@@ -4134,13 +4237,38 @@ internal object ThemedTextFieldSourceScanner {
                     } else if (ch == '"') {
                         inStr = false
                     }
+                } else if (inChar) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '\'') {
+                        inChar = false
+                    }
                 } else {
-                    when (ch) {
-                        '"' -> inStr = true
+                    when {
+                        ch == '/' && next == '/' -> {
+                            inLineComment = true
+                            i++
+                        }
 
-                        '(' -> depth++
+                        ch == '/' && next == '*' -> {
+                            blockCommentDepth = 1
+                            i++
+                        }
 
-                        ')' -> {
+                        ch == '"' && i + 2 < source.length && source[i + 1] == '"' && source[i + 2] == '"' -> {
+                            inRawStr = true
+                            i += 2
+                        }
+
+                        ch == '"' -> inStr = true
+
+                        ch == '\'' -> inChar = true
+
+                        ch == '(' -> depth++
+
+                        ch == ')' -> {
                             depth--
                             if (depth == 0) break
                         }
@@ -4153,6 +4281,172 @@ internal object ThemedTextFieldSourceScanner {
             calls += line to callSource
         }
         return calls
+    }
+
+    private fun parseTopLevelNamedArguments(callSource: String): Map<String, String> {
+        val openParen = callSource.indexOfFirst { it == '(' }
+        val closeParen = callSource.indexOfLast { it == ')' }
+        if (openParen < 0 || closeParen <= openParen) return emptyMap()
+        val inner = callSource.slice((openParen + 1) until closeParen)
+        val rawArgs = mutableListOf<String>()
+        val current = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        var inStr = false
+        var inRawStr = false
+        var inChar = false
+        var escaped = false
+        var inLineComment = false
+        var blockCommentDepth = 0
+        var i = 0
+        while (i < inner.length) {
+            val ch = inner[i]
+            val next = if (i + 1 < inner.length) inner[i + 1] else '\u0000'
+            if (inLineComment) {
+                if (ch == '\n') {
+                    inLineComment = false
+                    current.append(ch)
+                }
+            } else if (blockCommentDepth > 0) {
+                if (ch == '/' && next == '*') {
+                    blockCommentDepth++
+                    i++
+                } else if (ch == '*' && next == '/') {
+                    blockCommentDepth--
+                    i++
+                }
+            } else if (inRawStr) {
+                if (ch == '"' && i + 2 < inner.length && inner[i + 1] == '"' && inner[i + 2] == '"') {
+                    inRawStr = false
+                    current.append("\"\"\"")
+                    i += 2
+                } else {
+                    current.append(ch)
+                }
+            } else if (inStr) {
+                current.append(ch)
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inStr = false
+                }
+            } else if (inChar) {
+                current.append(ch)
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '\'') {
+                    inChar = false
+                }
+            } else {
+                when {
+                    ch == '/' && next == '/' -> {
+                        inLineComment = true
+                        i++
+                    }
+
+                    ch == '/' && next == '*' -> {
+                        blockCommentDepth = 1
+                        i++
+                    }
+
+                    ch == '"' && i + 2 < inner.length && inner[i + 1] == '"' && inner[i + 2] == '"' -> {
+                        inRawStr = true
+                        current.append("\"\"\"")
+                        i += 2
+                    }
+
+                    ch == '"' -> {
+                        inStr = true
+                        current.append(ch)
+                    }
+
+                    ch == '\'' -> {
+                        inChar = true
+                        current.append(ch)
+                    }
+
+                    ch == '(' -> {
+                        parenDepth++
+                        current.append(ch)
+                    }
+
+                    ch == ')' -> {
+                        parenDepth--
+                        current.append(ch)
+                    }
+
+                    ch == '{' -> {
+                        braceDepth++
+                        current.append(ch)
+                    }
+
+                    ch == '}' -> {
+                        braceDepth--
+                        current.append(ch)
+                    }
+
+                    ch == '[' -> {
+                        bracketDepth++
+                        current.append(ch)
+                    }
+
+                    ch == ']' -> {
+                        bracketDepth--
+                        current.append(ch)
+                    }
+
+                    ch == ',' && parenDepth == 0 && braceDepth == 0 && bracketDepth == 0 -> {
+                        val trimmed = current.toString().trim()
+                        if (trimmed.isNotEmpty()) rawArgs += trimmed
+                        current.clear()
+                    }
+
+                    else -> current.append(ch)
+                }
+            }
+            i++
+        }
+        val trailing = current.toString().trim()
+        if (trailing.isNotEmpty()) rawArgs += trailing
+
+        val namedArgs = LinkedHashMap<String, String>(rawArgs.size)
+        for (arg in rawArgs) {
+            val match = namedArgumentPattern.matchEntire(arg) ?: continue
+            namedArgs[match.groupValues[1]] = match.groupValues[2].trim()
+        }
+        return namedArgs
+    }
+
+    private fun hasValidTopLevelLabel(callSource: String): Boolean {
+        val args = parseTopLevelNamedArguments(callSource)
+        val labelExpr = args["label"]
+        if (labelExpr != null && nullLiteralPattern.find(labelExpr) == null) {
+            return true
+        }
+        val accessibilityLabelExpr = args["accessibilityLabel"]
+        if (accessibilityLabelExpr != null &&
+            nullLiteralPattern.find(accessibilityLabelExpr) == null &&
+            !blankStringLiteralPattern.matches(accessibilityLabelExpr)
+        ) {
+            return true
+        }
+        val modifierExpr = args["modifier"]
+        if (modifierExpr != null) {
+            if (modifierFieldLabelPattern.find(modifierExpr) != null) {
+                return true
+            }
+            if (modifierSemanticsPattern.find(modifierExpr) != null &&
+                contentDescriptionPattern.find(modifierExpr) != null
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     fun scanErrorViolations(
@@ -4181,7 +4475,7 @@ internal object ThemedTextFieldSourceScanner {
         val violations = mutableListOf<String>()
         val calls = extractCalls(source)
         for ((line, callSource) in calls) {
-            if (labelSemanticsPattern.find(callSource) == null) {
+            if (!hasValidTopLevelLabel(callSource)) {
                 violations +=
                     "$fileName:$line omits label, accessibilityLabel, and contentDescription"
             }

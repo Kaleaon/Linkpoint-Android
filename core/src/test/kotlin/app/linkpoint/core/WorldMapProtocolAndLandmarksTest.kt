@@ -21,9 +21,7 @@ import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -230,7 +228,7 @@ class WorldMapProtocolAndLandmarksTest {
     fun viewerSessionLoadsViewportMapBlocksMapItemsAndResolvesCreatedLandmarks() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-world-map-test").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
                 server.start()
@@ -300,7 +298,7 @@ class WorldMapProtocolAndLandmarksTest {
     @Test
     @Suppress("UNCHECKED_CAST")
     fun resolveLandmarksForMapRunsBoundedParallelBatchesStateEmissionsAndDeduplicatesViewportRequests() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val rootId = UUID.randomUUID()
         val landmarksFolderId = UUID.randomUUID()
 
@@ -482,7 +480,7 @@ class WorldMapProtocolAndLandmarksTest {
     fun requestRegionMapItemsTracksCooldownPerTypeAndFetchesLandForSaleImmediately() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-world-map-cooldown-test").toFile()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
                 server.start()

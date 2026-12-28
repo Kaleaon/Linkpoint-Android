@@ -25,7 +25,6 @@ import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -34,6 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,7 +81,7 @@ class PersistentConnectionTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     // ---- 1. UDP Keepalives & Ping Timeout/Retry Handling ------------------------------------
 
@@ -632,25 +633,27 @@ class PersistentConnectionTest {
     }
 
     @Test
-    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runBlocking {
-        val sc = scope()
+    fun autoReconnectControllerRecordsMonotonicScheduledDeadlineAcrossAttempts(): Unit = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val clockMs = AtomicLong(100_000L)
         val controller = AutoReconnectController(
             scope = sc,
             networkMonitor = monitor,
             maxAttempts = 4,
-            baseDelayMs = 20L,
-            maxDelayMs = 60L,
+            baseDelayMs = 60_000L,
+            maxDelayMs = 180_000L,
             monotonicClock = clockMs::get,
         )
-        val scheduledStates = CopyOnWriteArrayList<AutoReconnectState.Scheduled>()
-        val stateJob = sc.launch(start = CoroutineStart.UNDISPATCHED) {
-            controller.state.collect { state ->
-                if (state is AutoReconnectState.Scheduled) {
-                    scheduledStates += state
-                }
+
+        // Keep each schedule current until it has been checked, then skip the real delay.
+        suspend fun checkScheduleAndWake(attempt: Int, expectedDelayMs: Long, expectedDeadlineMs: Long) {
+            val scheduled = controller.state.awaitStateValue(what = "Scheduled attempt $attempt") { state ->
+                (state as? AutoReconnectState.Scheduled)?.takeIf { it.attempt == attempt }
             }
+            assertEquals(expectedDelayMs, scheduled.delayMs)
+            assertEquals(expectedDeadlineMs, scheduled.scheduledDeadlineElapsedMs)
+            controller.wakeScheduledBackoff()
         }
         try {
             assertTrue(
@@ -658,19 +661,19 @@ class PersistentConnectionTest {
                     shouldContinue = { true },
                     attemptReconnect = { attempt ->
                         clockMs.set(200_000L + attempt * 10_000L)
-                        if (attempt < 3) ReconnectAttemptResult.RETRY else ReconnectAttemptResult.CONNECTED
+                        if (attempt < 3) {
+                            ReconnectAttemptResult.RETRY
+                        } else {
+                            ReconnectAttemptResult.CONNECTED
+                        }
                     },
                 ),
             )
+            checkScheduleAndWake(1, 60_000L, 160_000L)
+            checkScheduleAndWake(2, 120_000L, 330_000L)
+            checkScheduleAndWake(3, 180_000L, 400_000L)
             val _ = controller.state.awaitState(what = "Idle after deadline test") { it == AutoReconnectState.Idle }
-            val first = scheduledStates.first { it.attempt == 1 }
-            val second = scheduledStates.first { it.attempt == 2 }
-            val third = scheduledStates.first { it.attempt == 3 }
-            assertEquals(100_020L, first.scheduledDeadlineElapsedMs)
-            assertEquals(210_040L, second.scheduledDeadlineElapsedMs)
-            assertEquals(220_060L, third.scheduledDeadlineElapsedMs)
         } finally {
-            stateJob.cancel()
             controller.cancel()
             sc.cancel()
         }

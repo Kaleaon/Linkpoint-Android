@@ -8,8 +8,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -29,6 +39,7 @@ import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSortOrder
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -46,6 +57,8 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,7 +128,7 @@ class TextureConsoleComposeRobolectricTest {
         val evictedIds = mutableListOf<UUID>()
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.Dark) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 TextureConsoleSheet(
                     snapshot = snapshot,
                     trackedGpuMb = 184,
@@ -198,6 +211,8 @@ class TextureConsoleComposeRobolectricTest {
         // Resume restores live updates and shows the newly added texture
         composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_list")
+            .performScrollToNode(hasTestTag("texture_console_row_$liveAddedId"))
         composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertIsDisplayed()
     }
 
@@ -205,7 +220,7 @@ class TextureConsoleComposeRobolectricTest {
     fun performanceOverlayAssetSectionExposesQuickOpenTextureConsoleAction() {
         var opened = false
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.Dark) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 WorldPerformanceMonitorOverlay(
                     stats = WorldStats(fps = 60, frameTimeMs = 16.6f),
                     vramBudgetMb = 256,
@@ -230,10 +245,9 @@ class TextureConsoleComposeRobolectricTest {
     fun developerSettingsPerfPanelLaunchesTextureConsoleSheet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.Dark) {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
                 DeveloperSettingsScreen(
                     host = app.host,
-                    onBack = {},
                 )
             }
         }
@@ -253,7 +267,7 @@ class TextureConsoleComposeRobolectricTest {
         var observedLook: ResolvedLook? = null
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.Dark,
+                palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.CYBERPUNK,
                 highContrastOverride = true,
             ) {
@@ -401,7 +415,7 @@ class TextureConsoleComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun narrow320dpAt2xFontScaleStacksSearchSortAndCardActionsWithoutClipping() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -448,6 +462,26 @@ class TextureConsoleComposeRobolectricTest {
         )
 
         composeRule.onNodeWithTag("texture_console_evict_$fullId").performScrollTo()
+        val uuidBounds = composeRule.onNodeWithTag("texture_console_row_uuid_$fullId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("texture_console_row_state_$fullId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val vramBounds = composeRule.onNodeWithTag("texture_console_row_vram_$fullId")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected VRAM ($vramBounds) to stack below UUID ($uuidBounds) and badge ($badgeBounds) at 320dp/2.0x",
+            vramBounds.top >= uuidBounds.bottom - 1.dp && vramBounds.top >= badgeBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected UUID ($uuidBounds), badge ($badgeBounds), and VRAM ($vramBounds) to stay unclipped within 320.dp",
+            uuidBounds.right <= 320.dp + 1.dp &&
+                badgeBounds.right <= 320.dp + 1.dp &&
+                vramBounds.right <= 320.dp + 1.dp,
+        )
+
         val metaBounds = composeRule.onNodeWithTag("texture_console_row_meta_$fullId")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
@@ -499,5 +533,104 @@ class TextureConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("texture_console_row_$previewId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("texture_console_row_$failedId").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun controlsExposeAccessibleRolesStatesSelectableGroupAndPoliteLiveRegions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val fullShortUuid = fullId.toString().substring(0, 8)
+        val expectedCopyCd = app.getString(R.string.texture_console_action_copy_cd, fullShortUuid)
+        val expectedCopiedCd = app.getString(R.string.texture_console_action_copied_cd, fullShortUuid)
+
+        var isFrozen by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot().copy(
+                        totalTrackedCount = 10,
+                        truncated = true,
+                    ),
+                    trackedGpuMb = 184,
+                    vramBudgetMb = 256,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = isFrozen,
+                    onToggleFreeze = { isFrozen = !isFrozen },
+                    onEvictTexture = {},
+                    onDismiss = {},
+                    onCopyText = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Freeze button exposes Role.Button and ToggleableState
+        composeRule.onNodeWithTag("texture_console_freeze_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_freeze_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+
+        // Sort button exposes Role.Button and collapsed/expanded StateDescription; dropdown items expose Selected
+        composeRule.onNodeWithTag("texture_console_sort_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_sort_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
+        composeRule.onNodeWithTag("texture_console_sort_option_${TextureConsoleSortOrder.VRAM.name}")
+            .assertIsSelected()
+        composeRule.onNodeWithTag("texture_console_sort_option_${TextureConsoleSortOrder.STATE.name}")
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_sort_button")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
+
+        // Filter row exposes SelectableGroup and filter chips expose Selected state
+        composeRule.onNodeWithTag("texture_console_filter_row")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        composeRule.onNodeWithTag("texture_console_filter_ALL").assertIsSelected()
+        composeRule.onNodeWithTag("texture_console_filter_FAILED").assertIsNotSelected()
+
+        // Truncated notice exposes polite live region
+        composeRule.onNodeWithTag("texture_console_truncated_notice")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Copy button scopes polite live region to copied state and updates contentDescription with shortUuid
+        val copyBefore = composeRule.onNodeWithTag("texture_console_copy_$fullId")
+            .assertContentDescriptionEquals(expectedCopyCd)
+            .fetchSemanticsNode()
+        assertNull(
+            "Expected copy button to omit LiveRegion before copy activation",
+            copyBefore.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        composeRule.onNodeWithTag("texture_console_copy_$fullId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_copy_$fullId")
+            .assertContentDescriptionEquals(expectedCopiedCd)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Empty state exposes polite live region when filter yields no matches
+        composeRule.onNodeWithTag("texture_console_filter_STREAMING").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("texture_console_empty_state")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun shouldStackTextureConsoleRowHeaderHonorsWidthAndFontScaleThresholds() {
+        assertFalse(shouldStackTextureConsoleRowHeader(availableWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.49f))
+        assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 359.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.5f))
     }
 }

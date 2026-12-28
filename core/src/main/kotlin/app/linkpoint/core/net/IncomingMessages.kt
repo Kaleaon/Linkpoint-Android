@@ -213,6 +213,7 @@ sealed class Incoming {
         val animations: List<UUID>,
         val animationSources: List<UUID> = emptyList(),
         val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
+        val animationSourcesComplete: Boolean = false,
     ) : Incoming()
 
     /** ObjectAnimation (High 30): active animation UUIDs and sequence IDs currently animating an Animesh object. */
@@ -453,6 +454,11 @@ sealed class Incoming {
     /** MeanCollisionAlert (Low 136): bump, llPushObject, or object collision reports from the simulator. */
     data class MeanCollisionAlert(
         val collisions: List<MeanCollisionEntry>,
+    ) : Incoming()
+
+    /** HealthMessage (Low 138): simulator-reported avatar health (0..100). */
+    data class HealthMessage(
+        val health: Float,
     ) : Incoming()
 
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */

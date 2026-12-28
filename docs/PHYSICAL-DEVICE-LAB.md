@@ -111,7 +111,15 @@ gcloud iam workload-identity-pools providers describe "${WIF_PROVIDER_ID}" \
 
 In GitHub (**Settings → Environments → `physical-device-lab`**):
 
-1. Restrict deployment branches to **`main`** only.
+1. Restrict deployment branches to **`main`** only (`custom_branch_policies: true`, `protected_branches: false`, allowed branch: `main`). You can apply and verify this environment policy locally with repository administrator credentials without touching branch protection rulesets:
+
+   ```bash
+   ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab
+   ./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment physical-device-lab --verify
+   ```
+
+   Scheduled and manual read-only drift checks run via `.github/workflows/environment-policy-drift-check.yml`.
+
 2. Configure the four required settings:
 
 | Name | Type | Required | Description |
@@ -150,18 +158,18 @@ When the run succeeds, confirm the following validated candidate artifacts were 
 
 ## 4. Promote Physical Baselines
 
-Run `.github/workflows/promote-device-baselines.yml` with `scope=physical` (optionally passing `physical_lab_run_id` and/or `dry_run=true` first):
+Run `.github/workflows/promote-device-baselines.yml` with `scope=physical-and-profile` to promote physical macrobenchmark, PSS soak, thermal stability, and trace-captured ART baseline/startup profiles atomically from a single calibration run (or `scope=physical` when `ftl-baseline-profile` did not run, or `scope=physical-profile` to promote only the hardware-captured ART profiles; optionally pass `physical_lab_run_id` and/or `dry_run=true` first):
 
 ```bash
 gh workflow run promote-device-baselines.yml \
   --repo Kaleaon/Linkpoint-Android \
   --ref main \
-  -f scope=physical \
+  -f scope=physical-and-profile \
   -f physical_lab_run_id=<PHYSICAL_LAB_RUN_ID> \
   -f dry_run=false
 ```
 
-`tools/ci/promote_device_baselines.py` validates all three physical candidate artifacts atomically, stages them into the repository, flips the one-way physical CI ratchets, and opens a pull request for review.
+`tools/ci/promote_device_baselines.py` validates every physical candidate artifact in the selected scope atomically, stages them into the repository, flips the corresponding one-way CI ratchets, and opens a pull request for review.
 
 ## 5. Post-Promotion Verification Checks
 

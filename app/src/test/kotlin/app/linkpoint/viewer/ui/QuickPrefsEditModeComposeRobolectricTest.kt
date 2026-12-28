@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +34,7 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -45,6 +51,7 @@ import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -153,7 +160,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("quick_prefs_add_setting_sheet").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput("Hover Text")
+        composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput("Hover Text")
         composeRule.waitForIdle()
 
         val pinHover = composeRule.onNodeWithTag("quick_prefs_catalog_pin_show_hover_text")
@@ -175,7 +182,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Filter by Graphics category and pin Draw Distance.
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
         val _ = composeRule
-            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS.wireKey}")
+            .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
@@ -263,8 +270,8 @@ class QuickPrefsEditModeComposeRobolectricTest {
         // Rename draw_distance_meters.
         val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_rename_draw_distance_meters").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("quick_prefs_rename_input").performTextClearance()
-        val _ = composeRule.onNodeWithTag("quick_prefs_rename_input").performTextInput("Club Draw")
+        composeRule.onNodeWithTag("quick_prefs_rename_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_rename_input").performTextInput("Club Draw")
         val _ = composeRule.onNodeWithTag("quick_prefs_rename_save").performClick()
         composeRule.waitForIdle()
         assertEquals(
@@ -310,7 +317,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setShowHoverText(true)
-        host.setPrivacyShieldEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
         host.updateQuickPrefsLayoutSettings {
             QuickPrefsLayoutSettings.DEFAULT.copy(
                 pinnedControls = listOf(
@@ -335,7 +342,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .assertIsNotEnabled()
 
         // Restore clean state.
-        host.setPrivacyShieldEnabled(false)
+        host.setPrivacyShieldManualEnabled(false)
         host.resetQuickPrefsLayoutSettings()
     }
 
@@ -378,7 +385,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h568dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun addSettingSheetUsesSingleRowCategoryChipStripOn320dpPortrait() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -470,7 +477,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
             LinkpointTheme(
                 palette = Palettes.byKey("lcars"),
                 layout = LayoutPacks.LCARS,
-                highContrast = highContrast,
+                highContrastOverride = highContrast,
             ) {
                 val cs = MaterialTheme.colorScheme
                 val lp = LocalLinkpoint.current
@@ -543,5 +550,94 @@ class QuickPrefsEditModeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("quick_prefs_edit_done_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun editPinnedDialogFormatsAndParsesFractionalBoundsForActiveLocale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val meshEntry = requireNotNull(QuickPrefsCatalog.findByPrefKey("mesh_lod_factor"))
+        val pinned = QuickPrefsPinnedControl(
+            id = "pin_mesh_lod",
+            prefKey = "mesh_lod_factor",
+            customMin = 0.5f,
+            customMax = 3.5f,
+            customStep = 0.25f,
+        )
+        var activeConfig by mutableStateOf(
+            Configuration(app.resources.configuration).apply { setLocale(Locale.GERMANY) },
+        )
+        var saveCount = 0
+        var savedMin: Float? = null
+        var savedMax: Float? = null
+        var savedStep: Float? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides activeConfig) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsEditPinnedDialog(
+                        pinned = pinned,
+                        entry = meshEntry,
+                        onDismiss = {},
+                        onSave = { _, min, max, step ->
+                            saveCount += 1
+                            savedMin = min
+                            savedMax = max
+                            savedStep = step
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // German locale formats initial custom bounds and default labels with commas.
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_min_input").assertTextContains("0,5", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_max_input").assertTextContains("3,5", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_step_input").assertTextContains("0,25", substring = true)
+
+        // Comma-decimal edits persist as floats instead of silently reverting to null/defaults.
+        composeRule.onNodeWithTag("quick_prefs_bounds_min_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_min_input").performTextInput("0,75")
+        composeRule.onNodeWithTag("quick_prefs_bounds_max_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_max_input").performTextInput("3,25")
+        composeRule.onNodeWithTag("quick_prefs_bounds_step_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_step_input").performTextInput("0,5")
+        val _ = composeRule.onNodeWithTag("quick_prefs_rename_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, saveCount)
+        assertEquals(0.75f, savedMin)
+        assertEquals(3.25f, savedMax)
+        assertEquals(0.5f, savedStep)
+
+        // Clearing a bound field preserves null reset semantics.
+        composeRule.onNodeWithTag("quick_prefs_bounds_step_input").performTextClearance()
+        val _ = composeRule.onNodeWithTag("quick_prefs_rename_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, saveCount)
+        assertNull("Clearing step field must save null to fall back to catalog defaults", savedStep)
+
+        // Switching to US English formats bounds with periods and parses period decimals.
+        activeConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.US) }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_min_input").assertTextContains("0.5", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_max_input").assertTextContains("3.5", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_bounds_step_input").assertTextContains("0.25", substring = true)
+
+        composeRule.onNodeWithTag("quick_prefs_bounds_min_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_min_input").performTextInput("0.75")
+        composeRule.onNodeWithTag("quick_prefs_bounds_max_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_max_input").performTextInput("3.75")
+        composeRule.onNodeWithTag("quick_prefs_bounds_step_input").performTextClearance()
+        composeRule.onNodeWithTag("quick_prefs_bounds_step_input").performTextInput("0.5")
+        val _ = composeRule.onNodeWithTag("quick_prefs_rename_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(3, saveCount)
+        assertEquals(0.75f, savedMin)
+        assertEquals(3.75f, savedMax)
+        assertEquals(0.5f, savedStep)
     }
 }

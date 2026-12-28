@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,12 +14,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.OutboundChatTarget
@@ -42,9 +45,12 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -52,6 +58,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -74,6 +81,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchState
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
@@ -146,6 +154,174 @@ internal data class ComposerDictationTestHooks(
 
 internal val LocalComposerDictationTestHooks =
     staticCompositionLocalOf<ComposerDictationTestHooks?> { null }
+
+private val CHAT_TAB_UTILITY_COLLAPSE_WIDTH_THRESHOLD = 440.dp
+private const val CHAT_TAB_UTILITY_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
+
+/**
+ * Returns `true` when horizontal space is tight (narrow portrait phone or large font scale) so
+ * Chat's presence and local-search controls collapse into `chat_chrome_more_button` before
+ * truncating the `Local`, `Messages`, and `Groups` tab labels.
+ */
+internal fun shouldCollapseChatTabUtilities(
+    availableWidth: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableWidth < CHAT_TAB_UTILITY_COLLAPSE_WIDTH_THRESHOLD ||
+        safeScale >= CHAT_TAB_UTILITY_COLLAPSE_FONT_SCALE_THRESHOLD
+}
+
+/**
+ * Trailing utility controls hosted inline inside [SubViewBarHost] / [ThemedSegmentedSubViewBar]
+ * for Chat list views (`local`, `im`, `group`), replacing the legacy standalone `topChromeBar`.
+ */
+@Composable
+internal fun ChatSubViewTrailingActions(
+    host: ViewerHost,
+    activeSubView: String,
+    availableWidth: Dp,
+) {
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
+    val isThreadOpen = when (activeSubView) {
+        "local" -> false
+        "im" -> chatNavState.hasOpenImOrConference || imTarget != null || conferenceTarget != null
+        else -> chatNavState.activeGroup != null || groupTarget != null
+    }
+    if (isThreadOpen) return
+
+    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
+    var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+    val localSearchState = rememberPersistedTranscriptSearchState(
+        store = host.chatNavigationState,
+        conversationKey = ChatConversationKey.Local,
+    )
+    val collapseUtilities = shouldCollapseChatTabUtilities(
+        availableWidth = availableWidth,
+        effectiveFontScale = currentEffectiveFontScale(),
+    )
+    val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
+    val presenceLabel = presence.status.localizedLabel()
+    val presenceIcon = presence.status.icon()
+
+    val chromeActions: List<OverflowMenuAction> = buildList {
+        if (collapseUtilities) {
+            add(
+                OverflowMenuAction(
+                    label = presenceLabel,
+                    icon = presenceIcon,
+                    onClick = { showPresenceDialog = true },
+                    testTag = "chat_chrome_presence_action",
+                ),
+            )
+            if (activeSubView == "local") {
+                add(
+                    OverflowMenuAction(
+                        label = stringResource(
+                            if (localSearchState.isOpen) {
+                                R.string.chat_inline_search_close_cd
+                            } else {
+                                R.string.chat_inline_search_open_cd
+                            },
+                        ),
+                        icon = LinkpointIcons.Action.Search,
+                        onClick = { localSearchState.toggle() },
+                        testTag = "local_chat_search_button",
+                    ),
+                )
+            }
+        }
+        if (activeSubView == "local") {
+            val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
+            val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+            val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+            val detectedSourceLanguage: String? =
+                detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
+            val autoTranslateLabel = when {
+                localAuto && !detectedSourceLanguage.isNullOrBlank() &&
+                    detectedSourceLanguage != targetLang ->
+                    stringResource(
+                        R.string.social_chat_auto_translate_pair,
+                        detectedSourceLanguage.uppercase(),
+                        targetLang.uppercase(),
+                    )
+
+                localAuto ->
+                    stringResource(
+                        R.string.social_chat_auto_translate_target,
+                        targetLang.uppercase(),
+                    )
+
+                else -> stringResource(R.string.social_chat_auto_translate_chip)
+            }
+            add(
+                OverflowMenuAction(
+                    label = autoTranslateLabel,
+                    icon = LinkpointIcons.System.Locale,
+                    onClick = { host.setChatTranslationLocalAuto(!localAuto) },
+                    testTag = "local_chat_auto_translate_chip",
+                ),
+            )
+        }
+        add(
+            OverflowMenuAction(
+                label = stringResource(R.string.social_chat_logs_chip),
+                icon = LinkpointIcons.Nav.History,
+                onClick = { showLogsSheet = true },
+                testTag = "chat_open_logs_chip",
+            ),
+        )
+    }
+
+    if (!collapseUtilities) {
+        PresenceQuickStatusMenu(
+            host = host,
+            onOpenSettings = { showPresenceDialog = true },
+        )
+        if (activeSubView == "local") {
+            TranscriptSearchHeaderButton(
+                isOpen = localSearchState.isOpen,
+                onClick = { localSearchState.toggle() },
+                testTag = "local_chat_search_button",
+            )
+        }
+    }
+    ThemedOverflowActionMenu(
+        actions = chromeActions,
+        contentDescription = stringResource(R.string.tab_more),
+        triggerTestTag = "chat_chrome_more_button",
+    )
+
+    if (showPresenceDialog) {
+        PresenceSettingsDialog(
+            host = host,
+            onDismiss = { showPresenceDialog = false },
+        )
+    }
+    if (showLogsSheet) {
+        ChatLogHistorySheet(
+            host = host,
+            onDismiss = { showLogsSheet = false },
+            onOpenLocal = {
+                showLogsSheet = false
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+            },
+            onOpenIm = { peerId, peerName ->
+                showLogsSheet = false
+                host.imTarget.value = peerId to peerName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            },
+            onOpenGroup = { groupId, groupName ->
+                showLogsSheet = false
+                host.groupTarget.value = groupId to groupName
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            },
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -263,7 +439,6 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
-    var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var logsSheetInitialChannel by rememberSaveable { mutableStateOf(ChatLogStore.CHANNEL_ALL) }
     var logsSheetInitialQuery by rememberSaveable { mutableStateOf("") }
@@ -328,10 +503,6 @@ fun ChatScreen(host: ViewerHost) {
                 target = chatDropTarget,
             ),
     ) {
-        val foldTopChromeIntoLocalTranscript =
-            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "local" && !isThreadOpen
-        val foldTopChromeIntoImInbox =
-            shouldFoldChatTopChromeIntoTranscript(maxHeight) && activeSubView == "im" && !isThreadOpen
         ChatRootLiveRegionAnnouncer(host = host)
         Column(Modifier.fillMaxSize()) {
             ChatScreenTopBanners(
@@ -344,96 +515,6 @@ fun ChatScreen(host: ViewerHost) {
                 maxWidth = 760.dp,
                 lookMeasure = LocalLinkpointLook.current.measure,
             )
-            val topChromeBar: @Composable () -> Unit = {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    shape = RectangleShape,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .widthIn(max = readingMeasure)
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            PresenceQuickStatusMenu(
-                                host = host,
-                                onOpenSettings = { showPresenceDialog = true },
-                            )
-                            Spacer(Modifier.weight(1f))
-                            // Declutter slice 3 (#2444): the global chat bar keeps
-                            // presence + search visible; auto-translate and logs
-                            // collapse into one overflow menu instead of two
-                            // permanent chips stacking chrome above the transcript.
-                            val chromeActions: List<OverflowMenuAction> = buildList {
-                                if (activeSubView == "local") {
-                                    val localAuto by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
-                                    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                                    val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
-                                    val detectedSourceLanguage: String? =
-                                        detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID]
-                                    val autoTranslateLabel = when {
-                                        localAuto && !detectedSourceLanguage.isNullOrBlank() &&
-                                            detectedSourceLanguage != targetLang ->
-                                            stringResource(
-                                                R.string.social_chat_auto_translate_pair,
-                                                detectedSourceLanguage.uppercase(),
-                                                targetLang.uppercase(),
-                                            )
-
-                                        localAuto ->
-                                            stringResource(
-                                                R.string.social_chat_auto_translate_target,
-                                                targetLang.uppercase(),
-                                            )
-
-                                        else -> stringResource(R.string.social_chat_auto_translate_chip)
-                                    }
-                                    add(
-                                        OverflowMenuAction(
-                                            label = autoTranslateLabel,
-                                            icon = LinkpointIcons.System.Locale,
-                                            onClick = { host.setChatTranslationLocalAuto(!localAuto) },
-                                            testTag = "local_chat_auto_translate_chip",
-                                        ),
-                                    )
-                                }
-                                add(
-                                    OverflowMenuAction(
-                                        label = stringResource(R.string.social_chat_logs_chip),
-                                        icon = LinkpointIcons.Nav.History,
-                                        onClick = { openLogsSheet() },
-                                        testTag = "chat_open_logs_chip",
-                                    ),
-                                )
-                            }
-                            if (activeSubView == "local") {
-                                TranscriptSearchHeaderButton(
-                                    isOpen = localSearchState.isOpen,
-                                    onClick = { localSearchState.toggle() },
-                                    testTag = "local_chat_search_button",
-                                )
-                            }
-                            ThemedOverflowActionMenu(
-                                actions = chromeActions,
-                                contentDescription = stringResource(R.string.tab_more),
-                                triggerTestTag = "chat_chrome_more_button",
-                            )
-                        }
-                    }
-                }
-            }
-            if (!isThreadOpen && !foldTopChromeIntoLocalTranscript && !foldTopChromeIntoImInbox) {
-                topChromeBar()
-            }
             if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -465,7 +546,6 @@ fun ChatScreen(host: ViewerHost) {
                             searchState = localSearchState,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
-                            compactHeaderContent = if (foldTopChromeIntoLocalTranscript) topChromeBar else null,
                         )
                     }
                 }
@@ -488,7 +568,6 @@ fun ChatScreen(host: ViewerHost) {
                             onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
                             onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
                             onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
-                            compactHeaderContent = if (foldTopChromeIntoImInbox) topChromeBar else null,
                         )
                     }
                 }
@@ -605,12 +684,6 @@ fun ChatScreen(host: ViewerHost) {
         }
     }
 
-    if (showPresenceDialog) {
-        PresenceSettingsDialog(
-            host = host,
-            onDismiss = { showPresenceDialog = false },
-        )
-    }
     if (showLogsSheet) {
         ChatLogHistorySheet(
             host = host,
@@ -988,6 +1061,7 @@ private fun LocalChat(
         )
         val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         val localChatDisplay = rememberChatDisplayPrefs(host)
+        val localFriendIds = rememberFriendIds(host)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -997,6 +1071,8 @@ private fun LocalChat(
             chatFontSize = localChatDisplay.chatFontSize,
             showChatTimestamps = localChatDisplay.showChatTimestamps,
             showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
+            chatTextColors = localChatDisplay.chatTextColors,
+            friendIds = localFriendIds,
             listState = listState,
             initialAtBottom = persistedList.initialAtBottom,
             searchQuery = if (searchState.isOpen) searchState.query else "",
@@ -1159,8 +1235,8 @@ private fun LocalChatComposerSection(
     }
     val cs = MaterialTheme.colorScheme
     val activeChannel = resolveActiveChatChannel(text)
-    val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
-    val activeInputDescription = resolveWorldChatInputDescription(text, range)
+    val activeChannelLabel = resolveWorldChatChannelLabel(text, range, context)
+    val activeInputDescription = resolveWorldChatInputDescription(text, range, context)
     Composer(
         host = host,
         text = text,
@@ -1222,14 +1298,28 @@ private fun LocalChatComposerSection(
                 ),
             )
         },
-        previewBanner = if (replyTranslateEnabled) {
+        previewBanner = if (replyTranslateEnabled || activeChannel != 0) {
             {
-                OutgoingTranslationPreviewStrip(
-                    replyLanguageCode = replyLanguageCode,
-                    previewState = outgoingPreview,
-                    onPickLanguage = { showReplyLanguagePicker = true },
-                    onClose = { replyTranslateEnabled = false },
-                )
+                // An explicit nonzero destination must remain visible even when the
+                // leading controls collapse into the overflow menu.
+                if (activeChannel != 0) {
+                    Text(
+                        text = activeChannelLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
+                            .testTag("local_chat_channel_label"),
+                    )
+                }
+                if (replyTranslateEnabled) {
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = replyLanguageCode,
+                        previewState = outgoingPreview,
+                        onPickLanguage = { showReplyLanguagePicker = true },
+                        onClose = { replyTranslateEnabled = false },
+                    )
+                }
             }
         } else {
             null
@@ -1268,8 +1358,8 @@ private fun LocalChatComposerSection(
             val nextRangeLabel = stringResource(nextRange.shortLabelRes)
             val rangeSwitchCd = stringResource(R.string.social_chat_range_switch_cd, rangeLabel, nextRangeLabel)
             val isNonZeroChannel = activeChannel != 0
-            val channelBg = if (isNonZeroChannel) cs.primaryContainer else cs.surfaceContainerHighest
-            val channelFg = if (isNonZeroChannel) cs.onPrimaryContainer else cs.onSurfaceVariant
+            val channelBg = cs.surfaceContainerHighest
+            val channelFg = cs.onSurfaceVariant
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -1313,24 +1403,26 @@ private fun LocalChatComposerSection(
                         )
                     }
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = channelBg,
-                    contentColor = channelFg,
-                    useDefaultBorder = false,
-                    modifier = Modifier
-                        .widthIn(max = 60.dp)
-                        .semantics(mergeDescendants = true) {}
-                        .testTag("local_chat_channel_label"),
-                ) {
-                    Text(
-                        text = activeChannelLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isNonZeroChannel) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
+                if (!isNonZeroChannel) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = channelBg,
+                        contentColor = channelFg,
+                        useDefaultBorder = false,
+                        modifier = Modifier
+                            .widthIn(max = 60.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("local_chat_channel_label"),
+                    ) {
+                        Text(
+                            text = activeChannelLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         },
@@ -1436,6 +1528,7 @@ private fun Messages(
     val me = host.session.selfId
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendsById = remember(friends) { friends.associateBy { it.id } }
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
@@ -1714,17 +1807,78 @@ private fun Messages(
                     for (entryIndex in partitioned.inline) {
                         if (entryIndex < sortedConferences.size) {
                             val conf = sortedConferences[entryIndex]
+                            val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
+                            val confUnreadCd = if (confUnreadCount > 0) {
+                                pluralStringResource(R.plurals.notif_unread_messages_count, confUnreadCount, confUnreadCount)
+                            } else {
+                                null
+                            }
                             ThemedChip(
                                 label = conf.title,
                                 icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = { chatNavigationState.openConference(conf.sessionId) },
-                                modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
+                                trailingContent = if (confUnreadCount > 0) {
+                                    {
+                                        LinkpointBadge(
+                                            count = confUnreadCount,
+                                            contentDescription = confUnreadCd,
+                                            tag = "conference_thread_chip_unread_${conf.sessionId}",
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("conference_thread_chip_${conf.sessionId}"),
                             )
                         } else {
                             val thread = threads[entryIndex - sortedConferences.size]
                             val visibleChipName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                            val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                            val imUnreadCount = unreadIms[sessionKey] ?: 0
+                            val imUnreadCd = if (imUnreadCount > 0) {
+                                pluralStringResource(R.plurals.notif_unread_messages_count, imUnreadCount, imUnreadCount)
+                            } else {
+                                null
+                            }
+                            val friend = friendsById[thread.peerId]
+                            val blocked = thread.peerId in mutedIds
+                            val cs = MaterialTheme.colorScheme
+                            val lp = LocalLinkpoint.current
+                            val presenceDotContent: (@Composable () -> Unit)? = if (blocked || friend != null) {
+                                val dotColor = when {
+                                    blocked -> cs.error
+                                    friend?.online == true -> lp.ok
+                                    else -> cs.outlineVariant
+                                }
+                                val dotCd = stringResource(
+                                    when {
+                                        blocked -> R.string.social_people_badge_blocked
+                                        friend?.online == true -> R.string.presence_status_online
+                                        else -> R.string.presence_status_offline
+                                    },
+                                )
+                                val dotTag = when {
+                                    blocked -> "im_thread_chip_presence_blocked_${thread.peerId}"
+                                    friend?.online == true -> "im_thread_chip_presence_online_${thread.peerId}"
+                                    else -> "im_thread_chip_presence_offline_${thread.peerId}"
+                                }
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(LocalLinkpointLook.current.statusDotShape)
+                                            .background(dotColor)
+                                            .semantics { contentDescription = dotCd }
+                                            .testTag(dotTag),
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                             // Close is a chip sibling: nested clickable merges semantics and could close instead of switch.
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ThemedChip(
@@ -1733,6 +1887,7 @@ private fun Messages(
                                     } else {
                                         visibleChipName
                                     },
+                                    leadingContent = presenceDotContent,
                                     selected = thread.peerId == id,
                                     role = Role.Tab,
                                     accent = if (thread.hasPendingLure) {
@@ -1743,7 +1898,20 @@ private fun Messages(
                                     onClick = {
                                         openImThread(thread.peerId, thread.peerName)
                                     },
-                                    modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                    trailingContent = if (imUnreadCount > 0) {
+                                        {
+                                            LinkpointBadge(
+                                                count = imUnreadCount,
+                                                contentDescription = imUnreadCd,
+                                                tag = "im_thread_chip_unread_${thread.peerId}",
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_chip_${thread.peerId}"),
                                 )
                                 ThemedIconButton(
                                     onClick = { closeImThread(thread.peerId) },
@@ -1765,17 +1933,33 @@ private fun Messages(
                         val overflowActions = partitioned.overflow.map { entryIndex ->
                             if (entryIndex < sortedConferences.size) {
                                 val conf = sortedConferences[entryIndex]
+                                val confUnreadCount = unreadConferences[conf.sessionId] ?: 0
+                                val badgeLabel = formatBadgeCount(confUnreadCount)
+                                val overflowLabel = if (badgeLabel != null) {
+                                    "${LocaleFormatters.isolateBidi(conf.title)} ($badgeLabel)"
+                                } else {
+                                    conf.title
+                                }
                                 OverflowMenuAction(
-                                    label = conf.title,
+                                    label = overflowLabel,
                                     icon = LinkpointIcons.Avatar.NearbyGroup,
                                     testTag = "conference_thread_overflow_${conf.sessionId}",
                                     onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 )
                             } else {
                                 val thread = threads[entryIndex - sortedConferences.size]
+                                val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                                val imUnreadCount = unreadIms[sessionKey] ?: 0
                                 val visibleOverflowName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                                val baseOverflowLabel = imThreadOverflowLabel(visibleOverflowName, thread.hasPendingLure)
+                                val badgeLabel = formatBadgeCount(imUnreadCount)
+                                val overflowLabel = if (badgeLabel != null) {
+                                    "${LocaleFormatters.isolateBidi(baseOverflowLabel)} ($badgeLabel)"
+                                } else {
+                                    baseOverflowLabel
+                                }
                                 OverflowMenuAction(
-                                    label = imThreadOverflowLabel(visibleOverflowName, thread.hasPendingLure),
+                                    label = overflowLabel,
                                     testTag = "im_thread_overflow_${thread.peerId}",
                                     onClick = { openImThread(thread.peerId, thread.peerName) },
                                 )
@@ -2163,6 +2347,7 @@ private fun Messages(
                     },
                 )
                 val imChatDisplay = rememberChatDisplayPrefs(host)
+                val imFriendIds = rememberFriendIds(host)
                 TranscriptList(
                     messages = transcriptMessages,
                     emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -2172,6 +2357,8 @@ private fun Messages(
                     chatFontSize = imChatDisplay.chatFontSize,
                     showChatTimestamps = imChatDisplay.showChatTimestamps,
                     showChatTimestampSeconds = imChatDisplay.showChatTimestampSeconds,
+                    chatTextColors = imChatDisplay.chatTextColors,
+                    friendIds = imFriendIds,
                     conversationKey = id,
                     listState = imListState,
                     initialAtBottom = persistedImList.initialAtBottom,

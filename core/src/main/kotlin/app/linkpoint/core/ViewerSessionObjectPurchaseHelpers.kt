@@ -1,6 +1,9 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryMutationOp
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
@@ -43,9 +46,24 @@ internal fun renameSceneObjectMetadata(
     localId: Long,
     name: String,
     description: String,
-) = with(session) {
+) {
+    val _ = renameSceneObjectMetadataResult(session, localId, name, description)
+}
+
+internal fun renameSceneObjectMetadataResult(
+    session: ViewerSession,
+    localId: Long,
+    name: String,
+    description: String,
+): SessionActionResult = with(session) {
     requireConnected()
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return@with
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return@with SessionActionResult.BlockedByRlva(
+            reason = decision.reason,
+            typedReason = decision.typedReason,
+        )
+    }
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)
     if (cleanName.isNotEmpty()) {
@@ -58,13 +76,41 @@ internal fun renameSceneObjectMetadata(
             knownNamesDirty.set(false)
             _knownNames.value = names.toMap()
         }
-        val updated = objectPropertiesBacking.computeIfPresent(oid) { _, cur ->
-            cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
+        val _ = objectPropertiesBacking.compute(oid) { _, cur ->
+            if (cur == null) {
+                ObjectPropertiesInfo(
+                    objectId = oid,
+                    name = cleanName,
+                    description = cleanDesc,
+                )
+            } else {
+                cur.copy(name = cleanName.ifEmpty { cur.name }, description = cleanDesc)
+            }
         }
-        if (updated != null) {
-            objectPropertiesDirty.set(false)
-            _objectProperties.value = objectPropertiesBacking.toMap()
-        }
+        objectPropertiesDirty.set(false)
+        _objectProperties.value = objectPropertiesBacking.toMap()
     }
     system("Updated object metadata")
+    SessionActionResult.Executed
 }
+
+/** Request full `ObjectProperties` (Medium 9) metadata for [localId] via `ObjectSelect` (Low 110). */
+internal fun ViewerSession.inspectObjectImpl(localId: Long) {
+    requireConnected()
+    circuit!!.send(Messages.objectSelect(agentId, sessionId, listOf(localId)))
+}
+
+internal fun ViewerSession.deselectObjectImpl(localId: Long) {
+    if (_state.value != ConnectionState.CONNECTED) return
+    circuit?.send(Messages.objectDeselect(agentId, sessionId, listOf(localId)))
+}
+
+/** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
+internal fun ViewerSession.renameObjectImpl(localId: Long, name: String, description: String) = renameSceneObjectMetadata(this, localId, name, description)
+
+/** Rename or update description on a modifiable object and return its typed [SessionActionResult]. */
+internal fun ViewerSession.renameObjectResultImpl(
+    localId: Long,
+    name: String,
+    description: String,
+): SessionActionResult = renameSceneObjectMetadataResult(this, localId, name, description)

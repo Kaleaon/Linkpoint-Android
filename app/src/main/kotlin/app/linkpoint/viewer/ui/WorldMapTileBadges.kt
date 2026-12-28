@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -45,6 +47,17 @@ import app.linkpoint.viewer.ui.components.themedBorder
 
 internal const val WORLD_MAP_TILE_HEADER_MIN_SIZE_PX = 64f
 internal const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f
+
+/**
+ * Minimum tile size for a badge at [fontScale]. Tile overlays are fixed-size
+ * cartographic labels: the pill text grows with font scale while the tile
+ * does not, so at large type the ONLINE pill ellipsized inside a 112px tile
+ * (Roborazzi invariants, CI 52281630659: map/radar at fontScale 2.0x).
+ * Scaling the declutter threshold with font scale keeps the badge only on
+ * tiles large enough to render it whole; the tile's content description
+ * still carries name/status/rating for assistive tech at every zoom.
+ */
+internal fun worldMapTileBadgeMinSizePx(baseMinSizePx: Float, fontScale: Float): Float = baseMinSizePx * fontScale.coerceIn(1f, 2.5f)
 
 internal data class WorldMapTileStatusPillBorder(
     val color: Color,
@@ -157,7 +170,11 @@ internal fun BoxScope.WorldMapTileBadges(
     val microSpacing = LocalLinkpointDensity.current.microSpacing
     val scrimColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look)
 
-    if (tileSizePx >= WORLD_MAP_TILE_HEADER_MIN_SIZE_PX && cleanName != null) {
+    val fontScale = currentEffectiveFontScale()
+    if (
+        tileSizePx >= worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_HEADER_MIN_SIZE_PX, fontScale) &&
+        cleanName != null
+    ) {
         val statusLabel = stringResource(
             if (isOnline) {
                 R.string.world_map_sim_status_online
@@ -184,9 +201,13 @@ internal fun BoxScope.WorldMapTileBadges(
                 .align(Alignment.TopStart)
                 .padding(microSpacing),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(microSpacing),
+            // Stack name over the status pill: in a Row the name was the only
+            // weighted child beside the unweighted pill inside a fixed-112px
+            // tile, so it ellipsized at every viewport/font scale (catalog
+            // Ahern cluster). Full badge width fits the name; long names
+            // still ellipsize by design.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(microSpacing),
                 modifier = Modifier.padding(horizontal = microSpacing, vertical = 2.dp),
             ) {
                 Text(
@@ -196,7 +217,6 @@ internal fun BoxScope.WorldMapTileBadges(
                     color = mapPalette.overlayInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -223,14 +243,17 @@ internal fun BoxScope.WorldMapTileBadges(
                         fontWeight = FontWeight.SemiBold,
                         color = statusAccent,
                         maxLines = 1,
-                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
     }
 
-    if (tileSizePx >= WORLD_MAP_TILE_METADATA_MIN_SIZE_PX && isOnline) {
+    if (
+        tileSizePx >= worldMapTileBadgeMinSizePx(WORLD_MAP_TILE_METADATA_MIN_SIZE_PX, fontScale) &&
+        isOnline
+    ) {
         val ratingLabel = when (ratingKind) {
             RegionRatingKind.GENERAL,
             RegionRatingKind.MODERATE,

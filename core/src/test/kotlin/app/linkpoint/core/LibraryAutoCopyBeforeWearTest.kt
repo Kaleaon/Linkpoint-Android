@@ -27,7 +27,6 @@ import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -456,7 +455,7 @@ class LibraryAutoCopyBeforeWearTest {
         val cofLinkedSignal = CompletableDeferred<Unit>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -534,7 +533,7 @@ class LibraryAutoCopyBeforeWearTest {
         val libOutfitId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis()
@@ -583,7 +582,7 @@ class LibraryAutoCopyBeforeWearTest {
         val libOutfitId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -644,7 +643,7 @@ class LibraryAutoCopyBeforeWearTest {
         val cofLinkedSignal = CompletableDeferred<Unit>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -912,7 +911,7 @@ class LibraryAutoCopyBeforeWearTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1023,7 +1022,7 @@ class LibraryAutoCopyBeforeWearTest {
         val libOutfitId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis()
@@ -1077,7 +1076,7 @@ class LibraryAutoCopyBeforeWearTest {
         val existingWornShirt = WornWearable(WearableType.SHIRT, existingShirtId, UUID.randomUUID(), "Existing Shirt")
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1146,7 +1145,7 @@ class LibraryAutoCopyBeforeWearTest {
         val createdFolderId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1211,7 +1210,7 @@ class LibraryAutoCopyBeforeWearTest {
         val copiedShirtId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1286,7 +1285,7 @@ class LibraryAutoCopyBeforeWearTest {
         val createFolderCalls = AtomicInteger(0)
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1404,7 +1403,7 @@ class LibraryAutoCopyBeforeWearTest {
         val releaseFirstWave = CompletableDeferred<Unit>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1528,7 +1527,7 @@ class LibraryAutoCopyBeforeWearTest {
         val releaseCopy = CompletableDeferred<Unit>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1627,7 +1626,7 @@ class LibraryAutoCopyBeforeWearTest {
         val copiedWaveId = UUID.randomUUID()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(
@@ -1773,7 +1772,7 @@ class LibraryAutoCopyBeforeWearTest {
         val releaseCopy = CompletableDeferred<Unit>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
             try {
                 val ais = RecordingAis(

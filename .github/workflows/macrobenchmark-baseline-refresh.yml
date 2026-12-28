@@ -107,6 +107,8 @@ jobs:
           MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
+          mkdir -p build/reports
+          rm -f build/reports/macrobenchmark-gradle.log
           ./gradlew \
             :macrobenchmark:assembleBenchmark \
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest \
@@ -119,13 +121,37 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace 2>&1 | tee build/reports/macrobenchmark-gradle.log
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
+
+      - name: Publish macrobenchmark JUnit test report
+        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped'
+        env:
+          STEP_OUTCOME: ${{ steps.macrobenchmark-refresh-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Macrobenchmark Baseline Refresh Tests" \
+            --results-dir macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME" \
+            --log-file build/reports/macrobenchmark-gradle.log \
+            --log-title "Macrobenchmark Gradle Console Log (tail)" \
+            --log-on-failure-only
+
+      - name: Upload macrobenchmark JUnit XML, Gradle logs, and diagnostic reports
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macrobenchmark-diagnostics-${{ github.run_attempt }}
+          path: |
+            build/reports/macrobenchmark-gradle.log
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+          if-no-files-found: ignore
 
       - name: Generate and validate candidate macrobenchmark baseline JSON
         env:
@@ -173,7 +199,7 @@ jobs:
 
       - name: Check local ccache (macrobenchmark-refresh)
         id: check-ccache
-        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
@@ -184,7 +210,7 @@ jobs:
           fi
 
       - name: Save ccache (macrobenchmark-refresh)
-        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

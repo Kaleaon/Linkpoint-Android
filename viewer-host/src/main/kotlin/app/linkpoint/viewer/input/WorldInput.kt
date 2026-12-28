@@ -20,9 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.sign
 
 /** Logical action categories for the Controls & Keybindings settings screen. */
 enum class ActionCategory(val label: String, @param:StringRes val labelRes: Int) {
@@ -422,394 +419,6 @@ data class GamepadLiveState(
     val lastButtonCode: Int? = null,
 )
 
-/**
- * Full editable keyboard & controller configuration.
- * Defaults match **Standard Second Life Viewer keyboard controls** and standard twin-stick gamepad layout.
- */
-data class InputConfig(
-    /** Primary + optional secondary keyboard chords per action. */
-    val keyBindings: Map<WorldAction, List<KeyChord>> = DEFAULT_SL_KEYS,
-    /** Gamepad button KeyEvent code per action (0 = unbound). */
-    val gamepadBindings: Map<WorldAction, Int> = DEFAULT_GAMEPAD_BUTTONS,
-    val stickDeadzone: Float = 0.15f,
-    val lookSensitivity: Float = 1.0f,
-    val turnSpeedRadPerSec: Float = 2.1f,
-    val invertLookY: Boolean = false,
-    val invertLookX: Boolean = false,
-    val keyboardEnabled: Boolean = true,
-    val gamepadEnabled: Boolean = true,
-    val leftStickMode: LeftStickMode = LeftStickMode.SL_STRAFE,
-) {
-    /** Find any OTHER action already bound to [chord]. */
-    fun findKeyConflict(action: WorldAction, chord: KeyChord): WorldAction? = keyBindings.entries.firstOrNull { (act, chords) -> act != action && chords.any { it == chord } }?.key
-
-    /** Find any OTHER action already bound to gamepad [buttonCode]. */
-    fun findGamepadConflict(action: WorldAction, buttonCode: Int): WorldAction? {
-        if (buttonCode == 0) return null
-        return gamepadBindings.entries.firstOrNull { (act, code) -> act != action && code == buttonCode }?.key
-    }
-
-    /** Reverse lookup: return which [WorldAction] is currently bound to physical gamepad [buttonCode], or null. */
-    fun actionForGamepadButton(buttonCode: Int): WorldAction? {
-        if (buttonCode == 0) return null
-        return gamepadBindings.entries.firstOrNull { it.value == buttonCode }?.key
-    }
-
-    /** Return which [GamepadPreset] exactly matches the current gamepad bindings + stick mode, if any. */
-    fun matchingGamepadPreset(): GamepadPreset? = GamepadPreset.entries.firstOrNull { preset ->
-        leftStickMode == preset.leftStickMode &&
-            WorldAction.entries.all { act -> (gamepadBindings[act] ?: 0) == (preset.bindings[act] ?: 0) }
-    }
-
-    /** Return updated config with [action] bound to [chord] at [slot] (0 = primary, 1 = secondary). */
-    fun withKeyBinding(action: WorldAction, chord: KeyChord?, slot: Int = 0, replaceConflict: Boolean = true): InputConfig {
-        val updated = keyBindings.toMutableMap()
-        if (chord != null && replaceConflict) {
-            for ((act, list) in updated.entries.toList()) {
-                if (act != action && list.any { it == chord }) {
-                    updated[act] = list.filterNot { it == chord }
-                }
-            }
-        }
-        val cur = (updated[action] ?: emptyList()).toMutableList()
-        if (chord == null) {
-            if (slot in cur.indices) cur.removeAt(slot)
-        } else {
-            while (cur.size <= slot) cur.add(chord)
-            cur[slot] = chord
-            // Deduplicate while preserving order
-            val dedup = cur.distinct()
-            cur.clear()
-            cur.addAll(dedup)
-        }
-        updated[action] = cur
-        return copy(keyBindings = updated)
-    }
-
-    fun withGamepadBinding(action: WorldAction, buttonCode: Int, replaceConflict: Boolean = true): InputConfig {
-        val updated = gamepadBindings.toMutableMap()
-        if (buttonCode != 0 && replaceConflict) {
-            for ((act, code) in updated.entries.toList()) {
-                if (act != action && code == buttonCode) updated[act] = 0
-            }
-        }
-        updated[action] = buttonCode
-        return copy(gamepadBindings = updated)
-    }
-
-    /** Bind physical [buttonCode] to [newAction], clearing any previous binding on [buttonCode]. */
-    fun withGamepadButtonMapped(buttonCode: Int, newAction: WorldAction?): InputConfig {
-        if (buttonCode == 0) return this
-        val updated = gamepadBindings.toMutableMap()
-        for ((act, code) in updated.entries.toList()) {
-            if (code == buttonCode) updated[act] = 0
-        }
-        if (newAction != null) {
-            updated[newAction] = buttonCode
-        }
-        return copy(gamepadBindings = updated)
-    }
-
-    /** Apply a built-in Second Life [GamepadPreset] while keeping keyboard bindings and axis tuning intact. */
-    fun withGamepadPreset(preset: GamepadPreset): InputConfig = copy(
-        gamepadBindings = preset.bindings,
-        leftStickMode = preset.leftStickMode,
-    )
-
-    fun serialize(): String = buildString {
-        appendLine("v=$CURRENT_CONFIG_VERSION")
-        appendLine("deadzone=$stickDeadzone")
-        appendLine("sensitivity=$lookSensitivity")
-        appendLine("turnSpeed=$turnSpeedRadPerSec")
-        appendLine("invertY=$invertLookY")
-        appendLine("invertX=$invertLookX")
-        appendLine("kb=$keyboardEnabled")
-        appendLine("pad=$gamepadEnabled")
-        appendLine("leftStickMode=${leftStickMode.name}")
-        for (a in WorldAction.entries) {
-            val chords = keyBindings[a].orEmpty().joinToString(",") { it.serialize() }
-            appendLine("k.${a.name}=$chords")
-            val gp = gamepadBindings[a] ?: 0
-            appendLine("g.${a.name}=$gp")
-        }
-    }
-
-    companion object {
-        const val CURRENT_CONFIG_VERSION: Int = 4
-
-        private val LEGACY_V2_SIT_OR_STAND_KEYS: List<KeyChord> = listOf(
-            KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),
-        )
-        private val LEGACY_V2_SIT_ON_GROUND_KEYS: List<KeyChord> = listOf(
-            KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true),
-        )
-        private val LEGACY_V2_OPEN_QUICK_MENU_KEYS: List<KeyChord> = listOf(
-            KeyChord(KeyEvent.KEYCODE_F, ctrl = true),
-        )
-        private val LEGACY_V3_INTERACT_RETICLE_KEYS: List<KeyChord> = listOf(
-            KeyChord(KeyEvent.KEYCODE_T),
-        )
-
-        /** Standard Second Life desktop viewer keyboard defaults. */
-        val DEFAULT_SL_KEYS: Map<WorldAction, List<KeyChord>> = mapOf(
-            WorldAction.MOVE_FORWARD to listOf(KeyChord(KeyEvent.KEYCODE_W), KeyChord(KeyEvent.KEYCODE_DPAD_UP)),
-            WorldAction.MOVE_BACKWARD to listOf(KeyChord(KeyEvent.KEYCODE_S), KeyChord(KeyEvent.KEYCODE_DPAD_DOWN)),
-            WorldAction.TURN_LEFT to listOf(KeyChord(KeyEvent.KEYCODE_A), KeyChord(KeyEvent.KEYCODE_DPAD_LEFT)),
-            WorldAction.TURN_RIGHT to listOf(KeyChord(KeyEvent.KEYCODE_D), KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT)),
-            WorldAction.STRAFE_LEFT to listOf(
-                KeyChord(KeyEvent.KEYCODE_A, shift = true),
-                KeyChord(KeyEvent.KEYCODE_DPAD_LEFT, shift = true),
-            ),
-            WorldAction.STRAFE_RIGHT to listOf(
-                KeyChord(KeyEvent.KEYCODE_D, shift = true),
-                KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT, shift = true),
-            ),
-            WorldAction.JUMP_FLY_UP to listOf(KeyChord(KeyEvent.KEYCODE_E), KeyChord(KeyEvent.KEYCODE_PAGE_UP)),
-            WorldAction.CROUCH_FLY_DOWN to listOf(KeyChord(KeyEvent.KEYCODE_C), KeyChord(KeyEvent.KEYCODE_PAGE_DOWN)),
-            WorldAction.TOGGLE_FLY to listOf(KeyChord(KeyEvent.KEYCODE_F), KeyChord(KeyEvent.KEYCODE_MOVE_HOME)),
-            WorldAction.TOGGLE_RUN to listOf(KeyChord(KeyEvent.KEYCODE_R, ctrl = true)),
-            WorldAction.TOGGLE_MOUSELOOK to listOf(KeyChord(KeyEvent.KEYCODE_M)),
-            WorldAction.RESET_CAMERA to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE)),
-            WorldAction.ZOOM_IN to listOf(KeyChord(KeyEvent.KEYCODE_EQUALS, ctrl = true)),
-            WorldAction.ZOOM_OUT to listOf(KeyChord(KeyEvent.KEYCODE_MINUS, ctrl = true)),
-            WorldAction.ORBIT_UP to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_UP, alt = true)),
-            WorldAction.ORBIT_DOWN to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_DOWN, alt = true)),
-            WorldAction.ORBIT_LEFT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_LEFT, alt = true)),
-            WorldAction.ORBIT_RIGHT to listOf(KeyChord(KeyEvent.KEYCODE_DPAD_RIGHT, alt = true)),
-            WorldAction.INTERACT_RETICLE to listOf(
-                KeyChord(KeyEvent.KEYCODE_T),
-                KeyChord(KeyEvent.KEYCODE_DPAD_CENTER),
-            ),
-            WorldAction.PRIMARY_FIRE to listOf(KeyChord(KeyEvent.KEYCODE_SPACE)),
-            WorldAction.RELEASE_CONTROLS to listOf(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)),
-            WorldAction.SIT_OR_STAND to listOf(KeyChord(KeyEvent.KEYCODE_S, shift = true, alt = true)),
-            WorldAction.SIT_ON_GROUND to emptyList(),
-            WorldAction.TOGGLE_VOICE_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_V, alt = true)),
-            WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
-            WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
-            WorldAction.OPEN_QUICK_MENU to emptyList(),
-            WorldAction.TOGGLE_MASTER_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_M, alt = true)),
-        )
-
-        /** Standard twin-stick Bluetooth/USB gamepad defaults matching Second Life controls. */
-        val DEFAULT_GAMEPAD_BUTTONS: Map<WorldAction, Int> = GamepadPreset.SL_STANDARD.bindings
-
-        val DEFAULT = InputConfig()
-
-        fun parse(raw: String?): InputConfig {
-            if (raw.isNullOrBlank()) return DEFAULT
-            var version = 2
-            var deadzone = DEFAULT.stickDeadzone
-            var sensitivity = DEFAULT.lookSensitivity
-            var turnSpeed = DEFAULT.turnSpeedRadPerSec
-            var invertY = DEFAULT.invertLookY
-            var invertX = DEFAULT.invertLookX
-            var kb = DEFAULT.keyboardEnabled
-            var pad = DEFAULT.gamepadEnabled
-            var leftStick = DEFAULT.leftStickMode
-            val keys = DEFAULT_SL_KEYS.toMutableMap()
-            val pads = DEFAULT_GAMEPAD_BUTTONS.toMutableMap()
-
-            for (line in raw.lineSequence()) {
-                val eq = line.indexOf('=')
-                if (eq <= 0) continue
-                val k = line.substring(0, eq).trim()
-                val v = line.substring(eq + 1).trim()
-                when {
-                    k == "v" -> version = v.toIntOrNull() ?: version
-
-                    k == "deadzone" -> deadzone = v.toFloatOrNull()?.coerceIn(0.02f, 0.5f) ?: deadzone
-
-                    k == "sensitivity" -> sensitivity = v.toFloatOrNull()?.coerceIn(0.2f, 3.0f) ?: sensitivity
-
-                    k == "turnSpeed" -> turnSpeed = v.toFloatOrNull()?.coerceIn(0.5f, 5.0f) ?: turnSpeed
-
-                    k == "invertY" -> invertY = v.toBooleanStrictOrNull() ?: invertY
-
-                    k == "invertX" -> invertX = v.toBooleanStrictOrNull() ?: invertX
-
-                    k == "kb" -> kb = v.toBooleanStrictOrNull() ?: kb
-
-                    k == "pad" -> pad = v.toBooleanStrictOrNull() ?: pad
-
-                    k == "leftStickMode" -> leftStick = runCatching { LeftStickMode.valueOf(v) }.getOrDefault(leftStick)
-
-                    k.startsWith("k.") -> {
-                        val act = runCatching { WorldAction.valueOf(k.removePrefix("k.")) }.getOrNull() ?: continue
-                        keys[act] = if (v.isEmpty()) emptyList() else v.split(',').mapNotNull { KeyChord.parse(it) }
-                    }
-
-                    k.startsWith("g.") -> {
-                        val act = runCatching { WorldAction.valueOf(k.removePrefix("g.")) }.getOrNull() ?: continue
-                        pads[act] = v.toIntOrNull() ?: 0
-                    }
-                }
-            }
-            if (version < 3) {
-                if (keys[WorldAction.SIT_ON_GROUND] == LEGACY_V2_SIT_ON_GROUND_KEYS) {
-                    keys[WorldAction.SIT_ON_GROUND] = DEFAULT_SL_KEYS[WorldAction.SIT_ON_GROUND].orEmpty()
-                }
-                if (keys[WorldAction.SIT_OR_STAND] == LEGACY_V2_SIT_OR_STAND_KEYS) {
-                    keys[WorldAction.SIT_OR_STAND] = DEFAULT_SL_KEYS[WorldAction.SIT_OR_STAND].orEmpty()
-                }
-                if (keys[WorldAction.OPEN_QUICK_MENU] == LEGACY_V2_OPEN_QUICK_MENU_KEYS) {
-                    keys[WorldAction.OPEN_QUICK_MENU] = DEFAULT_SL_KEYS[WorldAction.OPEN_QUICK_MENU].orEmpty()
-                }
-            }
-            if (version < CURRENT_CONFIG_VERSION) {
-                if (keys[WorldAction.INTERACT_RETICLE] == LEGACY_V3_INTERACT_RETICLE_KEYS) {
-                    keys[WorldAction.INTERACT_RETICLE] = DEFAULT_SL_KEYS[WorldAction.INTERACT_RETICLE].orEmpty()
-                }
-            }
-            return InputConfig(keys, pads, deadzone, sensitivity, turnSpeed, invertY, invertX, kb, pad, leftStick)
-        }
-
-        /** Apply 1D deadzone + quadratic smoothing to a raw single-axis input (e.g. analog triggers). */
-        fun shapeAxis(raw: Float, deadzone: Float): Float {
-            val a = abs(raw)
-            if (a <= deadzone) return 0f
-            val norm = ((a - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            return sign(raw) * norm * norm
-        }
-
-        /**
-         * Apply a 2D circular radial deadzone to an analog stick vector ([rawX], [rawY]),
-         * rescaling `[deadzone, 1f]` into `[0f, 1f]` while preserving stick direction.
-         *
-         * Clamps input magnitude to `1f` so square-gate controllers reporting `(1f, 1f)`
-         * on diagonals do not exceed unit magnitude. When [quadratic] is `true`, applies
-         * quadratic radial smoothing (`norm * norm`) for fine camera-look control; otherwise
-         * uses linear radial rescaling.
-         */
-        fun shapeStick(
-            rawX: Float,
-            rawY: Float,
-            deadzone: Float,
-            quadratic: Boolean = false,
-        ): Pair<Float, Float> {
-            val dz = deadzone.coerceAtLeast(0f)
-            val mag = hypot(rawX, rawY)
-            if (!mag.isFinite() || mag <= dz || mag <= 0f) return 0f to 0f
-            val clampedMag = mag.coerceAtMost(1f)
-            if (clampedMag <= dz) return 0f to 0f
-            val norm = ((clampedMag - dz) / (1f - dz).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            val shapedMag = if (quadratic) norm * norm else norm
-            val scale = shapedMag / mag
-            return (rawX * scale) to (rawY * scale)
-        }
-    }
-}
-
-/** Pure-Kotlin projection of [InputDevice.MotionRange] used for axis routing and hardware flat zones. */
-data class StickAxisRange(
-    val min: Float,
-    val max: Float,
-    val flat: Float = 0f,
-) {
-    /** True when the axis spans both negative and positive values (e.g. `-1f..1f` analog stick). */
-    val isBipolar: Boolean get() = min < 0f && max > 0f
-}
-
-/** Resolved right-stick axis pair and their corresponding motion ranges, if available. */
-data class ResolvedStickAxes(
-    val xAxis: Int,
-    val yAxis: Int,
-    val xRange: StickAxisRange? = null,
-    val yRange: StickAxisRange? = null,
-)
-
-/**
- * Resolve which axis pair drives right-stick camera look based on connected device motion ranges.
- *
- * - When [rangeProvider] is `null` (synthetic or virtual motion event with no [InputDevice]),
- *   falls back directly to `AXIS_Z`/`AXIS_RZ` without falling through to `AXIS_RX`/`AXIS_RY`.
- * - Otherwise selects `AXIS_Z`/`AXIS_RZ` when both report bipolar ranges, else `AXIS_RX`/`AXIS_RY`
- *   when both report bipolar ranges.
- * - Returns `null` when neither pair is bipolar so unipolar triggers never leak into camera look.
- */
-fun resolveRightStickAxes(
-    rangeProvider: ((axis: Int) -> StickAxisRange?)?,
-): ResolvedStickAxes? {
-    if (rangeProvider == null) {
-        return ResolvedStickAxes(
-            xAxis = MotionEvent.AXIS_Z,
-            yAxis = MotionEvent.AXIS_RZ,
-        )
-    }
-    val zRange = rangeProvider(MotionEvent.AXIS_Z)
-    val rzRange = rangeProvider(MotionEvent.AXIS_RZ)
-    if (zRange?.isBipolar == true && rzRange?.isBipolar == true) {
-        return ResolvedStickAxes(
-            xAxis = MotionEvent.AXIS_Z,
-            yAxis = MotionEvent.AXIS_RZ,
-            xRange = zRange,
-            yRange = rzRange,
-        )
-    }
-    val rxRange = rangeProvider(MotionEvent.AXIS_RX)
-    val ryRange = rangeProvider(MotionEvent.AXIS_RY)
-    if (rxRange?.isBipolar == true && ryRange?.isBipolar == true) {
-        return ResolvedStickAxes(
-            xAxis = MotionEvent.AXIS_RX,
-            yAxis = MotionEvent.AXIS_RY,
-            xRange = rxRange,
-            yRange = ryRange,
-        )
-    }
-    return null
-}
-
-/** Compute the effective radial deadzone honoring both user configuration and hardware flat zones. */
-fun effectiveStickDeadzone(
-    configuredDeadzone: Float,
-    rangeX: StickAxisRange?,
-    rangeY: StickAxisRange?,
-): Float = maxOf(
-    configuredDeadzone,
-    (rangeX?.flat ?: 0f).coerceAtLeast(0f),
-    (rangeY?.flat ?: 0f).coerceAtLeast(0f),
-)
-
-private fun InputDevice.MotionRange.toStickAxisRange(): StickAxisRange = StickAxisRange(min = min, max = max, flat = flat)
-
-/** Per-frame continuous input axes sampled by the 3D World loop. */
-data class InputAxesState(
-    val moveForward: Float = 0f,
-    val moveStrafe: Float = 0f,
-    val moveUp: Float = 0f,
-    val turnYaw: Float = 0f,
-    val lookYaw: Float = 0f,
-    val lookPitch: Float = 0f,
-    val zoomDelta: Float = 0f,
-    /** Same as [zoomDelta], suppressing `KEYCODE_BUTTON_R2` only when it holds the default [WorldAction.ZOOM_IN] binding. */
-    val zoomDeltaWithoutRightTrigger: Float = 0f,
-    val primaryFire: Boolean = false,
-    /**
-     * Contextual Mouselook / script button-capture primary-fire fallback for the default
-     * `KEYCODE_BUTTON_R2` -> [WorldAction.ZOOM_IN] binding. Always `false` when R2 is unbound
-     * or rebound to another action (explicit [WorldAction.PRIMARY_FIRE] bindings use [primaryFire]).
-     */
-    val rightTriggerPressed: Boolean = false,
-    val hardwareActive: Boolean = false,
-)
-
-/** Captured input event used when the user is rebinding a control in Settings. */
-sealed class CapturedInput {
-    data class Keyboard(val chord: KeyChord) : CapturedInput()
-    data class Gamepad(val buttonCode: Int) : CapturedInput()
-}
-
-/**
- * Activity-scoped hardware keyboard + game controller dispatcher for the 3D world viewport.
- * Automatically suppresses 3D bindings whenever a Compose text field has focus (`textInputFocused`)
- * or when the World viewport is not currently visible (`worldActive`).
- */
-enum class InputModality {
-    TOUCH,
-    KEYBOARD,
-    GAMEPAD,
-}
-
 class WorldInputController(
     initialConfig: InputConfig = InputConfig.DEFAULT,
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -937,7 +546,7 @@ class WorldInputController(
         set(value) {
             val prev = _worldActive
             _worldActive = value
-            if (prev && !value) clearHeld()
+            if (prev != value) clearHeld()
         }
 
     /**
@@ -1000,12 +609,17 @@ class WorldInputController(
     }
 
     private fun releaseTextInputFocus(token: Any) {
+        var transitionedToUnfocused = false
         synchronized(textInputFocusLock) {
             if (!activeTextInputFocusTokens.remove(token)) return
             if (activeTextInputFocusTokens.isEmpty()) {
                 _textInputFocused = false
                 _textInputFocusedState.value = false
+                transitionedToUnfocused = true
             }
+        }
+        if (transitionedToUnfocused) {
+            clearHeld()
         }
     }
 
@@ -1033,7 +647,7 @@ class WorldInputController(
             val prev = _overlayOpen
             _overlayOpen = value
             _overlayOpenState.value = value
-            if (!prev && value) clearHeld()
+            if (prev != value) clearHeld()
         }
 
     /**
@@ -1042,9 +656,11 @@ class WorldInputController(
      */
     @Volatile var visualMapperActive: Boolean = false
         set(value) {
+            val prev = field
             field = value
             if (!value) {
                 _gamepadLive.value = GamepadLiveState()
+                if (prev) clearHeld()
             }
         }
 
@@ -1063,26 +679,14 @@ class WorldInputController(
     private sealed interface HeldInputSource {
         data class Keyboard(val chord: KeyChord) : HeldInputSource
 
-        data class Gamepad(val buttonCode: Int) : HeldInputSource
+        data class Gamepad(val deviceKey: Int, val buttonCode: Int) : HeldInputSource
     }
 
     private val heldSources = HashMap<WorldAction, MutableSet<HeldInputSource>>()
     private val activeGestureHotkeyCodes = HashSet<Int>()
-    private val digitalHeldPadButtons = HashSet<Int>()
     private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
-    private val virtualHeldPadButtons = HashSet<Int>()
-    private var hatUpHeld = false
-    private var hatDownHeld = false
-    private var hatLeftHeld = false
-    private var hatRightHeld = false
-    private var l2AxisHeld = false
-    private var r2AxisHeld = false
-    private var leftStickX = 0f
-    private var leftStickY = 0f
-    private var rightStickX = 0f
-    private var rightStickY = 0f
-    private var leftTrigger = 0f
-    private var rightTrigger = 0f
+    private val gamepadStates = HashMap<Int, PerDeviceGamepadState>()
+    private val analogTriggerCapabilities = HashMap<Int, AnalogTriggerCapability>()
 
     private val hardwareActiveLock = Any()
     private val expiryJobLock = Any()
@@ -1171,7 +775,22 @@ class WorldInputController(
             if (!isRecentHardware(clockMs())) {
                 cancelHardwareExpiry()
             }
-        } else if (removedDeviceId != null && currentActive == removedDeviceId) {
+            analogTriggerCapabilities.clear()
+            clearHeld()
+            return
+        }
+        if (removedDeviceId == null) {
+            if (currentActive != null) {
+                val connectedIds = connectedGamepadIdsProvider()
+                if (connectedIds.isNotEmpty() && currentActive !in connectedIds) {
+                    _activeGamepadDeviceId.value = null
+                }
+            }
+            analogTriggerCapabilities.clear()
+            clearHeld()
+            return
+        }
+        if (currentActive == removedDeviceId) {
             _activeGamepadDeviceId.value = null
         } else if (currentActive != null) {
             val connectedIds = connectedGamepadIdsProvider()
@@ -1179,7 +798,22 @@ class WorldInputController(
                 _activeGamepadDeviceId.value = null
             }
         }
-        clearHeld()
+        clearDeviceState(digitalPadDeviceKey(removedDeviceId))
+    }
+
+    private fun clearDeviceState(deviceKey: Int) {
+        val _ = gamepadStates.remove(deviceKey)
+        val _ = digitalPadButtonsSeen.remove(deviceKey)
+        val _ = analogTriggerCapabilities.remove(deviceKey)
+        val iterator = heldSources.entries.iterator()
+        while (iterator.hasNext()) {
+            val (_, sources) = iterator.next()
+            val _ = sources.removeAll { source -> source is HeldInputSource.Gamepad && source.deviceKey == deviceKey }
+            if (sources.isEmpty()) {
+                iterator.remove()
+            }
+        }
+        recomputeAxes()
     }
 
     fun refreshHardwareActive() {
@@ -1420,14 +1054,35 @@ class WorldInputController(
         deviceId: Int = 0,
         device: InputDevice? = null,
         axisValue: (Int) -> Float = { 0f },
+        motionRangeLookup: ((axis: Int, source: Int?) -> StickAxisRange?)? = null,
     ): Boolean {
         val isJoystick = (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
             (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (!isJoystick || action != MotionEvent.ACTION_MOVE) return false
 
         val physicalGamepadId = if (deviceId > 0 && device?.isVirtual != true) deviceId else null
-        val rangeProvider: ((Int) -> StickAxisRange?)? = device?.let { dev ->
-            { axis -> dev.getMotionRange(axis, source)?.toStickAxisRange() }
+        val rangeProvider: ((Int) -> StickAxisRange?)? = when {
+            motionRangeLookup != null -> { axis ->
+                resolveGamepadMotionRange(
+                    axis = axis,
+                    source = source,
+                    lookupBySource = { a, s -> motionRangeLookup(a, s) },
+                    lookupAnySource = { a -> motionRangeLookup(a, null) },
+                )
+            }
+
+            device != null -> { axis -> resolveGamepadMotionRange(device, axis, source) }
+
+            else -> null
+        }
+        if (rangeProvider != null) {
+            val hasLeftTriggerRange = rangeProvider(MotionEvent.AXIS_LTRIGGER) != null ||
+                rangeProvider(MotionEvent.AXIS_BRAKE) != null
+            val hasRightTriggerRange = rangeProvider(MotionEvent.AXIS_RTRIGGER) != null ||
+                rangeProvider(MotionEvent.AXIS_GAS) != null
+            if (hasLeftTriggerRange || hasRightTriggerRange) {
+                recordAnalogTriggerCapability(physicalGamepadId, hasLeftTriggerRange, hasRightTriggerRange)
+            }
         }
         val rightAxes = resolveRightStickAxes(rangeProvider)
         return dispatchMotionDirect(
@@ -1510,6 +1165,15 @@ class WorldInputController(
         } else {
             0f to 0f
         }
+        val clampedRawLeftTrigger = rawLeftTrigger.coerceAtLeast(0f)
+        val clampedRawRightTrigger = rawRightTrigger.coerceAtLeast(0f)
+        if (clampedRawLeftTrigger > 0f || clampedRawRightTrigger > 0f) {
+            recordAnalogTriggerCapability(
+                gamepadDeviceId = gamepadDeviceId,
+                hasLeftAnalog = clampedRawLeftTrigger > 0f,
+                hasRightAnalog = clampedRawRightTrigger > 0f,
+            )
+        }
         val lt = InputConfig.shapeAxis(rawLeftTrigger, dz)
         val rt = InputConfig.shapeAxis(rawRightTrigger, dz)
 
@@ -1524,55 +1188,66 @@ class WorldInputController(
             )
         }
 
-        val prevHatLeft = hatLeftHeld
-        val prevHatRight = hatRightHeld
-        val prevHatUp = hatUpHeld
-        val prevHatDown = hatDownHeld
-        val prevL2 = l2AxisHeld
-        val prevR2 = r2AxisHeld
+        val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+        val state = gamepadState(deviceKey)
+        val prevHatLeft = state.hatLeftHeld
+        val prevHatRight = state.hatRightHeld
+        val prevHatUp = state.hatUpHeld
+        val prevHatDown = state.hatDownHeld
+        val prevL2 = state.l2AxisHeld
+        val prevR2 = state.r2AxisHeld
 
         // Convert D-Pad HAT axes & analog L2/R2 triggers cleanly into virtual gamepad button events.
         val canDispatchVirtual = canControlWorld || canCapture || canPreview
-        hatLeftHeld = updateVirtualPadButton(hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canDispatchVirtual, gamepadDeviceId)
-        hatRightHeld = updateVirtualPadButton(hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
-        hatUpHeld = updateVirtualPadButton(hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
-        hatDownHeld = updateVirtualPadButton(hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
-        l2AxisHeld = updateVirtualPadButton(l2AxisHeld, if (l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
-        r2AxisHeld = updateVirtualPadButton(r2AxisHeld, if (r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
+        state.hatLeftHeld = updateVirtualPadButton(state, deviceKey, state.hatLeftHeld, hatX < -0.5f, KeyEvent.KEYCODE_DPAD_LEFT, canDispatchVirtual, gamepadDeviceId)
+        state.hatRightHeld = updateVirtualPadButton(state, deviceKey, state.hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
+        state.hatUpHeld = updateVirtualPadButton(state, deviceKey, state.hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
+        state.hatDownHeld = updateVirtualPadButton(state, deviceKey, state.hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
+        state.l2AxisHeld = updateVirtualPadButton(state, deviceKey, state.l2AxisHeld, if (state.l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
+        state.r2AxisHeld = updateVirtualPadButton(state, deviceKey, state.r2AxisHeld, if (state.r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
 
         if (!canControlWorld) {
             return canCapture
         }
 
-        val virtualChanged = hatLeftHeld != prevHatLeft ||
-            hatRightHeld != prevHatRight ||
-            hatUpHeld != prevHatUp ||
-            hatDownHeld != prevHatDown ||
-            l2AxisHeld != prevL2 ||
-            r2AxisHeld != prevR2
-        val virtualActive = hatLeftHeld || hatRightHeld || hatUpHeld || hatDownHeld || l2AxisHeld || r2AxisHeld
+        val virtualChanged = state.hatLeftHeld != prevHatLeft ||
+            state.hatRightHeld != prevHatRight ||
+            state.hatUpHeld != prevHatUp ||
+            state.hatDownHeld != prevHatDown ||
+            state.l2AxisHeld != prevL2 ||
+            state.r2AxisHeld != prevR2
+        val virtualActive = state.hasVirtualActive()
 
-        val hadAnalog = leftStickX != 0f || leftStickY != 0f ||
-            rightStickX != 0f || rightStickY != 0f ||
-            leftTrigger != 0f || rightTrigger != 0f
+        val hadAnalog = state.hasShapedAnalog()
         val hasAnalog = lx != 0f || ly != 0f ||
             rx != 0f || ry != 0f ||
             lt != 0f || rt != 0f
+        val rawTriggerChanged = state.rawLeftTrigger != clampedRawLeftTrigger || state.rawRightTrigger != clampedRawRightTrigger
+        state.rawLeftTrigger = clampedRawLeftTrigger
+        state.rawRightTrigger = clampedRawRightTrigger
 
         if (!hasAnalog && !hadAnalog && !virtualActive && !virtualChanged) {
+            if (rawTriggerChanged &&
+                (KeyEvent.KEYCODE_BUTTON_L2 in state.digitalHeldPadButtons || KeyEvent.KEYCODE_BUTTON_R2 in state.digitalHeldPadButtons)
+            ) {
+                recomputeAxes()
+            }
             return false
         }
 
-        if (gamepadDeviceId != null && gamepadDeviceId > 0) {
+        if (gamepadDeviceId != null && gamepadDeviceId > 0 && (hasAnalog || virtualActive)) {
             _activeGamepadDeviceId.value = gamepadDeviceId
         }
-        applyAnalogAxes(
+        applyAnalogAxesForDevice(
+            deviceKey = deviceKey,
             lx = lx,
             ly = ly,
             rx = rx,
             ry = ry,
             lt = lt,
             rt = rt,
+            rawLt = clampedRawLeftTrigger,
+            rawRt = clampedRawRightTrigger,
         )
         return true
     }
@@ -1586,12 +1261,39 @@ class WorldInputController(
         lt: Float = 0f,
         rt: Float = 0f,
     ) {
-        leftStickX = lx
-        leftStickY = ly
-        rightStickX = rx
-        rightStickY = ry
-        leftTrigger = lt
-        rightTrigger = rt
+        applyAnalogAxesForDevice(
+            deviceKey = FALLBACK_GAMEPAD_DEVICE_KEY,
+            lx = lx,
+            ly = ly,
+            rx = rx,
+            ry = ry,
+            lt = lt,
+            rt = rt,
+            rawLt = lt.coerceAtLeast(0f),
+            rawRt = rt.coerceAtLeast(0f),
+        )
+    }
+
+    private fun applyAnalogAxesForDevice(
+        deviceKey: Int,
+        lx: Float,
+        ly: Float,
+        rx: Float,
+        ry: Float,
+        lt: Float,
+        rt: Float,
+        rawLt: Float,
+        rawRt: Float,
+    ) {
+        val state = gamepadState(deviceKey)
+        state.leftStickX = lx
+        state.leftStickY = ly
+        state.rightStickX = rx
+        state.rightStickY = ry
+        state.leftTrigger = lt
+        state.rightTrigger = rt
+        state.rawLeftTrigger = rawLt
+        state.rawRightTrigger = rawRt
         lastGamepadHardwareMs = clockMs()
         _activeInputModality.value = InputModality.GAMEPAD
         recomputeAxes()
@@ -1600,7 +1302,21 @@ class WorldInputController(
 
     private fun digitalPadDeviceKey(gamepadDeviceId: Int?): Int = gamepadDeviceId?.takeIf { it > 0 } ?: FALLBACK_GAMEPAD_DEVICE_KEY
 
+    private fun gamepadState(deviceKey: Int): PerDeviceGamepadState = gamepadStates.getOrPut(deviceKey) { PerDeviceGamepadState() }
+
+    private fun recordAnalogTriggerCapability(
+        gamepadDeviceId: Int?,
+        hasLeftAnalog: Boolean,
+        hasRightAnalog: Boolean,
+    ) {
+        val capability = analogTriggerCapabilities.getOrPut(digitalPadDeviceKey(gamepadDeviceId)) { AnalogTriggerCapability() }
+        if (hasLeftAnalog) capability.hasLeftAnalog = true
+        if (hasRightAnalog) capability.hasRightAnalog = true
+    }
+
     private fun updateVirtualPadButton(
+        state: PerDeviceGamepadState,
+        deviceKey: Int,
         wasHeld: Boolean,
         nowHeld: Boolean,
         buttonCode: Int,
@@ -1609,17 +1325,17 @@ class WorldInputController(
     ): Boolean {
         // Once this controller emits digital KeyEvents for this button code, suppress virtual dispatch
         // and synchronize release state so lingering analog values never trigger phantom repeats.
-        if (buttonCode in digitalHeldPadButtons || digitalPadButtonsSeen[digitalPadDeviceKey(gamepadDeviceId)]?.contains(buttonCode) == true) {
-            virtualHeldPadButtons.remove(buttonCode)
+        if (buttonCode in state.digitalHeldPadButtons || digitalPadButtonsSeen[deviceKey]?.contains(buttonCode) == true) {
+            val _ = state.virtualHeldPadButtons.remove(buttonCode)
             return false
         }
         if (!dispatch || wasHeld == nowHeld) return wasHeld
         if (nowHeld) {
-            virtualHeldPadButtons.add(buttonCode)
+            val _ = state.virtualHeldPadButtons.add(buttonCode)
         } else {
-            virtualHeldPadButtons.remove(buttonCode)
+            val _ = state.virtualHeldPadButtons.remove(buttonCode)
         }
-        handleKeyEvent(
+        val _ = handleKeyEvent(
             keyCode = buttonCode,
             action = if (nowHeld) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
             repeatCount = 0,
@@ -1631,17 +1347,6 @@ class WorldInputController(
             gamepadDeviceId = gamepadDeviceId,
         )
         return nowHeld
-    }
-
-    private fun syncVirtualAxisReleased(keyCode: Int) {
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> hatLeftHeld = false
-            KeyEvent.KEYCODE_DPAD_RIGHT -> hatRightHeld = false
-            KeyEvent.KEYCODE_DPAD_UP -> hatUpHeld = false
-            KeyEvent.KEYCODE_DPAD_DOWN -> hatDownHeld = false
-            KeyEvent.KEYCODE_BUTTON_L2 -> l2AxisHeld = false
-            KeyEvent.KEYCODE_BUTTON_R2 -> r2AxisHeld = false
-        }
     }
 
     /** Pure-Kotlin helper used by unit tests & programmatic input; shares exact logic with [onKeyEvent]. */
@@ -1665,15 +1370,27 @@ class WorldInputController(
         gamepadDeviceId = gamepadDeviceId,
     )
 
-    private fun updateLiveButtonState(keyCode: Int, action: Int, fromVirtualHatOrTrigger: Boolean, gamepadDeviceId: Int?) {
+    private fun updateLiveButtonState(
+        keyCode: Int,
+        action: Int,
+        fromVirtualHatOrTrigger: Boolean,
+        gamepadDeviceId: Int?,
+        canTrackHeldButton: Boolean,
+    ) {
         if (!fromVirtualHatOrTrigger) {
-            digitalPadButtonsSeen.getOrPut(digitalPadDeviceKey(gamepadDeviceId)) { HashSet() }.add(keyCode)
+            val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+            val _ = digitalPadButtonsSeen.getOrPut(deviceKey) { HashSet() }.add(keyCode)
             if (action == KeyEvent.ACTION_DOWN) {
-                digitalHeldPadButtons.add(keyCode)
+                if (canTrackHeldButton) {
+                    val _ = gamepadState(deviceKey).digitalHeldPadButtons.add(keyCode)
+                }
             } else if (action == KeyEvent.ACTION_UP) {
-                digitalHeldPadButtons.remove(keyCode)
-                virtualHeldPadButtons.remove(keyCode)
-                syncVirtualAxisReleased(keyCode)
+                val state = gamepadStates[deviceKey]
+                if (state != null) {
+                    val _ = state.digitalHeldPadButtons.remove(keyCode)
+                    val _ = state.virtualHeldPadButtons.remove(keyCode)
+                    state.syncVirtualAxisReleased(keyCode)
+                }
             }
         }
         if (visualMapperActive || captureListener != null) {
@@ -1701,15 +1418,18 @@ class WorldInputController(
         fromVirtualHatOrTrigger: Boolean = false,
         gamepadDeviceId: Int? = null,
     ): Boolean {
+        val gamepadDeviceKey = if (isGamepad) digitalPadDeviceKey(gamepadDeviceId) else FALLBACK_GAMEPAD_DEVICE_KEY
         if (isGamepad) {
             if (gamepadDeviceId != null && gamepadDeviceId > 0) {
                 _activeGamepadDeviceId.value = gamepadDeviceId
             }
-            updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger, gamepadDeviceId)
+            val canTrackHeldButton = captureListener == null && canControlWorld() && _config.value.gamepadEnabled
+            updateLiveButtonState(keyCode, action, fromVirtualHatOrTrigger, gamepadDeviceId, canTrackHeldButton)
             // If an analog/HAT virtual press already fired for this button, adopt it into digital
             // ownership on the matching hardware ACTION_DOWN without double-firing actions or capture.
-            if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && virtualHeldPadButtons.remove(keyCode)) {
-                syncVirtualAxisReleased(keyCode)
+            val state = gamepadStates[gamepadDeviceKey]
+            if (!fromVirtualHatOrTrigger && action == KeyEvent.ACTION_DOWN && state?.virtualHeldPadButtons?.remove(keyCode) == true) {
+                state.syncVirtualAxisReleased(keyCode)
                 val consumed = captureListener != null || (canControlWorld() && _config.value.gamepadEnabled)
                 if (consumed && captureListener == null) {
                     lastGamepadHardwareMs = clockMs()
@@ -1791,7 +1511,7 @@ class WorldInputController(
         val heldSource: HeldInputSource
         if (isGamepad) {
             matchedAction = resolveGamepadAction(cfg, keyCode) ?: return false
-            heldSource = HeldInputSource.Gamepad(keyCode)
+            heldSource = HeldInputSource.Gamepad(gamepadDeviceKey, keyCode)
         } else {
             val matchedKeyboard = resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt, allowShiftFallback = true)
             if (matchedKeyboard == null) {
@@ -1861,21 +1581,8 @@ class WorldInputController(
     fun clearHeld() {
         heldSources.clear()
         activeGestureHotkeyCodes.clear()
-        digitalHeldPadButtons.clear()
         digitalPadButtonsSeen.clear()
-        virtualHeldPadButtons.clear()
-        hatUpHeld = false
-        hatDownHeld = false
-        hatLeftHeld = false
-        hatRightHeld = false
-        l2AxisHeld = false
-        r2AxisHeld = false
-        leftStickX = 0f
-        leftStickY = 0f
-        rightStickX = 0f
-        rightStickY = 0f
-        leftTrigger = 0f
-        rightTrigger = 0f
+        gamepadStates.clear()
         recomputeAxes()
     }
 
@@ -2050,22 +1757,23 @@ class WorldInputController(
 
     private fun recomputeAxes() {
         val cfg = _config.value
-        val fwd = -leftStickY +
+        val aggregated = aggregateGamepadStates(gamepadStates.values)
+        val fwd = -aggregated.leftStickY +
             (if (isActionHeld(WorldAction.MOVE_FORWARD)) 1f else 0f) -
             (if (isActionHeld(WorldAction.MOVE_BACKWARD)) 1f else 0f)
-        var strafe = if (cfg.leftStickMode == LeftStickMode.SL_STRAFE) -leftStickX else 0f
+        var strafe = if (cfg.leftStickMode == LeftStickMode.SL_STRAFE) -aggregated.leftStickX else 0f
         var up = 0f
-        var turn = if (cfg.leftStickMode == LeftStickMode.SL_TURN) -leftStickX else 0f
+        var turn = if (cfg.leftStickMode == LeftStickMode.SL_TURN) -aggregated.leftStickX else 0f
         val lookXSign = if (cfg.invertLookX) -1f else 1f
         val lookYSign = if (cfg.invertLookY) -1f else 1f
-        var lookYaw = rightStickX * lookXSign * cfg.lookSensitivity
-        var lookPitch = -rightStickY * lookYSign * cfg.lookSensitivity
+        var lookYaw = aggregated.rightStickX * lookXSign * cfg.lookSensitivity
+        var lookPitch = -aggregated.rightStickY * lookYSign * cfg.lookSensitivity
 
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
         val suppressRightTrigger = r2Action == WorldAction.ZOOM_IN
-        val leftTriggerZoom = analogTriggerZoomDelta(l2Action, leftTrigger)
-        val rightTriggerZoom = analogTriggerZoomDelta(r2Action, rightTrigger)
+        val leftTriggerZoom = analogTriggerZoomDelta(l2Action, aggregated.leftTrigger)
+        val rightTriggerZoom = analogTriggerZoomDelta(r2Action, aggregated.rightTrigger)
         var zoom = leftTriggerZoom + rightTriggerZoom
         var zoomWithoutRightTrigger = leftTriggerZoom + if (suppressRightTrigger) 0f else rightTriggerZoom
 
@@ -2085,8 +1793,9 @@ class WorldInputController(
         if (hasDigitalZoomFallback(WorldAction.ZOOM_OUT, l2Action, r2Action, suppressR2 = suppressRightTrigger)) zoomWithoutRightTrigger -= 1f
 
         val primaryFire = isActionHeld(WorldAction.PRIMARY_FIRE)
-        val rightTriggerPressed = r2Action == WorldAction.ZOOM_IN &&
-            (r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f)
+        val rightTriggerPressed = cfg.gamepadEnabled &&
+            r2Action == WorldAction.ZOOM_IN &&
+            (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rightTrigger >= 0.55f)
         synchronized(hardwareActiveLock) {
             val isHardwareActive = computeHardwareActive()
             _hardwareActive.value = isHardwareActive
@@ -2114,15 +1823,33 @@ class WorldInputController(
 
     private fun hasDigitalZoomFallback(action: WorldAction, l2Action: WorldAction?, r2Action: WorldAction?, suppressR2: Boolean): Boolean = heldSources[action]?.any { source ->
         when (source) {
-            HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_L2) ->
-                l2Action != action || (KeyEvent.KEYCODE_BUTTON_L2 in digitalHeldPadButtons && leftTrigger <= 0.1f)
+            is HeldInputSource.Gamepad -> when (source.buttonCode) {
+                KeyEvent.KEYCODE_BUTTON_L2 ->
+                    l2Action != action || isDigitalTriggerFallbackAllowed(source.deviceKey, isRightTrigger = false)
 
-            HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) ->
-                !suppressR2 && (r2Action != action || (KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons && rightTrigger <= 0.1f))
+                KeyEvent.KEYCODE_BUTTON_R2 ->
+                    !suppressR2 && (r2Action != action || isDigitalTriggerFallbackAllowed(source.deviceKey, isRightTrigger = true))
+
+                else -> true
+            }
 
             else -> true
         }
     } == true
+
+    private fun isDigitalTriggerFallbackAllowed(deviceKey: Int, isRightTrigger: Boolean): Boolean {
+        val state = gamepadStates[deviceKey] ?: return false
+        val capability = analogTriggerCapabilities[deviceKey]
+        return if (isRightTrigger) {
+            KeyEvent.KEYCODE_BUTTON_R2 in state.digitalHeldPadButtons &&
+                state.rawRightTrigger <= 0f &&
+                capability?.hasRightAnalog != true
+        } else {
+            KeyEvent.KEYCODE_BUTTON_L2 in state.digitalHeldPadButtons &&
+                state.rawLeftTrigger <= 0f &&
+                capability?.hasLeftAnalog != true
+        }
+    }
 
     fun isGamepadKeyEvent(keyCode: Int, eventSource: Int, deviceSources: Int): Boolean = isGamepadButtonCode(keyCode) ||
         isGamepadSource(eventSource) ||
@@ -2166,21 +1893,3 @@ class WorldInputController(
         KeyEvent.KEYCODE_META_RIGHT,
     )
 }
-
-/**
- * Hardware keypad keys that must never be consumed by 3D viewport movement/action bindings
- * so flip-phone and D-pad-only users without a Shift key can always escape viewport focus.
- */
-fun isViewportEscapeKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_MENU ||
-    keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
-    keyCode == KeyEvent.KEYCODE_SOFT_RIGHT ||
-    keyCode == KeyEvent.KEYCODE_BACK
-
-/**
- * Keypad escape keys that directly request releasing 3D viewport focus to the HUD
- * (excluding [KeyEvent.KEYCODE_BACK], which flows through `PredictiveBackHandler` to preserve
- * overlay and decoupled-camera dismissal priority).
- */
-fun isDirectViewportFocusEscapeKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_MENU ||
-    keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
-    keyCode == KeyEvent.KEYCODE_SOFT_RIGHT

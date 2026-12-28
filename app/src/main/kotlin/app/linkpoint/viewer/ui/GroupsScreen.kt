@@ -5,8 +5,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +46,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -110,7 +110,9 @@ fun GroupsScreen(
         knownGroupNames,
         digestReadNoticeIds,
         digestAttachmentStates,
+        isConnected,
     ) {
+        if (!isConnected) return@remember emptyList()
         val groupNameLookup = buildMap {
             knownGroupNames.forEach { (id, name) ->
                 if (name.isNotBlank() && name != "—") put(id, name)
@@ -122,11 +124,11 @@ fun GroupsScreen(
         GroupNoticeSortFilter.mergeDigest(
             liveNotices = liveNotices,
             archivedByGroup = noticesMap,
-            cachedNotices = cachedDigest?.notices.orEmpty(),
+            cachedNotices = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.notices.orEmpty(),
             groupNames = groupNameLookup,
             readNoticeIds = digestReadNoticeIds,
             attachmentStates = digestAttachmentStates,
-        )
+        ).filter { item -> groups.any { it.id == item.groupId && it.acceptNotices } }
     }
     var selectedGroup by remember(initialSelectedGroupId) {
         mutableStateOf(
@@ -206,7 +208,7 @@ fun GroupsScreen(
                     groups = groups,
                     mergedNotices = mergedDigestNotices,
                     refreshState = digestRefreshState,
-                    cachedLastRefreshedAtMs = cachedDigest?.lastRefreshedAtMs,
+                    cachedLastRefreshedAtMs = cachedDigest?.takeIf(host::isDigestSnapshotCurrent)?.lastRefreshedAtMs,
                     isConnected = isConnected,
                     disconnectedMsg = disconnectedMsg,
                     uiScope = uiScope,
@@ -232,7 +234,7 @@ fun GroupsScreen(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_create_button"),
                         ) {
-                            Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(stringResource(R.string.group_action_create_group))
                         }
@@ -1169,10 +1171,17 @@ internal fun InviteGroupMemberDialog(
                 }
             }
             if (submitError != null) {
-                ThemedInlineStatusText(
-                    text = submitError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                // Mirror c1175 / iOS s2109: group invite
+                // error migrates to ThemedInline banner --
+                // ERROR tone (assertive by default,
+                // explicit here), explicit bodySmall
+                // (footnote analog), no bottom/trailing
+                // action, testTag kept. Success dismisses
+                // the dialog, so no neutral status arm.
+                ThemedInlineStatusBanner(
+                    message = submitError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("group_invite_error"),
                 )

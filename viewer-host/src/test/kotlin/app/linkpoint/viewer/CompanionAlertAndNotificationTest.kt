@@ -5,14 +5,25 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
+import app.linkpoint.viewer.audio.SpokenReadoutChannel
+import app.linkpoint.viewer.audio.SpokenReadoutItem
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.SpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -1149,6 +1160,36 @@ class CompanionAlertAndNotificationTest {
         )
         assertEquals(4, poster.postEvents.size)
 
+        // The same per-account sender mute must cover non-chat background alerts.
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            offer = PendingOffer.InventoryOffer(
+                id = UUID.randomUUID(),
+                fromName = "Muted Vendor",
+                text = "Box",
+                fromId = companionMutedSenderId,
+                assetType = 6,
+            ),
+            timestampMs = nowMs,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAlt,
+            companionResidentName = "Aria.Trader",
+            notice = PaymentNotice(
+                id = 2003L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = companionMutedSenderId,
+                targetName = "Muted Buyer",
+                isResident = true,
+                amount = 250,
+                description = "Purchase",
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(4, poster.postEvents.size)
+
         // Scenario B: Primary DND OFF, companion DND ON.
         primarySession.setDoNotDisturb(false)
         companionSession.setDoNotDisturb(true)
@@ -1468,6 +1509,102 @@ class CompanionAlertAndNotificationTest {
         assertEquals(scopeAlt to UiSoundEffect.IM_RECEIVED, playedCompanionEffects[2])
         assertEquals(2, spokenTexts.size)
         assertTrue(spokenTexts[1].contains("VIP breakthrough spoken and chimed"))
+    }
+
+    @Test
+    fun queuedSpeechNeverCoalescesAcrossAccountsAndRechecksCompanionMute() {
+        val peerId = UUID.randomUUID()
+        val altMutedId = UUID.randomUUID()
+        val altScope = "osgrid|aria.trader"
+        var altDnd = false
+        var altMutedIds = emptySet<UUID>()
+        var ready: ((SpokenReadoutEngineStatus) -> Unit)? = null
+        val spoken = ArrayList<Pair<String, String?>>()
+        val tts = object : SpokenReadoutTtsEngine {
+            override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
+                ready = onReady
+            }
+
+            override fun isLanguageAvailable(localeTag: String): Boolean = true
+
+            override fun speak(
+                utteranceId: String,
+                text: String,
+                localeTag: String?,
+                volume: Float,
+                speechRate: Float,
+                onDone: (String) -> Unit,
+                onError: (String, Int) -> Unit,
+            ): Boolean {
+                val _ = spoken.add(text to localeTag)
+                onDone(utteranceId)
+                return true
+            }
+
+            override fun stop() = Unit
+
+            override fun shutdown() = Unit
+        }
+        val focus = object : AppAudioFocusCoordinator.FocusBridge {
+            override fun requestVoiceFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonVoiceFocus(token: Long) = Unit
+
+            override fun requestSpokenReadoutFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonSpokenReadoutFocus(token: Long) = Unit
+
+            override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonMediaFocus(token: Long) = Unit
+        }
+        val coordinator = SpokenReadoutCoordinator(
+            engine = tts,
+            audioFocusCoordinator = AppAudioFocusCoordinator(focus),
+            settingsProvider = {
+                AudioSettings(
+                    spokenReadoutEnabled = true,
+                    spokenReadoutPrivateIm = true,
+                    spokenReadoutHeadsetOnly = false,
+                )
+            },
+            isDoNotDisturbForAccount = { it == altScope && altDnd },
+            mutedIdsForAccount = { if (it == altScope) altMutedIds else emptySet() },
+            detectedLanguagesProvider = { mapOf("shared-conversation" to "fr-FR") },
+            coalesceWindowMs = 5_000L,
+            clockMs = { 1_000L },
+        )
+        fun enqueue(text: String, sender: UUID, accountScope: String?, bypassDnd: Boolean = false) {
+            coordinator.enqueue(
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.PRIVATE_IM,
+                    priority = AlertPriority.HIGH,
+                    rawText = text,
+                    senderId = sender,
+                    senderName = "Shared sender",
+                    conversationId = "shared-conversation",
+                    accountScope = accountScope,
+                    enqueuedAtMs = 1_000L,
+                    respectDoNotDisturb = !bypassDnd,
+                ),
+            )
+        }
+
+        // Queue while TTS initialization is pending, then change the alt's policy.
+        enqueue("primary message", peerId, null)
+        enqueue("private alt message", peerId, altScope)
+        enqueue("muted after enqueue", altMutedId, altScope, bypassDnd = true)
+        enqueue("allowed alt VIP", UUID.randomUUID(), altScope, bypassDnd = true)
+        enqueue("detached account speech", UUID.randomUUID(), "detached|resident")
+        coordinator.stopCompanionUtterances("detached|resident")
+        altDnd = true
+        altMutedIds = setOf(altMutedId)
+        checkNotNull(ready).invoke(SpokenReadoutEngineStatus.READY)
+
+        assertEquals(2, spoken.size)
+        assertTrue(spoken.any { (text, locale) -> text.contains("primary message") && locale == "fr-FR" })
+        assertTrue(spoken.any { (text, locale) -> text.contains("allowed alt VIP") && locale == null })
+        assertFalse(spoken.any { (text, _) -> text.contains("private alt message") || text.contains("muted after enqueue") || text.contains("detached account speech") })
     }
 
     @Test
@@ -2034,5 +2171,189 @@ class CompanionAlertAndNotificationTest {
         assertEquals(2, poster.postedConversations.size)
         assertEquals(2, poster.postEvents.size)
         assertTrue(poster.postedConversations.values.any { it.deepLink.targetId == serverMutedGroupId })
+    }
+
+    @Test
+    fun observeNotificationsFiltersMutedAlertSendersPreservesLindenExemptionAndSystemAlerts() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        var nowMs = 1_700_000_300_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = backgroundScope,
+            clock = { nowMs },
+        )
+
+        val mutedSenderId = UUID.randomUUID()
+        val rootPrimId = UUID.randomUUID()
+        val childPrimId = UUID.randomUUID()
+        val lindenResidentId = UUID.randomUUID()
+        val lindenNamedObjectId = UUID.randomUUID()
+
+        session.scene.putForTest(
+            SimObject(localId = 300L, fullId = rootPrimId, parentId = 0L, pcode = PCode.PRIM),
+        )
+        session.scene.putForTest(
+            SimObject(localId = 301L, fullId = childPrimId, parentId = 300L, pcode = PCode.PRIM),
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        (session.muteList as MutableStateFlow<List<MuteEntry>>).value = listOf(
+            MuteEntry(type = MuteType.AGENT, id = mutedSenderId, name = "Muted Griefer"),
+            MuteEntry(type = MuteType.BY_NAME, id = MuteListCodec.NULL_UUID, name = "Spammy Alert Object"),
+            MuteEntry(type = MuteType.OBJECT, id = rootPrimId, name = "Muted Linkset Root"),
+            MuteEntry(type = MuteType.OBJECT, id = lindenNamedObjectId, name = "Governor Linden Cannon"),
+        )
+        @Suppress("UNCHECKED_CAST")
+        (session.mutedIds as MutableStateFlow<Set<UUID>>).value = setOf(
+            mutedSenderId,
+            rootPrimId,
+            lindenNamedObjectId,
+        )
+
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            mutedIdsProvider = { session.mutedIds.value + lindenResidentId },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        manager.start()
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Emit unread SIMULATOR_ALERT records from muted senders (UUID, BY_NAME, child prim, Linden-named object, malformed UUID + muted name).
+        session.restoreClearedNotifications(
+            listOf(
+                NotificationRecord(
+                    id = "alert:muted-uuid",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Simulator Alert",
+                    subtitle = "Muted Griefer",
+                    body = "Muted UUID body",
+                    timestampMs = nowMs + 1L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = mutedSenderId.toString(),
+                    senderName = "Muted Griefer",
+                    senderIsObject = false,
+                ),
+                NotificationRecord(
+                    id = "alert:muted-name",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Object Alert",
+                    subtitle = "Spammy Alert Object",
+                    body = "Muted BY_NAME body",
+                    timestampMs = nowMs + 2L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = null,
+                    senderName = "Spammy Alert Object",
+                    senderIsObject = true,
+                ),
+                NotificationRecord(
+                    id = "alert:muted-child-prim",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Object Alert",
+                    subtitle = "Child Prim",
+                    body = "Muted child prim body",
+                    timestampMs = nowMs + 3L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = childPrimId.toString(),
+                    senderName = "Child Prim",
+                    senderIsObject = true,
+                ),
+                NotificationRecord(
+                    id = "alert:muted-linden-object",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Object Alert",
+                    subtitle = "Governor Linden Cannon",
+                    body = "Muted Linden object body",
+                    timestampMs = nowMs + 4L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = lindenNamedObjectId.toString(),
+                    senderName = "Governor Linden Cannon",
+                    senderIsObject = true,
+                ),
+                NotificationRecord(
+                    id = "alert:malformed-id-muted-name",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Object Alert",
+                    subtitle = "Spammy Alert Object",
+                    body = "Malformed ID muted name body",
+                    timestampMs = nowMs + 5L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = "not-a-valid-uuid",
+                    senderName = "Spammy Alert Object",
+                    senderIsObject = true,
+                ),
+            ),
+        )
+        assertTrue("Muted alert records must not post to WORLD_ALERTS", poster.postedConversations.isEmpty())
+
+        // Emit allowed records: non-object Linden resident (exempted), malformed senderId with unmuted name, and system alert without sender identity.
+        nowMs += 10_000L
+        session.restoreClearedNotifications(
+            listOf(
+                NotificationRecord(
+                    id = "alert:linden-resident",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Simulator Alert",
+                    subtitle = "Governor Linden",
+                    body = "Official Linden notice",
+                    timestampMs = nowMs + 1L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = lindenResidentId.toString(),
+                    senderName = "Governor Linden",
+                    senderIsObject = false,
+                ),
+                NotificationRecord(
+                    id = "alert:malformed-id-unmuted",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Simulator Alert",
+                    subtitle = "Friendly Resident",
+                    body = "Safe malformed ID alert",
+                    timestampMs = nowMs + 2L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = "not-a-uuid",
+                    senderName = "Friendly Resident",
+                    senderIsObject = false,
+                ),
+                NotificationRecord(
+                    id = "alert:system",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Simulator Alert",
+                    subtitle = "",
+                    body = "Region restart in 5 minutes.",
+                    timestampMs = nowMs + 3L,
+                    status = NotificationStatus.UNREAD,
+                    senderId = null,
+                    senderName = null,
+                    senderIsObject = false,
+                ),
+            ),
+        )
+
+        val worldAlertSnapshot = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertTrue("Expected WORLD_ALERTS notification to be posted", worldAlertSnapshot != null)
+        val combinedText = worldAlertSnapshot!!.inboxLines.joinToString("\n")
+        assertTrue("Expected Linden notice in WORLD_ALERTS", combinedText.contains("Official Linden notice"))
+        assertTrue("Expected safe malformed-ID alert in WORLD_ALERTS", combinedText.contains("Safe malformed ID alert"))
+        assertTrue("Expected system alert in WORLD_ALERTS", combinedText.contains("Region restart in 5 minutes."))
+        assertFalse("Muted UUID alert must not appear", combinedText.contains("Muted UUID body"))
+        assertFalse("Muted BY_NAME alert must not appear", combinedText.contains("Muted BY_NAME body"))
+        assertFalse("Muted child prim alert must not appear", combinedText.contains("Muted child prim body"))
+        assertFalse("Muted Linden object alert must not appear", combinedText.contains("Muted Linden object body"))
     }
 }

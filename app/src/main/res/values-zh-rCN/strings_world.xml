@@ -551,6 +551,7 @@
     <string name="land_watchdog_dismiss_cd">关闭土地配额警告</string>
     <string name="land_watchdog_edit_lease_title">编辑租赁合约</string>
     <string name="land_watchdog_empty_state">尚未跟踪任何租约。支付租箱、接收到期私信，或点击“添加租约”。</string>
+    <string name="land_watchdog_empty_title">暂无追踪的租约</string>
     <string name="land_watchdog_error_expiry_format">到期时间请使用 YYYY-MM-DD HH:MM 格式。</string>
     <string name="land_watchdog_error_name_required">请输入租箱或地块名称。</string>
     <string name="land_watchdog_field_box_name">租箱名称</string>
@@ -964,6 +965,7 @@
     <string name="teleport_transfer_failed">无法完成传送</string>
     <string name="teleport_within_region">正在 %1$s 内传送</string>
     <string name="texture_console_action_copied">已复制</string>
+    <string name="texture_console_action_copied_cd">已复制纹理 UUID %1$s</string>
     <string name="texture_console_action_copy">复制</string>
     <string name="texture_console_action_copy_cd">复制纹理 UUID %1$s</string>
     <string name="texture_console_action_evict">驱逐</string>
@@ -1005,11 +1007,10 @@
     <string name="texture_console_state_stream">流式</string>
     <string name="texture_console_subtitle_format">%1$s 项常驻 · %2$s 项排队</string>
     <string name="texture_console_title">纹理控制台</string>
-    <string name="texture_console_truncated_notice">显示前 %1$d 项纹理（共 %2$d 项）</string>
-    <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
     </plurals>
+    <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
     <string name="unpack_banner_done_title">已解包 %1$s</string>
     <string name="unpack_banner_error_title">无法解包 %1$s</string>
     <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
@@ -1036,15 +1037,16 @@
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">正在创建文件夹并复制 %1$d 个项目…</item>
     </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
-    </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
     <string name="unpack_fallback_item">已解包物品</string>
     <string name="unpack_fallback_object">已解包对象</string>
     <plurals name="unpack_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
+    <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">不可复制物品：%1$d。它们将从物体中移除并移入您的物品栏。</string>
+    <string name="unpack_move_confirm_cancelled">已在转移任何物品之前停止拆包。</string>
+    <string name="unpack_move_confirm_cta">移动物品</string>
+    <string name="unpack_move_confirm_title">移动不可复制物品？</string>
     <plurals name="unpack_moved_and_returned">
         <item quantity="other">已将 %1$d 个项目移动到“%2$s”，并将盒子退回库存。</item>
     </plurals>
@@ -1266,6 +1268,7 @@
     <string name="world_animation_explorer_title">动画浏览器</string>
     <string name="world_animation_explorer_unknown_source">未知来源</string>
     <string name="world_ao_add_animation_chip">添加动画</string>
+    <string name="world_ao_body_attachment_fallback">身体附件 AO</string>
     <string name="world_ao_client_enabled_summary">无需脚本 HUD 即可覆盖站立、行走、奔跑、飞行、悬停和坐姿</string>
     <string name="world_ao_client_enabled_title">已启用客户端 AO</string>
     <string name="world_ao_confirm_delete_set_message">永久删除\"%1$s\"动画\"超越器集及其槽分配.</string>
@@ -1330,6 +1333,7 @@
     <string name="world_ao_rename_set_title">重命名 AO 套装</string>
     <string name="world_ao_section_animation_slots">动画槽位</string>
     <string name="world_ao_section_sets">AO 套装</string>
+    <string name="world_ao_server_override_fallback">服务器端 AO</string>
     <string name="world_ao_shuffle_chip">随机</string>
     <string name="world_ao_sit_mode_always">始终</string>
     <string name="world_ao_sit_mode_always_summary">始终播放 AO 坐姿，即使在脚本家具和姿势球上也如此</string>
@@ -1338,6 +1342,7 @@
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
     <string name="world_ao_stop_preview_anim_cd">停止本地预览 %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · 身体 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD 冲突（%3$s）</string>
     <string name="world_ao_subtitle_mouselook_paused">鼠标视角中已暂停</string>
     <string name="world_ao_subtitle_no_override">已激活 · %1$s（未分配覆盖）</string>
@@ -1345,6 +1350,7 @@
         <item quantity="other">已关闭 · %1$s（%2$d 个动画）</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">家具坐姿时已暂停</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · 服务器 AO 冲突（%3$s）</string>
     <string name="world_ao_subtitle_yielded">已让位于 %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">已让位于脚本家具</string>
     <string name="world_ao_subtitle_yielded_furniture_named">已让位于 %1$s</string>
@@ -1352,8 +1358,8 @@
     <string name="world_ao_tab_slots">AO 槽位</string>
     <string name="world_ao_transport_idle_format">已启用：%1$s</string>
     <string name="world_ao_transport_off">客户端 AO 已关闭</string>
-    <string name="world_ao_yield_hud_summary">当穿戴的脚本 HUD 驱动化身动画时暂停客户端 AO</string>
-    <string name="world_ao_yield_hud_title">让位于已穿戴的 HUD AO</string>
+    <string name="world_ao_yield_hud_summary">当穿戴的 HUD、身体附件 AO 或服务器端覆盖驱动化身动画时暂停客户端 AO</string>
+    <string name="world_ao_yield_hud_title">让位于外部 AO</string>
     <string name="world_area_search_action_clear_beacon">清除信标</string>
     <string name="world_area_search_action_derez">移除</string>
     <string name="world_area_search_action_deselect">取消选择</string>
@@ -1752,7 +1758,9 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">无效的 .pfs 工作室方案 JSON。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">本地纹理条目缺少有效的 localTextureId UUID。</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="other">工作室方案包含 %1$d 个图元，超出了允许的最大上限（%2$d 个图元）。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="other">根图元索引 %1$d 超出了 %2$d 个图元的范围。</item>
     </plurals>
@@ -1847,6 +1855,7 @@
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
     <string name="world_build_studio_blank_texture_name">空白纹理</string>
+    <string name="world_build_studio_box_select">框选</string>
     <string name="world_build_studio_browse">浏览</string>
     <string name="world_build_studio_bulk_content_perms_all">全选</string>
     <string name="world_build_studio_bulk_content_perms_apply">应用到匹配项</string>
@@ -1869,7 +1878,9 @@
         <item quantity="other">%1$d 个可修改元件</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">权限</string>
-    <string name="world_build_studio_bulk_content_perms_progress">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="other">正在更新 %1$d/%2$d 个匹配项 · 已跳过 %3$d 个</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">范围</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">整个链接组</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">所选元件</string>
@@ -1925,9 +1936,14 @@
     <string name="world_build_studio_close">关闭</string>
     <string name="world_build_studio_copy_all_to_inventory">全部复制到库存</string>
     <string name="world_build_studio_copy_and_wear">复制并穿戴</string>
+    <string name="world_build_studio_copy_center">居中复制</string>
     <string name="world_build_studio_copy_face">复制面</string>
+    <string name="world_build_studio_copy_keep_tool">保持工具选中</string>
+    <string name="world_build_studio_copy_pill_hint">点击表面以复制所选对象</string>
     <string name="world_build_studio_copy_position_cd">复制位置</string>
+    <string name="world_build_studio_copy_rotate">旋转复制</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_selection">复制所选</string>
     <string name="world_build_studio_copy_shape">复制形状</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
@@ -2136,6 +2152,9 @@
     <string name="world_build_studio_mapping">贴图映射</string>
     <string name="world_build_studio_mapping_default">默认</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_marquee_none_found">选框内没有符合条件的对象</string>
+    <string name="world_build_studio_marquee_pill_drag">拖动以框选</string>
+    <string name="world_build_studio_marquee_pill_drag_count">拖动以框选 · 已选 %1$d 项</string>
     <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
     <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
@@ -2501,12 +2520,17 @@
     <string name="world_build_studio_status_added_item">已添加 %1$s</string>
     <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
     <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
+    <string name="world_build_studio_status_box_select_off">框选已关闭</string>
+    <string name="world_build_studio_status_box_select_on">框选已开启 — 在视口中拖动以选择对象</string>
     <string name="world_build_studio_status_changed_shape">已将形状更改为 %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">已清除多选</string>
     <string name="world_build_studio_status_cleared_pbr_override">已清除 %1$s 上的 PBR 覆盖</string>
     <string name="world_build_studio_status_commit_pbr_failed">%1$s 提交失败。已恢复为上次保存的值。</string>
     <string name="world_build_studio_status_committed_pbr_override">已提交 %1$s 的 PBR 覆盖</string>
+    <string name="world_build_studio_status_copied_selection">已将所选内容复制到表面</string>
     <string name="world_build_studio_status_copied_to_inventory">已将 %1$s 复制到库存</string>
+    <string name="world_build_studio_status_copy_selection_off">复制所选已关闭</string>
+    <string name="world_build_studio_status_copy_selection_on">复制所选已开启 — 点击表面以放置副本</string>
     <string name="world_build_studio_status_created_new_script">已在图元中创建新脚本</string>
     <string name="world_build_studio_status_delink_requested">已请求取消链接</string>
     <string name="world_build_studio_status_duplicated_object">已复制物体</string>
@@ -2758,7 +2782,7 @@
     <string name="world_eep_editor_apply_to_region">应用到区域</string>
     <string name="world_eep_editor_confirm_apply">应用</string>
     <string name="world_eep_editor_confirm_cancel">取消</string>
-    <string name="world_eep_editor_confirm_parcel_body">覆盖包裹\"%1$s\"的EEP环境?本包裹上的其他居民会立即看到这个变化.</string>
+    <string name="world_eep_editor_confirm_parcel_body">要覆盖地块“%1$s”的 EEP 环境吗？此地块上的其他居民将立即看到此更改。</string>
     <string name="world_eep_editor_confirm_parcel_title">申请Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
@@ -2951,6 +2975,10 @@
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
     <string name="world_gestures_done_selecting">完成</string>
+    <string name="world_gestures_empty_active_title">暂无激活的手势</string>
+    <string name="world_gestures_empty_inventory_search_title">库存中无匹配项</string>
+    <string name="world_gestures_empty_inventory_title">库存中暂无手势</string>
+    <string name="world_gestures_empty_search_title">没有匹配的手势</string>
     <string name="world_gestures_enable_action">启用手势</string>
     <string name="world_gestures_enabled_label">已启用手势</string>
     <string name="world_gestures_fallback_name">手势 %1$s</string>
@@ -3191,6 +3219,7 @@
     <string name="world_inspect_attachments_creator_profile">创建者资料</string>
     <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
     <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <string name="world_inspect_attachments_empty_title">暂无佩戴的附件</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
     </plurals>
@@ -3199,6 +3228,7 @@
     <string name="world_inspect_attachments_mesh_badge">网格</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
     <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_no_matches_title">没有匹配的附件</string>
     <string name="world_inspect_attachments_owner_profile">所有者资料</string>
     <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
     <string name="world_inspect_attachments_sort_attach_point">附着点</string>
@@ -3635,7 +3665,10 @@
     <string name="world_map_landmark_saved_pinned">地标已保存并固定到收藏夹</string>
     <string name="world_map_landmarks_all">全部</string>
     <string name="world_map_landmarks_empty">尚未加载地标。请收藏当前位置或打开库存中的地标。</string>
+    <string name="world_map_landmarks_empty_favorites">暂无收藏的地标。</string>
     <string name="world_map_landmarks_empty_filtered">没有与“%1$s”匹配的地标。</string>
+    <string name="world_map_landmarks_empty_filtered_title">没有匹配的地标</string>
+    <string name="world_map_landmarks_empty_title">暂无地标</string>
     <string name="world_map_landmarks_favorites">收藏</string>
     <string name="world_map_landmarks_filter">筛选地标…</string>
     <string name="world_map_landmarks_locate">定位</string>
@@ -4205,6 +4238,7 @@
     <string name="world_phototools_quality_ssr_title">屏幕-空间反射(SSR)</string>
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
     <string name="world_phototools_reset_cam">重置凸轮</string>
+    <string name="world_phototools_reset_cam_feedback">相机已重置为标准取景（FOV 60°，横滚 0°）。</string>
     <string name="world_phototools_reset_look">重置视图</string>
     <string name="world_phototools_saturation_label">饱和度</string>
     <string name="world_phototools_save_look">保存风格</string>
@@ -4869,7 +4903,7 @@
     <string name="world_sound_stream_unsupported_url">不支持的流 URL（必须为 http:// 或 https://）</string>
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
-    <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
+    <string name="world_sound_this_parcel_has_no_media">此地块没有媒体流。</string>
     <string name="world_sound_track_copy">复制曲目</string>
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_search">搜索曲目</string>

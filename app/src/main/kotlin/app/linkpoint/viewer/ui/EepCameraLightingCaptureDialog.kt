@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
@@ -290,12 +287,9 @@ internal fun EepCameraLightingCaptureDialog(
                     .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                     .testTag("eep_camera_match_viewfinder"),
             ) {
-                AndroidView(
-                    factory = { viewCtx ->
-                        PreviewView(viewCtx).also { previewView = it }
-                    },
-                    update = {},
-                    onRelease = { releasedView ->
+                DialogCameraPreview(
+                    onPreviewViewCreated = { previewView = it },
+                    onPreviewViewReleased = { releasedView ->
                         if (previewView === releasedView) {
                             previewView = null
                         }
@@ -315,7 +309,7 @@ internal fun EepCameraLightingCaptureDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_camera_match_flip_btn"),
                 ) {
-                    Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.upload_camera_flip))
                 }

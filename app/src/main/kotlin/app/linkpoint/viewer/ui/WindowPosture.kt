@@ -38,6 +38,7 @@ internal val COMPACT_INSPECTOR_CALLOUT_ROW_MIN_HEIGHT: Dp = 120.dp
 internal val COMPACT_FOOTER_FOLD_MIN_HEIGHT: Dp = 420.dp
 internal val COMPACT_SEARCH_HEADER_FOLD_MIN_HEIGHT: Dp = 480.dp
 internal val COMPACT_DEBUG_FILTER_STACK_MIN_WIDTH: Dp = 400.dp
+internal val TEXTURE_CONSOLE_SEARCH_STACK_MIN_WIDTH: Dp = 400.dp
 internal val COMPACT_DEBUG_ROW_VALUE_STACK_MIN_WIDTH: Dp = 360.dp
 internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
@@ -343,11 +344,12 @@ internal fun shouldUseStackedDestinationCard(
 
 /**
  * Returns `true` when the login top bar should wrap onto multiple rows for large text or
- * narrow container width (`< 480.dp`).
+ * narrow container width (`< 480.dp`). Five chips need ~480dp single-row; below that the
+ * weighted appearance chip collapses under the 48dp touch minimum.
  */
 internal fun shouldWrapLoginTopBar(
     containerWidth: Dp,
-    effectiveFontScale: Float,
+    effectiveFontScale: Float = 1.0f,
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return safeScale >= HEADER_COLLAPSE_FONT_SCALE_THRESHOLD || containerWidth < LOGIN_TOP_BAR_WRAP_MIN_WIDTH
@@ -514,6 +516,19 @@ internal fun shouldStackDebugFilterToggle(
 }
 
 /**
+ * Returns `true` when the Texture Console search field and sort control should stack
+ * vertically on narrow widths (`< 400.dp`) or large font scales (`>= 1.5f`).
+ */
+internal fun shouldStackTextureConsoleSearchAndSort(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return (availableWidth != Dp.Unspecified && availableWidth < TEXTURE_CONSOLE_SEARCH_STACK_MIN_WIDTH) ||
+        safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+}
+
+/**
  * Returns `true` when a `DebugSettingRow` should stack its value below the key column on narrow
  * widths (`< 360.dp`) or large font scales (`>= 1.5f`) so long values never crush the key name.
  */
@@ -527,10 +542,19 @@ internal fun shouldStackDebugSettingValue(
 }
 
 /**
- * Returns `true` when local chat top chrome should fold into the scrolling transcript in very
- * short containers (`< 280.dp`).
+ * Returns `true` when local chat top chrome should fold into the scrolling transcript in short
+ * containers. The 280.dp threshold scales with [effectiveFontScale] (never below its 1.0x
+ * value): at large text the pinned chrome plus composer grow while the transcript does not, so
+ * a foldable-tabletop split pane at 1.5x crushed the transcript viewport to 71.dp, under the
+ * 72.dp primary-scroll minimum. Folding the chrome into the scroll restores the viewport.
  */
-internal fun shouldFoldChatTopChromeIntoTranscript(availableHeight: Dp): Boolean = availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT
+internal fun shouldFoldChatTopChromeIntoTranscript(
+    availableHeight: Dp,
+    effectiveFontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1.0f) else 1.0f
+    return availableHeight < COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT * safeScale
+}
 
 /**
  * Returns `true` when group detail bottom actions should fold into the scrolling list in very

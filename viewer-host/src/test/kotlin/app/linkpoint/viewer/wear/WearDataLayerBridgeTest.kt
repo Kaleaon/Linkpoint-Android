@@ -1636,6 +1636,79 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `companion replay cannot overwrite radar and offer redaction interleaved with earlier replay channel`() {
+        WearPresencePublisher.clockMs = { 60_000L }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var redactDuringReplay = false
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, data, _ ->
+            dispatched += path to data
+            if (redactDuringReplay && path == WearDataLayerPaths.IM_UNREAD_DATA_PATH) {
+                redactDuringReplay = false
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context,
+                    WearRadarSnapshot(connected = true, avatars = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context,
+                    WearOffersSnapshot(connected = true, offers = emptyList(), totalCount = 0),
+                    forceImmediate = true,
+                )
+            }
+        }
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, WearImUnreadSnapshot(connected = true, threads = emptyList())))
+        assertTrue(
+            WearCompanionPublisher.publishNearbyRadar(
+                context,
+                WearRadarSnapshot(connected = true, avatars = listOf(WearNearbyAvatar("fixture-avatar", "Fixture", 5.0)), totalCount = 1),
+            ),
+        )
+        assertTrue(
+            WearCompanionPublisher.publishPendingOffers(
+                context,
+                WearOffersSnapshot(
+                    connected = true,
+                    offers = listOf(
+                        WearPendingOfferItem(
+                            id = "fixture-offer",
+                            kind = WearOfferKind.LURE,
+                            fromName = "Fixture",
+                            messagePreview = "Fixture location",
+                        ),
+                    ),
+                    totalCount = 1,
+                ),
+            ),
+        )
+        dispatched.clear()
+        redactDuringReplay = true
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertFalse(redactDuringReplay)
+
+        // The first replay's later paths must use the newly redacted values.
+        val radarUpdates = dispatched.filter { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }
+        val offerUpdates = dispatched.filter { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }
+        assertTrue(radarUpdates.isNotEmpty() && offerUpdates.isNotEmpty())
+        assertTrue(radarUpdates.all { WearCompanionDataMapCodec.radarFromDataMap(it.second).avatars.isEmpty() })
+        assertTrue(offerUpdates.all { WearCompanionDataMapCodec.offersFromDataMap(it.second).offers.isEmpty() })
+
+        dispatched.clear()
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertTrue(
+            WearCompanionDataMapCodec.radarFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+            ).avatars.isEmpty(),
+        )
+        assertTrue(
+            WearCompanionDataMapCodec.offersFromDataMap(
+                dispatched.single { it.first == WearDataLayerPaths.OFFERS_PENDING_DATA_PATH }.second,
+            ).offers.isEmpty(),
+        )
+    }
+
+    @Test
     fun `canSendWearImReply blocks replies under Privacy Shield or RLVa sendim restriction`() {
         assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = true))
         assertTrue(canSendWearImReply(privacyShieldActive = false, rlvaEnabled = false, canSendIm = false))
@@ -1784,5 +1857,122 @@ class WearDataLayerBridgeTest {
             listOf(WearCameraCaptureState.CAPTURING, WearCameraCaptureState.ERROR),
             statuses.map { it.state },
         )
+    }
+
+    @Test
+    fun `watchConnected StateFlow stays synchronized across connect, disconnect, probe, and resetForTesting`() {
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchConnected()
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        WearPresencePublisher.markWatchDisconnected()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+
+        // Positive node probe transitions watchConnected to true.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, _, _, _ -> }
+        var probeCallback: ((Boolean) -> Unit)? = null
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult ->
+            probeCallback = onResult
+        }
+        assertFalse(WearPresencePublisher.ensureWatchConnectedOrProbe(context))
+        assertFalse(WearPresencePublisher.watchConnected.value)
+        probeCallback!!.invoke(true)
+        assertTrue(WearPresencePublisher.watchConnected.value)
+
+        // resetForTesting restores watchConnected to false.
+        WearPresencePublisher.resetForTesting()
+        assertFalse(WearPresencePublisher.watchConnected.value)
+    }
+
+    @Test
+    fun `publishAllLatest pulls fresh snapshots from registered providers and skips redundant normalization`() {
+        var now = 80_000L
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        var imProviderCalls = 0
+        var radarProviderCalls = 0
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+
+        val freshIm = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Resident",
+                    lastMessagePreview = "Fresh IM",
+                    unreadCount = 1,
+                    timestampMs = 2_000L,
+                ),
+            ),
+        ).normalized()
+        val freshRadar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Resident", 3.5)),
+            totalCount = 1,
+        ).normalized()
+
+        WearCompanionPublisher.unreadImsProvider = {
+            imProviderCalls++
+            freshIm
+        }
+        WearCompanionPublisher.nearbyRadarProvider = {
+            radarProviderCalls++
+            freshRadar
+        }
+
+        WearCompanionPublisher.publishAllLatest(context, forceImmediate = true)
+        assertEquals(1, imProviderCalls)
+        assertEquals(1, radarProviderCalls)
+        assertEquals(2, dispatched.size)
+        val publishedIm = WearCompanionDataMapCodec.unreadImsFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.IM_UNREAD_DATA_PATH }.second,
+        )
+        val publishedRadar = WearCompanionDataMapCodec.radarFromDataMap(
+            dispatched.first { it.first == WearDataLayerPaths.RADAR_NEARBY_DATA_PATH }.second,
+        )
+        assertEquals("Resident", publishedIm.threads.single().peerName)
+        assertEquals("Resident", publishedRadar.avatars.single().displayName)
+
+        // resetForTesting clears providers so no stale callbacks leak between tests.
+        WearCompanionPublisher.resetForTesting()
+        assertNull(WearCompanionPublisher.unreadImsProvider)
+        assertNull(WearCompanionPublisher.nearbyRadarProvider)
+        assertNull(WearCompanionPublisher.routinesProvider)
+        assertNull(WearCompanionPublisher.pendingOffersProvider)
+        assertNull(WearCompanionPublisher.savedOutfitsProvider)
+    }
+
+    @Test
+    fun `publishPaletteUpdate immediately dispatches active paletteKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 2,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "dracula" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishPaletteUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("dracula", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
     }
 }

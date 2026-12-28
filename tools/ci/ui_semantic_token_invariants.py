@@ -23,9 +23,12 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
+    strip_kotlin_comments_preserving_strings,
 )
 
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
 THEME_KOTLIN_REL_PATHS = (THEME_KOTLIN_REL_PATH, VIEWER_THEME_KOTLIN_REL_PATH)
@@ -46,7 +49,9 @@ UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifes
 UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
 
 _UI_PREFIX = UI_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_UI_PREFIX = VIEWER_THEME_UI_KOTLIN_REL_PATH.as_posix() + "/"
 _THEME_PREFIX = THEME_KOTLIN_REL_PATH.as_posix() + "/"
+_VIEWER_THEME_PREFIX = VIEWER_THEME_KOTLIN_REL_PATH.as_posix() + "/"
 _WIDGETS_PREFIX = WIDGETS_KOTLIN_REL_PATH.as_posix() + "/"
 
 
@@ -138,7 +143,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinSliderControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialogsAndMenus.kt",
@@ -150,7 +155,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_snackbar_host_exempt_files=frozenset({"components/UndoSnackbar.kt"}),
         core_chrome_wrapper_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
@@ -164,7 +172,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
-                "components/AccessibleControls.kt",
+                "components/AccessibleToggleAndMenuControls.kt",
                 "components/ConfirmDestructiveDialog.kt",
             }
         ),
@@ -196,7 +204,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         desktop_chrome_adaptive_height_files=(
             "DesktopChrome.kt",
+            "ShellBookBottomDockChrome.kt",
             "ShellChromePrimitives.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
             "components/DesktopChromeControls.kt",
         ),
         viewport_overlay_guarded_files=(
@@ -215,13 +229,15 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         raw_disabled_modifier_alpha_exempt_files=frozenset(
             {
-                "components/SkinNativeControls.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinRadioControl.kt",
+                "components/SkinSwitchControl.kt",
                 "components/ThemedControlStateTokens.kt",
             }
         ),
         self_tinted_semantic_fill_helper_exempt_files=frozenset(
             {
-                "components/AccessibleControls.kt",
+                "components/AccessibleControlDefaults.kt",
                 "components/ThemedInlineStatusBanner.kt",
             }
         ),
@@ -234,7 +250,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         decorative_or_glass_gated_surface_fill_counts={
             "ControllerMappingDiagram.kt": 1,
             "WorldPhototoolsOverlay.kt": 1,
-            "components/SkinNativeControls.kt": 6,
+            "components/SkinNativeControlPalettes.kt": 3,
         },
         tracked_live_regression_budgets={},
         window_container_size_breakpoint_exempt_files=frozenset(
@@ -461,77 +477,6 @@ def load_ui_ratcheted_token_allowlists(
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
-
-@lru_cache(maxsize=16)
-def strip_kotlin_comments_preserving_strings(source: str) -> str:
-    """Strip // and nested /* ... */ comments while preserving strings, newlines, and offsets."""
-    n = len(source)
-    out: list[str] = []
-    i = 0
-    block_depth = 0
-    in_line_comment = False
-    in_string = False
-    in_raw_string = False
-    while i < n:
-        ch = source[i]
-        nxt = source[i + 1] if i + 1 < n else ""
-        if in_line_comment:
-            if ch == "\n":
-                in_line_comment = False
-                out.append("\n")
-            else:
-                out.append(" ")
-            i += 1
-        elif block_depth > 0:
-            if ch == "/" and nxt == "*":
-                block_depth += 1
-                out.append("  ")
-                i += 2
-            elif ch == "*" and nxt == "/":
-                block_depth -= 1
-                out.append("  ")
-                i += 2
-            else:
-                out.append("\n" if ch == "\n" else " ")
-                i += 1
-        elif in_raw_string:
-            if ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-                in_raw_string = False
-                out.append('"""')
-                i += 3
-            else:
-                out.append(ch)
-                i += 1
-        elif in_string:
-            if ch == "\\" and i + 1 < n:
-                out.append(ch)
-                out.append(nxt)
-                i += 2
-            else:
-                if ch == '"':
-                    in_string = False
-                out.append(ch)
-                i += 1
-        elif ch == "/" and nxt == "/":
-            in_line_comment = True
-            out.append("  ")
-            i += 2
-        elif ch == "/" and nxt == "*":
-            block_depth = 1
-            out.append("  ")
-            i += 2
-        elif ch == '"' and i + 2 < n and source[i + 1] == '"' and source[i + 2] == '"':
-            in_raw_string = True
-            out.append('"""')
-            i += 3
-        elif ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
 
 
 def _compute_line_starts(lines: Sequence[str]) -> list[int]:
@@ -809,7 +754,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsCheckboxColors|resolveLcarsCheckboxColors|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b"
 )
 _LCARS_SHAPE_CONTEXT_HEADER_RE = _LCARS_CONTEXT_HEADER_RE
 _LCARS_FLOATER_ELBOW_CONTEXT_HEADER_RE = re.compile(r"\bchrome\.(?:elbowBadge|showElbowBar)\b")
@@ -825,7 +770,7 @@ _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\b
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -3283,6 +3228,19 @@ def _evaluate_ratcheted_count_map(
 
 # --- Single-Pass Repo Orchestrator ---
 
+def _resolve_ui_display_path(
+    repo_root: Path,
+    rel_ui: str,
+    ui_display_paths: Mapping[str, str] | None = None,
+) -> str:
+    if ui_display_paths is not None and rel_ui in ui_display_paths:
+        return ui_display_paths[rel_ui]
+    for ui_rel_path in UI_KOTLIN_REL_PATHS:
+        if (repo_root / ui_rel_path / rel_ui).is_file():
+            return f"{ui_rel_path.as_posix()}/{rel_ui}"
+    return _UI_PREFIX + rel_ui
+
+
 def check_ui_semantic_token_invariants(
     repo_root: Path,
     ui_sources: Mapping[str, str],
@@ -3290,6 +3248,7 @@ def check_ui_semantic_token_invariants(
     *,
     strict_manifest_checks: bool = True,
     ratcheted_allowlists: UiRatchetedTokenAllowlists | None = None,
+    ui_display_paths: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Run all promoted zero-allowlist and ratcheted semantic token invariants in a single pass."""
     violations: list[str] = []
@@ -3318,7 +3277,7 @@ def check_ui_semantic_token_invariants(
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for rel_ui, source in ui_sources.items():
-        display = _UI_PREFIX + rel_ui
+        display = _resolve_ui_display_path(repo_root, rel_ui, ui_display_paths)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -3340,12 +3299,21 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_unshaped_modal_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
-        if rel_ui == "components/AccessibleControls.kt":
+        if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
             violations.extend(
                 find_function_circle_shape_violations(
                     source,
                     display,
-                    ("fun MasterAudioMuteButton(", "fun ThemedStatusBadge("),
+                    ("fun MasterAudioMuteButton(",),
+                    require_functions=strict_manifest_checks,
+                )
+            )
+        if rel_ui == "components/AccessibleEntityStatusControls.kt":
+            violations.extend(
+                find_function_circle_shape_violations(
+                    source,
+                    display,
+                    ("fun ThemedStatusBadge(",),
                     require_functions=strict_manifest_checks,
                 )
             )
@@ -3530,8 +3498,17 @@ def check_ui_semantic_token_invariants(
             violations.extend(find_excessive_font_weight_violations(numbered, display))
             violations.extend(find_lcars_isolation_import_violations(source, display))
 
-        # ShellChromePrimitives.kt import isolation
-        if rel_ui == "ShellChromePrimitives.kt":
+        # ShellChromePrimitives.kt, ShellChromePrimitivesCore.kt, and extracted shell-chrome files import isolation
+        if rel_ui in {
+            "ShellBookBottomDockChrome.kt",
+            "ShellChromePrimitives.kt",
+            "ShellChromePrimitivesCore.kt",
+            "ShellCyberpunkTelemetry.kt",
+            "ShellHeaderFrames.kt",
+            "ShellMetroCompactChrome.kt",
+            "ShellNavigationRails.kt",
+            "ShellTabLabelsAndBadges.kt",
+        }:
             violations.extend(
                 find_lcars_isolation_import_violations(
                     source,
@@ -3670,10 +3647,10 @@ def check_ui_semantic_token_invariants(
     def _display_for_density_key(key: str) -> str:
         if key.startswith("widgets/"):
             return _WIDGETS_PREFIX + key[len("widgets/") :]
-        return _UI_PREFIX + key
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
 
     def _display_for_ui_key(key: str) -> str:
-        return _UI_PREFIX + key
+        return _resolve_ui_display_path(repo_root, key, ui_display_paths)
 
     violations.extend(
         _evaluate_ratcheted_count_map(
@@ -3851,6 +3828,17 @@ def check_ui_semantic_token_invariants(
                 find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
             )
 
+    # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
+    wear_dir = repo_root / "wear/src/main/kotlin"
+    if wear_dir.is_dir():
+        for kt_file in sorted(wear_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            violations.extend(
+                find_wear_semantic_token_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            )
+
     # --- Stale exemption & required-file checks (when manifest is active on real repo) ---
     if strict_manifest_checks:
         for rel in sorted(manifest.raw_black_white_exempt_files - matched_raw_bw):
@@ -3899,7 +3887,8 @@ def check_ui_semantic_token_invariants(
                     f"{_UI_PREFIX}{rel}:1: missing expected viewport overlay file"
                 )
         for req_ui in (
-            "components/AccessibleControls.kt",
+            "components/AccessibleToggleAndMenuControls.kt",
+            "components/AccessibleEntityStatusControls.kt",
             "components/ThemedControls.kt",
             "components/LcarsPrimitives.kt",
             "ShellChromePrimitives.kt",
@@ -3907,8 +3896,16 @@ def check_ui_semantic_token_invariants(
         ):
             if req_ui not in ui_sources:
                 violations.append(f"{_UI_PREFIX}{req_ui}:1: missing expected UI guardrail target file")
+        for req_viewer_theme_ui in (
+            "ShellChromePrimitivesCore.kt",
+            "components/PipBoyRuntimeContrastTokens.kt",
+        ):
+            if req_viewer_theme_ui not in ui_sources:
+                violations.append(
+                    f"{_VIEWER_THEME_UI_PREFIX}{req_viewer_theme_ui}:1: missing expected UI guardrail target file"
+                )
         if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
-            violations.append(f"{_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
+            violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
 
     # --- Exact-count ratchet for pre-existing tracked live regressions on main ---
     # Any file NOT in tracked_live_regression_budgets is strictly zero-allowlist.
@@ -3946,5 +3943,76 @@ def check_ui_semantic_token_invariants(
                         f"(expected {budget}, actual 0; remove entry to lock in zero-allowlist enforcement)"
                     )
         return filtered
+
+    return violations
+
+
+_WEAR_RAW_COLOR_RE = re.compile(
+    r"\bColor\s*\(\s*0x[0-9A-Fa-f]{6,8}"
+    r"|\bColor\.(?:Black|White|Red|Green|Blue|Yellow|Gray|Cyan|Magenta|DarkGray|LightGray)\b"
+    r"|\b0xFF[0-9A-Fa-f]{6}\b"
+)
+_WEAR_BARE_MATERIAL_THEME_RE = re.compile(r"\bMaterialTheme\s*\{")
+_WEAR_MATERIAL_SCOPE_START_RE = re.compile(r"\bmaterialScope\s*\(")
+_WEAR_DP_LITERAL_RE = re.compile(r"\b\d+(?:\.\d+)?\.dp\b|DimensionBuilders\.dp\s*\(")
+_WEAR_GENERATED_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt"})
+_WEAR_SPACING_TOKEN_FILES = frozenset({"GeneratedWearDesignTokens.kt", "WearSpacingTokens.kt"})
+
+
+def find_wear_semantic_token_violations(source: str, rel_path: str) -> list[str]:
+    """Validate that `:wear` Kotlin sources use synced Wear tokens instead of raw literals."""
+    file_name = Path(rel_path).name
+    if file_name in _WEAR_GENERATED_TOKEN_FILES:
+        return []
+
+    violations: list[str] = []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = source.splitlines()
+    masked_lines = masked.splitlines()
+
+    for idx in range(min(len(raw_lines), len(masked_lines))):
+        line_no = idx + 1
+        code = masked_lines[idx]
+        raw = raw_lines[idx].strip()
+        if not code.strip():
+            continue
+        if _WEAR_RAW_COLOR_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: unexempted raw color literal in :wear "
+                f"(use LocalWearStatusColors / WearStatusPalette / GeneratedWearDesignTokens): {raw}"
+            )
+        if _WEAR_BARE_MATERIAL_THEME_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: bare MaterialTheme without colorScheme in :wear "
+                f"(use LinkpointWearTheme): {raw}"
+            )
+        if file_name not in _WEAR_SPACING_TOKEN_FILES and _WEAR_DP_LITERAL_RE.search(code):
+            violations.append(
+                f"{rel_path}:{line_no}: literal dp/DimensionBuilders.dp in :wear "
+                f"(use WearSpacingTokens): {raw}"
+            )
+
+    for match in _WEAR_MATERIAL_SCOPE_START_RE.finditer(masked):
+        open_idx = match.end() - 1
+        depth = 0
+        close_idx: int | None = None
+        for pos in range(open_idx, len(masked)):
+            ch = masked[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = pos
+                    break
+        if close_idx is None:
+            continue
+        args = masked[open_idx + 1 : close_idx]
+        if "defaultColorScheme" not in args and "colorScheme" not in args:
+            line_no = masked.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: materialScope(...) without defaultColorScheme in :wear "
+                f"(pass defaultColorScheme = wearProtoLayoutColorScheme(palette))"
+            )
 
     return violations

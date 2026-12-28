@@ -113,8 +113,8 @@ internal fun selectStarterFoldersToPrefetch(
     batchSize: Int = STARTER_PREFETCH_BATCH_SIZE,
 ): List<UUID> {
     if (batchSize <= 0) return emptyList()
-    val result = ArrayList<UUID>(batchSize)
-    val seen = HashSet<UUID>(batchSize)
+    val result = ArrayList<UUID>(minOf(batchSize, STARTER_PREFETCH_BATCH_SIZE))
+    val seen = HashSet<UUID>(minOf(batchSize, STARTER_PREFETCH_BATCH_SIZE))
     fun tryAdd(folderId: UUID?): Boolean {
         if (folderId == null) return false
         if (folderId in loadedFolderIds || folderId in failedFolderIds) return false
@@ -138,6 +138,22 @@ private fun parseStarterGridItemKey(key: Any): UUID? {
     return runCatching {
         UUID.fromString(raw.removePrefix(STARTER_GRID_ITEM_KEY_PREFIX))
     }.getOrNull()
+}
+
+/** Walk every pending folder once in bounded batches, even when content-only changes leave the effect keys unchanged. */
+internal suspend fun prefetchStarterFolderBatches(
+    ids: List<UUID>,
+    loaded: () -> Set<UUID>,
+    fetch: suspend (List<UUID>) -> String?,
+): String? {
+    for (batch in ids.distinct().chunked(STARTER_PREFETCH_BATCH_SIZE)) {
+        val alreadyLoaded = loaded()
+        val remaining = batch.filterNot { it in alreadyLoaded }
+        if (remaining.isNotEmpty()) {
+            fetch(remaining)?.let { return it }
+        }
+    }
+    return null
 }
 
 /**
@@ -327,19 +343,28 @@ internal fun OutfitsStartersSubView(
             failedStarterFolderIds = failedStarterFolderIds - clearedFailed.toSet()
         }
         if (!isConnected) return@LaunchedEffect
+        // Select every pending folder in priority order (root, visible, filtered),
+        // then drain them all in bounded batches instead of stopping after one batch.
         val toFetch = selectStarterFoldersToPrefetch(
             starterOutfitsRootId = outfitsSnapshot.starterOutfitsRootId,
             visibleStarterFolderIds = visibleStarterFolderIds,
             filteredStarterFolderIds = filteredEntryIds,
             loadedFolderIds = loadedNow,
             failedFolderIds = failedStarterFolderIds,
+            batchSize = Int.MAX_VALUE,
         )
         if (toFetch.isEmpty()) return@LaunchedEffect
         loadingLibrary = true
         try {
-            val err = executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
-                fetchInventoryFolders(toFetch)
-            }
+            val err = prefetchStarterFolderBatches(
+                ids = toFetch,
+                loaded = { outfitsSnapshot.loadedStarterFolderIds + host.session.inventory.value.loaded },
+                fetch = { batch ->
+                    executeInventoryFolderFetch(loadFailedMsg, context = ctx) {
+                        fetchInventoryFolders(batch)
+                    }
+                },
+            )
             if (err != null) {
                 failedStarterFolderIds = failedStarterFolderIds + toFetch
                 onStatus(OutfitStatusMessage(err, isError = true))
@@ -411,6 +436,7 @@ internal fun OutfitsStartersSubView(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
+                    accessibilityLabel = stringResource(R.string.outfits_starters_search_placeholder),
                     placeholder = { Text(stringResource(R.string.outfits_starters_search_placeholder)) },
                     leadingIcon = {
                         Icon(

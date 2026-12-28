@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,11 +59,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -399,11 +401,11 @@ internal fun BodyShapeStudioContent(
             shapeListState.scrollToItem(4)
         }
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
+    Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
         LazyColumn(
             state = shapeListState,
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
                 .testTag("shape_studio_list"),
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (compactHeader) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -516,6 +518,7 @@ internal fun BodyShapeStudioContent(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    accessibilityLabel = stringResource(R.string.settings_outfits_appearance_shape_search_label),
                     placeholder = {
                         Text(
                             pluralStringResource(
@@ -586,11 +589,27 @@ internal fun BodyShapeStudioContent(
 
             if (grouped.isEmpty()) {
                 item(key = "shape_no_matches") {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        surface = StateBlockSurface.CARD,
+                        icon = LinkpointIcons.Status.NoResults,
+                        title = stringResource(R.string.settings_outfits_appearance_shape_search_empty_title),
+                        message = stringResource(R.string.settings_outfits_appearance_shape_search_empty, trimmedQuery),
+                        actionLabel = if (searchQuery.isNotEmpty()) {
+                            stringResource(R.string.world_places_clear_search)
+                        } else {
+                            null
+                        },
+                        onAction = if (searchQuery.isNotEmpty()) {
+                            { searchQuery = "" }
+                        } else {
+                            null
+                        },
+                        scrollable = false,
+                        primaryActionTestTag = "shape_search_clear_cta",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shape_no_matches_empty"),
                     )
                 }
             } else {
@@ -750,7 +769,7 @@ internal fun BodyShapeHistoryBar(
                 .semantics { stateDescription = redoStateDesc }
                 .testTag("shape_redo"),
         ) {
-            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(4.dp))
             Text(text = stringResource(R.string.settings_outfits_appearance_redo))
         }
@@ -836,7 +855,7 @@ private fun BodyShapeActionRow(
                         bounded = true,
                     )
                 } else {
-                    Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.size(6.dp))
                 Text(text = stringResource(R.string.settings_outfits_appearance_sync_to_grid))
@@ -1069,7 +1088,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.CloudDone,
+                        LinkpointIcons.Status.CloudSynced,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = cs.primary,

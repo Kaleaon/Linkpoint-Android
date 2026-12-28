@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -44,8 +45,9 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult {
                 executedLog += "im:$messageBody"
+                return SessionActionResult.Executed
             }
 
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
@@ -108,7 +110,7 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): Unit = throw SocketTimeoutException("java.net.SocketTimeoutException: raw socket detail")
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = throw SocketTimeoutException("java.net.SocketTimeoutException: raw socket detail")
 
             override suspend fun createNotecard(title: String, description: String, bodyText: String): Unit = throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY)
 
@@ -149,8 +151,9 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = altScope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult {
                 calls++
+                return SessionActionResult.Executed
             }
 
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
@@ -199,7 +202,7 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {}
             override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
             override suspend fun syncStudioBuild(
@@ -272,7 +275,7 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected(): Boolean = true
             override fun currentAccountScope(): String = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {}
             override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
             override suspend fun syncStudioBuild(
@@ -337,9 +340,10 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected() = true
             override fun currentAccountScope() = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult {
                 val _ = entered.complete(Unit)
                 resume.await()
+                return SessionActionResult.Executed
             }
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 notecards++
@@ -381,7 +385,7 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected() = true
             override fun currentAccountScope() = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = Unit
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
             override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean) = OutfitActionResult.Success()
             override suspend fun syncStudioBuild(payload: OfflineOutboxPayload.DeferredStudioBuildSync): StudioBuildSyncGatewayResult {
@@ -416,7 +420,7 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected() = true
             override fun currentAccountScope() = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = Unit
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) = SessionActionResult.Executed
             override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
             override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean) = OutfitActionResult.Success()
             override suspend fun syncStudioBuild(payload: OfflineOutboxPayload.DeferredStudioBuildSync): StudioBuildSyncGatewayResult {
@@ -469,8 +473,9 @@ class OfflineOutboxSyncCoordinatorTest {
         val gateway = object : OfflineOutboxSyncGateway {
             override fun isConnected() = true
             override fun currentAccountScope() = scope
-            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult {
                 calls++
+                return SessionActionResult.Executed
             }
             override suspend fun createNotecard(title: String, description: String, bodyText: String) {
                 calls++
@@ -489,5 +494,80 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(0, report.succeededCount)
         assertEquals(1, report.skippedCount)
         assertTrue(store.loadItems(scope).isEmpty())
+    }
+
+    @Test
+    fun imBlockedByRlvaRemainsFailedWithTypedCodeAndZeroSucceeded() = runTest {
+        val rootDir = File(tempFolder.root, "sync_im_rlva_blocked")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_alice"
+        val peerId = UUID.randomUUID()
+        val imItem = (store.enqueueImReply(scope, peerId, "Bob", "Blocked IM") as OfflineOutboxResult.Ok).value
+
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(
+                peerId: UUID,
+                messageBody: String,
+                peerDisplayName: String,
+            ): SessionActionResult = SessionActionResult.BlockedByRlva("Instant messages are restricted by RLVa")
+
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+        }
+
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(imItem.id))
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(0, report.skippedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA), report.failureCodes)
+
+        val retained = store.loadItems(scope).single()
+        assertEquals(imItem.id, retained.id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, retained.status)
+        assertEquals(OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA, retained.lastErrorCode)
+        assertNull(retained.lastError)
+    }
+
+    @Test
+    fun studioBuildLinksetWarningsRemainsFailedWithTypedCode() = runTest {
+        val rootDir = File(tempFolder.root, "sync_build_linkset_warnings")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_builder"
+        val stagedFile = File(rootDir, "bridge.pfs").apply {
+            parentFile?.mkdirs()
+            writeText("bridge-pfs")
+        }
+        val buildItem = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-warn-1",
+                projectName = "Bridge Build",
+                pfsFilePath = stagedFile.absolutePath,
+                targetRegionName = "Ahern",
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): SessionActionResult = SessionActionResult.Executed
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) = Unit
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult = StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
+        }
+
+        val report = OfflineOutboxSyncCoordinator(store, gateway).syncApproved(scope, setOf(buildItem.id))
+        assertEquals(0, report.succeededCount)
+        assertEquals(1, report.failedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS), report.failureCodes)
+
+        val retained = store.loadItems(scope).single()
+        assertEquals(buildItem.id, retained.id)
+        assertEquals(OfflineOutboxItemStatus.FAILED, retained.status)
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS, retained.lastErrorCode)
     }
 }

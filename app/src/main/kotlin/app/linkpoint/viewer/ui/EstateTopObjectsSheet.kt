@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,10 +51,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -411,7 +409,7 @@ internal fun EstateTopObjectsContent(
                     .testTag("estate_top_objects_sort_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    imageVector = LinkpointIcons.Action.Sort,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -430,14 +428,17 @@ internal fun EstateTopObjectsContent(
 
         when {
             reportState.isLoading && visibleEntries.isEmpty() -> {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.settings_estate_top_objects_loading),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                         .testTag("estate_top_objects_loading"),
-                )
+                ) {
+                    SkeletonCardList(
+                        contentDescription = stringResource(R.string.settings_estate_top_objects_loading),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             visibleEntries.isEmpty() -> {

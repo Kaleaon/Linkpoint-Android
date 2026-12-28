@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -977,6 +975,13 @@ private fun RadarNearbyFilterHeader(
                 onValueChange = { if (searchEnabled) onSearchQueryChange(it) },
                 enabled = searchEnabled,
                 singleLine = true,
+                accessibilityLabel = stringResource(
+                    if (isObjectMode) {
+                        R.string.radar_search_objects_placeholder
+                    } else {
+                        R.string.radar_search_avatars_placeholder
+                    },
+                ),
                 placeholder = {
                     Text(
                         text = searchPlaceholder,
@@ -1071,7 +1076,7 @@ private fun RadarNearbyFilterHeader(
                                 onClick = { sortMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        imageVector = LinkpointIcons.Action.Sort,
                                         contentDescription = null,
                                     )
                                 },

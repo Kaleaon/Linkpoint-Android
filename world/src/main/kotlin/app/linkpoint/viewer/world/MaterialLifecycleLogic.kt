@@ -1186,6 +1186,14 @@ internal class MaterialVariantWarmupCoordinator {
         /** Default maximum Phase 2 secondary shader warmups dispatched per idle frame. */
         const val DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME: Int = 1
 
+        /** Idle-frame secondary work cannot compete with the first backend-completed presentation. */
+        fun canDrainSecondaryOnIdleFrame(
+            destroyed: Boolean,
+            shaderVariantWarmupSupported: Boolean,
+            firstFrameCompleted: Boolean,
+            gpuFallenBehind: Boolean,
+        ): Boolean = !destroyed && shaderVariantWarmupSupported && firstFrameCompleted && !gpuFallenBehind
+
         /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
@@ -1228,6 +1236,7 @@ internal class MaterialVariantWarmupCoordinator {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         )
 
         /** Phase 2 secondary materials drained rate-limited on [Material.CompilerPriorityQueue.LOW] during idle frames. */
@@ -1238,6 +1247,7 @@ internal class MaterialVariantWarmupCoordinator {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         )
 
         private val PHASE_1_MATERIAL_NAME_SET: Set<String> = buildSet {
@@ -1288,16 +1298,19 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit_ext_mask",
                 Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
                 "prim_lit_ext_blend",
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -1386,6 +1399,7 @@ internal fun Materials.warmCoreVariantsImpl(
         hasPrimLitExt = primLitExt != null,
         hasPrimLitExtMask = primLitExtMask != null,
         hasPrimLitExtBlend = primLitExtBlend != null,
+        hasPrimLitExtBlend2Pass = primLitExtBlend2Pass != null,
     )
     val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
     var scheduled = 0
@@ -1409,12 +1423,14 @@ internal fun Materials.warmCoreVariantsImpl(
     }
     val secondaryNames = Materials.selectSecondaryWarmupMaterialNames(
         deviceTier = activeDeviceTier,
+        allowTwoPassBlend = allowTwoPassBlend,
         hasPrimLitRefract = primLitRefract != null,
         hasUnderwater = worldCoreMaterials != null,
         hasGodRays = godRays != null,
         hasPrimLitExtProbe = primLitExtProbe != null,
         hasPrimLitExtProbeMask = primLitExtProbeMask != null,
         hasPrimLitExtProbeBlend = primLitExtProbeBlend != null,
+        hasPrimLitExtProbeBlend2Pass = primLitExtProbeBlend2Pass != null,
     )
     for (name in secondaryNames) {
         val material = coreWarmupMaterialForName(name) ?: continue
@@ -1498,9 +1514,11 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend != null
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend != null
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass != null
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract != null
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss != null
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask != null
@@ -1523,9 +1541,11 @@ internal fun Materials.attachOptionalMaterialImpl(name: String, payload: Prepare
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend = mat
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> primLitExtBlend2Pass = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend = mat
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass = mat
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract = mat
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss = mat
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask = mat
@@ -1550,9 +1570,11 @@ internal fun Materials.missingMaterialsForTierImpl(tier: DeviceTier): List<Strin
         if (primLitExt != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)
         if (primLitExtMask != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)
         if (primLitExtBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND)
+        if (primLitExtBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS)
         if (primLitExtProbe != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE)
         if (primLitExtProbeMask != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK)
         if (primLitExtProbeBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND)
+        if (primLitExtProbeBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS)
         if (primLitRefract != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT)
         if (avatarSkinSss != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)
         if (avatarSkinSssMask != null) add(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)
@@ -1561,4 +1583,152 @@ internal fun Materials.missingMaterialsForTierImpl(tier: DeviceTier): List<Strin
         candidateNames = Materials.TIER_STAGEABLE_MATERIAL_NAMES,
         loadedNames = loaded,
     )
+}
+
+internal fun selectCoreWarmupMaterialNamesImpl(
+    deviceTier: DeviceTier,
+    allowTwoPassBlend: Boolean,
+    hasPrimMirror: Boolean,
+    hasWaterLit: Boolean,
+    hasAvatarSkinSss: Boolean,
+    hasAvatarSkinSssMask: Boolean,
+    hasPrimLitExt: Boolean,
+    hasPrimLitExtMask: Boolean,
+    hasPrimLitExtBlend: Boolean,
+    hasPrimLitExtBlend2Pass: Boolean,
+): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
+    materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
+    allowTwoPassBlend = allowTwoPassBlend,
+).filter { name ->
+    when (name) {
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR -> hasPrimMirror
+        RenderTierPolicy.MATERIAL_WATER_LIT -> hasWaterLit
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> hasAvatarSkinSss
+        RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> hasAvatarSkinSssMask
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> hasPrimLitExt
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> hasPrimLitExtMask
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> hasPrimLitExtBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS -> hasPrimLitExtBlend2Pass
+        else -> true
+    }
+}.map { Materials.resolveCoreMaterialAssetName(it, deviceTier) }
+
+internal fun selectSecondaryWarmupMaterialNamesImpl(
+    deviceTier: DeviceTier,
+    allowTwoPassBlend: Boolean,
+    hasPrimLitRefract: Boolean,
+    hasUnderwater: Boolean,
+    hasGodRays: Boolean,
+    hasPrimLitExtProbe: Boolean,
+    hasPrimLitExtProbeMask: Boolean,
+    hasPrimLitExtProbeBlend: Boolean,
+    hasPrimLitExtProbeBlend2Pass: Boolean,
+): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
+    materialNames = MaterialVariantWarmupCoordinator.SECONDARY_WARMUP_MATERIAL_NAMES,
+    allowTwoPassBlend = allowTwoPassBlend,
+).filter { name ->
+    when (name) {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
+        "underwater" -> hasUnderwater
+        RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> hasPrimLitExtProbeMask
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> hasPrimLitExtProbeBlend
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> hasPrimLitExtProbeBlend2Pass
+        else -> true
+    }
+}
+
+internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String>) {
+    if (RenderTierPolicy.MATERIAL_AURORA_SKY in disabledNames) {
+        auroraSky?.let { retiredMaterials.add(it) }
+        auroraSky = null
+    }
+    if (RenderTierPolicy.MATERIAL_GOD_RAYS in disabledNames) {
+        godRays?.let { retiredMaterials.add(it) }
+        godRays = null
+    }
+    if (RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in disabledNames) {
+        probeGgxPrefilter?.let { retiredMaterials.add(it) }
+        probeGgxPrefilter = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_MIRROR in disabledNames) {
+        primMirror?.let { retiredMaterials.add(it) }
+        primMirror = null
+    }
+    if (RenderTierPolicy.MATERIAL_WATER_LIT in disabledNames) {
+        waterLit?.let { retiredMaterials.add(it) }
+        waterLit = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
+        primBlend2Pass?.let { retiredMaterials.add(it) }
+        primBlend2Pass = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
+        primLitBlend?.let { retiredMaterials.add(it) }
+        primLitBlend = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
+        primLitBlend2Pass?.let { retiredMaterials.add(it) }
+        primLitBlend2Pass = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
+        val _ = litInstances.evictWhere { it.useExtendedPbr }
+        primLitExt?.let { retiredMaterials.add(it) }
+        primLitExt = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
+        val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
+        primLitExtMask?.let { retiredMaterials.add(it) }
+        primLitExtMask = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
+        val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
+        primLitExtBlend?.let { retiredMaterials.add(it) }
+        primLitExtBlend = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS in disabledNames) {
+        val _ = litBlendInstances.evictWhere { it.useExtendedPbr && it.twoPassBlend }
+        primLitExtBlend2Pass?.let { retiredMaterials.add(it) }
+        primLitExtBlend2Pass = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS)
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
+        val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
+        primLitExtProbe?.let { retiredMaterials.add(it) }
+        primLitExtProbe = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK in disabledNames) {
+        val _ = litMaskedInstances.evictWhere { it.useExtendedPbrProbe }
+        primLitExtProbeMask?.let { retiredMaterials.add(it) }
+        primLitExtProbeMask = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND in disabledNames) {
+        val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe }
+        primLitExtProbeBlend?.let { retiredMaterials.add(it) }
+        primLitExtProbeBlend = null
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS in disabledNames) {
+        val _ = litBlendInstances.evictWhere { it.useExtendedPbrProbe && it.twoPassBlend }
+        primLitExtProbeBlend2Pass?.let { retiredMaterials.add(it) }
+        primLitExtProbeBlend2Pass = null
+    }
+    for (instancedName in resolveDisabledInstancedTintMaterialNames(disabledNames)) {
+        retireInstancedTintMaterial(instancedName)
+    }
+    if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
+        primLitRefract?.let { retiredMaterials.add(it) }
+        primLitRefract = null
+    }
+    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
+        avatarSkinSss?.let { retiredMaterials.add(it) }
+        avatarSkinSss = null
+    }
+    if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK in disabledNames) {
+        avatarSkinSssMask?.let { retiredMaterials.add(it) }
+        avatarSkinSssMask = null
+    }
 }

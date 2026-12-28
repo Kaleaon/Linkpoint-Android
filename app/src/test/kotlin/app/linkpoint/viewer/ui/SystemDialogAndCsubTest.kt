@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -470,17 +471,17 @@ class SystemDialogAndCsubTest {
         assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         val outfitsEntries = registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS)
         assertEquals(
-            listOf("outfits", "saved", "starters", "appearance"),
+            listOf("outfits", "saved", "favorites", "starters", "appearance"),
             outfitsEntries.map { it.id },
         )
         assertEquals(
-            listOf("WORN", "SAVED", "STARTERS", "APP"),
+            listOf("WORN", "SAVED", "FAVORITES", "STARTERS", "APP"),
             outfitsEntries.map { entry ->
                 context.getString(requireNotNull(entry.shortLabelRes)).uppercase(Locale.US)
             },
         )
         assertEquals(
-            listOf("01", "02", "03", "04"),
+            listOf("01", "02", "03", "04", "05"),
             outfitsEntries.map { it.code },
         )
 
@@ -859,8 +860,12 @@ class SystemDialogAndCsubTest {
     fun `root, notification center, and migrated screens wire unified shell csub bar and parity views`() {
         val root = listOf(
             "app/linkpoint/viewer/ui/Root.kt",
+            "app/linkpoint/viewer/ui/RootNavigationEffects.kt",
+            "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
+            "app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
+            "app/linkpoint/viewer/ui/LcarsSplitFrameSections.kt",
         ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must mount SystemDialogSheetHost", root.contains("SystemDialogSheetHost("))
         assertTrue("Root must mount AutoPilotFloatingChip overlay", root.contains("AutoPilotFloatingChip("))
@@ -898,12 +903,14 @@ class SystemDialogAndCsubTest {
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
         assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
 
-        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+        val map = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MapScreen") +
+            "\n" +
+            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "MiniMapView")
         assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
 
-        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt")
+        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt") + readAppSource("app/linkpoint/viewer/ui/OfflineGridScreen.kt")
         assertTrue("OfflineGridScreen must wire SCREEN_OFFLINE_GRID", destinations.contains("ScreenSubViewRegistry.SCREEN_OFFLINE_GRID"))
         assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
@@ -1002,7 +1009,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
             ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
-            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
         )
 
@@ -1733,6 +1740,7 @@ class SystemDialogAndCsubTest {
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
             "OfflineBuildStudioScreen.kt",
+            "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",
@@ -1748,7 +1756,7 @@ class SystemDialogAndCsubTest {
          * New horizontal option strips must use `ThemedSegmentedSelector(role = Role.RadioButton)`.
          */
         private val BORDERED_ROLE_RADIO_ALLOWLIST = setOf(
-            "AppearancePicker.kt",
+            "AppearancePackSections.kt",
             "CommandPaletteSheet.kt",
             "GraphicsSettingsSection.kt",
             "GroupsScreen.kt",

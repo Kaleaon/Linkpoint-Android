@@ -53,6 +53,12 @@ var Prefs.uiSoundsInventoryAndCommerceOn: Boolean
 var Prefs.uiSoundsWorldEventsOn: Boolean
     get() = sp.getBoolean("ui_sounds_world_events_on", true)
     set(v) = editPrefs { putBoolean("ui_sounds_world_events_on", v) }
+var Prefs.damageAlertSoundOn: Boolean
+    get() = sp.getBoolean("damage_alert_sound_on", true)
+    set(v) = editPrefs { putBoolean("damage_alert_sound_on", v) }
+var Prefs.healthReductionThreshold: Float
+    get() = sp.getFloat("health_reduction_threshold", 10f).coerceIn(1f, 100f)
+    set(v) = editPrefs { putFloat("health_reduction_threshold", v.coerceIn(1f, 100f)) }
 var Prefs.uiSoundsCameraAndUiOn: Boolean
     get() = sp.getBoolean("ui_sounds_camera_ui_on", true)
     set(v) = editPrefs { putBoolean("ui_sounds_camera_ui_on", v) }
@@ -62,6 +68,56 @@ var Prefs.uiInteractionSoundsOn: Boolean
 var Prefs.uiPackAudioThemeEnabled: Boolean
     get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
     set(v) = editPrefs { putBoolean("ui_pack_audio_theme_enabled", v) }
+var Prefs.uiSoundMutedEventNames: Set<String>
+    get() {
+        val raw = sp.getString("ui_sound_muted_events", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+    set(v) = editPrefs {
+        val normalized = v.map { it.trim() }.filter { it.isNotEmpty() }.sorted()
+        if (normalized.isEmpty()) {
+            remove("ui_sound_muted_events")
+        } else {
+            putString("ui_sound_muted_events", normalized.joinToString(","))
+        }
+    }
+var Prefs.uiSoundCustomUuids: Map<String, String>
+    get() {
+        val raw = sp.getString("ui_sound_custom_uuids", null).orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (line in raw.lineSequence()) {
+            val sep = line.indexOf('=')
+            if (sep <= 0) continue
+            val key = line.substring(0, sep).trim()
+            val value = line.substring(sep + 1).trim()
+            if (key.isNotEmpty() && value.isNotEmpty()) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+    set(v) = editPrefs {
+        val normalized = v.entries
+            .mapNotNull { (k, rawVal) ->
+                val key = k.trim()
+                val value = rawVal.trim()
+                if (key.isEmpty() || value.isEmpty()) null else "$key=$value"
+            }
+            .sorted()
+        if (normalized.isEmpty()) {
+            remove("ui_sound_custom_uuids")
+        } else {
+            putString("ui_sound_custom_uuids", normalized.joinToString("\n"))
+        }
+    }
+var Prefs.uiSoundMoneyThreshold: Int
+    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
+    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }
@@ -233,10 +289,27 @@ var Prefs.voiceNoiseSuppressionLevel: Int
         )
     }
 
+var Prefs.voiceMicGain: Float
+    get() = sp.getFloat(
+        "voice_mic_gain",
+        app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.micGain,
+    ).takeIf { it.isFinite() }?.coerceIn(
+        app.linkpoint.core.voice.VoiceProcessingSettings.MIN_MIC_GAIN,
+        app.linkpoint.core.voice.VoiceProcessingSettings.MAX_MIC_GAIN,
+    ) ?: app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT_MIC_GAIN
+    set(v) = editPrefs {
+        val clamped = v.takeIf { it.isFinite() }?.coerceIn(
+            app.linkpoint.core.voice.VoiceProcessingSettings.MIN_MIC_GAIN,
+            app.linkpoint.core.voice.VoiceProcessingSettings.MAX_MIC_GAIN,
+        ) ?: app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT_MIC_GAIN
+        putFloat("voice_mic_gain", clamped)
+    }
+
 fun Prefs.loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings = app.linkpoint.core.voice.VoiceProcessingSettings(
     echoCancellation = voiceEchoCancellation,
     automaticGainControl = voiceAutomaticGainControl,
     noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+    micGain = voiceMicGain,
 )
 
 fun Prefs.saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
@@ -244,9 +317,11 @@ fun Prefs.saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoicePr
         app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
         app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
     )
+    val clampedGain = settings.clampedMicGain()
     editPrefs {
         putBoolean("voice_echo_cancellation", settings.echoCancellation)
         putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
         putInt("voice_noise_suppression_level", clampedNs)
+        putFloat("voice_mic_gain", clampedGain)
     }
 }

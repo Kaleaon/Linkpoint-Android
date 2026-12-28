@@ -2,10 +2,13 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -43,7 +46,7 @@ class ThemedChipHairlineSemanticsRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
-                layoutPack = LayoutPacks.METRO,
+                layout = LayoutPacks.METRO,
             ) {
                 Column {
                     ThemedChip(
@@ -110,7 +113,7 @@ class ThemedChipHairlineSemanticsRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
-                layoutPack = LayoutPacks.MATERIAL,
+                layout = LayoutPacks.M3_EXPRESSIVE,
             ) {
                 Column {
                     ThemedChip(
@@ -144,5 +147,76 @@ class ThemedChipHairlineSemanticsRobolectricTest {
             .performClick()
 
         assertEquals(2, toggled)
+    }
+
+    @Test
+    fun themedChipOnClickLabelExposesActionLabelAndEmitsSingleAudioCueInChipAndHairlinePacks() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var materialClicks = 0
+        var metroClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                Column {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.M3_EXPRESSIVE,
+                    ) {
+                        ThemedChip(
+                            label = "W",
+                            onClick = { materialClicks++ },
+                            role = Role.Button,
+                            accessibilityLabel = "W, primary key for Move forward",
+                            stateDescription = "Bound",
+                            onClickLabel = "Rebind primary key for Move forward",
+                            modifier = Modifier.testTag("material_rebind_chip"),
+                        )
+                    }
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.METRO,
+                    ) {
+                        ThemedChip(
+                            label = "W",
+                            onClick = { metroClicks++ },
+                            role = Role.Button,
+                            accessibilityLabel = "W, primary key for Move forward",
+                            stateDescription = "Bound",
+                            onClickLabel = "Rebind primary key for Move forward",
+                            modifier = Modifier.testTag("metro_rebind_chip"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val materialNode = composeRule.onNodeWithTag("material_rebind_chip")
+        val _ = materialNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bound"))
+            .assertContentDescriptionEquals("W, primary key for Move forward")
+        assertEquals(
+            "Rebind primary key for Move forward",
+            materialNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+        val _ = materialNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, materialClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+
+        sounds.clear()
+        val metroNode = composeRule.onNodeWithTag("metro_rebind_chip")
+        val _ = metroNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bound"))
+            .assertContentDescriptionEquals("W, primary key for Move forward")
+        assertEquals(
+            "Rebind primary key for Move forward",
+            metroNode.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+        val _ = metroNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, metroClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
     }
 }

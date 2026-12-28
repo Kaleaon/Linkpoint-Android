@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -55,9 +53,12 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -324,7 +325,7 @@ internal fun AutoReplaceSettingsScreen(
                                 .testTag("auto_replace_import_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Upload,
+                                imageVector = LinkpointIcons.Action.Upload,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -689,11 +690,17 @@ private fun AutoReplaceEntriesCard(
     ) {
         val entryList = selectedList.entries.entries.toList()
         if (entryList.isEmpty()) {
-            Text(
-                text = stringResource(R.string.settings_auto_replace_no_entries),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(densityTokens.cardPadding),
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                surface = StateBlockSurface.INLINE,
+                icon = LinkpointIcons.System.Typography,
+                title = stringResource(R.string.settings_auto_replace_no_entries_title),
+                message = stringResource(R.string.settings_auto_replace_no_entries),
+                scrollable = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(densityTokens.cardPadding)
+                    .testTag("auto_replace_entries_empty"),
             )
         } else {
             Column(modifier = Modifier.fillMaxWidth()) {

@@ -125,8 +125,7 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
-                        .padding(22.dp),
+                        .padding(look.densityTokens.controlHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )

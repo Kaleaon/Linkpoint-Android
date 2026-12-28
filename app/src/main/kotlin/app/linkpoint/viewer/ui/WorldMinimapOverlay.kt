@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +101,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1312,14 +1311,7 @@ fun WorldMinimapOverlay(
                     val friendColor = lp.ok
                     val blockedColor = cs.outlineVariant
                     val residentColor = cs.secondary
-                    val radarColors = remember(cs, lp, mapPalette, highContrast) {
-                        resolveMinimapRadarContrastColors(
-                            colorScheme = cs,
-                            extra = lp,
-                            mapPalette = mapPalette,
-                            highContrast = highContrast,
-                        )
-                    }
+                    val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
                         resolvePipBoyMinimapShoutRingColor(
                             shoutRingColor = radarColors.shoutRingColor,
@@ -1702,7 +1694,7 @@ fun WorldMinimapOverlay(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .padding(6.dp),
+                        .padding(LocalLinkpointDensity.current.compactSpacing),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     MinimapSelectedPipCallout(
@@ -2042,7 +2034,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_about_land)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Landscape, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.WorldMap, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -2252,6 +2244,19 @@ private fun resolveMiniMapPipColor(
         MiniMapRelationshipKind.FRIEND -> friendColor
         MiniMapRelationshipKind.BLOCKED -> blockedColor
         MiniMapRelationshipKind.RESIDENT -> residentColor
+    }
+}
+
+/** Reads the effective, reactive theme setting (including in-app overrides on all API levels). */
+@Composable
+internal fun rememberMinimapRadarContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    mapPalette: MapCartographicPalette,
+): MinimapRadarContrastColors {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(colorScheme, extra, mapPalette, highContrast) {
+        resolveMinimapRadarContrastColors(colorScheme, extra, mapPalette, highContrast)
     }
 }
 
@@ -2582,7 +2587,10 @@ internal fun MinimapResidentCalloutPill(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -2789,7 +2797,12 @@ fun WaypointAutopilotStrip(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(
+                start = LocalLinkpointDensity.current.screenPadding,
+                end = LocalLinkpointDensity.current.compactSpacing,
+                top = LocalLinkpointDensity.current.microSpacing,
+                bottom = LocalLinkpointDensity.current.microSpacing,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {

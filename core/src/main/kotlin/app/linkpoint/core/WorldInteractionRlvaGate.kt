@@ -204,19 +204,27 @@ internal class WorldInteractionRlvaGate(
 
     /**
      * Guard for single-object edit RPCs. Emits [SessionNoticeReason.RlvaEditRestricted] and
+     * returns the [Decision] so callers can inspect the block reason when denied.
+     */
+    fun requireRlvaEditAllowedDecision(
+        localId: Long? = null,
+        objectId: UUID? = null,
+    ): Decision {
+        val decision = canEditObject(localId = localId, objectId = objectId)
+        if (decision is Decision.Blocked) {
+            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
+        }
+        return decision
+    }
+
+    /**
+     * Guard for single-object edit RPCs. Emits [SessionNoticeReason.RlvaEditRestricted] and
      * returns `false` when blocked.
      */
     fun requireRlvaEditAllowed(
         localId: Long? = null,
         objectId: UUID? = null,
-    ): Boolean {
-        val decision = canEditObject(localId = localId, objectId = objectId)
-        if (decision is Decision.Blocked) {
-            emitNotice(ViewerNotice.Error(decision.reason, typedReason = decision.typedReason))
-            return false
-        }
-        return true
-    }
+    ): Boolean = requireRlvaEditAllowedDecision(localId = localId, objectId = objectId).isAllowed
 
     /**
      * Guard for multi-object edit RPCs (`linkObjects`, `delinkObjects`, `editObjectTransformsBatch`).
@@ -262,8 +270,7 @@ internal class WorldInteractionRlvaGate(
         if (rootId != null && rootId != childId && !rlva.canTouchThis(rootId)) return false
         val hasDistinctRoot = rootId != null && rootId != childId
         return when (kind) {
-            TargetKind.HUD ->
-                rlva.canTouchHud(childId) || (hasDistinctRoot && rlva.canTouchHud(rootId))
+            TargetKind.HUD -> rlva.canTouchHud(childId, rootId)
 
             TargetKind.SELF_ATTACHMENT ->
                 rlva.canTouchAttachSelf(childId) || (hasDistinctRoot && rlva.canTouchAttachSelf(rootId))

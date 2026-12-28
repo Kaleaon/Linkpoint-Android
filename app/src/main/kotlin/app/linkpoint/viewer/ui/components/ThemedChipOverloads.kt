@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -36,7 +37,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 
-internal fun buildThemedChipFrostedModifier(
+internal fun Modifier.buildThemedChipFrostedModifier(
     frostedChipSurface: FrostedControlSurfaceSpec?,
     enabled: Boolean,
     isActiveVisual: Boolean,
@@ -47,7 +48,7 @@ internal fun buildThemedChipFrostedModifier(
     stateTokens: ThemedControlStateTokens,
     resolvedShape: Shape,
 ): Modifier {
-    if (frostedChipSurface == null) return Modifier
+    if (frostedChipSurface == null) return this
     val chipRimColor = when {
         !enabled && isActiveVisual -> stateTokens.chipDisabledSelectedBorderColor
         !enabled -> stateTokens.chipDisabledBorderColor
@@ -60,8 +61,7 @@ internal fun buildThemedChipFrostedModifier(
         ?: layout.cornerSmall.coerceAtLeast(10.dp)
     val frostedBottomCornerRadius = chipCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
         ?: frostedCornerRadius
-    return Modifier
-        .clip(resolvedShape)
+    return clip(resolvedShape)
         .liquidGlassSurface(
             tint = frostedChipSurface.effectiveTint,
             accent = cs.primary,
@@ -95,13 +95,14 @@ internal fun resolveThemedChipAccentLook(
     )
 }
 
-internal fun resolveThemedChipSemanticsModifier(
+internal fun Modifier.resolveThemedChipSemanticsModifier(
     contentDescription: String?,
     accessibilityLabel: String?,
     stateDescription: String?,
     role: Role?,
     checked: Boolean?,
     includeRoleAndToggleState: Boolean,
+    onClickLabel: String? = null,
 ): Modifier {
     val effectiveCd = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
     val resolvedRole = when {
@@ -110,15 +111,25 @@ internal fun resolveThemedChipSemanticsModifier(
         else -> role
     }
     val includeToggleState = includeRoleAndToggleState && checked != null
-    if (effectiveCd == null && stateDescription == null && resolvedRole == null && !includeToggleState) {
-        return Modifier
+    val resolvedOnClickLabel = onClickLabel?.takeIf { it.isNotBlank() }
+    if (
+        effectiveCd == null &&
+        stateDescription == null &&
+        resolvedRole == null &&
+        !includeToggleState &&
+        resolvedOnClickLabel == null
+    ) {
+        return this
     }
-    return Modifier.semantics(mergeDescendants = effectiveCd != null || stateDescription != null) {
+    return semantics(mergeDescendants = effectiveCd != null || stateDescription != null) {
         if (effectiveCd != null) this.contentDescription = effectiveCd
         if (stateDescription != null) this.stateDescription = stateDescription
         if (resolvedRole != null) this.role = resolvedRole
         if (includeRoleAndToggleState && checked != null) {
             this.toggleableState = ToggleableState(checked)
+        }
+        if (resolvedOnClickLabel != null) {
+            onClick(label = resolvedOnClickLabel, action = null)
         }
     }
 }
@@ -162,6 +173,11 @@ fun ThemedChip(
     respectLookChips: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    onClickLabel: String? = null,
+    // Critical-action chips in narrow panes opt into 2 so the label
+    // wraps instead of ellipsizing at large font scales.
+    labelMaxLines: Int = 1,
 ) {
     val pack = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
@@ -183,7 +199,7 @@ fun ThemedChip(
                         FontWeight.Medium
                     },
                 ),
-                maxLines = 1,
+                maxLines = labelMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (!accessibilityLabel.isNullOrBlank()) {
                     Modifier.clearAndSetSemantics {}
@@ -195,7 +211,7 @@ fun ThemedChip(
         modifier = modifier.defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
         selected = selected,
         enabled = enabled,
-        leadingIcon = icon?.let { iconVector ->
+        leadingIcon = leadingContent ?: icon?.let { iconVector ->
             {
                 Icon(
                     imageVector = iconVector,
@@ -216,5 +232,6 @@ fun ThemedChip(
         accessibilityLabel = accessibilityLabel,
         trailingContent = trailingContent,
         active = active,
+        onClickLabel = onClickLabel,
     )
 }

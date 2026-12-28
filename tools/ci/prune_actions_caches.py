@@ -82,6 +82,19 @@ Prunes superseded caches so active repository cache usage stays well below the
      evict remaining non-``main`` caches oldest-activity-first until projected
      usage fits within the budget, without ever deleting ``refs/heads/main``
      baseline caches.
+11. Legacy Automatic Dependency Submission drift check
+    (``--check-legacy-auto-submission`` / ``--fail-on-legacy-auto-submission``):
+   - always runs *after* cache pruning finishes so active drift never blocks
+     emergency cache cleanup;
+   - queries ``repos/<owner>/<repo>/actions/workflows`` for
+     ``dynamic/dependency-graph/auto-submission`` in state ``active`` and checks
+     whether pruned ``non-main-temurin-gradle`` caches exceed
+     ``--non-main-temurin-drift-mib`` (default ``512`` MiB);
+   - prints remediation instructions referencing
+     ``docs/CI-DEFAULT-SETUP-CUTOVER.md``, writes a concise Markdown summary to
+     ``GITHUB_STEP_SUMMARY`` (or ``--step-summary-file``) when set, and exits
+     non-zero when ``--fail-on-legacy-auto-submission`` is enabled and drift is
+     detected.
 """
 
 from __future__ import annotations
@@ -90,10 +103,12 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Iterable
+from typing import Iterable, Sequence
 
 MAIN_REF = "refs/heads/main"
 BRANCH_REF_PREFIX = "refs/heads/"
@@ -139,6 +154,17 @@ DEFAULT_SAVE_WINDOW_MINUTES = 60
 DEFAULT_IN_FLIGHT_BUFFER_MINUTES = 60
 DEFAULT_TEMURIN_IN_FLIGHT_BUFFER_MINUTES = 15
 DEFAULT_MAX_TOTAL_MIB = 7168
+LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH = "dynamic/dependency-graph/auto-submission"
+LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH = "dynamic/github-code-scanning/codeql"
+MONITORED_DYNAMIC_WORKFLOW_PATHS: tuple[str, ...] = (
+    LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+)
+DYNAMIC_WORKFLOW_PATH_PREFIX = "dynamic/"
+CUTOVER_RUNBOOK_PATH = "docs/CI-DEFAULT-SETUP-CUTOVER.md"
+DRAIN_WORKFLOW_PATH = ".github/workflows/drain-dynamic-runs.yml"
+DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB = 512
+DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD = 10
 
 
 @dataclass(frozen=True)
@@ -164,6 +190,82 @@ class PruneCandidate:
     ref: str
     size_in_bytes: int
     reason: str
+
+
+@dataclass(frozen=True)
+class DynamicWorkflowStatus:
+    workflow_path: str
+    workflow_found: bool
+    workflow_id: int | None
+    workflow_name: str | None
+    workflow_state: str | None
+    workflow_active: bool
+
+
+@dataclass(frozen=True)
+class DynamicQueueSnapshot:
+    total_queued: int
+    dynamic_queued: int
+    total_in_progress: int
+    dynamic_in_progress: int
+    dynamic_queued_by_path: tuple[tuple[str, int], ...] = ()
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD
+    error: str | None = None
+
+    @property
+    def queue_saturated(self) -> bool:
+        return self.error is None and self.dynamic_queued > self.warning_threshold
+
+
+@dataclass(frozen=True)
+class LegacyAutoSubmissionDriftReport:
+    workflow_path: str
+    workflow_found: bool
+    workflow_id: int | None
+    workflow_name: str | None
+    workflow_state: str | None
+    workflow_active: bool
+    non_main_temurin_pruned_count: int
+    non_main_temurin_pruned_bytes: int
+    non_main_temurin_threshold_mib: int
+    temurin_threshold_exceeded: bool
+    monitored_workflows: tuple[DynamicWorkflowStatus, ...] = ()
+    queue_snapshot: DynamicQueueSnapshot | None = None
+
+    @property
+    def non_main_temurin_pruned_mib(self) -> float:
+        return self.non_main_temurin_pruned_bytes / BYTES_PER_MIB
+
+    @property
+    def active_workflows(self) -> tuple[DynamicWorkflowStatus, ...]:
+        if self.monitored_workflows:
+            return tuple(wf for wf in self.monitored_workflows if wf.workflow_active)
+        if self.workflow_active:
+            return (
+                DynamicWorkflowStatus(
+                    workflow_path=self.workflow_path,
+                    workflow_found=self.workflow_found,
+                    workflow_id=self.workflow_id,
+                    workflow_name=self.workflow_name,
+                    workflow_state=self.workflow_state,
+                    workflow_active=self.workflow_active,
+                ),
+            )
+        return ()
+
+    @property
+    def any_workflow_active(self) -> bool:
+        return self.workflow_active or any(
+            wf.workflow_active for wf in self.monitored_workflows
+        )
+
+    @property
+    def queue_saturated(self) -> bool:
+        return self.queue_snapshot is not None and self.queue_snapshot.queue_saturated
+
+    @property
+    def has_drift(self) -> bool:
+        return self.any_workflow_active or self.temurin_threshold_exceeded
 
 
 def _parse_iso_timestamp(raw: str | None) -> datetime | None:
@@ -635,6 +737,382 @@ def fetch_repository_caches(repo: str) -> list[dict]:
     return caches
 
 
+def fetch_repository_workflows(repo: str) -> list[dict]:
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/actions/workflows?per_page=100",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pages = json.loads(proc.stdout or "[]")
+    workflows: list[dict] = []
+    for page in pages:
+        if isinstance(page, dict):
+            page_workflows = page.get("workflows")
+            if isinstance(page_workflows, list):
+                workflows.extend(page_workflows)
+    return workflows
+
+
+def fetch_repository_workflow_runs(repo: str, status: str) -> list[dict]:
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/actions/runs?status={status}&per_page=100",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pages = json.loads(proc.stdout or "[]")
+    runs: list[dict] = []
+    for page in pages:
+        if isinstance(page, dict):
+            page_runs = page.get("workflow_runs")
+            if isinstance(page_runs, list):
+                runs.extend(page_runs)
+    return runs
+
+
+def summarize_dynamic_workflow_runs(
+    queued_runs: Iterable[dict],
+    in_progress_runs: Iterable[dict] = (),
+    *,
+    warning_threshold: int = DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+) -> DynamicQueueSnapshot:
+    total_queued = 0
+    dynamic_queued = 0
+    queued_by_path: dict[str, int] = {}
+    for item in queued_runs:
+        if not isinstance(item, dict):
+            continue
+        total_queued += 1
+        path = str(item.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_queued += 1
+            queued_by_path[path] = queued_by_path.get(path, 0) + 1
+
+    total_in_progress = 0
+    dynamic_in_progress = 0
+    for item in in_progress_runs:
+        if not isinstance(item, dict):
+            continue
+        total_in_progress += 1
+        path = str(item.get("path") or "").strip()
+        if path.startswith(DYNAMIC_WORKFLOW_PATH_PREFIX):
+            dynamic_in_progress += 1
+
+    return DynamicQueueSnapshot(
+        total_queued=total_queued,
+        dynamic_queued=dynamic_queued,
+        total_in_progress=total_in_progress,
+        dynamic_in_progress=dynamic_in_progress,
+        dynamic_queued_by_path=tuple(
+            sorted(queued_by_path.items(), key=lambda pair: (-pair[1], pair[0]))
+        ),
+        warning_threshold=max(0, int(warning_threshold)),
+    )
+
+
+def _inspect_workflow_status(
+    raw_workflows: Sequence[dict],
+    workflow_path: str,
+) -> DynamicWorkflowStatus:
+    matched: dict | None = None
+    for item in raw_workflows:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("path") or "").strip() != workflow_path:
+            continue
+        if matched is None:
+            matched = item
+        if str(item.get("state") or "").strip().lower() == "active":
+            matched = item
+            break
+
+    workflow_found = matched is not None
+    workflow_id: int | None = None
+    workflow_name: str | None = None
+    workflow_state: str | None = None
+    workflow_active = False
+    if matched is not None:
+        raw_id = matched.get("id")
+        if raw_id is not None:
+            try:
+                workflow_id = int(raw_id)
+            except (TypeError, ValueError):
+                workflow_id = None
+        raw_name = matched.get("name")
+        workflow_name = str(raw_name).strip() if raw_name is not None else None
+        raw_state = matched.get("state")
+        workflow_state = str(raw_state).strip() if raw_state is not None else None
+        workflow_active = (workflow_state or "").lower() == "active"
+
+    return DynamicWorkflowStatus(
+        workflow_path=workflow_path,
+        workflow_found=workflow_found,
+        workflow_id=workflow_id,
+        workflow_name=workflow_name,
+        workflow_state=workflow_state,
+        workflow_active=workflow_active,
+    )
+
+
+def evaluate_legacy_auto_submission_drift(
+    raw_workflows: Iterable[dict],
+    candidates: Iterable[PruneCandidate],
+    *,
+    workflow_path: str = LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    monitored_workflow_paths: Iterable[str] | None = None,
+    non_main_temurin_threshold_mib: int = DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+    queue_snapshot: DynamicQueueSnapshot | None = None,
+) -> LegacyAutoSubmissionDriftReport:
+    workflows_list = [item for item in raw_workflows if isinstance(item, dict)]
+    if monitored_workflow_paths is None:
+        paths_to_check: tuple[str, ...] = (
+            MONITORED_DYNAMIC_WORKFLOW_PATHS
+            if workflow_path == LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH
+            else (workflow_path,)
+        )
+    else:
+        ordered_paths: list[str] = []
+        for path in monitored_workflow_paths:
+            cleaned = str(path or "").strip()
+            if cleaned and cleaned not in ordered_paths:
+                ordered_paths.append(cleaned)
+        if workflow_path not in ordered_paths:
+            ordered_paths.insert(0, workflow_path)
+        paths_to_check = tuple(ordered_paths)
+
+    statuses = tuple(
+        _inspect_workflow_status(workflows_list, path) for path in paths_to_check
+    )
+    primary = next(
+        (st for st in statuses if st.workflow_path == workflow_path),
+        statuses[0],
+    )
+
+    temurin_candidates = [
+        c for c in candidates if c.reason == "non-main-temurin-gradle"
+    ]
+    temurin_bytes = sum(c.size_in_bytes for c in temurin_candidates)
+    threshold_bytes = max(0, non_main_temurin_threshold_mib) * BYTES_PER_MIB
+    temurin_threshold_exceeded = temurin_bytes > threshold_bytes
+
+    return LegacyAutoSubmissionDriftReport(
+        workflow_path=primary.workflow_path,
+        workflow_found=primary.workflow_found,
+        workflow_id=primary.workflow_id,
+        workflow_name=primary.workflow_name,
+        workflow_state=primary.workflow_state,
+        workflow_active=primary.workflow_active,
+        non_main_temurin_pruned_count=len(temurin_candidates),
+        non_main_temurin_pruned_bytes=temurin_bytes,
+        non_main_temurin_threshold_mib=non_main_temurin_threshold_mib,
+        temurin_threshold_exceeded=temurin_threshold_exceeded,
+        monitored_workflows=statuses,
+        queue_snapshot=queue_snapshot,
+    )
+
+
+def _format_workflow_status_inline(status: DynamicWorkflowStatus) -> str:
+    state_label = status.workflow_state or ("unknown" if status.workflow_found else "not found")
+    id_suffix = f" (id={status.workflow_id})" if status.workflow_id is not None else ""
+    return f"{status.workflow_path}{id_suffix} state={state_label}"
+
+
+def format_legacy_auto_submission_drift_message(
+    report: LegacyAutoSubmissionDriftReport,
+    *,
+    fail_on_drift: bool,
+) -> str:
+    statuses = report.monitored_workflows or (
+        DynamicWorkflowStatus(
+            workflow_path=report.workflow_path,
+            workflow_found=report.workflow_found,
+            workflow_id=report.workflow_id,
+            workflow_name=report.workflow_name,
+            workflow_state=report.workflow_state,
+            workflow_active=report.workflow_active,
+        ),
+    )
+    queue_suffix = ""
+    if report.queue_snapshot is not None:
+        if report.queue_snapshot.error is not None:
+            queue_suffix = f"; dynamic/* queue telemetry unavailable ({report.queue_snapshot.error})"
+        else:
+            queue_suffix = (
+                f"; queued dynamic/* runs={report.queue_snapshot.dynamic_queued}/"
+                f"{report.queue_snapshot.total_queued} "
+                f"(in_progress={report.queue_snapshot.dynamic_in_progress}/"
+                f"{report.queue_snapshot.total_in_progress}, "
+                f"threshold={report.queue_snapshot.warning_threshold})"
+            )
+
+    if not report.has_drift:
+        status_summary = "; ".join(_format_workflow_status_inline(st) for st in statuses)
+        base_msg = (
+            f"Legacy auto-submission drift check OK: {status_summary}; "
+            f"non-main-temurin-gradle pruned={report.non_main_temurin_pruned_mib:.1f} MiB "
+            f"({report.non_main_temurin_pruned_count} entry(ies), "
+            f"threshold={report.non_main_temurin_threshold_mib} MiB){queue_suffix}."
+        )
+        if report.queue_saturated and report.queue_snapshot is not None:
+            return (
+                base_msg
+                + "\n"
+                + f"WARNING: Queued dynamic/* workflow runs ({report.queue_snapshot.dynamic_queued}) "
+                f"exceed threshold {report.queue_snapshot.warning_threshold}. "
+                f"Drain backlog via {DRAIN_WORKFLOW_PATH} (see {CUTOVER_RUNBOOK_PATH})."
+            )
+        return base_msg
+
+    level = "ERROR" if fail_on_drift else "WARNING"
+    reasons: list[str] = []
+    for st in statuses:
+        if st.workflow_active:
+            state_label = st.workflow_state or "active"
+            id_suffix = f" (id={st.workflow_id})" if st.workflow_id is not None else ""
+            reasons.append(
+                f"workflow {st.workflow_path}{id_suffix} is still active (state={state_label})"
+            )
+    if report.temurin_threshold_exceeded:
+        reasons.append(
+            f"pruned {report.non_main_temurin_pruned_count} non-main-temurin-gradle "
+            f"cache(s) totaling {report.non_main_temurin_pruned_mib:.1f} MiB "
+            f"(exceeds threshold {report.non_main_temurin_threshold_mib} MiB)"
+        )
+    queue_warning_line = ""
+    if report.queue_saturated and report.queue_snapshot is not None:
+        queue_warning_line = (
+            f"\nWARNING: Queued dynamic/* workflow runs ({report.queue_snapshot.dynamic_queued} of "
+            f"{report.queue_snapshot.total_queued} total) exceed threshold "
+            f"{report.queue_snapshot.warning_threshold}."
+        )
+    return (
+        f"{level}: GitHub Default Setup / dynamic-workflow drift detected: "
+        + "; ".join(reasons)
+        + f"{queue_suffix}."
+        + queue_warning_line
+        + "\n"
+        f"Remediation ({CUTOVER_RUNBOOK_PATH}):\n"
+        "  1. In GitHub Settings -> Code security -> Code scanning -> CodeQL analysis, "
+        "switch Default Setup to Advanced Setup (stops dynamic/github-code-scanning/codeql).\n"
+        "  2. In GitHub Settings -> Code security -> Dependency graph, disable "
+        "'Automatic dependency submission' (keep Dependency graph and Dependabot alerts enabled).\n"
+        f"  3. Run {DRAIN_WORKFLOW_PATH} (workflow_dispatch, dry_run=true then dry_run=false) "
+        "to drain queued dynamic/* runs.\n"
+        "  4. Re-run prune-actions-caches.yml and verify active cache usage stays below "
+        f"{DEFAULT_MAX_TOTAL_MIB} MiB."
+    )
+
+
+def format_step_summary_markdown(
+    deleted: int,
+    freed_bytes: int,
+    *,
+    dry_run: bool,
+    drift_report: LegacyAutoSubmissionDriftReport | None,
+    fail_on_drift: bool,
+) -> str:
+    action_word = "Would prune" if dry_run else "Pruned"
+    lines = [
+        "### Actions Cache Pruning Summary",
+        "",
+        f"- **Cache cleanup:** {action_word} {deleted} superseded cache entry(ies), "
+        f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB.",
+    ]
+    if drift_report is not None:
+        statuses = drift_report.monitored_workflows or (
+            DynamicWorkflowStatus(
+                workflow_path=drift_report.workflow_path,
+                workflow_found=drift_report.workflow_found,
+                workflow_id=drift_report.workflow_id,
+                workflow_name=drift_report.workflow_name,
+                workflow_state=drift_report.workflow_state,
+                workflow_active=drift_report.workflow_active,
+            ),
+        )
+        status_label = (
+            "FAILED (drift detected)"
+            if drift_report.has_drift and fail_on_drift
+            else (
+                "WARNING (drift detected)"
+                if drift_report.has_drift
+                else ("WARNING (queue saturated)" if drift_report.queue_saturated else "OK")
+            )
+        )
+        lines.append(f"- **Dynamic workflow drift check:** {status_label}")
+        for st in statuses:
+            state_label = st.workflow_state or ("unknown" if st.workflow_found else "not found")
+            id_suffix = f" (`id={st.workflow_id}`)" if st.workflow_id is not None else ""
+            lines.append(f"  - Workflow `{st.workflow_path}`{id_suffix}: `{state_label}`")
+        lines.append(
+            f"  - Pruned `non-main-temurin-gradle` caches: "
+            f"{drift_report.non_main_temurin_pruned_mib:.1f} MiB "
+            f"({drift_report.non_main_temurin_pruned_count} entry(ies), "
+            f"threshold: {drift_report.non_main_temurin_threshold_mib} MiB)"
+        )
+        if drift_report.queue_snapshot is not None:
+            qs = drift_report.queue_snapshot
+            if qs.error is not None:
+                lines.append(
+                    f"  - Queued `dynamic/*` runs: `unavailable (fail-open)` ({qs.error})"
+                )
+            else:
+                lines.append(
+                    f"  - Queued `dynamic/*` runs: **{qs.dynamic_queued}** of **{qs.total_queued}** total "
+                    f"(in-progress: **{qs.dynamic_in_progress}** of **{qs.total_in_progress}** total; "
+                    f"warning threshold: `> {qs.warning_threshold}`)"
+                )
+                if qs.dynamic_queued_by_path:
+                    breakdown = ", ".join(
+                        f"`{path}`: {count}" for path, count in qs.dynamic_queued_by_path
+                    )
+                    lines.append(f"  - Queued `dynamic/*` breakdown: {breakdown}")
+                if qs.queue_saturated:
+                    lines.extend(
+                        [
+                            "",
+                            (
+                                f"> **WARNING**: **{qs.dynamic_queued}** queued `dynamic/*` workflow run(s) "
+                                f"exceed the threshold (`{qs.warning_threshold}`). "
+                                f"See `{CUTOVER_RUNBOOK_PATH}` and run `{DRAIN_WORKFLOW_PATH}` "
+                                "(`workflow_dispatch`, dry-run first) to drain the queue."
+                            ),
+                        ]
+                    )
+        if drift_report.has_drift:
+            lines.extend(
+                [
+                    "",
+                    f"#### Remediation (`{CUTOVER_RUNBOOK_PATH}`)",
+                    "1. Open **Settings -> Code security -> Code scanning -> CodeQL analysis** and click **Switch to advanced** (stops `dynamic/github-code-scanning/codeql`).",
+                    "2. Open **Settings -> Code security -> Dependency graph** and disable **Automatic dependency submission** (keep **Dependency graph** and **Dependabot alerts** enabled).",
+                    f"3. Trigger `{DRAIN_WORKFLOW_PATH}` (`workflow_dispatch`, `dry_run: true` first, then `dry_run: false`) to cancel queued `dynamic/*` runs.",
+                    f"4. Re-run `Prune Actions Caches` and confirm storage stays below {DEFAULT_MAX_TOTAL_MIB} MiB.",
+                ]
+            )
+    return "\n".join(lines) + "\n"
+
+
+def write_step_summary(summary_path: str | None, markdown: str) -> None:
+    if not summary_path:
+        return
+    path = Path(summary_path)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(markdown)
+
+
 def delete_cache_entry(repo: str, cache_id: int) -> bool:
     proc = subprocess.run(
         ["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache_id}"],
@@ -712,11 +1190,63 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print planned deletions without invoking DELETE requests.",
     )
+    parser.add_argument(
+        "--check-legacy-auto-submission",
+        action="store_true",
+        help=(
+            f"After pruning, query repos/<owner>/<repo>/actions/workflows for "
+            f"{LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH} and check pruned "
+            "non-main-temurin-gradle cache volume."
+        ),
+    )
+    parser.add_argument(
+        "--fail-on-legacy-auto-submission",
+        action="store_true",
+        help=(
+            "Implies --check-legacy-auto-submission and exits non-zero after "
+            "pruning completes if legacy auto-submission drift is detected."
+        ),
+    )
+    parser.add_argument(
+        "--non-main-temurin-drift-mib",
+        type=int,
+        default=DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+        help=(
+            "Pruned non-main-temurin-gradle cache volume threshold in MiB that "
+            "triggers a legacy auto-submission drift finding "
+            f"(default: {DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB})."
+        ),
+    )
+    parser.add_argument(
+        "--dynamic-queue-warning-threshold",
+        type=int,
+        default=DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
+        help=(
+            "Queued dynamic/* workflow run count threshold that triggers a WARNING alert "
+            f"(default: {DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD})."
+        ),
+    )
+    parser.add_argument(
+        "--step-summary-file",
+        default=None,
+        help=(
+            "Optional path to append a concise Markdown summary "
+            "(defaults to GITHUB_STEP_SUMMARY when set in the environment)."
+        ),
+    )
     args = parser.parse_args(argv)
     if args.temurin_in_flight_buffer_minutes < 0:
         parser.error("--temurin-in-flight-buffer-minutes must be >= 0")
     if args.max_total_mib < 0:
         parser.error("--max-total-mib must be >= 0")
+    if args.non_main_temurin_drift_mib < 0:
+        parser.error("--non-main-temurin-drift-mib must be >= 0")
+    if args.dynamic_queue_warning_threshold < 0:
+        parser.error("--dynamic-queue-warning-threshold must be >= 0")
+
+    check_drift = (
+        args.check_legacy_auto_submission or args.fail_on_legacy_auto_submission
+    )
 
     canonical_jobs = (
         tuple(args.canonical_gradle_home_job)
@@ -733,40 +1263,92 @@ def main(argv: list[str] | None = None) -> int:
         temurin_in_flight_buffer_minutes=args.temurin_in_flight_buffer_minutes,
         max_total_mib=args.max_total_mib,
     )
-    if not candidates:
-        print("No superseded GitHub Actions caches to prune.")
-        return 0
 
     deleted = 0
     freed_bytes = 0
-    for candidate in candidates:
-        if args.dry_run:
-            print(
-                f"[dry-run] Would delete cache {candidate.cache_id} ({candidate.reason}): "
-                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
-            )
-            deleted += 1
-            freed_bytes += candidate.size_in_bytes
-            continue
+    if not candidates:
+        print("No superseded GitHub Actions caches to prune.")
+    else:
+        for candidate in candidates:
+            if args.dry_run:
+                print(
+                    f"[dry-run] Would delete cache {candidate.cache_id} ({candidate.reason}): "
+                    f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+                )
+                deleted += 1
+                freed_bytes += candidate.size_in_bytes
+                continue
 
-        if delete_cache_entry(args.repo, candidate.cache_id):
-            print(
-                f"Deleted cache {candidate.cache_id} ({candidate.reason}): "
-                f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
-            )
-            deleted += 1
-            freed_bytes += candidate.size_in_bytes
-        else:
-            print(
-                f"Skipping cache {candidate.cache_id} ({candidate.key}): "
-                "already deleted or unavailable"
-            )
+            if delete_cache_entry(args.repo, candidate.cache_id):
+                print(
+                    f"Deleted cache {candidate.cache_id} ({candidate.reason}): "
+                    f"{candidate.key} [{candidate.ref}] ({candidate.size_in_bytes} bytes)"
+                )
+                deleted += 1
+                freed_bytes += candidate.size_in_bytes
+            else:
+                print(
+                    f"Skipping cache {candidate.cache_id} ({candidate.key}): "
+                    "already deleted or unavailable"
+                )
 
-    action_word = "Would prune" if args.dry_run else "Pruned"
-    print(
-        f"{action_word} {deleted} superseded cache entry(ies), "
-        f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB."
-    )
+        action_word = "Would prune" if args.dry_run else "Pruned"
+        print(
+            f"{action_word} {deleted} superseded cache entry(ies), "
+            f"freeing {freed_bytes / BYTES_PER_MIB:.1f} MiB."
+        )
+
+    drift_report: LegacyAutoSubmissionDriftReport | None = None
+    if check_drift:
+        raw_workflows = fetch_repository_workflows(args.repo)
+        try:
+            queued_runs = fetch_repository_workflow_runs(args.repo, "queued")
+            in_progress_runs = fetch_repository_workflow_runs(args.repo, "in_progress")
+            queue_snapshot = summarize_dynamic_workflow_runs(
+                queued_runs,
+                in_progress_runs,
+                warning_threshold=args.dynamic_queue_warning_threshold,
+            )
+        except Exception as exc:
+            queue_snapshot = DynamicQueueSnapshot(
+                total_queued=0,
+                dynamic_queued=0,
+                total_in_progress=0,
+                dynamic_in_progress=0,
+                warning_threshold=args.dynamic_queue_warning_threshold,
+                error=str(exc),
+            )
+        drift_report = evaluate_legacy_auto_submission_drift(
+            raw_workflows,
+            candidates,
+            monitored_workflow_paths=MONITORED_DYNAMIC_WORKFLOW_PATHS,
+            non_main_temurin_threshold_mib=args.non_main_temurin_drift_mib,
+            queue_snapshot=queue_snapshot,
+        )
+        drift_message = format_legacy_auto_submission_drift_message(
+            drift_report,
+            fail_on_drift=args.fail_on_legacy_auto_submission,
+        )
+        print(
+            drift_message,
+            file=sys.stderr if (drift_report.has_drift or drift_report.queue_saturated) else sys.stdout,
+        )
+
+    summary_path = args.step_summary_file or os.environ.get("GITHUB_STEP_SUMMARY") or None
+    if summary_path and (check_drift or args.step_summary_file):
+        write_step_summary(
+            summary_path,
+            format_step_summary_markdown(
+                deleted,
+                freed_bytes,
+                dry_run=args.dry_run,
+                drift_report=drift_report,
+                fail_on_drift=args.fail_on_legacy_auto_submission,
+            ),
+        )
+
+    if drift_report is not None and drift_report.has_drift and args.fail_on_legacy_auto_submission:
+        return 1
     return 0
 
 

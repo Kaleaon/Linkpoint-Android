@@ -34,7 +34,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun manualTeleportLifecycleTransitionsThroughAllPhases() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         assertNull(session.teleportSession.value)
@@ -78,7 +78,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun teleportFailureTransitionsToFailedStateWithError() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         session.startTeleportSession("Full Region")
@@ -110,7 +110,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun retryTeleportOnDisconnectedSessionFailsSynchronously() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         session.startTeleportSession("Retry Target")
@@ -141,7 +141,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun staleAttemptFailureDoesNotClobberNewerSession() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         val first = session.startTeleportSession("First Target")
@@ -172,7 +172,7 @@ class TeleportSessionLifecycleTest {
      */
     @Test
     fun guardedFailureDoesNotResurrectClearedSession() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
 
         val started = session.startTeleportSession("Gone Target")
@@ -187,7 +187,7 @@ class TeleportSessionLifecycleTest {
 
     @Test
     fun silentLocalTeleportCompletesImmediatelyWithoutDelayAndHoverHeightClampsAndUpdatesScene() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(DummyHttp(), scope)
         try {
             val silent = session.startTeleportSession("Ahern", TeleportPresentationMode.SILENT_LOCAL)
@@ -255,7 +255,7 @@ class TeleportSessionLifecycleTest {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -375,7 +375,7 @@ class TeleportSessionLifecycleTest {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -531,7 +531,7 @@ class TeleportSessionLifecycleTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginResult(
@@ -709,7 +709,7 @@ class TeleportSessionLifecycleTest {
     fun incomingAvatarAppearanceAppliesImmediatelyAndClearsPendingHoverOverrideOnConfirmGraceAndRegionChange() = runBlocking {
         val sim = FakeSim()
         val sim2 = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         var fakeClockMs = 10_000L
         val session = ViewerSession(DummyHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         session.hoverClockMs = { fakeClockMs }
@@ -1055,7 +1055,7 @@ class TeleportSessionLifecycleTest {
             FakeSim("NonSsaDest", 2000, 2001).use { destZero ->
                 FakeSim("LowCofDest", 3000, 3001).use { destTwo ->
                     val sharedAgent = origin.agent
-                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    val scope = liveIoTestScope()
                     val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                     try {
                         session.connect(
@@ -1188,7 +1188,7 @@ class TeleportSessionLifecycleTest {
 
         FakeSim("Origin", 1000, 1001).use { origin ->
             FakeSim("Destination", 2000, 2001).use { dest ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = liveIoTestScope()
                 val recovery = ErrorRecoveryManager(BasicNetworkMonitor(initialOnline = true), scope)
                 val session = ViewerSession(
                     http = singleUseHttp,

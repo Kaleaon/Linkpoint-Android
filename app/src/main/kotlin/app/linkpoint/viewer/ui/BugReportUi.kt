@@ -208,7 +208,8 @@ fun CrashDetectedDialog(
                 text = stringResource(R.string.shell_bug_report_long_stack_trace_will_be),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.tertiary,
-                modifier = Modifier.testTag("crash_dialog_truncation_notice"),
+                modifier = Modifier.linkpointPoliteStatus()
+                    .testTag("crash_dialog_truncation_notice"),
             )
         }
         ThemedButton(
@@ -302,8 +303,9 @@ fun CrashDetectedDialog(
             Text(
                 text = msg,
                 style = MaterialTheme.typography.labelSmall,
-                color = extra.ok,
-                modifier = Modifier.linkpointPoliteStatus(),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus()
+                    .testTag("crash_dialog_send_notice"),
             )
         }
         ThemedButton(
@@ -498,8 +500,9 @@ fun PostCrashLoginBanner(
             Text(
                 text = msg,
                 style = MaterialTheme.typography.labelSmall,
-                color = extra.ok,
-                modifier = Modifier.linkpointPoliteStatus(),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointPoliteStatus()
+                    .testTag("crash_banner_save_notice"),
             )
         }
     }

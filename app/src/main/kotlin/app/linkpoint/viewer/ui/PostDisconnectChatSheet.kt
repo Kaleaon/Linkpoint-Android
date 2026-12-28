@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -230,15 +231,17 @@ internal fun PostDisconnectChatSheet(
         closeTestTag = "post_disconnect_chat_close",
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val isUnifiedChromeScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .then(if (isUnifiedChromeScroll) Modifier else Modifier.fillMaxHeight()),
         ) {
-            val useUnifiedCompactList = shouldUseUnifiedCompactDisconnectList(maxHeight)
+            val useUnifiedCompactList = !isUnifiedChromeScroll && shouldUseUnifiedCompactDisconnectList(maxHeight)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String
@@ -533,7 +536,34 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
-            if (useUnifiedCompactList) {
+            val retainedFriendIds = rememberFriendIds(host)
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    headerChrome()
+                    TranscriptList(
+                        messages = displayedMessages,
+                        emptyMessage = emptyMessage,
+                        clipboardLabel = clipboardLabel,
+                        rowTestTagPrefix = rowPrefix,
+                        readOnly = true,
+                        onCopiedMessage = {
+                            copiedConfirmation = true
+                            copiedAnnouncement = copiedText
+                        },
+                        selfId = selfId,
+                        chatFontSize = chatDisplayPrefs.chatFontSize,
+                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
+                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                        chatTextColors = chatDisplayPrefs.chatTextColors,
+                        friendIds = retainedFriendIds,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    footerChrome()
+                }
+            } else if (useUnifiedCompactList) {
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -550,6 +580,8 @@ internal fun PostDisconnectChatSheet(
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                    chatTextColors = chatDisplayPrefs.chatTextColors,
+                    friendIds = retainedFriendIds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -578,6 +610,8 @@ internal fun PostDisconnectChatSheet(
                             chatFontSize = chatDisplayPrefs.chatFontSize,
                             showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                             showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+                            chatTextColors = chatDisplayPrefs.chatTextColors,
+                            friendIds = retainedFriendIds,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

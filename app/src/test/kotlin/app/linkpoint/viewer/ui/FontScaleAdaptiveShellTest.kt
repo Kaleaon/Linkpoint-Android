@@ -82,10 +82,59 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
+    fun computeCompactNavBarSlotTextBudgetDp_deductsLeadingReservedWidthAndGap() {
+        val withoutLeading = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 0.dp,
+        )
+        // (360 - 8 - 16) / 5 - 4 = 67.2 - 4 = 63.2dp
+        assertEquals(63.2f, withoutLeading.value, 0.01f)
+
+        val withStartOrb = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            leadingReservedWidthDp = 48.dp,
+        )
+        // Leading control adds 1 extra inter-item gap: (360 - 8 - 48 - 20) / 5 - 4 = 56.8 - 4 = 52.8dp
+        assertEquals(52.8f, withStartOrb.value, 0.01f)
+        assertTrue(withStartOrb < withoutLeading)
+
+        // Degenerate inputs clamp cleanly to 0.dp
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 40.dp,
+                itemCount = 5,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+                leadingReservedWidthDp = 64.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 360.dp,
+                itemCount = 0,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+            ),
+        )
+    }
+
+    @Test
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
-        assertEquals(R.string.tab_inventory_rail, NavDestination.INVENTORY.compactShortLabelRes)
+        assertEquals(R.string.tab_inventory, NavDestination.INVENTORY.compactShortLabelRes)
         val destinationsWithCompactShortLabel = setOf(
             NavDestination.CHAT,
             NavDestination.FRIENDS,
@@ -103,7 +152,7 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false))
         assertTrue(shouldUseCompactShortTabLabel(windowWidthDp = 399.dp, isScrollable = false))
         assertEquals(
-            R.string.tab_inventory_rail,
+            R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
         assertEquals(
@@ -170,7 +219,7 @@ class FontScaleAdaptiveShellTest {
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
         )
         assertEquals(
-            R.string.tab_inventory_rail,
+            R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = true, useCompactShortLabel = false),
         )
     }
@@ -328,6 +377,7 @@ class FontScaleAdaptiveShellTest {
 
         listOf(
             "rememberShouldScrollCompactNavBar(",
+            "rememberCompactNavBarNeedsOverflowScroll(",
             "BringIntoViewRequester()",
             "LaunchedEffect(isSelected, isScrollable)",
             ".bringIntoViewRequester(bringIntoViewRequester)",
@@ -409,12 +459,12 @@ class FontScaleAdaptiveShellTest {
             "AdaptiveCompactNavBar(" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must invoke rememberCompactNavBarNeedsOverflowScroll",
-            "rememberCompactNavBarNeedsOverflowScroll(" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelStyle to AdaptiveCompactNavBar",
+            "overflowLabelStyle =" in cyberpunkBody,
         )
         assertTrue(
-            "CyberpunkShell must pass forceScroll to AdaptiveCompactNavBar",
-            "forceScroll =" in cyberpunkBody,
+            "CyberpunkShell must supply overflowLabelCasing to AdaptiveCompactNavBar",
+            "overflowLabelCasing =" in cyberpunkBody,
         )
     }
 
@@ -439,8 +489,8 @@ class FontScaleAdaptiveShellTest {
             "defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)" in winamp,
         )
 
-        val lcarsSrc = uiFile("RootLcarsShell.kt")
-        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsSplitFrameShell(")
+        val lcarsSrc = uiFile("LcarsSplitFrameSections.kt")
+        val lcars = sliceFunction(lcarsSrc, "internal fun LcarsStartRailSpine(")
         assertFalse(
             "LCARS lower spine fill block must not clamp text container to fixed .height(22.dp)",
             ".height(22.dp)" in lcars,
@@ -455,6 +505,7 @@ class FontScaleAdaptiveShellTest {
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootLcars = uiFile("RootLcarsShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiFile("DesignPackShells.kt")
@@ -482,7 +533,11 @@ class FontScaleAdaptiveShellTest {
             )
 
         for ((src, sig) in shellsWithAdaptiveRails) {
-            val body = sliceFunction(src, sig)
+            val body = if (sig == "internal fun LcarsSplitFrameShell(") {
+                sliceFunction(src, sig) + "\n" + lcarsSections
+            } else {
+                sliceFunction(src, sig)
+            }
             assertTrue(
                 "$sig must use baseWidth or rememberAdaptiveRailWidth for its rail",
                 "baseWidth =" in body || "rememberAdaptiveRailWidth(" in body,
@@ -849,12 +904,15 @@ class FontScaleAdaptiveShellTest {
     fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
         val rootNav = uiFile("RootNavChromeShells.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
+        val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiFile("DesignPackShells.kt")
         val classic = uiFile("ClassicAppShells.kt")
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",
+            rootNav to "internal fun CompactDockShell(",
             rootOrbital to "internal fun OrbitalHudShell(",
+            lcarsSections to "internal fun LcarsTopHeaderBand(",
             design to "internal fun LiquidGlassShell(",
             design to "internal fun M3ExpressiveShell(",
             classic to "internal fun PspXmbShell(",

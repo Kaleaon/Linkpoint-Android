@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
@@ -53,6 +54,7 @@ from check_kotlin_source_invariants import (
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
+    should_enable_strict_manifest_checks,
 )
 
 
@@ -70,7 +72,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
             prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
             prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
-            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile LinkpointLoadingState(",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
             prefix + "ErrorRecoveryComponents.kt": (
                 "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
                 "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
@@ -946,6 +948,56 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             violations, _, _ = check_repo(root)
             self.assertEqual(len(violations), 1)
             self.assertIn("delete tools/ci/raw_material_icons_allowlist/legacyscreen.txt", violations[0])
+
+    def test_raw_material_icons_rejects_excess_allowlist_slack(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt"
+        slack = find_stale_raw_material_icons_allowlist_entries({rel_path: 1}, {rel_path: 3})
+        self.assertEqual(len(slack), 1)
+        self.assertIn("exceeds observed count (1) by 2", slack[0])
+        self.assertIn("ratchet tools/ci/raw_material_icons_allowlist/adaptivesplitcockpit.txt down to 1", slack[0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
+                f"{rel_path} 3\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "AdaptiveSplitCockpit.kt").write_text(
+                "val a = Icons.Filled.SwapHoriz\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("exceeds observed count (1) by 2", violations[0])
+
+    def test_check_repo_rejects_raw_material_icons_in_viewer_ui_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True)
+            state_ui_dir = root / "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui"
+            state_ui_dir.mkdir(parents=True)
+            (state_ui_dir / "NavigationModel.kt").write_text(
+                "val icon = LinkpointIcons.Avatar.People\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            (state_ui_dir / "NavigationModel.kt").write_text(
+                "val icon = Icons.Filled.SwapHoriz\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn(
+                "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt:1:",
+                violations[0],
+            )
+            self.assertIn("LinkpointIcons", violations[0])
 
     def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
@@ -3392,6 +3444,275 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     (repo_root / UI_KOTLIN_REL_PATH / key).is_file(),
                     f"Missing ratcheted UI file: {key}",
                 )
+
+    def test_check_repo_scans_wear_main_and_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            (root / UI_KOTLIN_REL_PATH / "CleanScreen.kt").write_text(
+                "package app.linkpoint.viewer.ui\nfun CleanScreen() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_main = root / "wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt"
+            wear_main.parent.mkdir(parents=True, exist_ok=True)
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test = root / "wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt"
+            wear_test.parent.mkdir(parents=True, exist_ok=True)
+            wear_test.write_text(
+                "package app.linkpoint.wear\nfun cleanWearTest() = Unit\n",
+                encoding="utf-8",
+            )
+
+            violations, _, main_count = check_repo(root)
+            self.assertEqual(violations, [])
+            self.assertEqual(main_count, 2)
+
+            # Obsolete Build.VERSION_CODES and forbidden collectAsState in wear/src/main/kotlin fail.
+            wear_main.write_text(
+                "package app.linkpoint.wear\n"
+                "import android.os.Build\n"
+                "fun badWear(flow: Any) {\n"
+                "    val legacy = Build.VERSION_CODES.Q\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "Build.VERSION_CODES.Q" in v for v in main_violations),
+                msg=f"Expected Build.VERSION_CODES.Q violation for wear main, got: {main_violations}",
+            )
+            self.assertTrue(
+                any("wear/src/main/kotlin/app/linkpoint/wear/WearSample.kt" in v and "collectAsState" in v for v in main_violations),
+                msg=f"Expected collectAsState violation for wear main, got: {main_violations}",
+            )
+
+            # Restore wear main and introduce forbidden collectAsState in wear/src/test/kotlin.
+            wear_main.write_text(
+                "package app.linkpoint.wear\nfun cleanWear() = Unit\n",
+                encoding="utf-8",
+            )
+            wear_test.write_text(
+                "package app.linkpoint.wear\n"
+                "fun badWearTest(flow: Any) {\n"
+                "    val state = flow.collectAsState()\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            test_violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("wear/src/test/kotlin/app/linkpoint/wear/WearSampleTest.kt" in v and "collectAsState" in v for v in test_violations),
+                msg=f"Expected collectAsState violation for wear test, got: {test_violations}",
+            )
+
+    def test_strict_manifest_checks_resolves_live_viewer_theme_and_skips_synthetic_tmp(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            VIEWER_THEME_KOTLIN_REL_PATH,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        self.assertTrue(should_enable_strict_manifest_checks(repo_root))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            self.assertFalse(should_enable_strict_manifest_checks(tmp_root))
+
+            (tmp_root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            manifest_src = (repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH).read_text(
+                encoding="utf-8"
+            )
+            manifest_dst = tmp_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+            manifest_dst.parent.mkdir(parents=True, exist_ok=True)
+            manifest_dst.write_text(manifest_src, encoding="utf-8")
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertFalse(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+            look_resolver = tmp_root / VIEWER_THEME_KOTLIN_REL_PATH / "LookResolver.kt"
+            look_resolver.parent.mkdir(parents=True, exist_ok=True)
+            look_resolver.write_text("package app.linkpoint.viewer.theme\n", encoding="utf-8")
+            self.assertTrue(should_enable_strict_manifest_checks(tmp_root))
+
+            with mock.patch(
+                "check_kotlin_source_invariants.check_ui_semantic_token_invariants",
+                return_value=[],
+            ) as mocked_check:
+                check_repo(tmp_root)
+                mocked_check.assert_called_once()
+                self.assertTrue(mocked_check.call_args.kwargs["strict_manifest_checks"])
+
+    def test_viewer_theme_ui_directory_is_scanned_and_isolated(self) -> None:
+        from ui_semantic_token_invariants import (
+            VIEWER_THEME_UI_KOTLIN_REL_PATH,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            viewer_theme_ui = root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "components"
+            viewer_theme_ui.mkdir(parents=True, exist_ok=True)
+            (root / VIEWER_THEME_UI_KOTLIN_REL_PATH / "ShellChromePrimitivesCore.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.core.ForbiddenCoreType\n"
+                "val ok = 1\n",
+                encoding="utf-8",
+            )
+            (viewer_theme_ui / "SampleSurface.kt").write_text(
+                "package app.linkpoint.viewer.ui.components\n"
+                "fun sample() {\n"
+                "    val b = BorderStroke(1.dp, color)\n"
+                "    val m = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)\n"
+                "    drawRoundRect(color = color, cornerRadius = corner)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+
+            violations, ui_count, _ = check_repo(root)
+            self.assertEqual(ui_count, 2)
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitivesCore.kt" in v
+                    and "ForbiddenCoreType" in v
+                    for v in violations
+                ),
+                msg=f"Expected ShellChromePrimitivesCore import isolation violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "BorderStroke" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme BorderStroke violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "literal >= 4.dp .padding" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme literal padding violation, got: {violations}",
+            )
+            self.assertTrue(
+                any(
+                    "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/SampleSurface.kt" in v
+                    and "unguarded drawRoundRect" in v
+                    for v in violations
+                ),
+                msg=f"Expected viewer-theme unguarded drawRoundRect violation, got: {violations}",
+            )
+
+    def test_lcars_pill_and_checkbox_regexes_match_branches_and_flag_hardcoded_dp(self) -> None:
+        from ui_semantic_token_invariants import (
+            _HARDCODED_LCARS_GEOMETRY_DP_RE,
+            _LCARS_CONTEXT_HEADER_RE,
+            check_ui_semantic_token_invariants,
+            collect_lcars_branch_lines,
+            default_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        settings_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyle.kt"
+        ).read_text(encoding="utf-8")
+        settings_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            settings_lines.issuperset({376, 378, 384}),
+            msg=f"Expected LCARS_PILL_CAP/LcarsPillCap lines in SettingsThemeStyle.kt, got: {sorted(settings_lines)}",
+        )
+
+        palettes_src = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
+        ).read_text(encoding="utf-8")
+        palettes_lines = {
+            line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
+        }
+        self.assertTrue(
+            palettes_lines.issuperset({266, 271, 283}),
+            msg=f"Expected LcarsCheckboxColors/resolveLcarsCheckboxColors lines in SkinNativeControlPalettes.kt, got: {sorted(palettes_lines)}",
+        )
+
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("ControlStyle.LCARS_PILL -> 12.dp")
+        )
+        self.assertIsNotNone(
+            _HARDCODED_LCARS_GEOMETRY_DP_RE.search("PresetGroupHeaderIndicator.LCARS_PILL_CAP -> 8.dp")
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            synthetic = {
+                "SampleLcarsPill.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun sample(style: Style) {\n"
+                    "    when (style) {\n"
+                    "        Style.LCARS_PILL -> 12.dp\n"
+                    "        Style.LCARS_PILL_CAP -> 8.dp\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                synthetic,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            dp_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            self.assertEqual(len(dp_hits), 2, msg=f"Expected 2 LCARS pill dp violations, got: {violations}")
+
+    def test_wear_semantic_token_invariants_reject_raw_colors_bare_theme_and_dp_literals(self) -> None:
+        from ui_semantic_token_invariants import find_wear_semantic_token_violations
+
+        offending = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample() {\n"
+            "    MaterialTheme {\n"
+            "        val c = Color(0xFF4CAF50)\n"
+            "        val pad = 10.dp\n"
+            "        materialScope(context = ctx, deviceConfiguration = params) {\n"
+            "            DimensionBuilders.dp(6f)\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_wear_semantic_token_violations(
+            offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 5, msg=f"Expected 5 Wear violations, got: {violations}")
+
+        clean = (
+            "package app.linkpoint.wear.ui\n"
+            "fun Sample(palette: WearResolvedPalette) {\n"
+            "    LinkpointWearTheme(paletteKey = palette.paletteKey) {\n"
+            "        val pad = WearSpacingTokens.ListItemSpacing\n"
+            "        materialScope(context = ctx, deviceConfiguration = params, defaultColorScheme = wearProtoLayoutColorScheme(palette)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(clean, "wear/src/main/kotlin/app/linkpoint/wear/ui/Sample.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending, "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

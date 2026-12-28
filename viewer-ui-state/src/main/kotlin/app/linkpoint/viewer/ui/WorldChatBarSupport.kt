@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 
@@ -78,7 +79,10 @@ fun resolveWorldChatBarSurfaceConfig(
     highContrast: Boolean = false,
 ): WorldChatBarSurfaceConfig {
     if (recessed && colorScheme != null) {
-        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedColors = colorScheme.hudRecessedOverlayColors(
+            look = look,
+            glassEnabled = glassEnabled,
+        )
         val shape = when {
             worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
             navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
@@ -556,7 +560,10 @@ fun resolveWorldChatBarContentColors(
     highContrast: Boolean = false,
 ): WorldChatBarContentColors {
     if (recessed) {
-        val recessedColors = colorScheme.hudRecessedOverlayColors(look)
+        val recessedColors = colorScheme.hudRecessedOverlayColors(
+            look = look,
+            glassEnabled = glassEnabled,
+        )
         val recessedPrimary = colorScheme.hudRecessedOverlayContentColor(
             look = look,
             baseColor = colorScheme.primary,
@@ -848,12 +855,43 @@ fun resolveNearbyChatToastGlossEnvelope(
     }
 }
 
+/** Actual shader stops composited over opaque bounds, including the reduced-effects flat fill. */
+internal fun nearbyChatToastAquaRenderedEnvelope(base: Color, highlight: Color): List<Color> {
+    fun composite(foreground: Color, background: Color): Color {
+        val alpha = foreground.alpha
+        return Color(
+            red = background.red + (foreground.red - background.red) * alpha,
+            green = background.green + (foreground.green - background.green) * alpha,
+            blue = background.blue + (foreground.blue - background.blue) * alpha,
+            alpha = 1f,
+        )
+    }
+
+    val palette = macAquaGelColorStops(base, highlight, glassEnabled = true)
+    val backgrounds = buildList {
+        for (viewport in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+            add(composite(base, viewport))
+            for ((_, bodyStop) in palette.bodyStops) {
+                val body = composite(bodyStop, viewport)
+                add(body)
+                for (overlay in palette.specularStops + palette.bottomBounceStops) {
+                    add(composite(overlay, body))
+                }
+            }
+        }
+    }
+    // All RGB components of the interpolated and composited interior are bounded by
+    // these channel extrema; include both even if no individual pixel reaches them.
+    return listOf(
+        Color(backgrounds.minOf { it.red }, backgrounds.minOf { it.green }, backgrounds.minOf { it.blue }),
+        Color(backgrounds.maxOf { it.red }, backgrounds.maxOf { it.green }, backgrounds.maxOf { it.blue }),
+    )
+}
+
 /**
- * Resolves grounded [MacAquaGelStyle] colors and specular highlight for [NavChrome.MAC_AQUA]
- * nearby chat toast pills. When translucent toast alpha or the upper specular crescent would push
- * contrast over black/white 3D viewports below [ColorContrast.WCAG_AA_TEXT], minimally lifts base
- * alpha and/or attenuates highlight alpha so both body and sender text can meet WCAG 2.2 AA across
- * all palettes.
+ * Calibrates the gel against actual body/peak/bounce stops. Keep a single foreground anchor
+ * across every fade age; if opacity alone is insufficient, move the opaque base minimally
+ * toward a contrasting tone before calibrating alpha and highlight.
  */
 fun resolveNearbyChatToastAquaGelStyle(
     containerColor: Color,
@@ -878,24 +916,44 @@ fun resolveNearbyChatToastAquaGelStyle(
     )
     val opaqueBase = initial.base.copy(alpha = 1f)
     val initialAlpha = if (policy.forceOpaqueContainer) 1f else initial.base.alpha.coerceIn(0f, 1f)
-    val minRatio = policy.textFloor + 0.05
+    val minRatio = maxOf(policy.textFloor + 0.05, ColorContrast.WCAG_AA_TEXT + 0.15)
+    val opaqueEnvelope = nearbyChatToastAquaRenderedEnvelope(
+        opaqueBase,
+        initial.highlight.copy(alpha = 0f),
+    )
+    val whiteMin = opaqueEnvelope.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) }
+    val blackMin = opaqueEnvelope.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) }
+    val anchor = if (whiteMin >= blackMin) ColorContrast.WHITE else ColorContrast.BLACK
+    val contrastingTone = if (anchor == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
 
-    fun baseSurfaces(alpha: Float): List<Color> {
-        if (alpha >= 1f) return listOf(opaqueBase)
-        val translucent = opaqueBase.copy(alpha = alpha)
-        return listOf(
-            opaqueBase,
-            ColorContrast.compositeOver(translucent, ColorContrast.BLACK),
-            ColorContrast.compositeOver(translucent, ColorContrast.WHITE),
-        )
+    fun passes(base: Color, highlightAlpha: Float): Boolean = nearbyChatToastAquaRenderedEnvelope(
+        base,
+        initial.highlight.copy(alpha = highlightAlpha),
+    ).all { ColorContrast.contrastRatio(anchor, it) >= minRatio }
+
+    val calibratedTone = if (!passes(opaqueBase, 0f)) {
+        var lo = 0f
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            if (passes(ColorContrast.blend(opaqueBase, contrastingTone, mid), 0f)) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        val candidate = ColorContrast.blend(opaqueBase, contrastingTone, hi)
+        if (passes(candidate, 0f)) candidate else contrastingTone
+    } else {
+        opaqueBase
     }
 
-    val resolvedAlpha = if (initialAlpha < 1f && bestAnchorContrast(baseSurfaces(initialAlpha)) < minRatio) {
+    val resolvedAlpha = if (!passes(calibratedTone.copy(alpha = initialAlpha), 0f)) {
         var lo = initialAlpha
         var hi = 1f
         repeat(16) {
             val mid = (lo + hi) * 0.5f
-            if (bestAnchorContrast(baseSurfaces(mid)) >= minRatio) {
+            if (passes(calibratedTone.copy(alpha = mid), 0f)) {
                 hi = mid
             } else {
                 lo = mid
@@ -905,39 +963,15 @@ fun resolveNearbyChatToastAquaGelStyle(
     } else {
         initialAlpha
     }
-
-    val resolvedBase = if (resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
-    val opaqueHighlight = initial.highlight.copy(alpha = 1f)
+    val candidateBase = calibratedTone.copy(alpha = resolvedAlpha)
+    val resolvedBase = if (passes(candidateBase, 0f)) candidateBase else calibratedTone
     val initialHighlightAlpha = if (policy.allowGelSpecular) initial.highlight.alpha.coerceIn(0f, 1f) else 0f
-
-    fun fullSurfaces(highlightAlpha: Float): List<Color> {
-        val candidateHighlight = initial.highlight.copy(alpha = highlightAlpha)
-        val peakAlpha = (0.46f * resolvedAlpha * highlightAlpha).coerceIn(0f, 1f)
-        val peakSurface = macAquaGelSpecularPeak(
-            base = resolvedBase,
-            highlight = candidateHighlight,
-            glassEnabled = policy.allowGelSpecular,
-        )
-        return buildList {
-            add(opaqueBase)
-            add(peakSurface)
-            if (resolvedAlpha < 1f) {
-                val baseOverBlack = ColorContrast.compositeOver(resolvedBase, ColorContrast.BLACK)
-                val baseOverWhite = ColorContrast.compositeOver(resolvedBase, ColorContrast.WHITE)
-                add(baseOverBlack)
-                add(baseOverWhite)
-                add(ColorContrast.blend(baseOverBlack, opaqueHighlight, peakAlpha))
-                add(ColorContrast.blend(baseOverWhite, opaqueHighlight, peakAlpha))
-            }
-        }
-    }
-
-    val resolvedHighlightAlpha = if (policy.allowGelSpecular && initialHighlightAlpha > 0f && bestAnchorContrast(fullSurfaces(initialHighlightAlpha)) < minRatio) {
+    val resolvedHighlightAlpha = if (policy.allowGelSpecular && !passes(resolvedBase, initialHighlightAlpha)) {
         var lo = 0f
         var hi = initialHighlightAlpha
         repeat(16) {
             val mid = (lo + hi) * 0.5f
-            if (bestAnchorContrast(fullSurfaces(mid)) >= minRatio) {
+            if (passes(resolvedBase, mid)) {
                 lo = mid
             } else {
                 hi = mid
@@ -947,8 +981,9 @@ fun resolveNearbyChatToastAquaGelStyle(
     } else {
         initialHighlightAlpha
     }
-
-    val resolvedHighlight = initial.highlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
+    val resolvedHighlight = initial.highlight.copy(
+        alpha = if (passes(resolvedBase, resolvedHighlightAlpha)) resolvedHighlightAlpha else 0f,
+    )
     val resolvedPeak = macAquaGelSpecularPeak(
         base = resolvedBase,
         highlight = resolvedHighlight,
@@ -963,8 +998,9 @@ fun resolveNearbyChatToastAquaGelStyle(
 
 /**
  * Computes the worst-case background surface envelope for [NavChrome.MAC_AQUA] gel chat toasts
- * across all standard fade alphas (`0.88`, `0.80`, `0.72`), including grounded opaque bases,
- * upper specular crescent peaks, and translucent composites over black and white viewports.
+ * across all standard fade alphas (`0.88`, `0.80`, `0.72`), bounding the actual gel draw stops
+ * (including flat fallback) plus grounded opaque bases, upper specular crescent peaks, and
+ * translucent composites over black and white viewports.
  */
 fun resolveNearbyChatToastAquaGelEnvelope(
     colorScheme: ColorScheme,
@@ -979,6 +1015,7 @@ fun resolveNearbyChatToastAquaGelEnvelope(
             extra = extra,
             policy = policy,
         )
+        addAll(nearbyChatToastAquaRenderedEnvelope(gel.base, gel.highlight))
         val opaqueBase = gel.base.copy(alpha = 1f)
         val baseAlpha = gel.base.alpha.coerceIn(0f, 1f)
         val peakAlpha = (0.46f * baseAlpha * gel.highlight.alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f)

@@ -22,6 +22,8 @@ class MoreNavigationAndConsolidationTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
+
     @Test
     fun multiHopMoreToSettingsToDeveloperToDiagnosticsStepsBackInOrder() {
         var stack = emptyList<Route>()
@@ -104,14 +106,7 @@ class MoreNavigationAndConsolidationTest {
     fun outfitsInventoryAndAreaSearchConsolidateDuplicateToolsAndRemoveDeadScreens() {
         val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val outfitsSrc = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" + loadPackage("app", "app.linkpoint.viewer.ui")
-        val infoSrc = listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndBreadcrumbs.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val areaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val moreSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
@@ -183,8 +178,8 @@ class MoreNavigationAndConsolidationTest {
     @Test
     fun areaSearchResultRowUsesEventSeatForSitStandAndOverflowMenuForSecondaryActions() {
         val areaSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val rowStart = areaSrc.indexOf("private fun AreaSearchResultRow(")
-        assertTrue("AreaSearchResultRow must exist in AreaSearchPanel.kt", rowStart >= 0)
+        val rowStart = areaSrc.indexOf("internal fun AreaSearchResultRow(")
+        assertTrue("AreaSearchResultRow must exist in app.linkpoint.viewer.ui", rowStart >= 0)
         val rowSrc = areaSrc.substring(rowStart)
 
         assertTrue(

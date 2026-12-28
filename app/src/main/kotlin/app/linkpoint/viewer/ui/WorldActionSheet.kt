@@ -16,8 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,7 +72,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -184,86 +180,16 @@ internal fun WorldActionAccordionSection(
     isDanger: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
-    val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
-    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error else cs.outlineVariant
-    val accentTint = if (isDanger) cs.error else cs.primary
-    val titleColor = if (isDanger) cs.error else cs.onSurface
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedClickableSurface(
-            onClick = onToggle,
-            color = headerBg,
-            shape = MaterialTheme.shapes.small,
-            border = resolveWorldActionTileBorder(
-                look = LocalLinkpointLook.current,
-                borderColor = headerBorder,
-            ),
-            modifier = modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics {
-                    stateDescription = if (expanded) expandedStateDesc else collapsedStateDesc
-                },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentTint,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (count != null && count > 0) {
-                    ThemedSurface(
-                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        Text(
-                            text = count.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = if (isDanger) cs.error else cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        if (expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                content = content,
-            )
-        }
-    }
+    app.linkpoint.viewer.ui.components.ThemedAccordionSection(
+        title = title,
+        expanded = expanded,
+        onToggle = onToggle,
+        modifier = modifier,
+        icon = icon,
+        count = count,
+        isDanger = isDanger,
+        content = content,
+    )
 }
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
@@ -715,7 +641,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.social_profile_extras_offer_tp),
-                                icon = Icons.Filled.TravelExplore,
+                                icon = LinkpointIcons.World.TravelExplore,
                                 onClick = {
                                     pendingTeleportPrompt = PendingTeleportPrompt(targetId, displayName, TeleportMessageMode.OFFER, session.friends.value.any { it.id == targetId })
                                 },
@@ -1137,7 +1063,7 @@ fun WorldActionSheet(
                         add {
                             ThemedChip(
                                 label = stringResource(R.string.world_action_buy_linden_price, buyProps.salePrice),
-                                icon = Icons.Filled.ShoppingCart,
+                                icon = LinkpointIcons.Inventory.ShoppingCart,
                                 accent = cs.secondary,
                                 checked = showBuyConfirm,
                                 onClick = {
@@ -1296,6 +1222,9 @@ fun WorldActionSheet(
                         (if (canUnpack) 1 else 0) +
                         (if (showWorldInventoryActions) 2 else 0)
 
+                if (!rlvaAllowsEdit) {
+                    BuildStudioRlvaEditBlockedBanner()
+                }
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_build_inventory),
                     icon = LinkpointIcons.World.BuildTools,
@@ -1428,12 +1357,18 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_action_take_chip),
                                 icon = LinkpointIcons.Inventory.Object,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.takeObject(worldActionRoot.localId)
+                                            ok = session.takeObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_take_sent)
+                                        statusMsg = if (ok) {
+                                            context.getString(R.string.world_action_status_take_sent)
+                                        } else {
+                                            context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take"),
@@ -1441,12 +1376,18 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.world_action_take_copy_chip),
                                 icon = LinkpointIcons.Action.Copy,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.takeCopyObject(worldActionRoot.localId)
+                                            ok = session.takeCopyObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_take_copy_sent)
+                                        statusMsg = if (ok) {
+                                            context.getString(R.string.world_action_status_take_copy_sent)
+                                        } else {
+                                            context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_take_copy"),
@@ -1485,6 +1426,7 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.world_confirm_return_action),
                                 icon = LinkpointIcons.Action.Undo,
                                 accent = cs.error,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDetails = false
                                     showBuyConfirm = false
@@ -1499,6 +1441,7 @@ fun WorldActionSheet(
                                 icon = LinkpointIcons.Action.Trash,
                                 checked = showDeleteConfirm,
                                 accent = cs.error,
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = !showDeleteConfirm
                                     if (showDeleteConfirm) {
@@ -1810,14 +1753,20 @@ fun WorldActionSheet(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedButton(
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = false
+                                    var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            session.trashObject(worldActionRoot.localId)
+                                            ok = session.trashObject(worldActionRoot.localId)
                                         }
                                     ) {
-                                        statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
-                                        onDismiss()
+                                        if (ok) {
+                                            statusMsg = context.getString(R.string.world_action_status_move_to_trash_sent)
+                                            onDismiss()
+                                        } else {
+                                            statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
+                                        }
                                     }
                                 },
                                 modifier =
@@ -1827,6 +1776,7 @@ fun WorldActionSheet(
                                     ).testTag("world_delete_move_to_trash"),
                             ) { Text(stringResource(R.string.world_world_action_move_to_trash)) }
                             ThemedButton(
+                                enabled = rlvaAllowsEdit,
                                 onClick = {
                                     showDeleteConfirm = false
                                     showPermanentDeleteDialog = true
@@ -1987,18 +1937,23 @@ fun WorldActionSheet(
         )
     }
 
-    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions) {
+    if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_delete_object_title),
             message = stringResource(R.string.world_confirm_delete_object_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_delete_action),
             onConfirm = {
                 showPermanentDeleteDialog = false
+                var ok = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.deleteObject(worldActionRoot.localId)
+                        ok = session.deleteObject(worldActionRoot.localId)
                     }
                 ) {
-                    onDismiss()
+                    if (ok) {
+                        onDismiss()
+                    } else {
+                        statusMsg = context.getString(R.string.core_notice_rlva_edit_restricted)
+                    }
                 }
             },
             onDismiss = { showPermanentDeleteDialog = false },
@@ -2006,18 +1961,23 @@ fun WorldActionSheet(
         )
     }
 
-    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions) {
+    if (showReturnConfirmDialog && !hit.isAvatar && showWorldInventoryActions && rlvaAllowsEdit) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_return_object_title),
             message = stringResource(R.string.world_confirm_return_object_message, displayName),
             confirmLabel = stringResource(R.string.world_confirm_return_action),
             onConfirm = {
                 showReturnConfirmDialog = false
+                var ok = false
                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                        session.returnObject(worldActionRoot.localId)
+                        ok = session.returnObject(worldActionRoot.localId)
                     }
                 ) {
-                    statusMsg = context.getString(R.string.world_action_status_return_sent)
+                    statusMsg = if (ok) {
+                        context.getString(R.string.world_action_status_return_sent)
+                    } else {
+                        context.getString(R.string.core_notice_rlva_edit_restricted)
+                    }
                 }
             },
             onDismiss = { showReturnConfirmDialog = false },

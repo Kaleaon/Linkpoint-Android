@@ -23,9 +23,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoSlot
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -53,7 +50,7 @@ import kotlin.concurrent.thread
 class SessionFlightStateTest {
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
         agentId = agent.toString(),
@@ -229,7 +226,7 @@ class SessionFlightStateTest {
                 val afterClear = sim.awaitState(what = "AgentUpdate after clear") { f -> f.agentUpdates.lastOrNull()?.let(::controlFlagsOf) }
                 assertEquals(0L, afterClear and AgentControl.LBUTTON_UP)
 
-                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and emits ML_LBUTTON_UP.
+                // 2. Mouselook primary fire while flying -> haltMovement preserves FLY and MOUSELOOK and emits ML_LBUTTON_UP.
                 s.setFlying(true)
                 s.setMovement(forward = 1, strafe = 0, fly = true, mouselook = true, primaryFire = true)
                 val _ = sim.awaitState(what = "ML_LBUTTON_DOWN and FLY AgentUpdate") { f ->
@@ -244,7 +241,7 @@ class SessionFlightStateTest {
                         (flags and AgentControl.ML_LBUTTON_UP) != 0L
                     }
                 }
-                assertEquals(AgentControl.FLY or AgentControl.ML_LBUTTON_UP, mouselookUp)
+                assertEquals(AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.ML_LBUTTON_UP, mouselookUp)
                 assertTrue(s.isFlying.value)
 
                 // 3. Disconnected haltMovement clears pendingFireUpFlags and transientRunActive so nothing leaks on reconnect.

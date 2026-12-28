@@ -663,7 +663,12 @@ internal fun ViewerSession.syncEffectiveDoNotDisturb() {
 }
 
 internal fun ViewerSession.advanceSimulatorAnimationEpoch() {
-    _simulatorAnimationEpoch.update { it + 1L }
+    // Epoch transition is linearized with one-shot dispatch, including the
+    // AgentMovementComplete path that doesn't explicitly reset the coordinator.
+    localOneShotAnimationCoordinator.reset {
+        _simulatorAnimationEpoch.update { it + 1L }
+        scene.advanceAnimationEpoch()
+    }
 }
 
 /**
@@ -758,6 +763,13 @@ internal fun ViewerSession.resolveGroupNameOrNull(groupId: UUID): String? = grou
 internal suspend fun ViewerSession.fetchPendingGestureAssets() = gestureHandler.fetchPendingGestureAssets()
 
 internal fun ViewerSession.cancelGestureFetchJobs() = gestureHandler.cancelGestureFetchJobs()
+
+fun ViewerSession.cancelAllGesturePlayback() = gestureHandler.cancelAllGesturePlayback()
+
+internal fun ViewerSession.cancelGestureFetchAndPlaybackJobs() {
+    gestureHandler.cancelGestureFetchJobs()
+    gestureHandler.cancelAllGesturePlayback()
+}
 
 internal fun ViewerSession.areGesturesEnabled(): Boolean = gesturesEnabled()
 
@@ -993,7 +1005,6 @@ internal fun ViewerSession.createLocalOneShotAnimationCoordinator(): LocalOneSho
         val fetcher = animFetcher
         fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
     },
-    onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
     delayFn = oneShotAnimationDelay,
 )
 

@@ -2559,4 +2559,145 @@ class WindowPostureTest {
         assertFalse(shouldStackDebugFilterToggle(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
         assertFalse(shouldStackDebugSettingValue(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
     }
+
+    @Test
+    fun shouldStackTextureConsoleSearchAndSort_handlesNarrowWidthsAndLargeFont() {
+        assertTrue(shouldStackTextureConsoleSearchAndSort(availableWidth = 320.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = 400.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldStackTextureConsoleSearchAndSort(availableWidth = 640.dp, effectiveFontScale = 1.5f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = Dp.Unspecified, effectiveFontScale = 1.0f))
+        assertFalse(shouldStackTextureConsoleSearchAndSort(availableWidth = 480.dp, effectiveFontScale = Float.NaN))
+    }
+
+    @Test
+    fun shouldWrapLoginTopBar_wrapsBelow480dpAndAtLargeFontScale() {
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 360.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 479.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 480.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 520.dp))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 640.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 1100.dp, effectiveFontScale = 1.0f))
+        assertTrue(shouldWrapLoginTopBar(containerWidth = 1100.dp, effectiveFontScale = 1.3f))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 480.dp, effectiveFontScale = Float.NaN))
+        assertFalse(shouldWrapLoginTopBar(containerWidth = 480.dp, effectiveFontScale = -1.0f))
+    }
+
+    @Test
+    fun shouldWrapBookLoginTopBar_delegatesToShouldWrapLoginTopBarForBookPaneWidths() {
+        // Book-pane widths below 480dp must wrap (matching LOGIN_TOP_BAR_WRAP_MIN_WIDTH = 480dp).
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 360.dp,
+                fallbackLeadingPaneWidthDp = 700.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 479.dp,
+                fallbackLeadingPaneWidthDp = 700.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        // 480dp+ stays single-row at normal scale, but wraps at large font scale (>= 1.3f).
+        assertFalse(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 480.dp,
+                fallbackLeadingPaneWidthDp = 400.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        assertFalse(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 520.dp,
+                fallbackLeadingPaneWidthDp = 400.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 480.dp,
+                fallbackLeadingPaneWidthDp = 700.dp,
+                effectiveFontScale = 1.3f,
+            ),
+        )
+        // Null leading pane span falls back to fallbackLeadingPaneWidthDp.
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = null,
+                fallbackLeadingPaneWidthDp = 360.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = null,
+                fallbackLeadingPaneWidthDp = 479.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        assertFalse(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = null,
+                fallbackLeadingPaneWidthDp = 480.dp,
+                effectiveFontScale = 1.0f,
+            ),
+        )
+        // Non-finite and negative font scales degrade safely to 1.0f.
+        assertTrue(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 420.dp,
+                fallbackLeadingPaneWidthDp = 700.dp,
+                effectiveFontScale = Float.NaN,
+            ),
+        )
+        assertFalse(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 480.dp,
+                fallbackLeadingPaneWidthDp = 400.dp,
+                effectiveFontScale = Float.NaN,
+            ),
+        )
+        assertFalse(
+            shouldWrapBookLoginTopBar(
+                leadingPaneWidthDp = 480.dp,
+                fallbackLeadingPaneWidthDp = 400.dp,
+                effectiveFontScale = -1.0f,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldFoldChatTopChromeIntoTranscript_scalesThresholdWithFontScale() {
+        // 1.0x behaviour is unchanged: fold only under 280.dp.
+        assertTrue(shouldFoldChatTopChromeIntoTranscript(availableHeight = 279.dp))
+        assertFalse(shouldFoldChatTopChromeIntoTranscript(availableHeight = 280.dp))
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = 1.0f),
+        )
+        // Foldable-tabletop split pane at 1.5x: ~292.dp left the transcript at
+        // 71.dp (under the 72.dp minimum); the scaled 420.dp threshold folds.
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = 1.5f),
+        )
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 419.dp, effectiveFontScale = 1.5f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 420.dp, effectiveFontScale = 1.5f),
+        )
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 559.dp, effectiveFontScale = 2.0f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 700.dp, effectiveFontScale = 2.0f),
+        )
+        // Small or invalid scales never shrink the 1.0x threshold.
+        assertTrue(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 279.dp, effectiveFontScale = 0.85f),
+        )
+        assertFalse(
+            shouldFoldChatTopChromeIntoTranscript(availableHeight = 292.dp, effectiveFontScale = Float.NaN),
+        )
+    }
 }

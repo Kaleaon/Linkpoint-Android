@@ -221,6 +221,7 @@
         <item quantity="other">%1$s 位好友</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">没有可邀请的好友</string>
+    <string name="event_ready_kit_friends_empty_title">暂无可邀请的好友</string>
     <string name="event_ready_kit_friends_label">邀请好友</string>
     <string name="event_ready_kit_friends_picker_subtitle">已选择 %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">选择要邀请的好友</string>
@@ -441,7 +442,7 @@
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
-    <string name="more_sound_subtitle">音频组合、 包裹流和 WebRTC</string>
+    <string name="more_sound_subtitle">混音、地块音频流与 WebRTC</string>
     <string name="more_teleport_label">远程传送</string>
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
@@ -763,10 +764,12 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">建筑已生成，但存在链接集警告。部分图元未能正确链接或取消链接。请在世界内检查或重试。</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">你当前不在该排队建筑的目标地块上。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
+    <string name="offline_outbox_sync_error_im_rlva">此即时消息当前受 RLVa 限制。</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">此服装文件夹已失效。</string>
     <string name="offline_outbox_sync_error_invalid_recipient">此排队消息的收件人无效。</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">库存仍在加载中，请稍候重试。</string>
@@ -821,7 +824,7 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
-    <string name="parcel_audio_no_stream">未配置了 包裹音乐流</string>
+    <string name="parcel_audio_no_stream">未配置地块音乐流</string>
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_status_stopped">已停止</string>
     <string name="parcel_audio_status_streaming_live">正在直播</string>
@@ -1563,6 +1566,7 @@
     <string name="shell_help_live_grid_status_title">实时网格状态</string>
     <string name="shell_help_no_region">无区域</string>
     <string name="shell_help_no_support_links">此网格未发布外部支持链接。</string>
+    <string name="shell_help_no_support_links_title">暂无支持链接</string>
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
@@ -1699,7 +1703,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGC 拨号控制台 // 网格链接</string>
     <string name="shell_login_show_password_cd">显示密码</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
-    <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
     <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
@@ -1787,7 +1790,7 @@
     <string name="shell_more_mute_flag_sounds">声音</string>
     <string name="shell_more_mute_flag_text">文本</string>
     <string name="shell_more_mute_flag_voice">语音</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">我的相册 ^ 生物,选取,分类和笔记</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">我的个人资料 · 简介、精选、分类广告与笔记</string>
     <string name="shell_more_note">说明</string>
     <string name="shell_more_remove">删除</string>
     <string name="shell_more_return_to_tab">返回 %1$s 系统</string>
@@ -1864,7 +1867,6 @@
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
-    <string name="shell_root_47_ok">47 - </string>
     <string name="shell_root_account_menu">账户菜单( %1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部链接请求向这个区域发送一个本地的电讯信号和坐标。 请确认是否立即发送 。</string>
     <string name="shell_root_auto_reply">自动还原</string>
@@ -1887,7 +1889,6 @@
     <string name="shell_root_group_invite_only">仅限邀请</string>
     <string name="shell_root_group_open_enrollment">自由加入</string>
     <string name="shell_root_ignore">忽略</string>
-    <string name="shell_root_lcars_47">LCARS-47号卫星</string>
     <string name="shell_root_linkpoint">- %1$s号</string>
     <string name="shell_root_location_hidden">隐藏位置</string>
     <string name="shell_root_log_out">注销</string>
@@ -2120,7 +2121,6 @@
     <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
     <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
     <string name="split_detail_object_take_requested_notice">已请求将“%1$s”收入库存</string>
-    <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
     <string name="split_detail_object_task_inventory_empty">此对象中没有内容。</string>
     <string name="split_detail_object_task_inventory_loading">正在加载对象内容…</string>
     <string name="split_detail_object_task_inventory_refresh">刷新</string>
@@ -2149,11 +2149,9 @@
     <string name="tab_friends">好友</string>
     <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
-    <string name="tab_inventory_rail">物品</string>
     <string name="tab_map">地图</string>
     <string name="tab_more">更多</string>
     <string name="tab_mute_list">屏蔽列表</string>
-    <string name="tab_mute_list_rail">已静音</string>
     <string name="tab_objects">物体</string>
     <string name="tab_outfits">装扮</string>
     <string name="tab_parcel">地块</string>

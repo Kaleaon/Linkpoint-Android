@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AudioBackHandler
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -93,7 +93,7 @@ internal fun WardrobeHygieneDrawer(
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
 
-    BackHandler(onBack = onClose)
+    AudioBackHandler(onBack = onClose)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -297,7 +297,7 @@ internal fun WardrobeHygieneDrawer(
                         } else {
                             for (folder in report.emptyFolders.take(8)) {
                                 Text(
-                                    text = folder.name,
+                                    text = report.displayLabel(folder),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -346,7 +346,7 @@ internal fun WardrobeHygieneDrawer(
                             )
                         } else {
                             for (group in report.duplicateGroups.take(6)) {
-                                val names = group.folders.joinToString(", ") { it.name }
+                                val names = group.folders.joinToString(", ") { report.displayLabel(it) }
                                 val summary = pluralStringResource(R.plurals.outfits_hygiene_duplicate_summary, group.targetItemCount, group.targetItemCount)
                                 Text(
                                     text = "$names ($summary)",
@@ -392,7 +392,7 @@ internal fun WardrobeHygieneDrawer(
                                     stringResource(R.string.outfits_hygiene_unworn_days, days)
                                 } ?: stringResource(R.string.outfits_hygiene_unworn_never)
                                 Text(
-                                    text = "${entry.folder.name} — $detail",
+                                    text = "${report.displayLabel(entry.folder)} — $detail",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,

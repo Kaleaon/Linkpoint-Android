@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -67,6 +68,13 @@ internal fun ObjectsDetailActionRow(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val scope = rememberCoroutineScope()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaAllowsEdit = if (!selected.isAvatar) {
+        rememberRlvaAllowsEdit(host.session, rlvaEnabled, rlvaRestrictions, selected.localId, targetFullId)
+    } else {
+        true
+    }
     var derenderMenuExpanded by remember(selected.localId, targetFullId) {
         mutableStateOf(false)
     }
@@ -196,14 +204,20 @@ internal fun ObjectsDetailActionRow(
                                         return@DetailInspectorConfirmation
                                     }
                                     try {
-                                        host.session.takeObject(selected.localId)
-                                        actionCoordinator.showStatus(
-                                            message = ctx.getString(
-                                                R.string.split_detail_object_take_requested_notice,
-                                                isolatedObjectName,
-                                            ),
-                                            tone = DetailInspectorStatusTone.INFO,
-                                        )
+                                        val taken = host.session.takeObject(selected.localId)
+                                        if (taken) {
+                                            actionCoordinator.showStatus(
+                                                message = ctx.getString(
+                                                    R.string.split_detail_object_take_requested_notice,
+                                                    isolatedObjectName,
+                                                ),
+                                                tone = DetailInspectorStatusTone.INFO,
+                                            )
+                                        } else {
+                                            actionCoordinator.showError(
+                                                ctx.getString(R.string.core_notice_rlva_edit_restricted),
+                                            )
+                                        }
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -222,7 +236,7 @@ internal fun ObjectsDetailActionRow(
                         )
                     }
                 },
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -306,19 +320,38 @@ internal fun ObjectsDetailActionRow(
         if (targetFullId != null && !selected.isAvatar) {
             ThemedButton(
                 onClick = {
-                    val outcome = ObjectInspectorActions.resetScripts(
-                        session = host.session,
-                        context = ctx,
-                        targetId = targetFullId,
-                        scripts = scripts,
-                        disconnectedMsg = disconnectedMsg,
-                    )
-                    actionCoordinator.showStatus(
-                        message = outcome.message,
-                        tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
-                    )
+                    val runReset = {
+                        val outcome = ObjectInspectorActions.resetScripts(
+                            session = host.session,
+                            context = ctx,
+                            targetId = targetFullId,
+                            scripts = scripts,
+                            disconnectedMsg = disconnectedMsg,
+                        )
+                        actionCoordinator.showStatus(
+                            message = outcome.message,
+                            tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
+                        )
+                    }
+                    if (scripts.isEmpty()) {
+                        runReset()
+                    } else {
+                        actionCoordinator.requestConfirmation(
+                            DetailInspectorConfirmation(
+                                title = ctx.getString(R.string.world_confirm_reset_scripts_title),
+                                message = ctx.resources.getQuantityString(
+                                    R.plurals.world_confirm_reset_scripts_message,
+                                    scripts.size,
+                                    displayName,
+                                    scripts.size,
+                                ),
+                                confirmLabel = ctx.getString(R.string.world_inspector_action_reset_scripts),
+                                onConfirm = runReset,
+                            ),
+                        )
+                    }
                 },
-                enabled = isConnected,
+                enabled = isConnected && rlvaAllowsEdit,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

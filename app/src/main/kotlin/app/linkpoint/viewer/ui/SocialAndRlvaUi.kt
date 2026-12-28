@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -168,7 +167,6 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
  * auditable command diagnostics, and a persistent safe-word emergency release footer.
  * RLVa is strictly OFF by default in Settings.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RlvaAuditSheet(
     host: ViewerHost,
@@ -340,7 +338,6 @@ fun RlvaAuditSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaActiveLocksTabItems(
     host: ViewerHost,
     restrictions: List<RlvaRestriction>,
@@ -476,7 +473,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                     ) {
                         for (r in list) {
-                            val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
+                            val rawCode = formatRlvaRestrictionCode(r)
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
                                 contentPadding = PaddingValues(
@@ -563,7 +560,6 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaTrustPoliciesTabItems(
     trustPolicy: RlvaTrustPolicy,
     onSelectPreset: (RlvaTrustPreset) -> Unit,
@@ -790,6 +786,7 @@ fun RlvaLockedModalPlaceholder(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointAssertiveAlert(announcement = message),
             )
         }
         ThemedChip(
@@ -1134,5 +1131,14 @@ internal fun LovenseControlSheetContent(
                 }
             }
         }
+    }
+}
+
+internal fun formatRlvaRestrictionCode(restriction: RlvaRestriction): String {
+    val param = if (restriction.isException) "add" else "n"
+    return if (restriction.option.isBlank()) {
+        "@${restriction.behaviour}=$param"
+    } else {
+        "@${restriction.behaviour}:${restriction.option}=$param"
     }
 }

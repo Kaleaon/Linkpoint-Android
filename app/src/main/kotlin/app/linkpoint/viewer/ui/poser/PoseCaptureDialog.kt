@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +62,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.DeviceTier
@@ -85,6 +83,7 @@ import app.linkpoint.viewer.ui.CameraXLensFallbackPolicy
 import app.linkpoint.viewer.ui.CameraXProvider
 import app.linkpoint.viewer.ui.CameraXProviderLoader
 import app.linkpoint.viewer.ui.CameraXUnbindPolicy
+import app.linkpoint.viewer.ui.DialogCameraPreview
 import app.linkpoint.viewer.ui.bindCameraXSession
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -867,7 +866,7 @@ private fun CaptureModeAndCameraRow(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("poser_capture_camera_switch_button"),
         ) {
-            Icon(Icons.Filled.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 stringResource(
@@ -1259,14 +1258,12 @@ internal fun LiveCameraCapturePreview(
     }
 
     Box(modifier = modifier) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).also { pv ->
-                    previewView = pv
+        DialogCameraPreview(
+            onPreviewViewCreated = { pv -> previewView = pv },
+            onPreviewViewReleased = { releasedView ->
+                if (previewView === releasedView) {
+                    previewView = null
                 }
-            },
-            onRelease = {
-                previewView = null
             },
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 260.dp),
         )

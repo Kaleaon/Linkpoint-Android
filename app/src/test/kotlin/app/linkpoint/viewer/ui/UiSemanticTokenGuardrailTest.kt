@@ -224,7 +224,7 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun uiTokenExemptionManifestIsValidAndMatchesRepoFiles() {
         val repoRoot = resolveRepoRoot()
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val manifest = sharedManifest
         assertEquals("Expected ui_token_exemption_manifest.json schema_version == 1", 1, manifest.schemaVersion)
 
@@ -252,7 +252,7 @@ class UiSemanticTokenGuardrailTest {
             for (relUi in entries) {
                 assertTrue(
                     "Manifest key '$key' references missing UI file: $relUi",
-                    File(uiDir, relUi).isFile,
+                    uiDirs.any { File(it, relUi).isFile },
                 )
             }
         }
@@ -263,7 +263,10 @@ class UiSemanticTokenGuardrailTest {
 
         for ((relUi, count) in manifest.decorativeOrGlassGatedSurfaceFillCounts) {
             assertTrue("Count for $relUi must be > 0", count > 0)
-            assertTrue("Manifest surface fill count references missing UI file: $relUi", File(uiDir, relUi).isFile)
+            assertTrue(
+                "Manifest surface fill count references missing UI file: $relUi",
+                uiDirs.any { File(it, relUi).isFile },
+            )
         }
         for ((relRepo, budget) in manifest.trackedLiveRegressionBudgets) {
             assertTrue("Tracked regression budget for $relRepo must be > 0", budget > 0)
@@ -283,6 +286,17 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
+    private fun resolveViewerThemeUiDir(): File {
+        val candidates = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    }
+
+    private fun resolveUiDirs(): List<File> = listOf(resolveUiDir(), resolveViewerThemeUiDir())
+
     private fun resolveWidgetsDir(): File {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/widgets"),
@@ -301,11 +315,15 @@ class UiSemanticTokenGuardrailTest {
             ?: error("Could not locate $moduleName/src/main/kotlin directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
-        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+        .distinctBy { it.canonicalFile }
+        .flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+                .toList()
+        }
         .sortedBy { it.first }
-        .toList()
 
     /**
      * Low-level procedural artwork/logo shaders that legitimately define specular gradient cores.
@@ -389,7 +407,7 @@ class UiSemanticTokenGuardrailTest {
      * `resolveTintedSurfaceColors`; do not add new files here.
      */
     private val legacySelfTintedSemanticFillExemptFiles = setOf(
-        "ParcelAdminScreen.kt",
+        "ParcelBoundsSelector.kt",
         "WorldMinimapOverlay.kt",
     )
     private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.borderStroke\s*\(|\.border\s*\(|\.themedBorder\s*\(""")
@@ -578,7 +596,7 @@ class UiSemanticTokenGuardrailTest {
      *   `maxIntrinsicWidth` measurement rather than a raw `LocalDensity.current.fontScale` breakpoint.
      */
     private val rawFontScaleAllowedFiles = setOf(
-        "components/AccessibleControls.kt",
+        "components/AccessibleToggleAndMenuControls.kt",
         "components/ConfirmDestructiveDialog.kt",
         "VoiceUi.kt",
     )
@@ -642,7 +660,10 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedControlStateTokens.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedTextFields.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
         "components/ThemedDialog.kt",
@@ -722,7 +743,7 @@ class UiSemanticTokenGuardrailTest {
         "components/ThemedDialogsAndMenus.kt",
         "components/ThemedSelectionControls.kt",
         "components/ThemedTextFields.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinSliderControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
     )
@@ -752,13 +773,15 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 12,
+        "components/SkinRadioControl.kt" to 9,
+        "components/SkinSliderControl.kt" to 1,
+        "components/SkinSwitchControl.kt" to 2,
     )
 
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 4 shell / skin-native / core shape-inspection files.
+     * to the 3 geometric optics files and shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -768,7 +791,9 @@ class UiSemanticTokenGuardrailTest {
         // Shell & skin-native circular controls / core shape-inspection utilities
         "WorldChatBarSupport.kt",
         "components/LiquidGlassShaders.kt",
-        "components/SkinNativeControls.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedSurfacesAndCards.kt",
     )
 
@@ -1832,7 +1857,7 @@ class UiSemanticTokenGuardrailTest {
         assertEquals(
             "Shared contrast helper file should be exempt",
             emptyList<String>(),
-            findSelfTintedSemanticFillViolations("components/AccessibleControls.kt", sampleLines),
+            findSelfTintedSemanticFillViolations("components/AccessibleControlDefaults.kt", sampleLines),
         )
     }
 
@@ -4598,7 +4623,7 @@ class UiSemanticTokenGuardrailTest {
      * `enforceMinWidth = false`. Interactive rows, cards, banners, and controls must not opt out.
      */
     private val enforceMinWidthFalseAllowlist = mapOf(
-        "AppearancePicker.kt" to 1,
+        "AppearanceLivePreviewCard.kt" to 1,
         "DeveloperSettingsScreen.kt" to 1,
     )
 
@@ -4644,7 +4669,7 @@ class UiSemanticTokenGuardrailTest {
                 "    border = look.borderStroke(color = cs.outlineVariant, width = 1.dp, enforceMinWidth = false),",
                 ") {}",
             ),
-            "AppearancePicker.kt" to listOf(
+            "AppearanceLivePreviewCard.kt" to listOf(
                 "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
             ),
             "DeveloperSettingsScreen.kt" to listOf(
@@ -4669,7 +4694,7 @@ class UiSemanticTokenGuardrailTest {
                 "// enforceMinWidth = false in comment is ignored",
                 "ThemedSurface(border = look.borderStroke(color = cs.outlineVariant)) {}",
             ),
-            "AppearancePicker.kt" to listOf(
+            "AppearanceLivePreviewCard.kt" to listOf(
                 "previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)",
             ),
             "DeveloperSettingsScreen.kt" to listOf(
@@ -4759,5 +4784,103 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
         assertEquals(emptyList<String>(), clean)
+    }
+
+    private val wearRawColorRegex = Regex(
+        """\bColor\s*\(\s*0x[0-9A-Fa-f]{6,8}|\bColor\.(?:Black|White|Red|Green|Blue|Yellow|Gray|Cyan|Magenta|DarkGray|LightGray)\b|\b0xFF[0-9A-Fa-f]{6}\b""",
+    )
+    private val wearBareMaterialThemeRegex = Regex("""\bMaterialTheme\s*\{""")
+    private val wearMaterialScopeStartRegex = Regex("""\bmaterialScope\s*\(""")
+    private val wearMaterialScopeColorSchemeRegex = Regex("""\b(?:defaultColorScheme|colorScheme)\s*=""")
+    private val wearDpLiteralRegex = Regex("""\b\d+(?:\.\d+)?\.dp\b|DimensionBuilders\.dp\s*\(""")
+
+    private fun findWearSemanticTokenViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val fileName = relPath.substringAfterLast('/')
+        if (fileName == "GeneratedWearDesignTokens.kt") return emptyList()
+        val exemptSpacing = fileName == "WearSpacingTokens.kt"
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            val codeOnly = inlineCommentStripRegex.replace(line, "")
+            if (wearRawColorRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: raw color literal in :wear: $trimmed"
+            }
+            if (wearBareMaterialThemeRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: bare MaterialTheme in :wear (use LinkpointWearTheme): $trimmed"
+            }
+            if (!exemptSpacing && wearDpLiteralRegex.find(codeOnly) != null) {
+                violations += "$relPath:${idx + 1}: literal dp/DimensionBuilders.dp in :wear (use WearSpacingTokens): $trimmed"
+            }
+            val scopeMatch = wearMaterialScopeStartRegex.find(codeOnly)
+            if (scopeMatch != null) {
+                val callText = StringBuilder()
+                var depth = 0
+                var started = false
+                var scanIdx = idx
+                while (scanIdx < lines.size) {
+                    val scanLine = inlineCommentStripRegex.replace(lines[scanIdx], "")
+                    val startCol = if (scanIdx == idx) scopeMatch.range.first else 0
+                    var col = startCol
+                    while (col < scanLine.length) {
+                        val ch = scanLine[col]
+                        callText.append(ch)
+                        if (ch == '(') {
+                            depth++
+                            started = true
+                        } else if (ch == ')' && started) {
+                            depth--
+                            if (depth == 0) break
+                        }
+                        col++
+                    }
+                    if (started && depth == 0) break
+                    callText.append('\n')
+                    scanIdx++
+                }
+                if (wearMaterialScopeColorSchemeRegex.find(callText) == null) {
+                    violations += "$relPath:${idx + 1}: unconfigured materialScope(...) in :wear"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun wearModuleUsesSyncedThemeAndNamedTokens() {
+        val wearDir = resolveModuleMainKotlinDir("wear")
+        val violations = mutableListOf<String>()
+        wearDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relPath = file.relativeTo(wearDir).path.replace('\\', '/')
+                violations += findWearSemanticTokenViolations(relPath, readSourceLines(file))
+            }
+        assertTrue(
+            "Found unexempted raw colors, bare MaterialTheme/materialScope, or literal dp values in :wear:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun wearSemanticTokenGuardrailDetectsRawColorsBareThemeAndDpLiterals() {
+        val violations = findWearSemanticTokenViolations(
+            relPath = "app/linkpoint/wear/ui/SampleWearScreen.kt",
+            lines = listOf(
+                "MaterialTheme {",
+                "    val c = Color(0xFF4CAF50)",
+                "    val p = PaddingValues(horizontal = 10.dp)",
+                "    materialScope(context = context, deviceConfiguration = params) {",
+                "        DimensionBuilders.dp(6f)",
+                "    }",
+                "}",
+            ),
+        )
+        assertEquals(5, violations.size)
     }
 }

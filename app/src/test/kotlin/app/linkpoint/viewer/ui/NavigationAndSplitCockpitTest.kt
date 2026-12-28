@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,18 +42,37 @@ class NavigationAndSplitCockpitTest {
             NavDestination.ALL_ITEMS,
         )
 
+        assertEquals(6, NavDestination.PRIMARY_ITEMS.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.RADAR,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.MORE,
+            ),
+            NavDestination.PRIMARY_ITEMS,
+        )
+        assertEquals(NavDestination.PRIMARY_ITEMS, NavigationLayoutProjection.DEFAULT.wideItems)
+        assertEquals(NavDestination.INVENTORY.labelRes, NavDestination.INVENTORY.railLabelRes)
+        assertEquals(NavDestination.TRANSACTIONS.labelRes, NavDestination.TRANSACTIONS.railLabelRes)
+        assertEquals(NavDestination.MUTE_LIST.labelRes, NavDestination.MUTE_LIST.railLabelRes)
+
         assertEquals(6, NavDestination.COMPACT_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
+                NavDestination.RADAR,
                 NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.COMPACT_ITEMS,
         )
+        assertTrue(NavDestination.RADAR.isCompactPrimary)
+        assertFalse(NavDestination.INVENTORY.isCompactPrimary)
         assertFalse(NavDestination.GROUPS.isCompactPrimary)
 
         assertEquals(5, NavDestination.COMPACT_PIVOT_ITEMS.size)
@@ -73,7 +93,8 @@ class NavigationAndSplitCockpitTest {
         NavDestination.COMPACT_ITEMS.forEach { primary ->
             assertEquals(primary, primary.compactSelection())
         }
-        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.RADAR, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.MORE, NavDestination.INVENTORY.compactSelection())
         assertEquals(NavDestination.MORE, NavDestination.GROUPS.compactSelection())
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
         assertEquals("GROUPS", NavDestination.GROUPS.toCompatMoreSubscreen())
@@ -112,9 +133,9 @@ class NavigationAndSplitCockpitTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
+                NavDestination.RADAR,
                 NavDestination.GROUPS,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             swappedMap,
@@ -122,8 +143,8 @@ class NavigationAndSplitCockpitTest {
         assertEquals(NavDestination.GROUPS, NavDestination.GROUPS.compactSelection(swappedMap))
         assertEquals(NavDestination.MORE, NavDestination.MAP.compactSelection(swappedMap))
 
-        val swappedFriends = NavDestination.resolveCompactItems(NavDestination.FRIENDS)
-        assertEquals(NavDestination.MORE, NavDestination.RADAR.compactSelection(swappedFriends))
+        val swappedRadar = NavDestination.resolveCompactItems(NavDestination.RADAR)
+        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection(swappedRadar))
 
         assertEquals(NavDestination.ALL_ITEMS.toSet(), LCARS_DESTINATION_CODES.keys)
         assertEquals(NavDestination.ALL_ITEMS.size, LCARS_DESTINATION_CODES.values.toSet().size)
@@ -308,10 +329,10 @@ class NavigationAndSplitCockpitTest {
     fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
         val projection = NavigationLayoutProjection.DEFAULT
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(NavDestination.ALL_ITEMS, projection.wideItems)
+        assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
         assertEquals(
-            NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            NavDestination.PRIMARY_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
             projection.overflowItems,
         )
         NavDestination.ALL_ITEMS.forEach { dest ->
@@ -362,7 +383,11 @@ class NavigationAndSplitCockpitTest {
             "ClassicAppShells.kt",
             "CanonicalPackShells.kt",
         ).forEach { fileName ->
-            val src = uiSource(fileName)
+            val src = if (fileName == "RootLcarsShell.kt") {
+                uiSource(fileName) + "\n" + uiSource("LcarsSplitFrameSections.kt")
+            } else {
+                uiSource(fileName)
+            }
             assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
             assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))
             assertTrue(
@@ -375,7 +400,7 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun parcelAdminScreen_containsPrimMeterAudioControlsAndResidentPicker() {
-        val src = uiSource("ParcelAdminScreen.kt")
+        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(src.contains("parcel_prim_usage_card"))
         assertTrue(src.contains("parcel_prim_usage_meter"))
         assertTrue(src.contains("computePrimUsageFraction"))
@@ -389,7 +414,7 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun dedicatedDestinationScreensAndDeveloperRoutesAreWired() {
-        val destSrc = uiSource("DestinationScreens.kt")
+        val destSrc = uiSource("DestinationScreens.kt") + uiSource("OfflineGridScreen.kt")
         assertTrue(destSrc.contains("fun TransactionsScreen("))
         assertTrue(destSrc.contains("fun OfflineGridScreen("))
         assertTrue(destSrc.contains("fun GridConsoleScreen("))

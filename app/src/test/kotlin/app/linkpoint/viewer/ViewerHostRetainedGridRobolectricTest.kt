@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.ReconnectAttemptResult
@@ -10,8 +11,6 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.addCustomGrid
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,9 +60,15 @@ class ViewerHostRetainedGridRobolectricTest {
     }
 
     private fun canAutoReconnect(host: ViewerHost): Boolean {
-        val method = ViewerHost::class.java.getDeclaredMethod("canAutoReconnect")
-        method.isAccessible = true
-        return method.invoke(host) as Boolean
+        // canAutoReconnect is an internal ViewerHost extension: static,
+        // name-mangled, on the file class.
+        val method = Class.forName(
+            "app.linkpoint.viewer.ViewerHostReconnectExtensionsKt",
+        ).declaredMethods.first {
+            it.name.startsWith("canAutoReconnect") &&
+                it.parameterTypes.contentEquals(arrayOf(ViewerHost::class.java))
+        }.apply { isAccessible = true }
+        return method.invoke(null, host) as Boolean
     }
 
     private fun autoReconnectController(host: ViewerHost): AutoReconnectController {
@@ -74,7 +79,7 @@ class ViewerHostRetainedGridRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
         val done = CompletableDeferred<Unit>()
-        val scope = CoroutineScope(Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val _ = scope.launch {
                 host.awaitGridCacheIdle()

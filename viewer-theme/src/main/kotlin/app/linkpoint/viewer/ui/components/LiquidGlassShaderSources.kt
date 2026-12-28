@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -169,8 +170,6 @@ object LiquidGlassShaderSources {
     """
 }
 
-const val LIQUID_GLASS_MAX_CORNER_RADIUS_PX: Float = 128f
-
 /**
  * Logical four-corner radius specification for surface shaders and chrome decorations.
  * Resolves to physical left/right corners according to [LayoutDirection] without allocations.
@@ -227,9 +226,10 @@ internal fun hasAsymmetricCorners(
     topLeftRadiusPx != bottomLeftRadiusPx
 
 /**
- * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(min(w, h) * 0.5, 128)]`
- * so pill call sites (e.g. `999.dp`) stay within the `skin-contracts.v1.json` 128px uniform bound
- * and degenerate zero/negative dimensions never produce `NaN` in `sdRoundBox`.
+ * Clamps a Liquid Glass AGSL shader corner radius in pixels to `[0, min(w, h) * 0.5]`
+ * so pill call sites (e.g. `999.dp`) and circular overlays clamp to half the shortest side,
+ * matching Compose `drawRoundRect` and `REFRACTIVE_GLASS_AGSL`, while degenerate zero,
+ * negative, or non-finite dimensions never produce `NaN` in `sdRoundBox`.
  */
 fun clampLiquidGlassCornerRadiusPx(
     radiusPx: Float,
@@ -238,7 +238,7 @@ fun clampLiquidGlassCornerRadiusPx(
 ): Float {
     val safeWidth = if (widthPx.isFinite()) widthPx.coerceAtLeast(1f) else 1f
     val safeHeight = if (heightPx.isFinite()) heightPx.coerceAtLeast(1f) else 1f
-    val maxAllowed = minOf(minOf(safeWidth, safeHeight) * 0.5f, LIQUID_GLASS_MAX_CORNER_RADIUS_PX)
+    val maxAllowed = minOf(safeWidth, safeHeight) * 0.5f
     if (radiusPx.isNaN()) return 0f
     return radiusPx.coerceIn(0f, maxAllowed)
 }
@@ -784,20 +784,83 @@ internal fun liquidGlassSpecularCapBrush(
     ),
 )
 
-/** Shared glass-surface round rect (fill or rim stroke) for the fallback/shader paths below. */
+private fun chamferedRectPath(
+    size: Size,
+    cutPx: Float,
+    topLeft: Offset = Offset.Zero,
+): Path {
+    val cut = cutPx.coerceIn(0f, minOf(size.width, size.height) * 0.5f)
+    val left = topLeft.x
+    val top = topLeft.y
+    val right = left + size.width
+    val bottom = top + size.height
+    return Path().apply {
+        moveTo(left + cut, top)
+        lineTo(right - cut, top)
+        lineTo(right, top + cut)
+        lineTo(right, bottom - cut)
+        lineTo(right - cut, bottom)
+        lineTo(left + cut, bottom)
+        lineTo(left, bottom - cut)
+        lineTo(left, top + cut)
+        close()
+    }
+}
+
+/** Shared glass-surface round/chamfered rect (fill or rim stroke) for the fallback/shader paths below. */
 internal fun DrawScope.drawGlassRoundRect(
     color: Color,
     cornerRadius: CornerRadius,
     style: DrawStyle = Fill,
+    topLeft: Offset = Offset.Zero,
+    size: Size = this.size,
+    isChamfered: Boolean = false,
 ) {
-    drawRoundRect(color = color, cornerRadius = cornerRadius, style = style)
+    if (isChamfered) {
+        drawPath(
+            path = chamferedRectPath(
+                size = size,
+                cutPx = maxOf(cornerRadius.x, cornerRadius.y),
+                topLeft = topLeft,
+            ),
+            color = color,
+            style = style,
+        )
+    } else {
+        drawRoundRect(
+            color = color,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = cornerRadius,
+            style = style,
+        )
+    }
 }
 
 internal fun DrawScope.drawGlassRoundRect(
     brush: Brush,
     cornerRadius: CornerRadius,
+    topLeft: Offset = Offset.Zero,
+    size: Size = this.size,
+    isChamfered: Boolean = false,
 ) {
-    drawRoundRect(brush = brush, cornerRadius = cornerRadius)
+    if (isChamfered) {
+        drawPath(
+            path = chamferedRectPath(
+                size = size,
+                cutPx = maxOf(cornerRadius.x, cornerRadius.y),
+                topLeft = topLeft,
+            ),
+            brush = brush,
+        )
+    } else {
+        drawRoundRect(
+            brush = brush,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = cornerRadius,
+        )
+    }
 }
 
 internal fun DrawScope.drawOpaqueGlassFallback(
@@ -806,6 +869,7 @@ internal fun DrawScope.drawOpaqueGlassFallback(
     asymmetricPath: Path?,
     borderColor: Color,
     rimStroke: Stroke?,
+    isChamfered: Boolean = false,
 ) {
     val opaqueFill = fillColor.copy(alpha = 1f)
     if (asymmetricPath != null) {
@@ -817,12 +881,14 @@ internal fun DrawScope.drawOpaqueGlassFallback(
         drawGlassRoundRect(
             color = opaqueFill,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         if (rimStroke != null) {
             drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -846,6 +912,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
     borderColor: Color,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
+    isChamfered: Boolean = false,
 ) {
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
@@ -899,6 +966,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
             drawGlassRoundRect(
                 brush = shaderBrush,
                 cornerRadius = topCorner,
+                isChamfered = isChamfered,
             )
             if (rimStroke != null) {
                 // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
@@ -906,6 +974,7 @@ internal fun DrawScope.drawLiquidGlassSurface(
                     color = borderColor,
                     cornerRadius = topCorner,
                     style = rimStroke,
+                    isChamfered = isChamfered,
                 )
             }
         }
@@ -919,16 +988,19 @@ internal fun DrawScope.drawLiquidGlassSurface(
         drawGlassRoundRect(
             brush = fallbackFillBrush,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         drawGlassRoundRect(
             brush = specularCapBrush,
             cornerRadius = topCorner,
+            isChamfered = isChamfered,
         )
         if (rimStroke != null) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = borderColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -1092,6 +1164,7 @@ internal fun DrawScope.drawFrutigerAeroGloss(
     innerPath: Path?,
     upperGloss: Brush,
     drawRim: Boolean = true,
+    isChamfered: Boolean = false,
 ) {
     val rimStroke = Stroke(width = insetPx)
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1105,14 +1178,14 @@ internal fun DrawScope.drawFrutigerAeroGloss(
         if (outerPath != null) {
             drawPath(path = outerPath, brush = shaderBrush)
         } else {
-            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner, isChamfered = isChamfered)
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
         drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawGlassRoundRect(color = base, cornerRadius = topCorner)
-        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner)
+        drawGlassRoundRect(color = base, cornerRadius = topCorner, isChamfered = isChamfered)
+        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner, isChamfered = isChamfered)
     }
     if (drawRim) {
         // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
@@ -1128,7 +1201,7 @@ internal fun DrawScope.drawFrutigerAeroGloss(
                 style = rimStroke,
             )
         } else {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = highlight.copy(alpha = 0.42f),
                 topLeft = Offset(insetPx, insetPx),
                 size = Size(
@@ -1137,11 +1210,13 @@ internal fun DrawScope.drawFrutigerAeroGloss(
                 ),
                 cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = outerRimColor,
                 cornerRadius = topCorner,
                 style = rimStroke,
+                isChamfered = isChamfered,
             )
         }
     }
@@ -1200,6 +1275,7 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
     borderWidthPx: Float = 1.dp.toPx(),
     drawRim: Boolean = true,
     alphaScale: Float = 1f,
+    isChamfered: Boolean = false,
 ) {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
     if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
@@ -1232,22 +1308,24 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
         endY = topLeft.y + size.height,
     )
 
-    drawRoundRect(
+    drawGlassRoundRect(
         color = effectiveBase,
         topLeft = topLeft,
         size = size,
         cornerRadius = corner,
+        isChamfered = isChamfered,
     )
-    drawRoundRect(
+    drawGlassRoundRect(
         brush = glossBrush,
         topLeft = topLeft,
         size = size,
         cornerRadius = corner,
+        isChamfered = isChamfered,
     )
     if (drawRim) {
         val insetPx = 1.dp.toPx()
         if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            drawRoundRect(
+            drawGlassRoundRect(
                 color = highlight.copy(alpha = 0.42f * clampedScale),
                 topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
                 size = Size(
@@ -1256,14 +1334,16 @@ fun DrawScope.drawFrutigerAeroCanvasGloss(
                 ),
                 cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
                 style = Stroke(width = insetPx),
+                isChamfered = isChamfered,
             )
         }
-        drawRoundRect(
+        drawGlassRoundRect(
             color = outerRimColor,
             topLeft = topLeft,
             size = size,
             cornerRadius = corner,
             style = Stroke(width = borderWidthPx),
+            isChamfered = isChamfered,
         )
     }
 }
@@ -1334,7 +1414,7 @@ fun resolveLiquidGlassCanvasTokens(
     } else {
         opaqueBase
     }
-    val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+    val calibratedTint = resolveLiquidGlassCanvasTint(
         baseTint = overlaidBase,
         alpha = alpha,
         highlight = highlight,
@@ -1342,7 +1422,7 @@ fun resolveLiquidGlassCanvasTokens(
         refractionStrength = refractionStrength,
         minTextContrast = look.textFloor,
     )
-    val compositeEnvelope = listOf(opaqueBase) + ColorContrast.liquidGlassCompositeEnvelope(
+    val compositeEnvelope = listOf(opaqueBase) + liquidGlassCanvasCompositeEnvelope(
         tint = calibratedTint,
         highlight = highlight,
         isLight = isLight,
@@ -1361,6 +1441,74 @@ fun resolveLiquidGlassCanvasTokens(
         compositeEnvelope = compositeEnvelope,
         glassEnabled = true,
     )
+}
+
+private fun liquidGlassCanvasTopSpecularAlpha(isLight: Boolean): Float = if (isLight) 0.18f else 0.06f
+
+/**
+ * Include the actual Canvas source-over specular extremes as well as the shared AGSL model.
+ * The Canvas gradient is a separate overlay, not a change to the fill shader's RGB/alpha.
+ */
+private fun liquidGlassCanvasCompositeEnvelope(
+    tint: Color,
+    highlight: Color,
+    isLight: Boolean,
+    refractionStrength: Float,
+): List<Color> {
+    val plainOverBlack = tint.compositeOver(Color.Black)
+    val plainOverWhite = tint.compositeOver(Color.White)
+    val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
+    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
+        listOf(
+            plainOverBlack,
+            plainOverWhite,
+            specular.compositeOver(plainOverBlack),
+            specular.compositeOver(plainOverWhite),
+        )
+}
+
+fun resolveLiquidGlassCanvasTint(
+    baseTint: Color,
+    alpha: Float,
+    highlight: Color,
+    isLight: Boolean,
+    refractionStrength: Float,
+    minTextContrast: Float = ColorContrast.WCAG_AA_TEXT,
+): Color {
+    val initial = ColorContrast.resolveLiquidGlassTint(
+        baseTint,
+        alpha,
+        highlight,
+        isLight,
+        refractionStrength,
+        minTextContrast = minTextContrast,
+    )
+    val ink = if (isLight) Color.Black else Color.White
+    fun feasible(tint: Color): Boolean =
+        liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
+            ColorContrast.contrastRatio(ink, it) >= minTextContrast
+        }
+    if (feasible(initial)) return initial
+
+    // Only deepen/lighten a tint (and, if necessary, raise opacity) when actual Canvas ink
+    // would otherwise fall below the established text contrast floor.
+    val target = if (isLight) Color.White else Color.Black
+    fun candidate(t: Float, targetAlpha: Float): Color = Color(
+        red = initial.red + (target.red - initial.red) * t,
+        green = initial.green + (target.green - initial.green) * t,
+        blue = initial.blue + (target.blue - initial.blue) * t,
+        alpha = initial.alpha + (targetAlpha - initial.alpha) * t,
+    )
+    val fixedAlpha = if (feasible(candidate(1f, initial.alpha))) initial.alpha else {
+        ColorContrast.LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX
+    }
+    var lo = 0f
+    var hi = 1f
+    repeat(16) {
+        val mid = (lo + hi) * 0.5f
+        if (feasible(candidate(mid, fixedAlpha))) hi = mid else lo = mid
+    }
+    return candidate(hi, fixedAlpha)
 }
 
 /**
@@ -1406,22 +1554,11 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
         borderColor
     }
 
-    if (!glassEnabled) {
-        drawOutline(
-            outline = frameOutline,
-            color = fillTint.copy(alpha = clampedScale),
-        )
-        if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawOutline(
-                outline = frameOutline,
-                color = effectiveBorder,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-        return
-    }
-
-    val effectiveFill = if (clampedScale < 1f) {
+    // Both modes use the same rounded frame geometry. Only enabled glass
+    // contributes the specular fill and inset highlight before the outer rim.
+    val effectiveFill = if (!glassEnabled) {
+        fillTint.copy(alpha = clampedScale)
+    } else if (clampedScale < 1f) {
         fillTint.copy(alpha = fillTint.alpha * clampedScale)
     } else {
         fillTint
@@ -1431,50 +1568,52 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
         color = effectiveFill,
     )
 
-    val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
-    val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
-    val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
-    val specularBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = topSpecularAlpha),
-            0.28f to highlight.copy(alpha = midSpecularAlpha),
-            0.62f to Color.Transparent,
-            1.0f to highlight.copy(alpha = bottomCausticAlpha),
-        ),
-        startY = topLeft.y,
-        endY = topLeft.y + size.height,
-    )
-    drawOutline(
-        outline = frameOutline,
-        brush = specularBrush,
-    )
+    if (glassEnabled) {
+        val topSpecularAlpha = liquidGlassCanvasTopSpecularAlpha(isLight) * clampedScale
+        val midSpecularAlpha = (if (isLight) 0.04f else 0.015f) * clampedScale
+        val bottomCausticAlpha = (if (isLight) 0.06f else 0.03f) * clampedScale
+        val specularBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlight.copy(alpha = topSpecularAlpha),
+                0.28f to highlight.copy(alpha = midSpecularAlpha),
+                0.62f to Color.Transparent,
+                1.0f to highlight.copy(alpha = bottomCausticAlpha),
+            ),
+            startY = topLeft.y,
+            endY = topLeft.y + size.height,
+        )
+        drawOutline(
+            outline = frameOutline,
+            brush = specularBrush,
+        )
 
-    if (drawRim) {
-        val insetPx = 1.dp.toPx()
-        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            val innerOutline = Outline.Rounded(
-                RoundRect(
-                    left = topLeft.x + insetPx,
-                    top = topLeft.y + insetPx,
-                    right = topLeft.x + size.width - insetPx,
-                    bottom = topLeft.y + size.height - insetPx,
-                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
-                ),
-            )
-            drawOutline(
-                outline = innerOutline,
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                style = Stroke(width = insetPx),
-            )
+        if (drawRim) {
+            val insetPx = 1.dp.toPx()
+            if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+                val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
+                val innerOutline = Outline.Rounded(
+                    RoundRect(
+                        left = topLeft.x + insetPx,
+                        top = topLeft.y + insetPx,
+                        right = topLeft.x + size.width - insetPx,
+                        bottom = topLeft.y + size.height - insetPx,
+                        cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                    ),
+                )
+                drawOutline(
+                    outline = innerOutline,
+                    color = highlight.copy(alpha = innerStrokeAlpha),
+                    style = Stroke(width = insetPx),
+                )
+            }
         }
-        if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawOutline(
-                outline = frameOutline,
-                color = effectiveBorder,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
+    }
+    if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+        drawOutline(
+            outline = frameOutline,
+            color = effectiveBorder,
+            style = Stroke(width = borderWidthPx),
+        )
     }
 }
 

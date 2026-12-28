@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.duplicateObjects
+import app.linkpoint.core.duplicateObjectsOnRay
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.BulkContentPermissionsProgress
 import app.linkpoint.core.model.BulkContentPermissionsResult
@@ -56,6 +58,7 @@ class LiveSessionBuildBackend(
     private val session: ViewerSession,
     override val disconnectedMessage: String = DEFAULT_DISCONNECTED_MESSAGE,
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    private val taskPermissionError: (IllegalArgumentException) -> String = { DEFAULT_TASK_PERMISSION_ERROR_MESSAGE },
     private val formatPathfindingError: ((Throwable) -> String)? = null,
 ) : BuildMutationBackend {
 
@@ -137,14 +140,57 @@ class LiveSessionBuildBackend(
     override fun duplicateObject(
         localId: Long,
         onError: (String) -> Unit,
+    ): Boolean = duplicateObjects(listOf(localId), onError)
+
+    override fun duplicateObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit,
     ): Boolean {
+        val distinct = localIds.distinct().take(255)
+        if (distinct.isEmpty()) return false
         var duplicated = false
         val executed = runConnectedSessionAction(
             session = session,
             disconnectedMessage = disconnectedMessage,
             onDisconnected = onError,
         ) {
-            duplicated = session.duplicateObject(localId)
+            duplicated = session.duplicateObjects(distinct)
+        }
+        return executed && duplicated
+    }
+
+    override fun duplicateObjectsOnRay(
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        rayTargetId: UUID?,
+        surfaceNormal: Vec3?,
+        bypassRaycast: Boolean,
+        rayEndIsIntersection: Boolean,
+        copyCenters: Boolean,
+        copyRotates: Boolean,
+        dupFlags: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val distinct = localIds.distinct().take(255)
+        if (distinct.isEmpty()) return false
+        var duplicated = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            duplicated = session.duplicateObjectsOnRay(
+                localIds = distinct,
+                rayStart = rayStart,
+                rayEnd = rayEnd,
+                rayTargetId = rayTargetId ?: UUID(0, 0),
+                bypassRaycast = bypassRaycast,
+                rayEndIsIntersection = rayEndIsIntersection,
+                copyCenters = copyCenters,
+                copyRotates = copyRotates,
+                dupFlags = dupFlags,
+            )
         }
         return executed && duplicated
     }
@@ -152,12 +198,16 @@ class LiveSessionBuildBackend(
     override fun deleteObject(
         localId: Long,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.deleteObject(localId)
+    ): Boolean {
+        var deleted = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            deleted = session.deleteObject(localId)
+        }
+        return executed && deleted
     }
 
     override fun linkObjects(
@@ -694,7 +744,7 @@ class LiveSessionBuildBackend(
                 action()
                 succeeded = true
             } catch (e: IllegalArgumentException) {
-                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+                onError(taskPermissionError(e))
             }
         }
         return executed && succeeded
@@ -733,16 +783,24 @@ class LiveSessionBuildBackend(
         itemId: UUID,
         running: Boolean,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedTaskAction(onError = onError) {
-        session.setScriptRunning(objectId, itemId, running)
+    ): Boolean {
+        var dispatched = false
+        val executed = runConnectedTaskAction(onError = onError) {
+            dispatched = session.setScriptRunning(objectId, itemId, running)
+        }
+        return executed && dispatched
     }
 
     override fun resetScript(
         objectId: UUID,
         itemId: UUID,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedTaskAction(onError = onError) {
-        session.resetScript(objectId, itemId)
+    ): Boolean {
+        var dispatched = false
+        val executed = runConnectedTaskAction(onError = onError) {
+            dispatched = session.resetScript(objectId, itemId)
+        }
+        return executed && dispatched
     }
 
     override fun copyInventoryToTask(

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
-media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ that previously
+Runs fast static checks across app/src/main/kotlin/, wear/src/main/kotlin/,
+world/src/main/kotlin/, viewer-contracts/src/main/kotlin/,
+viewer-data/src/main/kotlin/, media-audio/src/main/kotlin/, and
+viewer-host/src/main/kotlin/ (plus app and wear Kotlin test roots) that previously
 lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
@@ -49,8 +50,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
      sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count shard files
-     behind.
+     allowlisted file's site budget, leaving excess budget slack or stale
+     zero-count shard files behind, or any raw Icons.* reference under
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
      package-level wildcards, forbids excluded mutable, Bitmap-backed, or
@@ -117,7 +119,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_top_level_default_value as _strip_top_level_default_value,
 )
 from ui_semantic_token_invariants import (  # noqa: E402
-    THEME_KOTLIN_REL_PATH,
+    THEME_KOTLIN_REL_PATHS,
     UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
     UiTokenExemptionManifest,
     check_ui_semantic_token_invariants,
@@ -172,12 +174,16 @@ from ui_semantic_token_invariants import (  # noqa: E402
 )
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
+WEAR_MAIN_KOTLIN_REL_PATH = Path("wear/src/main/kotlin")
 TEST_KOTLIN_REL_PATH = Path("app/src/test/kotlin")
 ANDROID_TEST_KOTLIN_REL_PATH = Path("app/src/androidTest/kotlin")
-APP_TEST_KOTLIN_REL_PATHS = (
+WEAR_TEST_KOTLIN_REL_PATH = Path("wear/src/test/kotlin")
+TEST_KOTLIN_REL_PATHS = (
     TEST_KOTLIN_REL_PATH,
     ANDROID_TEST_KOTLIN_REL_PATH,
+    WEAR_TEST_KOTLIN_REL_PATH,
 )
+APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
@@ -196,6 +202,7 @@ NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
+    WEAR_MAIN_KOTLIN_REL_PATH,
     *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
 )
 STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
@@ -208,6 +215,9 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-ui-state", VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
+VIEWER_UI_STATE_UI_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui")
+UI_KOTLIN_REL_PATHS = (UI_KOTLIN_REL_PATH, VIEWER_THEME_UI_KOTLIN_REL_PATH)
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
@@ -1534,18 +1544,23 @@ def find_stale_raw_material_icons_allowlist_entries(
     observed_counts: Mapping[str, int],
     allowlist: Mapping[str, int],
 ) -> list[str]:
-    """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
+    """Report allowlisted UI files that have 0 raw Icons.* calls or excess budget slack."""
     violations: list[str] = []
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
+        shard_rel = (
+            RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            / raw_material_icons_allowlist_shard_name(rel_path)
+        ).as_posix()
         if observed == 0:
-            shard_rel = (
-                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-                / raw_material_icons_allowlist_shard_name(rel_path)
-            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
                 f"delete {shard_rel}"
+            )
+        elif observed < budget:
+            violations.append(
+                f"{rel_path}: raw Icons.* allowlist budget ({budget}) exceeds observed count "
+                f"({observed}) by {budget - observed}; ratchet {shard_rel} down to {observed}"
             )
     return violations
 
@@ -1868,7 +1883,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
                 "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
             (profile_extras, main_sources.get(profile_extras, ""), (
-                "R.string.loading_profile", "LinkpointLoadingState(",
+                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
                 "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
@@ -1897,6 +1912,11 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
                 f"or BoxWithConstraints instead): {raw_line}"
             )
     return violations
+
+
+def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
+    """Return True when LookResolver.kt exists under any candidate theme source path."""
+    return any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS)
 
 
 def check_repo(
@@ -1967,17 +1987,28 @@ def check_repo(
         else:
             effective_registry_material_names = {}
 
-    ui_files = sorted(
-        (p for p in ui_dir.rglob("*.kt") if p.is_file()),
-        key=lambda p: p.relative_to(ui_dir).as_posix(),
-    )
+    ui_dirs = [
+        (rel_path, repo_root / rel_path)
+        for rel_path in UI_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
+    ui_files = [
+        (ui_rel_path, ui_root, kt_file)
+        for ui_rel_path, ui_root in ui_dirs
+        for kt_file in sorted(
+            (p for p in ui_root.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(ui_root).as_posix(),
+        )
+    ]
     observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
-    for kt_file in ui_files:
-        rel_ui = kt_file.relative_to(ui_dir).as_posix()
+    ui_display_paths: dict[str, str] = {}
+    for ui_rel_path, ui_root, kt_file in ui_files:
+        rel_ui = kt_file.relative_to(ui_root).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
         ui_sources[rel_ui] = source
+        ui_display_paths[rel_ui] = rel_repo
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -1996,7 +2027,7 @@ def check_repo(
             observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
-                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
+                f"{rel_repo}:{line}: "
                 f"inverted fillMaxSize()/fillMaxWidth() before widthIn(max = ...) "
                 f"(place widthIn(max = ...) first or use ResponsiveScreenContainer): {snippet}"
             )
@@ -2006,6 +2037,21 @@ def check_repo(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
+    viewer_ui_state_ui_dir = repo_root / VIEWER_UI_STATE_UI_KOTLIN_REL_PATH
+    if viewer_ui_state_ui_dir.is_dir():
+        for kt_file in sorted(
+            (p for p in viewer_ui_state_ui_dir.rglob("*.kt") if p.is_file()),
+            key=lambda p: p.relative_to(viewer_ui_state_ui_dir).as_posix(),
+        ):
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            state_raw_icon_violations, _ = find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                {},
+                registry_material_names=effective_registry_material_names,
+            )
+            violations.extend(state_raw_icon_violations)
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
@@ -2017,7 +2063,7 @@ def check_repo(
             manifest_path
         )
         violations.extend(manifest_errors)
-        strict_manifest_checks = (repo_root / THEME_KOTLIN_REL_PATH / "LookResolver.kt").is_file()
+        strict_manifest_checks = should_enable_strict_manifest_checks(repo_root)
     else:
         effective_ui_token_manifest = default_ui_token_exemption_manifest()
         strict_manifest_checks = False
@@ -2028,6 +2074,7 @@ def check_repo(
             ui_sources,
             effective_ui_token_manifest,
             strict_manifest_checks=strict_manifest_checks,
+            ui_display_paths=ui_display_paths,
         )
     )
 
@@ -2106,9 +2153,16 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
         return 1
 
+    test_count = sum(
+        1
+        for rel_path in TEST_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+        for p in (repo_root / rel_path).rglob("*.kt")
+        if p.is_file()
+    )
     print(
         f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
-        f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
+        f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
 

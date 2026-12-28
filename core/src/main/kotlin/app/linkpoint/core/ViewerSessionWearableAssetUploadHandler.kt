@@ -324,6 +324,9 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     everyoneMask: Long? = null,
 ): InventoryItem {
     val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
+    if (_capabilities.value.isEmpty()) {
+        awaitCapabilitiesIfPending()
+    }
     val assetType = if (isBodyPart) 13 else 5
     val cleanName = name.trim().take(63)
     val cleanDesc = description.trim().take(127)
@@ -343,7 +346,7 @@ private suspend fun ViewerSession.createWearableInventoryItemViaUdp(
     )
     return outcome.item ?: throw java.io.IOException(
         "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
-        outcome.lastFolderFetchError,
+        outcome.sanitizedFolderFetchCause(),
     )
 }
 
@@ -916,25 +919,6 @@ private fun ViewerSession.checkRlvaShapePermission(): String? {
 }
 
 /**
- * Fetch and parse the currently worn `WearableType.SHAPE` asset via [assetDiskCache], the
- * region's `ViewerAsset` capability (`?bodypart_id=<assetId>`), or UDP `TransferRequest`
- * fallback, returning null when unavailable or unparseable.
- */
-internal suspend fun ViewerSession.fetchWornShapeAssetImpl(): LLWearable? {
-    val worn = wornWearables.value[WearableType.SHAPE]?.lastOrNull() ?: return null
-    val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID }
-        ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
-        ?: return null
-    return try {
-        fetchWearableAsset(assetId, WearableType.SHAPE)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-}
-
-/**
  * Upload a serialized `LLWearable` v22 payload into [item] via standard Second Life / OpenSim
  * UDP `AssetUploadRequest` (Low 333) + outbound Xfer (for payloads >1000 bytes), bind the
  * confirmed asset ID to [item] via `UpdateInventoryItem` (Low 266) with a unique `callbackId`
@@ -1029,13 +1013,13 @@ internal suspend fun ViewerSession.uploadWearableAsset(
         ?: throw java.io.IOException(
             "Simulator did not confirm inventory update for \"${item.name}\". Try again or use Save As Copy.",
         )
-    val confirmedAssetId = finalConfirmed.assetId?.takeUnless { it == Messages.NULL_UUID } ?: uploaded.assetId
-    if (confirmedAssetId != uploaded.assetId) {
+    val confirmedAssetId = finalConfirmed.assetId
+    if (finalConfirmed.id != updatedItem.id || confirmedAssetId != uploaded.assetId) {
         throw java.io.IOException(
             "Simulator rejected inventory update for \"${item.name}\". Use Save as New or Save As Copy.",
         )
     }
-    return confirmedAssetId to true
+    return uploaded.assetId to true
 }
 
 internal fun ViewerSession.applyLocalVisualParams(visualParams: ByteArray) {
@@ -1053,27 +1037,50 @@ internal fun ViewerSession.applyLocalVisualParams(visualParams: ByteArray) {
 }
 
 /**
- * Derive grid-sync visual parameters by applying only [savedWearable] onto the persisted
- * parameter baseline in [scene], commit that result as the new persisted baseline, and update
- * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
- * locally without leaking to the simulator.
+ * Derive grid-sync visual parameters by projecting [savedWearable] onto the persisted parameter
+ * baseline in [scene] via [VisualParams.projectWearableSlot], commit that result as the new
+ * persisted baseline, and project [savedWearable]'s slot onto the live preview array so other
+ * dirty slots remain visible locally without leaking to the simulator.
  *
- * For multi-layer stackable wearables ([WearableType.allowsMultipleLayers]), when [savedItemId]
- * does not match the outermost worn layer with a non-null `assetId` (such as an inner stacked
- * clothing layer or a layer concurrently detached before commit), leaves [scene] untouched and
- * returns `null` so non-SSA bakes defer to bottom-to-top stack recomputation in
- * [performLegacyBake].
+ * For multi-layer stackable wearables ([WearableType.allowsMultipleLayers]), returns `null`
+ * whenever more than one worn layer has a non-null `assetId` or when [savedItemId] does not
+ * match the outermost worn layer, so non-SSA bakes defer to full bottom-to-top stack
+ * recomputation in [performLegacyBake] without overwriting inner layers.
  */
 private fun ViewerSession.commitSavedWearableVisualParams(
     savedWearable: LLWearable,
     savedItemId: UUID? = null,
 ): ByteArray? {
     val wearableType = savedWearable.wearableType
-    if (wearableType != null && wearableType.allowsMultipleLayers && savedItemId != null) {
-        val outermostLayer = wornWearables.value[wearableType]
+    if (wearableType != null && wearableType.allowsMultipleLayers) {
+        val activeLayers = wornWearables.value[wearableType]
             .orEmpty()
-            .lastOrNull { it.assetId != Messages.NULL_UUID }
-        if (outermostLayer?.itemId != savedItemId) {
+            .filter { it.assetId != Messages.NULL_UUID }
+        val outermostLayer = activeLayers.lastOrNull()
+        if (savedItemId != null && outermostLayer?.itemId != savedItemId) {
+            return null
+        }
+        if (activeLayers.size > 1) {
+            // On SSA grids performLegacyBake does not run on success; preserve optimistic
+            // outermost-layer updates in SceneStore without resetting inner-layer bytes,
+            // while still returning null so any legacy bake recomputes the full stack.
+            val hasSsaCap = !_capabilities.value["UpdateAvatarAppearance"].isNullOrBlank()
+            if (hasSsaCap && (savedItemId == null || outermostLayer?.itemId == savedItemId)) {
+                val myId = selfId
+                val prev = scene.avatarAppearance(myId)
+                val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
+                    ?: VisualParams.defaultParams()
+                val persistedNext = savedWearable.applyToVisualParams(persistedBase)
+                if (myId != null) {
+                    val previewBase = prev?.visualParams?.takeIf { it.isNotEmpty() } ?: persistedBase
+                    val previewNext = savedWearable.applyToVisualParams(previewBase)
+                    scene.commitPersistedVisualParams(
+                        avatarId = myId,
+                        persistedVisualParams = persistedNext,
+                        previewVisualParams = previewNext,
+                    )
+                }
+            }
             return null
         }
     }
@@ -1081,10 +1088,18 @@ private fun ViewerSession.commitSavedWearableVisualParams(
     val prev = scene.avatarAppearance(myId)
     val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
         ?: VisualParams.defaultParams()
-    val persistedNext = savedWearable.applyToVisualParams(persistedBase)
+    val persistedNext = if (wearableType != null) {
+        VisualParams.projectWearableSlot(persistedBase, wearableType, savedWearable)
+    } else {
+        savedWearable.applyToVisualParams(persistedBase)
+    }
     if (myId != null) {
         val previewBase = prev?.visualParams?.takeIf { it.isNotEmpty() } ?: persistedBase
-        val previewNext = savedWearable.applyToVisualParams(previewBase)
+        val previewNext = if (wearableType != null) {
+            VisualParams.projectWearableSlot(previewBase, wearableType, savedWearable)
+        } else {
+            savedWearable.applyToVisualParams(previewBase)
+        }
         scene.commitPersistedVisualParams(
             avatarId = myId,
             persistedVisualParams = persistedNext,

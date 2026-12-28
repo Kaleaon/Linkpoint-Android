@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -751,7 +752,7 @@ internal fun GestureEditorLoaderDialogContent(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .semantics { liveRegion = LiveRegionMode.Assertive }
                                 .testTag("gesture_editor_load_error"),
                         )
                     }
@@ -1164,6 +1165,7 @@ internal fun GestureEditorDialogContent(
             }
         },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         modifier = Modifier.testTag("gesture_editor_dialog"),
         confirmButton = {
             ThemedButton(
@@ -1339,11 +1341,16 @@ internal fun GestureEditorDialogContent(
                     testTag = "gesture_editor_undo_banner",
                 )
             }
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                },
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isReadOnly) {
@@ -1352,7 +1359,7 @@ internal fun GestureEditorDialogContent(
                         containerColor = cs.opaqueContainerColors(ContainerTone.SECONDARY).container,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {}
+                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
                             .testTag("gesture_editor_readonly_notice"),
                     ) {
                         Row(
@@ -2253,10 +2260,7 @@ private fun InventoryAssetPickerList(
 
             else -> {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     items.forEach { item ->

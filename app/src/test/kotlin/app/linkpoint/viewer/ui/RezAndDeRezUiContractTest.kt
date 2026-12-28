@@ -17,6 +17,8 @@ class RezAndDeRezUiContractTest {
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
+    private fun readAppSource(relativePath: String): String = KotlinPackageSourceLookup.readAppSource(relativePath)
+
     @Test
     fun effectiveAssetTypeUnwrapsObjectLinksForInventoryRezEligibility() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
@@ -72,12 +74,7 @@ class RezAndDeRezUiContractTest {
 
     @Test
     fun inventoryActionBottomSheetExposesRezInWorldForObjectsAndLinks() {
-        val infoSrc = listOf(
-            "app/linkpoint/viewer/ui/InfoScreens.kt",
-            "app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
-            "app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
-            "app/linkpoint/viewer/ui/InventoryItemActionController.kt",
-        ).joinToString("\n", transform = ::readAppSource)
+        val infoSrc = loadPackage("app", "app.linkpoint.viewer.ui")
 
         assertTrue(
             "InventoryActionBottomSheet must unwrap AT_LINK via inv.effectiveAssetType(item)",

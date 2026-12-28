@@ -92,6 +92,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.WorldTextInputFocusHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -137,20 +138,13 @@ class BodyShapeStudioTest {
             File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
+        if (file.name == "ViewerHost.kt") {
+            return loadPackage("viewer-host", "app.linkpoint.viewer")
+        }
+        if (file.name == "WorldScreen.kt") {
+            return loadPackage("app", "app.linkpoint.viewer.ui")
+        }
         val files = when (file.name) {
-            "ViewerHost.kt" -> listOf(
-                file,
-                File(file.parentFile, "ViewerHostSessionRegionCollectors.kt"),
-            )
-
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldToolsMenuSheet.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-            )
-
             "GlesWorldRenderer.kt" -> listOf(
                 file,
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
@@ -1187,6 +1181,8 @@ class BodyShapeStudioTest {
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
 
+            numericField.assertDoesNotExist()
+            assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
             val expectedByte = (0.75f * 255f).roundToInt().toByte()
             assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
             assertFalse(
@@ -1200,6 +1196,7 @@ class BodyShapeStudioTest {
             composeRule.mainClock.advanceTimeBy(500L)
             settleComposeFrame()
             assertTrue(host.worldInput.textInputFocused)
+            assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
 
             composeRule.runOnUiThread {
                 showStudio = false
@@ -1211,6 +1208,7 @@ class BodyShapeStudioTest {
                 "Disposing focused inline numeric field must clear worldInput.textInputFocused",
                 host.worldInput.textInputFocused,
             )
+            assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
@@ -2033,9 +2031,10 @@ class BodyShapeStudioTest {
             .withSliderNormalized(sleeveSpec, 0.30f)
             .withSliderNormalized(bottomSpec, 0.45f)
 
+        val wornOrder = listOf<UUID?>(shirtLayerB, shirtLayerA)
         var state = BodyShapeEditorState.initial(null)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
-            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB, wornOrder)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA, wornOrder)
         val initialBaseline = requireNotNull(state.baselineParams)
         val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
         val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
@@ -2782,7 +2781,7 @@ class BodyShapeStudioTest {
             assertFalse("Expected SHAPE to remain clean", host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE))
 
             val beforeCloseCount = closeCount
-            val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
 
@@ -2845,7 +2844,7 @@ class BodyShapeStudioTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("shape_sheet_close").performClick()
         composeRule.waitForIdle()
 
         assertFalse("Closing with dirty SHAPE must prompt before closing", closed)
@@ -3949,7 +3948,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals("Active save close must invoke onClose cleanly", 1, closeCount)
             assertEquals("Active save close must emit modal close audio", 1, closeAudioCount)
@@ -3963,7 +3962,7 @@ class BodyShapeStudioTest {
             )
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals(2, closeCount)
             composeRule.onAllNodesWithTag("shape_sheet_discard_confirm").assertCountEquals(0)
@@ -3972,7 +3971,7 @@ class BodyShapeStudioTest {
             setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("tool_panel_close").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("shape_sheet_close").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             assertEquals("Dirty Idle close must prompt instead of closing immediately", 2, closeCount)
             val _ = composeRule.onNodeWithTag("shape_sheet_discard_confirm").assertIsDisplayed()

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,12 +66,15 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -141,6 +143,9 @@ internal fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY ->
         context.getString(R.string.offline_outbox_sync_error_inventory_not_ready)
 
+    OfflineOutboxSyncFailureCode.IM_BLOCKED_BY_RLVA ->
+        context.getString(R.string.offline_outbox_sync_error_im_rlva)
+
     OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA ->
         context.getString(R.string.offline_outbox_sync_error_outfit_rlva)
 
@@ -186,6 +191,9 @@ internal fun formatOfflineOutboxSyncFailure(
 
     OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH ->
         context.getString(R.string.offline_outbox_sync_error_build_parcel_mismatch)
+
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS ->
+        context.getString(R.string.offline_outbox_sync_error_build_linkset_warnings)
 
     OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED ->
         context.getString(R.string.offline_outbox_sync_error_build_interrupted)
@@ -255,7 +263,7 @@ internal fun OfflineOutboxTab(
                         .testTag("offline_outbox_compose_notecard_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                        imageVector = LinkpointIcons.Inventory.NoteAdd,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -302,9 +310,9 @@ internal fun OfflineOutboxTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -1440,28 +1448,29 @@ internal fun OfflineOutboxReviewSheet(
                 )
             }
 
-            LazyColumn(
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            CompactChromeAdaptiveList(
+                items = items,
+                key = { it.id },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("offline_outbox_review_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    OfflineOutboxItemCard(
-                        item = item,
-                        selectable = true,
-                        selected = item.id in selectedIds,
-                        enabled = !syncing,
-                        onToggleSelected = { checked ->
-                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
-                        },
-                        onEdit = { editingItem = item },
-                        onDiscard = { pendingDiscardItem = item },
-                        onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
-                    )
-                }
+            ) { item ->
+                OfflineOutboxItemCard(
+                    item = item,
+                    selectable = true,
+                    selected = item.id in selectedIds,
+                    enabled = !syncing,
+                    onToggleSelected = { checked ->
+                        deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
+                    },
+                    onEdit = { editingItem = item },
+                    onDiscard = { pendingDiscardItem = item },
+                    onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
+                )
             }
         }
     }

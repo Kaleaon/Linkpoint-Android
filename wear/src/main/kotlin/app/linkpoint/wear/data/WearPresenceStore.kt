@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Pure DataMap <-> Wear snapshot codecs for the `:wear` companion module.
+ * Pure DataMap -> Wear snapshot decoders for the `:wear` companion module.
  */
 object WearPresenceDataMapCodec {
     fun fromDataMap(dataMap: DataMap): WearPresenceSnapshot {
@@ -36,12 +36,14 @@ object WearPresenceDataMapCodec {
         val appLanguageTag = dataMap.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG).orEmpty().trim()
         val uiSoundsEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = dataMap.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
+        val paletteKey = dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY).orEmpty().trim()
         if (!connected) {
             return WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             )
         }
         return WearPresenceSnapshot(
@@ -56,87 +58,21 @@ object WearPresenceDataMapCodec {
             appLanguageTag = appLanguageTag,
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
+            paletteKey = paletteKey,
         ).normalized()
-    }
-
-    fun toDataMap(snapshot: WearPresenceSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putBoolean(WearPresenceKeys.CONNECTED, norm.connected)
-            norm.regionName?.let { region ->
-                putString(WearPresenceKeys.REGION_NAME, region)
-            }
-            putInt(WearPresenceKeys.ONLINE_FRIENDS_COUNT, norm.onlineFriendsCount)
-            putInt(WearPresenceKeys.UNREAD_IM_COUNT, norm.unreadImCount)
-            putBoolean(WearPresenceKeys.VOICE_ACTIVE, norm.voiceActive)
-            putBoolean(WearPresenceKeys.VOICE_MUTED, norm.voiceMuted)
-            putString(WearPresenceKeys.PRESENCE_STATUS, norm.presenceStatus.name)
-            putLong(WearPresenceKeys.UPDATED_AT_MS, norm.updatedAtMs)
-            putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, norm.appLanguageTag)
-            putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, norm.uiSoundsEnabled)
-            putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, norm.hapticFeedbackEnabled)
-        }
     }
 
     fun unreadImsFromDataMap(dataMap: DataMap): WearImUnreadSnapshot = WearImUnreadSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 
-    fun toDataMap(snapshot: WearImUnreadSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
-
     fun radarFromDataMap(dataMap: DataMap): WearRadarSnapshot = WearRadarSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
-
-    fun toDataMap(snapshot: WearRadarSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
 
     fun routinesFromDataMap(dataMap: DataMap): WearRoutinesSnapshot = WearRoutinesSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 
-    fun toDataMap(snapshot: WearRoutinesSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
-
     fun cameraStatusFromDataMap(dataMap: DataMap): WearCameraStatusSnapshot = WearCameraStatusSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
-
-    fun toDataMap(snapshot: WearCameraStatusSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
 
     fun offersFromDataMap(dataMap: DataMap): WearOffersSnapshot = WearOffersSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 
-    fun toDataMap(snapshot: WearOffersSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
-
     fun outfitsFromDataMap(dataMap: DataMap): WearOutfitsSnapshot = WearOutfitsSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
-
-    fun toDataMap(snapshot: WearOutfitsSnapshot): DataMap {
-        val norm = snapshot.normalized()
-        return DataMap().apply {
-            putString(WearCompanionKeys.PAYLOAD_JSON, norm.toJsonString())
-            putLong(WearCompanionKeys.UPDATED_AT_MS, norm.updatedAtMs)
-        }
-    }
 }
 
 /**
@@ -203,11 +139,6 @@ object WearPresenceStore {
         return _snapshot.value
     }
 
-    fun isLocalUiAudioMuted(context: Context): Boolean {
-        ensureHydrated(context)
-        return _localUiAudioMuted.value
-    }
-
     fun setLocalUiAudioMuted(context: Context, muted: Boolean) {
         ensureHydrated(context)
         synchronized(lock) {
@@ -216,34 +147,9 @@ object WearPresenceStore {
         saveBooleanPreference(context, KEY_LOCAL_UI_AUDIO_MUTED, muted)
     }
 
-    fun readUnreadIms(context: Context): WearImUnreadSnapshot {
-        ensureHydrated(context)
-        return _unreadIms.value
-    }
-
-    fun readNearbyRadar(context: Context): WearRadarSnapshot {
-        ensureHydrated(context)
-        return _nearbyRadar.value
-    }
-
-    fun readRoutines(context: Context): WearRoutinesSnapshot {
-        ensureHydrated(context)
-        return _routines.value
-    }
-
-    fun readCameraStatus(context: Context): WearCameraStatusSnapshot {
-        ensureHydrated(context)
-        return _cameraStatus.value
-    }
-
     fun readPendingOffers(context: Context): WearOffersSnapshot {
         ensureHydrated(context)
         return _pendingOffers.value
-    }
-
-    fun readSavedOutfits(context: Context): WearOutfitsSnapshot {
-        ensureHydrated(context)
-        return _savedOutfits.value
     }
 
     fun update(context: Context, candidate: WearPresenceSnapshot) {
@@ -461,12 +367,14 @@ object WearPresenceStore {
         val appLanguageTag = prefs.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, "").orEmpty().trim()
         val uiSoundsEnabled = prefs.getBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, true)
         val hapticFeedbackEnabled = prefs.getBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, true)
+        val paletteKey = prefs.getString(WearPresenceKeys.KEY_PALETTE_KEY, "").orEmpty().trim()
         val presence = if (!connected) {
             WearPresenceSnapshot.OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             )
         } else {
             WearPresenceSnapshot(
@@ -481,6 +389,7 @@ object WearPresenceStore {
                 appLanguageTag = appLanguageTag,
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                paletteKey = paletteKey,
             ).normalized()
         }
 
@@ -514,6 +423,7 @@ object WearPresenceStore {
                 putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, snapshot.appLanguageTag)
                 putBoolean(WearPresenceKeys.KEY_UI_SOUNDS_ENABLED, snapshot.uiSoundsEnabled)
                 putBoolean(WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED, snapshot.hapticFeedbackEnabled)
+                putString(WearPresenceKeys.KEY_PALETTE_KEY, snapshot.paletteKey)
             }
         }
     }

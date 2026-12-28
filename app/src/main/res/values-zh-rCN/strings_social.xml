@@ -181,6 +181,7 @@
     <string name="chat_im_compose_meta_friend_offline">好友 · 离线</string>
     <string name="chat_im_compose_meta_friend_online">好友 · 在线</string>
     <string name="chat_im_compose_meta_nearby_resident">附近居民</string>
+    <string name="chat_im_compose_search_people_label">搜索居民</string>
     <string name="chat_im_compose_search_people_placeholder">居民名称（至少 2 个字符）</string>
     <string name="chat_im_compose_searching">正在搜索网格目录…</string>
     <string name="chat_im_compose_subtitle">选择好友、附近居民或搜索网格目录</string>
@@ -351,12 +352,17 @@
     <string name="inventory_filter_date_hours">小时</string>
     <string name="inventory_filter_date_newer_than">晚于</string>
     <string name="inventory_filter_date_older_than">早于</string>
+    <string name="inventory_filter_empty_folders_always_show">始终显示</string>
+    <string name="inventory_filter_empty_folders_hide_empty">隐藏空文件夹</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">显示空系统文件夹</string>
+    <string name="inventory_filter_empty_folders_summary">选择在浏览或筛选时空文件夹的显示方式。</string>
     <string name="inventory_filter_links_hide">隐藏链接</string>
     <string name="inventory_filter_links_only">仅显示链接</string>
     <string name="inventory_filter_links_show">显示链接</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
     <string name="inventory_filter_section_date">日期</string>
+    <string name="inventory_filter_section_empty_folders">空文件夹</string>
     <string name="inventory_filter_section_folder_sorting">文件夹排序</string>
     <string name="inventory_filter_section_links">链接</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
@@ -1429,7 +1435,7 @@
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
     <string name="social_profile_error_send_tp_offer">无法发送传送邀请。</string>
     <string name="social_profile_error_update_block_status">无法更新屏蔽状态。</string>
-    <string name="social_profile_extras_about_bio_second_life_511">关于生物(Second Life → %1$s/511)</string>
+    <string name="social_profile_extras_about_bio_second_life_511">关于简介（Second Life · %1$s/511）</string>
     <string name="social_profile_extras_add_friend">添加朋友</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
@@ -1439,7 +1445,7 @@
     <string name="social_profile_extras_delete_pick_cd">删除精选</string>
     <string name="social_profile_extras_description">说明</string>
     <string name="social_profile_extras_edit_own_profile">编辑自有配置</string>
-    <string name="social_profile_extras_first_life_bio_254">第一生命生物(%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">现实生活简介（%1$s/254）</string>
     <string name="social_profile_extras_first_life_photo_cd">现实生活照片</string>
     <string name="social_profile_extras_first_life_photo_uuid_optional">第一生命相片 UUID(可选)</string>
     <string name="social_profile_extras_item_snapshot_cd">%1$s 快照</string>
@@ -1492,6 +1498,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s 无法使用组配置文件 。</string>
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
+    <string name="social_profile_groups_empty_title">暂无公开群组</string>
     <string name="social_profile_groups_header">公共团体(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">磁带检查组</string>
     <string name="social_profile_hidden_from_search">在搜索中隐藏</string>
@@ -1841,6 +1848,7 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
+    <string name="social_voice_captions_open_settings_action">打开设置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>
@@ -1945,7 +1953,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">分组呼叫已连接 ^ %1$d 活动</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">语音准备(空间包裹频道)</string>
+    <string name="social_voice_status_ready_spatial">语音已就绪（空间地块频道）</string>
     <string name="social_voice_status_ready_webrtc">区域支持 WebRTC 语音</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空间语音连接 ^ %1$d 活动</item>

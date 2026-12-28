@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
@@ -47,7 +48,6 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -370,7 +370,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
         val statusHistory = mutableListOf<Pair<String, Boolean>>()
 
         LocalScriptSim().use { sim ->
-            runBlocking(Dispatchers.IO) {
+            runBlocking(liveIoTestDispatcher()) {
                 host.session.connect(loginResult(sim))
             }
             try {
@@ -463,7 +463,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                 assertEquals(objId to s2.itemId, sim.resetCalls[2])
                 assertTrue(statusHistory.last().first.contains("Horn Controller"))
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking(liveIoTestDispatcher()) {
                     host.session.logout()
                 }
             }

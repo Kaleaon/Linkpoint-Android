@@ -1007,7 +1007,7 @@ private fun BlockKeypadReadoutWell(
                     .weight(1f)
                     .padding(
                         horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = if (compact) 6.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                        vertical = if (compact) LocalLinkpointDensity.current.compactSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
                     ),
                 horizontalAlignment = Alignment.End,
             ) {
@@ -1065,7 +1065,7 @@ private fun BlockKeypadReadoutWell(
                     }
                 }
                 if (outOfBounds && !boundsErrorText.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         text = boundsErrorText,
                         style = MaterialTheme.typography.labelSmall,
@@ -1221,7 +1221,7 @@ private fun BlockKeypadPresetButton(
         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
         selected = selected,
         contentPadding = PaddingValues(
-            horizontal = 6.dp,
+            horizontal = LocalLinkpointDensity.current.compactSpacing,
             vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
         ),
         modifier = modifier

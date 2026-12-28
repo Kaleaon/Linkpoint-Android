@@ -5753,7 +5753,10 @@ class InventoryActionLogicTest {
             loginEpochSec = loginEpoch,
         )
         assertTrue(sinceLogoffVisible.isGlobalSearch)
-        assertTrue(sinceLogoffVisible.folders.isEmpty())
+        assertTrue(
+            "Filtered view must retain folders containing matching items",
+            sinceLogoffVisible.folders.map { it.name }.containsAll(listOf("Builds", "Skyboxes")),
+        )
         assertEquals(
             listOf("Brand New Jacket", "Recent Jacket"),
             sinceLogoffVisible.items.map { it.name },
@@ -7563,5 +7566,446 @@ class InventoryActionLogicTest {
         assertNull(resetRecent.filterState.linkFilter)
         assertEquals(InventoryLinkFilter.HIDE_LINKS, resetRecent.filterState.effectiveLinkFilter)
         assertEquals(0, resetRecent.activeFilterCount)
+    }
+
+    @Test
+    fun directChildrenAppliesEmptyFolderVisibilityRecursivelyAndKeepsUnloadedAndCyclicFoldersSafe() {
+        val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val emptyCustomParentId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val emptyCustomLeafId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val deepNonEmptyParentId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+        val deepNonEmptyMidId = UUID.fromString("00000000-0000-4000-8000-000000000505")
+        val unloadedCustomId = UUID.fromString("00000000-0000-4000-8000-000000000506")
+        val cycleAId = UUID.fromString("00000000-0000-4000-8000-000000000507")
+        val cycleBId = UUID.fromString("00000000-0000-4000-8000-000000000508")
+        val deepItem = notecardItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000501"),
+            parentId = deepNonEmptyMidId,
+            name = "Deep Note",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                emptyCustomParentId to InventoryFolder(emptyCustomParentId, rootId, "Empty Tree", -1, 1),
+                emptyCustomLeafId to InventoryFolder(emptyCustomLeafId, emptyCustomParentId, "Empty Leaf", -1, 1),
+                deepNonEmptyParentId to InventoryFolder(deepNonEmptyParentId, rootId, "Deep NonEmpty", -1, 1),
+                deepNonEmptyMidId to InventoryFolder(deepNonEmptyMidId, deepNonEmptyParentId, "Deep Mid", -1, 1),
+                unloadedCustomId to InventoryFolder(unloadedCustomId, rootId, "Unloaded Branch", -1, 1),
+                cycleAId to InventoryFolder(cycleAId, rootId, "Cycle A", -1, 1),
+                cycleBId to InventoryFolder(cycleBId, cycleAId, "Cycle B", -1, 1),
+            ),
+            items = mapOf(deepNonEmptyMidId to listOf(deepItem)),
+            loaded = setOf(
+                rootId,
+                emptySystemId,
+                emptyCustomParentId,
+                emptyCustomLeafId,
+                deepNonEmptyParentId,
+                deepNonEmptyMidId,
+                cycleAId,
+                cycleBId,
+            ),
+        )
+        // Introduce cyclic folder parent reference by adding a child cycle state (Cycle A <-> Cycle B).
+        val cyclicState = state.copy(
+            folders = state.folders + (cycleAId to InventoryFolder(cycleAId, cycleBId, "Cycle A", -1, 1)),
+        )
+
+        val alwaysNames = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+        ).map { it.name }
+        assertEquals(
+            listOf("Cycle A", "Deep NonEmpty", "Empty Tree", "Textures", "Unloaded Branch"),
+            alwaysNames,
+        )
+
+        val showEmptySystemNames = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
+        ).map { it.name }
+        assertEquals(
+            listOf("Deep NonEmpty", "Textures", "Unloaded Branch"),
+            showEmptySystemNames,
+        )
+
+        val hideEmptyNames = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
+        ).map { it.name }
+        assertEquals(
+            listOf("Deep NonEmpty", "Unloaded Branch"),
+            hideEmptyNames,
+        )
+
+        // Cyclic empty folders terminate safely and are pruned under HIDE_EMPTY.
+        val cyclicVisible = InventoryActionLogic.directChildren(
+            state = cyclicState,
+            folderId = cycleBId,
+            emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
+        )
+        assertTrue(cyclicVisible.isEmpty())
+
+        // Removing the last item from the currently viewed folder keeps currentFolderId navigable.
+        val afterRemovingLastItem = state.copy(items = emptyMap())
+        assertEquals(
+            listOf(deepNonEmptyParentId, deepNonEmptyMidId),
+            InventoryActionLogic.reconcileNavigationPath(
+                afterRemovingLastItem,
+                listOf(deepNonEmptyParentId, deepNonEmptyMidId),
+            ),
+        )
+        val currentEmptyView = InventoryActionLogic.resolveVisibleEntries(
+            state = afterRemovingLastItem,
+            currentFolderId = deepNonEmptyMidId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY,
+            ),
+        )
+        assertTrue(currentEmptyView.folders.isEmpty())
+        assertTrue(currentEmptyView.items.isEmpty())
+    }
+
+    @Test
+    fun resolveVisibleEntriesRetainsFilteredBranchesAcrossAllInboxAndLibraryAndLeavesFlatTabsUnchanged() {
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val inboxMatchFolderId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val inboxMatchNestedId = UUID.fromString("00000000-0000-4000-8000-000000000603")
+        val inboxOtherFolderId = UUID.fromString("00000000-0000-4000-8000-000000000604")
+        val inboxProtectedEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000606")
+        val emptyCustomId = UUID.fromString("00000000-0000-4000-8000-000000000605")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000610")
+        val libObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000611")
+        val libEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000612")
+        val libProtectedEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000613")
+
+        val clothingPersonal = landmarkItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000601"),
+            parentId = nestedCustomId,
+            name = "Silk Coat",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            creationDate = 2_000,
+        )
+        val clothingInbox = clothingPersonal.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000602"),
+            parentId = inboxMatchNestedId,
+            name = "Purchased Dress",
+        )
+        val scriptInboxOther = clothingPersonal.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000603"),
+            parentId = inboxOtherFolderId,
+            name = "Helper Script",
+            assetType = InventoryActionLogic.ASSET_SCRIPT,
+            invType = 10,
+        )
+        val libObject = clothingPersonal.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000604"),
+            parentId = libObjectsId,
+            name = "Starter Crate",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libRootId,
+            folders = base.folders + mapOf(
+                inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                inboxMatchFolderId to InventoryFolder(inboxMatchFolderId, inboxId, "Dress Box", -1, 1),
+                inboxMatchNestedId to InventoryFolder(inboxMatchNestedId, inboxMatchFolderId, "Sizes", -1, 1),
+                inboxOtherFolderId to InventoryFolder(inboxOtherFolderId, inboxId, "Script Box", -1, 1),
+                inboxProtectedEmptyId to InventoryFolder(inboxProtectedEmptyId, inboxId, "Inbox System Empty", 0, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libObjectsId to InventoryFolder(libObjectsId, libRootId, "Lib Objects", -1, 1),
+                libEmptyId to InventoryFolder(libEmptyId, libRootId, "Lib Empty", -1, 1),
+                libProtectedEmptyId to InventoryFolder(libProtectedEmptyId, libRootId, "Lib Textures", 0, 1),
+            ),
+            items = base.items + mapOf(
+                nestedCustomId to listOf(notecardItem, clothingPersonal),
+                inboxMatchNestedId to listOf(clothingInbox),
+                inboxOtherFolderId to listOf(scriptInboxOther),
+                libObjectsId to listOf(libObject),
+            ),
+            loaded = base.folders.keys + setOf(
+                inboxId,
+                inboxMatchFolderId,
+                inboxMatchNestedId,
+                inboxOtherFolderId,
+                inboxProtectedEmptyId,
+                emptyCustomId,
+                libRootId,
+                libObjectsId,
+                libEmptyId,
+                libProtectedEmptyId,
+            ),
+        )
+
+        // ALL tab with CLOTHING filter keeps only ancestor folders of matching items under every EmptyFolderVisibility.
+        for (visibility in EmptyFolderVisibility.entries) {
+            val allFiltered = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    assetFilter = InventoryAssetFilter.CLOTHING,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertEquals(
+                "ALL filtered folders for $visibility",
+                listOf("Builds", "Dress Box", "Received Items", "Sizes", "Skyboxes"),
+                allFiltered.folders.map { it.name },
+            )
+            assertEquals(
+                "ALL filtered items for $visibility",
+                listOf("Purchased Dress", "Silk Coat"),
+                allFiltered.items.map { it.name },
+            )
+        }
+
+        // INBOX tab with CLOTHING filter retains only Dress Box (nested match) under every EmptyFolderVisibility.
+        for (visibility in EmptyFolderVisibility.entries) {
+            val inboxFiltered = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.INBOX,
+                    assetFilter = InventoryAssetFilter.CLOTHING,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertEquals(
+                "INBOX filtered folders for $visibility",
+                listOf("Dress Box"),
+                inboxFiltered.folders.map { it.name },
+            )
+        }
+
+        // LIBRARY tab with OBJECTS filter retains only Lib Objects under every EmptyFolderVisibility.
+        for (visibility in EmptyFolderVisibility.entries) {
+            val libFiltered = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = libRootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.LIBRARY,
+                    assetFilter = InventoryAssetFilter.OBJECTS,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertEquals(
+                "LIBRARY filtered folders for $visibility",
+                listOf("Lib Objects"),
+                libFiltered.folders.map { it.name },
+            )
+            assertEquals(
+                "LIBRARY filtered items for $visibility",
+                listOf("Starter Crate"),
+                libFiltered.items.map { it.name },
+            )
+        }
+
+        // Zero-result filtered searches return empty folders and items across ALL, INBOX, and LIBRARY under every EmptyFolderVisibility.
+        for (visibility in EmptyFolderVisibility.entries) {
+            val zeroAll = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    assetFilter = InventoryAssetFilter.ANIMATIONS,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertTrue("Zero-result ALL folders for $visibility", zeroAll.folders.isEmpty())
+            assertTrue("Zero-result ALL items for $visibility", zeroAll.items.isEmpty())
+
+            val zeroInbox = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.INBOX,
+                    assetFilter = InventoryAssetFilter.ANIMATIONS,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertTrue("Zero-result INBOX folders for $visibility", zeroInbox.folders.isEmpty())
+            assertTrue("Zero-result INBOX items for $visibility", zeroInbox.items.isEmpty())
+
+            val zeroLibrary = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = libRootId,
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.LIBRARY,
+                    assetFilter = InventoryAssetFilter.ANIMATIONS,
+                    emptyFolderVisibility = visibility,
+                ),
+            )
+            assertTrue("Zero-result LIBRARY folders for $visibility", zeroLibrary.folders.isEmpty())
+            assertTrue("Zero-result LIBRARY items for $visibility", zeroLibrary.items.isEmpty())
+        }
+
+        // Unfiltered browsing in ALL, INBOX, and LIBRARY still respects EmptyFolderVisibility.
+        val browseAllShowSystem = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
+            ),
+        )
+        assertTrue(browseAllShowSystem.folders.any { it.name == "Textures" })
+        assertFalse(browseAllShowSystem.folders.any { it.name == "Empty Custom" })
+
+        val browseAllAlwaysShow = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.ALL,
+                emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+            ),
+        )
+        assertTrue(browseAllAlwaysShow.folders.any { it.name == "Textures" })
+        assertTrue(browseAllAlwaysShow.folders.any { it.name == "Empty Custom" })
+
+        val browseInboxShowSystem = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.INBOX,
+                emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
+            ),
+        )
+        assertTrue(browseInboxShowSystem.folders.any { it.name == "Inbox System Empty" })
+
+        val browseLibShowSystem = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = libRootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.LIBRARY,
+                emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM,
+            ),
+        )
+        assertTrue(browseLibShowSystem.folders.any { it.name == "Lib Textures" })
+        assertFalse(browseLibShowSystem.folders.any { it.name == "Lib Empty" })
+
+        val browseLibAlwaysShow = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = libRootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.LIBRARY,
+                emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+            ),
+        )
+        assertTrue(browseLibAlwaysShow.folders.any { it.name == "Lib Empty" })
+
+        // Flat views (RECENT, WORN) remain flat regardless of emptyFolderVisibility.
+        val recentAlwaysShow = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(
+                tab = InventoryTab.RECENT,
+                emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
+            ),
+        )
+        assertTrue(recentAlwaysShow.folders.isEmpty())
+    }
+
+    @Test
+    fun emptyFolderVisibilityDefaultsToAlwaysShowAndContributesToActiveFilterCount() {
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, EmptyFolderVisibility.DEFAULT)
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, EmptyFolderVisibility.fromPrefValue(null))
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW, InventoryFilterState().emptyFolderVisibility)
+
+        val defaultSelection = InventoryChipFilterSelection()
+        assertEquals(0, defaultSelection.activeFilterCount)
+        assertFalse(defaultSelection.hasActiveFilters)
+        assertFalse(defaultSelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(defaultSelection.filterState.hasActiveItemFilter)
+
+        val showEmptySystemSelection = InventoryChipFilterSelection(
+            filterState = InventoryFilterState(emptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM),
+        )
+        assertEquals(1, showEmptySystemSelection.activeFilterCount)
+        assertTrue(showEmptySystemSelection.hasActiveFilters)
+        assertTrue(showEmptySystemSelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(showEmptySystemSelection.filterState.hasActiveItemFilter)
+
+        val hideEmptySelection = InventoryChipFilterSelection(
+            filterState = InventoryFilterState(emptyFolderVisibility = EmptyFolderVisibility.HIDE_EMPTY),
+        )
+        assertEquals(1, hideEmptySelection.activeFilterCount)
+        assertTrue(hideEmptySelection.hasActiveFilters)
+        assertTrue(hideEmptySelection.filterState.hasActiveEmptyFolderFilter)
+        assertFalse(hideEmptySelection.filterState.hasActiveItemFilter)
+    }
+
+    @Test
+    fun sessionPinnedEmptyFoldersAndAncestorsStayVisibleUnderShowEmptySystemAndHideEmpty() {
+        val parentEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val pinnedLeafId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val unpinnedEmptyId = UUID.fromString("00000000-0000-4000-8000-000000000703")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                parentEmptyId to InventoryFolder(parentEmptyId, rootId, "Projects", -1, 1),
+                pinnedLeafId to InventoryFolder(pinnedLeafId, parentEmptyId, "New Outfits", -1, 1),
+                unpinnedEmptyId to InventoryFolder(unpinnedEmptyId, rootId, "Stale Empty", -1, 1),
+            ),
+            loaded = setOf(rootId, parentEmptyId, pinnedLeafId, unpinnedEmptyId),
+            sessionPinnedFolderIds = setOf(pinnedLeafId),
+        )
+
+        for (mode in listOf(EmptyFolderVisibility.SHOW_EMPTY_SYSTEM, EmptyFolderVisibility.HIDE_EMPTY)) {
+            val rootChildren = InventoryActionLogic.directChildren(
+                state = state,
+                folderId = rootId,
+                emptyFolderVisibility = mode,
+            ).map { it.name }
+            assertEquals("Ancestor of pinned folder should remain visible under $mode", listOf("Projects"), rootChildren)
+
+            val projectChildren = InventoryActionLogic.directChildren(
+                state = state,
+                folderId = parentEmptyId,
+                emptyFolderVisibility = mode,
+            ).map { it.name }
+            assertEquals("Pinned folder should remain visible under $mode", listOf("New Outfits"), projectChildren)
+
+            val searchResult = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "New Outfits",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, emptyFolderVisibility = mode),
+            )
+            assertEquals("Pinned folder should remain searchable under $mode", listOf("New Outfits"), searchResult.folders.map { it.name })
+
+            val unpinnedSearch = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = rootId,
+                query = "Stale Empty",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, emptyFolderVisibility = mode),
+            )
+            assertTrue("Unpinned empty folder should remain hidden under $mode", unpinnedSearch.folders.isEmpty())
+        }
     }
 }

@@ -7,10 +7,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -56,6 +58,7 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
         seedGridSearchState(app.host.session, GridSearchState())
         app.host.groupTarget.value = null
         app.host.dismissProfile()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -211,22 +214,23 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "events")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.EVENTS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
         val _ = composeRule.onNodeWithTag("grid_search_event_maturity_badge_101").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_search_event_timing_badge_101").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("grid_search_results_list")
+            .performScrollToNode(hasTestTag("grid_search_event_maturity_badge_102"))
         val _ = composeRule.onNodeWithTag("grid_search_event_maturity_badge_102").assertIsDisplayed()
         composeRule.onNodeWithTag("grid_search_event_timing_badge_102").assertDoesNotExist()
         composeRule.onNodeWithTag("grid_search_event_row_host_profile_102").assertDoesNotExist()
 
+        val _ = composeRule.onNodeWithTag("grid_search_results_list")
+            .performScrollToNode(hasTestTag("grid_search_event_row_host_profile_101"))
         val hostProfileBtn = composeRule.onNodeWithTag("grid_search_event_row_host_profile_101")
         val _ = hostProfileBtn.assertIsDisplayed()
         val _ = hostProfileBtn.assertHeightIsAtLeast(48.dp)
@@ -258,13 +262,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
@@ -300,13 +301,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "groups")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.GROUPS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 
@@ -341,13 +339,10 @@ class GridSearchCardBadgesAndActionsComposeRobolectricTest {
             ),
         )
 
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "classifieds")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GridSearchScreen(
-                    host = app.host,
-                    subViewRegistry = ScreenSubViewRegistry(),
-                    initialTab = GridSearchTab.CLASSIFIEDS,
-                )
+                GridSearchScreen(host = app.host)
             }
         }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -238,7 +239,7 @@ class ControlAudioCuesComposeTest {
 
         // Collapsing emits only DRAWER_CLOSE (no duplicate BUTTON_TAP from ToolPanelCloseButton).
         captured.clear()
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("split_cockpit_collapse").performClick()
         composeRule.waitForIdle()
         assertTrue(collapsed)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
@@ -276,7 +277,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("test_sheet_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(showSheet)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -319,7 +320,7 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("test_dialog_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -391,7 +392,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("modal_panel_close").performClick()
         composeRule.waitForIdle()
         assertFalse(showDialog)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -574,7 +575,7 @@ class ControlAudioCuesComposeTest {
         showPlaces = true
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("places_drawer_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
 
@@ -701,7 +702,7 @@ class ControlAudioCuesComposeTest {
         val _ = composeRule.onNodeWithTag("sim_cam_chip").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("sim_cam_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
     }
@@ -811,7 +812,7 @@ class ControlAudioCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("standalone_panel_close").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
@@ -954,7 +955,7 @@ class ControlAudioCuesComposeTest {
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
         // Closing via embedded panel close button emits DRAWER_CLOSE once (no duplicate and no BUTTON_TAP).
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("sim_modal_tool_close").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(sheetOpen)
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
@@ -1676,6 +1677,7 @@ class ControlAudioCuesComposeTest {
         var tonalBellClicks = 0
         var settingsClicks = 0
         var showNotifications by mutableStateOf(false)
+        var showSoundScreen by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
@@ -1686,6 +1688,8 @@ class ControlAudioCuesComposeTest {
                             onDismiss = { showNotifications = false },
                             onOpenNotificationSettings = { settingsClicks++ },
                         )
+                    } else if (showSoundScreen) {
+                        SoundScreen(host = app.host)
                     } else {
                         Column {
                             WorldZenToggleButton(
@@ -1725,7 +1729,6 @@ class ControlAudioCuesComposeTest {
                                 triggerTestTag = "test_silent_overflow_trigger",
                                 playInteractionSound = false,
                             )
-                            SoundScreen(host = app.host)
                         }
                     }
                 }
@@ -1768,16 +1771,23 @@ class ControlAudioCuesComposeTest {
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
-        // The master mixer is the second LazyColumn item, below the voice panel.
+        // Give the full screen its own viewport and materialize the lazy mixer item
+        // (the master mixer is the second LazyColumn item, below the voice panel).
+        showSoundScreen = true
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_mixer_list").performScrollToKey("master_mixer")
         composeRule.waitForIdle()
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
 
         captured.clear()
-        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true).performClick()
+        val _ = composeRule.onNodeWithTag("sound_master_mute", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
 

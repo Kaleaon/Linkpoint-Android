@@ -52,6 +52,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -421,7 +422,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun agentWearablesUpdatePopulatesSessionAndWearOutfitHandlesLinksCorrectly(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
@@ -688,7 +689,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -832,7 +833,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -889,7 +890,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun wearOutfitFolderPreservesStackedUniversalAndTattooLayersAndSavesAllLinksWithoutDuplicates(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(testHttp(sim), scope)
             try {
                 val bomOutfitId = UUID.randomUUID()
@@ -1295,7 +1296,7 @@ class OutfitWearablesAndAttachmentTest {
         assertEquals(WearableType.SHAPE, loadedInv.resolveWearableType(unloadedShapeLink))
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
@@ -1440,7 +1441,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -1660,7 +1661,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(httpWithFetch2, scope)
                 session.connect(buildLogin(sim))
@@ -1866,7 +1867,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -1979,7 +1980,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(brokenHttp, scope)
                 val notices = session.notices.recordIn(scope)
@@ -2037,7 +2038,7 @@ class OutfitWearablesAndAttachmentTest {
 
         // Also verify missing FetchInventory2 capability falls back without transmitting NULL_UUID
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
@@ -2191,7 +2192,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -2300,7 +2301,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -2474,7 +2475,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() + InventoryFolder(nonWearableFolderId, myOutfitsId, "Notes Only", -1, 1)
@@ -2615,7 +2616,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -2659,7 +2660,7 @@ class OutfitWearablesAndAttachmentTest {
         val liveHudAttachmentId = UUID.fromString("10000000-0000-4000-8000-000000000523")
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim))
@@ -2831,7 +2832,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -2949,7 +2950,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -3060,7 +3061,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -3196,7 +3197,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim))
@@ -3302,7 +3303,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -3462,7 +3463,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -3665,7 +3666,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -3850,7 +3851,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -3896,7 +3897,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun batchedGestureHelpersChunkUdpPacketsAt255Entries(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
@@ -3963,7 +3964,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun activateGesturesBatchLoadsAssetsInParallelWithSingleCommit(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestureCount = 18
                 val perRequestDelayMs = 60L
@@ -4107,7 +4108,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun fetchPendingGestureAssetsDeduplicatesOverlappingBatchAndBoundsConcurrency(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestureCount = 12
                 val inFlight = AtomicInteger(0)
@@ -4303,14 +4304,14 @@ class OutfitWearablesAndAttachmentTest {
                 val _ = releaseFirstFetch.complete(Unit)
                 withTimeout(5_000L) { firstJob.join() }
                 assertTrue(session.activeGestures.value.single().loaded)
-                assertFalse(item.id in session.gestureFetchInFlight)
+                assertFalse(session.gestureFetchInFlight.any { it.first == item.id })
 
                 holdTrackedBatch.set(false)
                 delegate.dispatch(secondContext, secondBlock)
                 withTimeout(5_000L) { secondJob.join() }
                 assertEquals("Queued stale batch must not refetch the loaded asset", 1, requestCount.get())
                 assertTrue(session.activeGestures.value.single().loaded)
-                assertFalse(item.id in session.gestureFetchInFlight)
+                assertFalse(session.gestureFetchInFlight.any { it.first == item.id })
             } finally {
                 holdTrackedBatch.set(false)
                 val _ = releaseFirstFetch.complete(Unit)
@@ -4322,7 +4323,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun loadGestureAssetsBatchSkipsDeactivatedItemsAndIsolatesFailures(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gestures = (1..6).map { idx ->
                     InventoryItem(
@@ -4435,7 +4436,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun playGestureItemOnInactiveGesturePlaysStepsWithoutActivatingOrHijackingChat(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val inactiveGesture = InventoryItem(
                     id = UUID(0x7100L, 1L),
@@ -4528,7 +4529,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun activateGestureDeactivatedMidFetchDoesNotResurrectOrHijackChat(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gesture = InventoryItem(
                     id = UUID(0x7100L, 2L),
@@ -4630,7 +4631,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun activateGestureHydratesInPlaceAndHandlesDeactivateReactivateWithSameAssetId(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val gesture = InventoryItem(
                     id = UUID(0x7100L, 3L),
@@ -4730,7 +4731,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun loadGestureAssetIgnoresStaleAssetIdAfterSaveGestureAsset(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val oldAssetId = UUID(0x8100L, 4L)
                 val newAssetId = UUID(0x8100L, 5L)
@@ -4976,7 +4977,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -5170,7 +5171,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -5308,7 +5309,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -5482,7 +5483,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -5618,7 +5619,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -5655,7 +5656,7 @@ class OutfitWearablesAndAttachmentTest {
     @Test
     fun wearablesSyncedReflectsServerSyncAndResetsOnLogout() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(testHttp(sim), scope)
                 assertFalse("New session must start with wearablesSynced == false", session.wearablesSynced.value)
@@ -5750,7 +5751,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -5962,7 +5963,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -6186,7 +6187,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -6353,7 +6354,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
@@ -6547,7 +6548,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
+            val scope = liveIoTestScope() + exceptionHandler
             try {
                 val session = createTestViewerSession(http, scope)
                 val folders = skeletonFolders() +
@@ -6712,7 +6713,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
             val session = createTestViewerSession(http, scope)
             val noticeJob = scope.launch { session.notices.collect { notices += it } }
@@ -6876,7 +6877,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
             val session = createTestViewerSession(http, scope)
             val noticeJob = scope.launch { session.notices.collect { notices += it } }
@@ -7053,7 +7054,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
@@ -7213,7 +7214,7 @@ class OutfitWearablesAndAttachmentTest {
         }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val session = createTestViewerSession(http, scope)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))

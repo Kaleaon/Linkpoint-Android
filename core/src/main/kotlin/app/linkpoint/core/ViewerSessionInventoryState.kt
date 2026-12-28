@@ -71,6 +71,11 @@ internal class ViewerSessionInventoryState(
     @Volatile var folderSkeletonVersion = 0L
     val _favoriteLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
     val _resolvedFavoriteLandmarks = MutableStateFlow(ResolvedFavoritesSnapshot())
+    val _favoriteWearables = MutableStateFlow<List<FavoriteWearableEntry>>(emptyList())
+    val _favoriteWearableSubfolders = MutableStateFlow<List<InventoryFolder>>(emptyList())
+    val _favoriteWearablesSnapshot = MutableStateFlow(FavoriteWearablesSnapshot())
+    val favoriteWearablesPublishLock = Any()
+    var lastPublishedFavoriteWearablesState: InventoryState? = null
     val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     var favoriteResolutionJob: Job? = null
@@ -137,9 +142,11 @@ internal class ViewerSessionInventoryState(
     val mapItemsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
-    val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
+    // Track item and asset together: a saved replacement must not wait for a stale asset fetch.
+    val gestureFetchInFlight = ConcurrentHashMap.newKeySet<Pair<UUID, UUID>>()
     val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
     val gestureFetchJobs = ConcurrentHashMap.newKeySet<Job>()
+    val gesturePlaybackJobs = ConcurrentHashMap<UUID, Job>()
     var taskInventoryXferTimeoutMs: Long = TASK_INVENTORY_XFER_TIMEOUT_MS
     val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
     val taskInventoryRefreshJobs = ConcurrentHashMap<Long, Job>()
@@ -251,6 +258,15 @@ internal var ViewerSession.indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedL
     }
 internal val ViewerSession._outfitsInventorySnapshot get() = inventoryState._outfitsInventorySnapshot
 internal val ViewerSession._placesInventorySnapshot get() = inventoryState._placesInventorySnapshot
+internal val ViewerSession._favoriteWearables get() = inventoryState._favoriteWearables
+internal val ViewerSession._favoriteWearableSubfolders get() = inventoryState._favoriteWearableSubfolders
+internal val ViewerSession._favoriteWearablesSnapshot get() = inventoryState._favoriteWearablesSnapshot
+internal val ViewerSession.favoriteWearablesPublishLock get() = inventoryState.favoriteWearablesPublishLock
+internal var ViewerSession.lastPublishedFavoriteWearablesState: InventoryState?
+    get() = inventoryState.lastPublishedFavoriteWearablesState
+    set(value) {
+        inventoryState.lastPublishedFavoriteWearablesState = value
+    }
 internal var ViewerSession.lastOutfitsFoldersRef: Map<UUID, InventoryFolder>?
     get() = inventoryState.lastOutfitsFoldersRef
     set(value) {
@@ -357,6 +373,7 @@ internal val ViewerSession.landmarkResolutionInFlight get() = inventoryState.lan
 internal val ViewerSession.gestureFetchInFlight get() = inventoryState.gestureFetchInFlight
 internal val ViewerSession.mapLandmarkResolutionJobs get() = inventoryState.mapLandmarkResolutionJobs
 internal val ViewerSession.gestureFetchJobs get() = inventoryState.gestureFetchJobs
+internal val ViewerSession.gesturePlaybackJobs get() = inventoryState.gesturePlaybackJobs
 internal var ViewerSession.taskInventoryXferTimeoutMs: Long
     get() = inventoryState.taskInventoryXferTimeoutMs
     set(value) {

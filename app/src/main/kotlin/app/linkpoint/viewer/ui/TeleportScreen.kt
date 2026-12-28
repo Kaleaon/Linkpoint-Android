@@ -979,6 +979,7 @@ internal fun TeleportLandmarkCard(
                 ThemedIconButton(
                     onClick = onTogglePin,
                     enabled = canTogglePin,
+                    checked = isPinned,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("teleport_landmark_pin_${item.id}"),
@@ -993,7 +994,6 @@ internal fun TeleportLandmarkCard(
                             },
                             item.name,
                         ),
-                        tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }

@@ -15,8 +15,17 @@ fun resolveRoundedTactileBevelPalette(
     shadow: Color,
     raised: Boolean,
     enabled: Boolean = true,
+    highContrast: Boolean = false,
 ): ResolvedRoundedTactileBevelPalette {
-    val alphaScale = if (enabled) 1f else 0.38f
+    // High contrast suppresses decorative sheen/arcs entirely
+    // (tonal-suppression parity); the rim carries the edge instead.
+    val alphaScale = if (highContrast) {
+        0f
+    } else if (enabled) {
+        1f
+    } else {
+        0.38f
+    }
     return if (raised) {
         ResolvedRoundedTactileBevelPalette(
             topSheen = highlight.copy(alpha = (if (isLight) 0.14f else 0.08f) * alphaScale),

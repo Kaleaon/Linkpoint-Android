@@ -301,7 +301,7 @@ class ScriptEditorAssistantComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             val input = composeRule.onNodeWithTag("lsl_source_input")
-            val _ = input.performTextReplacement(source)
+            input.performTextReplacement(source)
             composeRule.waitForIdle()
             assertEquals(source, app.host.scriptEditorDrafts.get(script.value.id))
 

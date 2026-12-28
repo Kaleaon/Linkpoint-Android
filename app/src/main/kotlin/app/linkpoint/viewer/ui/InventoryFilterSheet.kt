@@ -43,8 +43,10 @@ internal fun InventoryFilterSheet(
     hasPersistedLastLogoff: Boolean = true,
     sortSystemFoldersToTop: Boolean = true,
     alwaysSortFoldersByName: Boolean = true,
+    emptyFolderVisibility: EmptyFolderVisibility = filterState.emptyFolderVisibility,
     onToggleSortSystemFoldersToTop: (Boolean) -> Unit = {},
     onToggleAlwaysSortFoldersByName: (Boolean) -> Unit = {},
+    onSelectEmptyFolderVisibility: (EmptyFolderVisibility) -> Unit = {},
     onSelectAssetFilter: (InventoryAssetFilter) -> Unit,
     onToggleExtraAssetType: (AssetTypeFilterChip) -> Unit,
     onTogglePermissionFilter: (InventoryPermissionFilter) -> Unit,
@@ -59,8 +61,11 @@ internal fun InventoryFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val selection = remember(filterState, selectedAssetTypes) {
-        InventoryChipFilterSelection(filterState = filterState, selectedAssetTypes = selectedAssetTypes)
+    val selection = remember(filterState, emptyFolderVisibility, selectedAssetTypes) {
+        InventoryChipFilterSelection(
+            filterState = filterState.copy(emptyFolderVisibility = emptyFolderVisibility),
+            selectedAssetTypes = selectedAssetTypes,
+        )
     }
     val activeFilterCount = selection.activeFilterCount
     val assetChipItems = remember {
@@ -87,6 +92,13 @@ internal fun InventoryFilterSheet(
             InventoryPermissionFilter.TRANSFERABLE to R.string.inventory_filter_transfer,
             InventoryPermissionFilter.COPYABLE to R.string.inventory_filter_copy,
             InventoryPermissionFilter.MODIFIABLE to R.string.inventory_filter_modify,
+        )
+    }
+    val emptyFolderChipItems = remember {
+        listOf(
+            EmptyFolderVisibility.HIDE_EMPTY to R.string.inventory_filter_empty_folders_hide_empty,
+            EmptyFolderVisibility.SHOW_EMPTY_SYSTEM to R.string.inventory_filter_empty_folders_show_empty_system,
+            EmptyFolderVisibility.ALWAYS_SHOW to R.string.inventory_filter_empty_folders_always_show,
         )
     }
     val linkChipItems = remember {
@@ -204,6 +216,42 @@ internal fun InventoryFilterSheet(
                         enabled = enabled,
                         modifier = Modifier.testTag("inventory_filter_always_sort_folders_by_name"),
                     )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_empty_folders),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(R.string.inventory_filter_empty_folders_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    ) {
+                        emptyFolderChipItems.forEach { (visibility, labelRes) ->
+                            val selected = emptyFolderVisibility == visibility
+                            ThemedChip(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSelectEmptyFolderVisibility(visibility) },
+                                label = { Text(stringResource(labelRes)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_empty_folders_${visibility.prefValue}"),
+                            )
+                        }
+                    }
                 }
                 ThemedHorizontalDivider()
                 val dateFilter = filterState.dateFilter

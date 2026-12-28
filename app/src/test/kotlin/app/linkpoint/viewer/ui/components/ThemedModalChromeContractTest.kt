@@ -54,11 +54,24 @@ class ThemedModalChromeContractTest {
             ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
     }
 
-    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = uiDir.walkTopDown()
-        .filter { it.isFile && it.extension == "kt" }
-        .map { uiDir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+    private fun resolveViewerThemeUiDir(): File {
+        val candidates = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+    }
+
+    private fun listUiKotlinFiles(uiDir: File): List<Pair<String, File>> = listOf(uiDir, resolveViewerThemeUiDir())
+        .distinctBy { it.canonicalFile }
+        .flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') to it }
+                .toList()
+        }
         .sortedBy { it.first }
-        .toList()
 
     private fun readSourceLines(file: File): List<String> = file.readLines()
 
@@ -193,6 +206,33 @@ class ThemedModalChromeContractTest {
                     tokens.subtitleBackgroundRef,
                     ColorContrast.WCAG_AA_TEXT,
                 )
+                val headerSubtitleBg = when {
+                    tokens.panelStyle.headerBackground == Color.Transparent -> tokens.opaqueSurfaceRef
+
+                    tokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        tokens.panelStyle.headerBackground,
+                        tokens.opaqueSurfaceRef,
+                    )
+
+                    else -> tokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag headerSubtitle vs headerSubtitleBg",
+                    tokens.panelStyle.headerSubtitleColor,
+                    headerSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                if (tokens.panelStyle.headerBackground != Color.Transparent &&
+                    tokens.panelStyle.headerBackground.alpha >= 1f &&
+                    tokens.panelStyle.headerBackground != headerSubtitleBg
+                ) {
+                    assertMinContrast(
+                        "$tag headerSubtitle vs headerBackground",
+                        tokens.panelStyle.headerSubtitleColor,
+                        tokens.panelStyle.headerBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
                 assertMinContrast(
                     "$tag destructiveContent vs destructiveContainer",
                     tokens.destructiveContent,
@@ -346,6 +386,22 @@ class ThemedModalChromeContractTest {
                 assertMinContrast("$tag opaque contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                val opaqueHeaderSubtitleBg = when {
+                    opaqueTokens.panelStyle.headerBackground == Color.Transparent -> opaqueTokens.opaqueSurfaceRef
+
+                    opaqueTokens.panelStyle.headerBackground.alpha < 1f -> ColorContrast.compositeOver(
+                        opaqueTokens.panelStyle.headerBackground,
+                        opaqueTokens.opaqueSurfaceRef,
+                    )
+
+                    else -> opaqueTokens.headerBackgroundRef
+                }
+                assertMinContrast(
+                    "$tag opaque headerSubtitleColor vs headerSubtitleBg",
+                    opaqueTokens.panelStyle.headerSubtitleColor,
+                    opaqueHeaderSubtitleBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
                 assertMinContrast("$tag opaque dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
                 assertMinContrast("$tag opaque borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag opaque dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
@@ -782,7 +838,10 @@ class ThemedModalChromeContractTest {
     )
 
     private val coreThemeChromeAllowlist = setOf(
-        "components/SkinNativeControls.kt",
+        "components/SkinCheckboxControl.kt",
+        "components/SkinRadioControl.kt",
+        "components/SkinSliderControl.kt",
+        "components/SkinSwitchControl.kt",
         "components/ThemedBottomSheet.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",

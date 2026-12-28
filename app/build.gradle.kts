@@ -277,7 +277,7 @@ val skipNativeBuild =
 if (skipNativeBuild) {
     val blockedSkipNativeTaskPattern =
         Regex(
-            """^(?:assemble|bundle|package|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|externalNativeBuild|configureCMake|buildCMake|build$)|Atd.*AndroidTest|merge.*JniLib|merge.*NativeLibs|merge.*NativeDebugMetadata""",
         )
     tasks.configureEach {
         if (blockedSkipNativeTaskPattern.containsMatchIn(name)) {
@@ -978,6 +978,7 @@ composeCompiler {
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
+val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
 val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -990,19 +991,24 @@ val generatedIconsKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LinkpointIcons.kt",
     )
+val generatedWearTokensKt =
+    isolated.rootProject.projectDirectory.file(
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
+    )
 
 val generateDesignTokens =
     if (!isImportBuild) {
         tasks.register<GenerateDesignTokensTask>("generateDesignTokens") {
             group = "design tokens"
             description =
-                "Generates immutable Kotlin canonical layout pack, palette, and icon catalogs " +
+                "Generates immutable Kotlin canonical layout pack, palette, icon, and Wear token catalogs " +
                 "from canonical-tokens.json and icon-registry.v1.json."
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
             palettesOutputFile.set(generatedPalettesKt)
             iconsOutputFile.set(generatedIconsKt)
+            wearTokensOutputFile.set(generatedWearTokensKt)
         }
     } else {
         null
@@ -1019,9 +1025,11 @@ val verifyDesignTokensParity =
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
+            screenCatalogFile.set(screenCatalogSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
             iconsFile.set(generatedIconsKt)
+            wearTokensFile.set(generatedWearTokensKt)
             upstreamDesignRepoDir.set(
                 providers
                     .gradleProperty("linkpoint.designRepoDir")
@@ -1052,6 +1060,7 @@ if (!isImportBuild) {
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
+        screenCatalogFile.set(screenCatalogSnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

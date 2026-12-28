@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import java.io.File
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,8 +18,15 @@ object KotlinPackageSourceLookup {
     )
 
     private val packageFilesCache = ConcurrentHashMap<PackageCacheKey, List<File>>()
-    private val fileTextCache = ConcurrentHashMap<String, String>()
-    private val maskedTextCache = ConcurrentHashMap<String, String>()
+
+    // Source text is held through soft references: contract tests read whole
+    // packages (the ui package alone is many MB), and strong retention of
+    // every raw + masked file plus each joined package string OOMs the
+    // shard test JVMs. Soft references let the GC reclaim source text
+    // under heap pressure; a cleared entry is simply re-read from disk.
+    private val fileTextCache = ConcurrentHashMap<String, SoftReference<String>>()
+    private val maskedTextCache = ConcurrentHashMap<String, SoftReference<String>>()
+    private val packageSourceCache = ConcurrentHashMap<PackageCacheKey, SoftReference<String>>()
 
     @Volatile
     private var cachedRepoRoot: File? = null
@@ -97,7 +105,12 @@ object KotlinPackageSourceLookup {
         check(files.isNotEmpty()) {
             "No Kotlin source files found in $moduleDir ($packageName)"
         }
-        return files.joinToString("\n") { readFileCached(it) }
+        val dir = resolvePackageDir(moduleDir, packageName, sourceSet, repoRoot)
+        val key = PackageCacheKey(dir.canonicalPath, includeSubpackages)
+        packageSourceCache[key]?.get()?.let { return it }
+        val joined = joinSources(files.map { readFileCached(it) })
+        packageSourceCache[key] = SoftReference(joined)
+        return joined
     }
 
     /** Read and concatenate all `.kt` files across multiple `(moduleDir to packageName)` scopes. */
@@ -108,9 +121,11 @@ object KotlinPackageSourceLookup {
         repoRoot: File = findRepoRoot(),
     ): String {
         require(scopes.isNotEmpty()) { "At least one (moduleDir to packageName) scope is required" }
-        return scopes.joinToString("\n") { (moduleDir, packageName) ->
-            readPackageSource(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
-        }
+        return joinSources(
+            scopes.map { (moduleDir, packageName) ->
+                readPackageSource(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot)
+            },
+        )
     }
 
     /**
@@ -133,7 +148,7 @@ object KotlinPackageSourceLookup {
         check(matches.isNotEmpty()) {
             "Symbol '$symbolName' not declared in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)"
         }
-        return matches.joinToString("\n") { readFileCached(it) }
+        return joinSources(matches.map { readFileCached(it) })
     }
 
     /**
@@ -159,18 +174,66 @@ object KotlinPackageSourceLookup {
         error("Declaration '$symbolName' not found in $moduleDir ($packageName, includeSubpackages=$includeSubpackages)")
     }
 
+    /**
+     * Read one app production source file by path relative to the repo root,
+     * `app/`, or `app/src/main/kotlin/` (legacy contract tests pass both forms).
+     */
+    fun readAppSource(relativePath: String): String {
+        val repoRoot = findRepoRoot()
+        val candidates =
+            listOf(
+                File(relativePath),
+                File("app/$relativePath"),
+                File("app/src/main/kotlin/$relativePath"),
+                File("src/main/kotlin/$relativePath"),
+                File("../app/src/main/kotlin/$relativePath"),
+                File(repoRoot, relativePath),
+                File(repoRoot, "app/$relativePath"),
+                File(repoRoot, "app/src/main/kotlin/$relativePath"),
+            )
+        val file =
+            candidates.firstOrNull { it.isFile }
+                ?: error("readAppSource: cannot resolve $relativePath from ${File(".").absolutePath}")
+        return readFileCached(file)
+    }
+
     /** Clear in-memory caches (for unit tests). */
     fun clearCache() {
         packageFilesCache.clear()
         fileTextCache.clear()
         maskedTextCache.clear()
+        packageSourceCache.clear()
         cachedRepoRoot = null
     }
 
-    private fun readFileCached(file: File): String = fileTextCache.computeIfAbsent(file.canonicalPath) { file.readText(Charsets.UTF_8) }
+    private fun readFileCached(file: File): String {
+        fileTextCache[file.canonicalPath]?.get()?.let { return it }
+        val text = file.readText(Charsets.UTF_8)
+        fileTextCache[file.canonicalPath] = SoftReference(text)
+        return text
+    }
 
-    private fun readMaskedCached(file: File): String = maskedTextCache.computeIfAbsent(file.canonicalPath) {
-        KotlinSourceMasking.maskCommentsAndStrings(readFileCached(file))
+    private fun readMaskedCached(file: File): String {
+        maskedTextCache[file.canonicalPath]?.get()?.let { return it }
+        val masked = KotlinSourceMasking.maskCommentsAndStrings(readFileCached(file))
+        maskedTextCache[file.canonicalPath] = SoftReference(masked)
+        return masked
+    }
+
+    /** Join with a pre-sized builder: joinToString's doubling growth peaks at ~3x the result. */
+    private fun joinSources(texts: List<String>): String {
+        if (texts.size == 1) {
+            return texts[0]
+        }
+        val total = texts.sumOf { it.length } + texts.size - 1
+        val builder = StringBuilder(total)
+        texts.forEachIndexed { index, text ->
+            if (index > 0) {
+                builder.append('\n')
+            }
+            builder.append(text)
+        }
+        return builder.toString()
     }
 
     private fun declarationRegex(symbolName: String): Regex {

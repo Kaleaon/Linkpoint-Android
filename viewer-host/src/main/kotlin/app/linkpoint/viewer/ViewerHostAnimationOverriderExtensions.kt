@@ -3,6 +3,8 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.ExternalAoSource
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoLocomotionState
@@ -13,6 +15,7 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.tools.AoStepDirection
+import app.linkpoint.core.tools.ExternalAoConflictKind
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.core.tools.PoseStandTransition
 import app.linkpoint.core.tools.ZhaoAoImportResult
@@ -21,6 +24,7 @@ import app.linkpoint.viewer.data.saveAoProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------
@@ -67,6 +71,53 @@ internal fun ViewerHost.evaluateAoNow(forceNextStand: Boolean = false) {
     evaluateAoNowInternal(forceNextStand = forceNextStand, allowManualStopRestart = true)
 }
 
+internal fun ViewerHost.resolveExternalAoSourceName(source: ExternalAoSource): String? = when (source.kind) {
+    ExternalAoConflictKind.HUD -> {
+        val hud = source.simObject
+        hud?.attachItemId
+            ?.let { session.inventory.value.findItem(it)?.name }
+            ?.takeIf { it.isNotBlank() }
+            ?: hud?.let { session.objectPropertiesFor(it.localId, it.fullId)?.name?.takeIf(String::isNotBlank) }
+            ?: "HUD AO"
+    }
+
+    ExternalAoConflictKind.BODY_ATTACHMENT -> {
+        val obj = source.simObject
+        obj?.attachItemId
+            ?.let { session.inventory.value.findItem(it)?.name }
+            ?.takeIf { it.isNotBlank() }
+            ?: obj?.let { session.objectPropertiesFor(it.localId, it.fullId)?.name?.takeIf(String::isNotBlank) }
+    }
+
+    ExternalAoConflictKind.SERVER_OVERRIDE -> null
+}
+
+internal fun ViewerHost.schedulePendingBodyAttachmentAnimDecodes(
+    animFetcher: AnimFetcher,
+    pendingIds: Set<UUID>,
+) {
+    if (pendingIds.isEmpty()) return
+    for (animId in pendingIds) {
+        if (animFetcher.failure(animId) != null) continue
+        if (!pendingExternalAoAnimDecodes.add(animId)) continue
+        val deferred = animFetcher.request(animId)
+        if (deferred == null) {
+            val _ = pendingExternalAoAnimDecodes.remove(animId)
+            continue
+        }
+        val _ = scope.launch {
+            try {
+                val result = deferred.await()
+                if (result.isSuccess && session.state.value == ConnectionState.CONNECTED) {
+                    evaluateAoNowInternal(allowManualStopRestart = false)
+                }
+            } finally {
+                val _ = pendingExternalAoAnimDecodes.remove(animId)
+            }
+        }
+    }
+}
+
 internal fun ViewerHost.evaluateAoNowInternal(
     forceNextStand: Boolean = false,
     forceStepDirection: AoStepDirection? = null,
@@ -75,14 +126,27 @@ internal fun ViewerHost.evaluateAoNowInternal(
     allowManualStopRestart: Boolean = true,
 ) {
     if (session.state.value != ConnectionState.CONNECTED) return
-    val hudSources = session.scene.activeHudAnimationSources(session.selfId)
-    val hudConflict = hudSources.isNotEmpty()
-    val hudSourceName = hudSources.firstOrNull()?.let { hud ->
-        hud.attachItemId
-            ?.let { session.inventory.value.findItem(it)?.name }
-            ?.takeIf { it.isNotBlank() }
-            ?: "HUD AO"
+    val animFetcher = session.animFetcher ?: animations
+    val sessionLocalAnims = session.locallyStartedAnimations()
+    val aoPlayingId = synchronized(aoLock) { aoController.currentPlayingAssetId() }
+    val locallyStarted = if (aoPlayingId != null && aoPlayingId !in sessionLocalAnims) {
+        HashSet<UUID>(sessionLocalAnims.size + 1).apply {
+            addAll(sessionLocalAnims)
+            add(aoPlayingId)
+        }
+    } else {
+        sessionLocalAnims
     }
+    val externalAoDetection = session.scene.activeExternalAoSources(
+        avatarFullId = session.selfId,
+        peekAnimation = animFetcher::peek,
+        locallyStartedAnimations = locallyStarted,
+    )
+    schedulePendingBodyAttachmentAnimDecodes(animFetcher, externalAoDetection.pendingBodyAttachmentAnimationIds)
+    val primaryExternalAo = externalAoDetection.primarySource
+    val externalConflict = primaryExternalAo != null
+    val externalSourceName = primaryExternalAo?.let { resolveExternalAoSourceName(it) }
+    val externalConflictKind = primaryExternalAo?.kind
     val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
     val worldSourceActive = worldSources.isNotEmpty()
     val worldSourceName = worldSources.firstOrNull()?.let { resolveWorldAnimationSourceName(it) }
@@ -94,8 +158,8 @@ internal fun ViewerHost.evaluateAoNowInternal(
             locomotion = currentAoLocomotion(),
             nowMs = System.currentTimeMillis(),
             forceNextStand = forceNextStand,
-            hudAoConflictDetected = hudConflict,
-            hudAoConflictSourceName = hudSourceName,
+            hudAoConflictDetected = externalConflict,
+            hudAoConflictSourceName = externalSourceName,
             worldAnimationSourceActive = worldSourceActive,
             worldAnimationSourceName = worldSourceName,
             forceStepDirection = forceStepDirection,
@@ -103,6 +167,7 @@ internal fun ViewerHost.evaluateAoNowInternal(
             selectAssetId = selectAssetId,
             simulatorActiveAnimations = simulatorActiveAnimations,
             allowManualStopRestart = allowManualStopRestart,
+            externalAoConflictKind = externalConflictKind,
         )
         aoRuntime.value = runtime
         pendingUpdates
@@ -271,6 +336,7 @@ internal fun ViewerHost.clearAoPlayingAssetIfMatched(animationId: UUID) {
             aoRuntime.value = aoRuntime.value.copy(
                 playingAssetId = null,
                 playingName = null,
+                nextReconciliationAtMs = null,
             )
         }
     }

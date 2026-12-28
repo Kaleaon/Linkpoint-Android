@@ -91,6 +91,14 @@ internal fun TryOnSandboxBannerHost(
 ) {
     val recompositionObserver = LocalOutfitsRecompositionObserver.current
     recompositionObserver?.onTryOnSandboxBannerHostComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    var diffSheetExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(inventoryLocked) {
+        if (inventoryLocked) {
+            diffSheetExpanded = false
+        }
+    }
+    if (inventoryLocked) return
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -98,7 +106,6 @@ internal fun TryOnSandboxBannerHost(
     val activeUndoExecutor = undoExecutor ?: remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
-    var diffSheetExpanded by remember { mutableStateOf(false) }
     var handoffBusy by remember { mutableStateOf(false) }
 
     val session = tryOnSession
@@ -236,7 +243,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText())
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
                         } finally {
                             handoffBusy = false
                         }
@@ -293,7 +300,7 @@ internal fun TryOnSandboxBannerHost(
                         } catch (err: CancellationException) {
                             throw err
                         } catch (err: Exception) {
-                            host.reportTryOnHandoffError(err.toHandoffErrorUiText())
+                            host.reportTryOnHandoffError(err.toHandoffErrorUiText(host.app))
                         } finally {
                             handoffBusy = false
                         }
@@ -1182,14 +1189,9 @@ private fun TriageBatchExecutionResult.toHandoffErrorUiText(): UiText? {
     }
 }
 
-private fun Exception.toHandoffErrorUiText(): UiText {
-    val msg = message?.trim()
-    return if (!msg.isNullOrEmpty()) {
-        UiText.DynamicString(msg)
-    } else {
-        UiText.StringResource(R.string.world_action_error_request_failed)
-    }
-}
+private fun Exception.toHandoffErrorUiText(context: android.content.Context): UiText = UiText.DynamicString(
+    toUserFacingError(context, R.string.world_action_error_request_failed),
+)
 
 @Composable
 private fun formatArcDeltaLabel(

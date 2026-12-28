@@ -18,10 +18,11 @@ enum class NavigationLayoutPreset(
         destinationOrder = listOf(
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_FRIENDS,
+            NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_WORLD,
-            NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_MORE,
+            NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_INVENTORY,
             NavigationLayoutSettings.KEY_PARCEL,
@@ -43,6 +44,7 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_FRIENDS,
             NavigationLayoutSettings.KEY_RADAR,
+            NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_TRANSACTIONS,
             NavigationLayoutSettings.KEY_MUTE_LIST,
         ),
@@ -57,6 +59,7 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_INVENTORY,
             NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_FRIENDS,
+            NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_PARCEL,
             NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_OBJECTS,
@@ -83,7 +86,7 @@ enum class NavigationLayoutPreset(
 /**
  * Immutable, self-normalizing primary navigation layout preferences.
  *
- * Stores the 12 canonical destination keys aligned with `NavDestination` in `NavigationModel.kt`,
+ * Stores the 13 canonical destination keys aligned with `NavDestination` in `NavigationModel.kt`,
  * optional hidden destination keys, and the compact primary bar slot count. Protected recovery
  * destinations ([KEY_WORLD] and [KEY_MORE], which hosts Settings) are always kept visible and
  * reachable across compact and wide form factors.
@@ -247,6 +250,7 @@ data class NavigationLayoutSettings(
         const val KEY_CHAT = "chat"
         const val KEY_FRIENDS = "friends"
         const val KEY_RADAR = "radar"
+        const val KEY_GROUPS = "groups"
         const val KEY_MAP = "map"
         const val KEY_WORLD = "world"
         const val KEY_INVENTORY = "inventory"
@@ -262,8 +266,9 @@ data class NavigationLayoutSettings(
         const val MAX_COMPACT_PRIMARY_SLOTS = 6
 
         /**
-         * Canonical 12-destination order aligned with `NavDestination.ALL_ITEMS` in
-         * `app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
+         * Canonical 13-destination order aligned with `NavDestination.ALL_ITEMS` and
+         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, radar, map, world, more]`) in
+         * `viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
          */
         val CANONICAL_DESTINATION_ORDER: List<String> = listOf(
             KEY_CHAT,
@@ -272,12 +277,21 @@ data class NavigationLayoutSettings(
             KEY_MAP,
             KEY_WORLD,
             KEY_INVENTORY,
+            KEY_GROUPS,
             KEY_OUTFITS,
             KEY_OBJECTS,
             KEY_PARCEL,
             KEY_TRANSACTIONS,
             KEY_MUTE_LIST,
             KEY_MORE,
+        )
+
+        /** Compact bar slots that legacy `KEY_COMPACT_GROUPS_SLOT` could swap with [KEY_GROUPS]. */
+        val COMPACT_SWAPPABLE_SLOT_KEYS: Set<String> = setOf(
+            KEY_CHAT,
+            KEY_FRIENDS,
+            KEY_RADAR,
+            KEY_MAP,
         )
 
         /**
@@ -304,12 +318,13 @@ data class NavigationLayoutSettings(
             return canonical in PROTECTED_DESTINATION_KEYS
         }
 
-        /** Normalizes a raw destination key or legacy alias into one of the 12 canonical keys. */
+        /** Normalizes a raw destination key or legacy alias into one of the 13 canonical keys. */
         fun normalizeKey(raw: String?): String? {
             val trimmed = raw?.trim()?.lowercase() ?: return null
             if (trimmed.isEmpty()) return null
             return when (trimmed) {
                 "people", "friends" -> KEY_FRIENDS
+                "groups" -> KEY_GROUPS
                 "blocked", "muted", "mute_list" -> KEY_MUTE_LIST
                 "area_search", "objects" -> KEY_OBJECTS
                 "l$", "wallet", "transactions" -> KEY_TRANSACTIONS

@@ -12,14 +12,27 @@ import app.linkpoint.core.env.AuroraAtmosphereFrame
  * silhouettes. On ES 2.0 or when `uUseSceneDepth <= 0.5`, falls back cleanly without sampling depth.
  */
 internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
-    val header = if (isEs3) "#version 300 es" else ""
+    val header = if (isEs3) "#version 300 es" else "#version 100"
     val label = if (isEs3) "gles30" else "gles20"
     val attr = if (isEs3) "in" else "attribute"
     val vOut = if (isEs3) "out" else "varying"
     val vIn = if (isEs3) "in" else "varying"
     val outDecl = if (isEs3) "out vec4 fragColor;" else ""
     val outAssign = if (isEs3) "fragColor" else "gl_FragColor"
-    val highp = if (isEs3) "highp" else ""
+    val highp = if (isEs3) "highp" else "HIGHP"
+    val fragPrecision =
+        if (isEs3) {
+            "precision mediump float;"
+        } else {
+            """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            #define HIGHP highp
+            #else
+            #define HIGHP mediump
+            #endif
+            precision mediump float;
+            """.trimIndent()
+        }
     val es3Uniforms =
         if (isEs3) {
             """
@@ -108,10 +121,11 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
         } else {
             "vec3 rayCol = uRayColor;"
         }
+    fun dedentShader(source: String): String = source.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n") + "\n"
     return GlesShaderPair(
         glslVersionLabel = label,
-        vertexSource =
-        """
+        vertexSource = dedentShader(
+            """
             $header
             precision highp float;
             $attr vec2 aPosition;
@@ -121,11 +135,12 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
                 vUv = aUv;
                 gl_Position = vec4(aPosition, 0.0, 1.0);
             }
-        """.trimIndent(),
-        fragmentSource =
-        """
+            """.trimIndent(),
+        ),
+        fragmentSource = dedentShader(
+            """
             $header
-            precision mediump float;
+            $fragPrecision
             $vIn vec2 vUv;
             uniform vec2 uSunScreenPos;
             uniform vec3 uRayColor;
@@ -140,12 +155,18 @@ internal fun buildGlesGodRaysShader(isEs3: Boolean): GlesShaderPair {
                 vec2 aspectDelta = vec2(delta.x * uAspect, delta.y);
                 float dist = length(aspectDelta);
                 float verticalMask = smoothstep(0.0, 0.28, vUv.y + 0.15);
+                $highp float phase1 = fract(uTime * 0.013 + delta.x * 1.7 + delta.y * 0.9);
+                $highp float phase2 = fract(uTime * 0.021 - delta.x * 1.1 + delta.y * 1.9);
+                $highp float phase3 = fract(uTime * 0.007 + delta.x * 2.3 - delta.y * 0.6);
+                float shaftPattern = 0.86 + 0.14 * sin(6.2831853 * phase1) *
+                    sin(6.2831853 * phase2) * sin(6.2831853 * phase3);
                 $scatterBlock
-                float intensity = clamp(scattered * verticalMask * uRayStrength * 0.52, 0.0, 0.85);
+                float intensity = clamp(scattered * verticalMask * shaftPattern * uRayStrength * 0.52, 0.0, 0.85);
                 $rayColorExpr
                 $outAssign = vec4(rayCol * intensity, intensity);
             }
-        """.trimIndent(),
+            """.trimIndent(),
+        ),
     )
 }
 

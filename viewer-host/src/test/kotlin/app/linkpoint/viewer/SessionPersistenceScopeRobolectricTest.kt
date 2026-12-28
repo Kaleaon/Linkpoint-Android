@@ -12,17 +12,29 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.tools.ResolvedFavoriteLandmark
+import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.chatLogsEnabled
+import app.linkpoint.viewer.data.getLastLogoffEpochSec
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.loadRecentPeople
 import app.linkpoint.viewer.data.saveCustomGrids
+import app.linkpoint.viewer.data.setLastLogoffEpochSec
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
@@ -84,6 +96,7 @@ class SessionPersistenceScopeRobolectricTest {
     private fun clearAppStorage() {
         File(app.filesDir, "chat_logs").deleteRecursively()
         File(app.filesDir, "offline_outbox").deleteRecursively()
+        File(app.filesDir, "outfit_lookbook").deleteRecursively()
     }
 
     private fun createHost(
@@ -112,10 +125,25 @@ class SessionPersistenceScopeRobolectricTest {
         fieldName: String,
         value: T,
     ) {
-        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        // Decomposed session flows live on state delegates (socialState, inventoryState).
+        val flow = findFlowField(session, fieldName)
+            ?: findDelegateFlowField(session, "socialState", fieldName)
+            ?: findDelegateFlowField(session, "inventoryState", fieldName)
+            ?: throw NoSuchFieldException(fieldName)
+        (flow as MutableStateFlow<T>).value = value
+    }
+
+    private fun findFlowField(target: Any, fieldName: String): Any? = try {
+        val field = target.javaClass.getDeclaredField(fieldName)
         field.isAccessible = true
-        val flow = field.get(session) as MutableStateFlow<T>
-        flow.value = value
+        field.get(target)
+    } catch (_: NoSuchFieldException) {
+        null
+    }
+
+    private fun findDelegateFlowField(session: ViewerSession, delegateFieldName: String, fieldName: String): Any? {
+        val delegate = findFlowField(session, delegateFieldName) ?: return null
+        return findFlowField(delegate, fieldName)
     }
 
     private fun setSessionField(
@@ -718,5 +746,366 @@ class SessionPersistenceScopeRobolectricTest {
             .map { it.message }
         assertEquals(listOf("First message"), agniMessages)
         assertTrue(chatLogStore.loadRecentByChannel("opensim_bob").isEmpty())
+    }
+
+    @Test
+    fun teleportHistoryDropsDisconnectedEmissionsAndPersistsWhenConnected() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("teleport_history_scope_guard", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val _ = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        scopeScheduler.runCurrent()
+
+        val agniLanding = TeleportHistoryEntry(
+            regionName = "Agni Sandbox",
+            regionHandle = 1_099_511_628_032_000L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_600_000L,
+        )
+        setSessionFlow(
+            host.session,
+            "_teleportHistory",
+            TeleportHistoryState(recentLocations = listOf(agniLanding)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertEquals(
+            listOf("Agni Sandbox"),
+            host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+        )
+        assertTrue(host.prefs.loadRecentTeleportLocations(openSimGrid.key).isEmpty())
+
+        // Disconnect and switch active grid to OpenSim.
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        host.prefs.rememberedName = "Bob OpenSim"
+        host.selectActiveGrid(openSimGrid.key)
+        scopeScheduler.runCurrent()
+
+        // Trailing emission while disconnected must not write to OpenSim or Agni.
+        val staleAgniLanding = TeleportHistoryEntry(
+            regionName = "Agni Trailing Region",
+            regionHandle = 1_099_511_628_032_256L,
+            x = 64f,
+            y = 64f,
+            z = 30f,
+            timestampMs = 1_700_000_601_000L,
+        )
+        setSessionFlow(
+            host.session,
+            "_teleportHistory",
+            TeleportHistoryState(recentLocations = listOf(staleAgniLanding)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertTrue(
+            "Disconnected teleport history emission must not write to OpenSim prefs",
+            host.prefs.loadRecentTeleportLocations(openSimGrid.key).isEmpty(),
+        )
+        assertTrue(host.recentTeleportLocations.value.isEmpty())
+        assertEquals(
+            listOf("Agni Sandbox"),
+            host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+        )
+
+        // Connecting on OpenSim persists OpenSim teleport history to OpenSim only.
+        val bobId = UUID.randomUUID()
+        val _ = simulateConnectedSession(host, openSimGrid, "Bob OpenSim", bobId)
+        scopeScheduler.runCurrent()
+
+        val openSimLanding = TeleportHistoryEntry(
+            regionName = "OpenSim Welcome",
+            regionHandle = 2_099_511_628_032_000L,
+            x = 100f,
+            y = 100f,
+            z = 22f,
+            timestampMs = 1_700_000_602_000L,
+        )
+        setSessionFlow(
+            host.session,
+            "_teleportHistory",
+            TeleportHistoryState(recentLocations = listOf(openSimLanding)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertEquals(
+            listOf("OpenSim Welcome"),
+            host.prefs.loadRecentTeleportLocations(openSimGrid.key).map { it.regionName },
+        )
+        assertEquals(
+            listOf("Agni Sandbox"),
+            host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+        )
+    }
+
+    @Test
+    fun favoriteLandmarksDropsDisconnectedEmissionsAndPersistsWhenConnected() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("favorite_landmarks_scope_guard", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val _ = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        scopeScheduler.runCurrent()
+
+        val agniFavorite = ResolvedFavoriteLandmark(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Agni Home",
+            regionName = "Agni Plaza",
+            x = 120,
+            y = 130,
+            z = 25,
+        )
+        setSessionFlow(
+            host.session,
+            "_resolvedFavoriteLandmarks",
+            ResolvedFavoritesSnapshot(loaded = true, items = listOf(agniFavorite)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertEquals(
+            listOf("Agni Home"),
+            host.prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Alice Agni").map { it.name },
+        )
+        assertTrue(host.prefs.loadCachedFavoriteLandmarks(openSimGrid.key, "Bob OpenSim").isEmpty())
+
+        // Disconnect and switch active grid to OpenSim.
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        host.prefs.rememberedName = "Bob OpenSim"
+        host.selectActiveGrid(openSimGrid.key)
+        scopeScheduler.runCurrent()
+
+        val revisionBefore = host.cachedFavoritesRevision.value
+        val staleAgniFavorite = ResolvedFavoriteLandmark(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Trailing Agni Landmark",
+            regionName = "Agni Trailing",
+            x = 50,
+            y = 60,
+            z = 22,
+        )
+        setSessionFlow(
+            host.session,
+            "_resolvedFavoriteLandmarks",
+            ResolvedFavoritesSnapshot(loaded = true, items = listOf(staleAgniFavorite)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertTrue(
+            "Disconnected favorite landmarks emission must not write to OpenSim prefs",
+            host.prefs.loadCachedFavoriteLandmarks(openSimGrid.key, "Bob OpenSim").isEmpty(),
+        )
+        assertEquals(revisionBefore, host.cachedFavoritesRevision.value)
+        assertEquals(
+            listOf("Agni Home"),
+            host.prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Alice Agni").map { it.name },
+        )
+
+        // Connecting on OpenSim persists OpenSim favorite landmarks to OpenSim only.
+        val bobId = UUID.randomUUID()
+        val _ = simulateConnectedSession(host, openSimGrid, "Bob OpenSim", bobId)
+        scopeScheduler.runCurrent()
+
+        val openSimFavorite = ResolvedFavoriteLandmark(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "OpenSim Hub",
+            regionName = "OS Plaza",
+            x = 128,
+            y = 128,
+            z = 21,
+        )
+        setSessionFlow(
+            host.session,
+            "_resolvedFavoriteLandmarks",
+            ResolvedFavoritesSnapshot(loaded = true, items = listOf(openSimFavorite)),
+        )
+        scopeScheduler.runCurrent()
+
+        assertEquals(
+            listOf("OpenSim Hub"),
+            host.prefs.loadCachedFavoriteLandmarks(openSimGrid.key, "Bob OpenSim").map { it.name },
+        )
+        assertEquals(
+            listOf("Agni Home"),
+            host.prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Alice Agni").map { it.name },
+        )
+    }
+
+    @Test
+    fun outfitMetadataSyncDropsWhenDisconnectedOrEpochChangedAndPersistsWhenConnected() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("outfit_metadata_scope_guard", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        scopeScheduler.runCurrent()
+
+        val rootId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val agniOutfitId = UUID.randomUUID()
+        val agniInventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                myOutfitsId to InventoryFolder(id = myOutfitsId, parentId = rootId, name = "My Outfits", typeDefault = 48, version = 1),
+                agniOutfitId to InventoryFolder(id = agniOutfitId, parentId = myOutfitsId, name = "Agni Gala", typeDefault = 47, version = 1),
+            ),
+            loaded = setOf(myOutfitsId),
+        )
+        setSessionFlow(host.session, "_inventory", agniInventory)
+        scopeScheduler.runCurrent()
+
+        // Wait briefly for the Dispatchers.IO lookbook sync job triggered by the connected collector.
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).isEmpty() &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(20L)
+        }
+        assertEquals(
+            listOf("Agni Gala"),
+            host.outfitLookbookStore.loadOutfitMetadata(agniScope.accountKey).map { it.name },
+        )
+
+        // Disconnect and switch active grid to OpenSim.
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        host.prefs.rememberedName = "Bob OpenSim"
+        host.selectActiveGrid(openSimGrid.key)
+        scopeScheduler.runCurrent()
+
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+        val revisionBefore = host.outfitThumbnailRevision.value
+
+        // Trailing inventory emission while disconnected must not write to OpenSim.
+        val staleOutfitId = UUID.randomUUID()
+        val trailingAgniInventory = agniInventory.copy(
+            folders = agniInventory.folders + (
+                staleOutfitId to InventoryFolder(
+                    id = staleOutfitId,
+                    parentId = myOutfitsId,
+                    name = "Trailing Agni Outfit",
+                    typeDefault = 47,
+                    version = 1,
+                )
+                ),
+        )
+        setSessionFlow(host.session, "_inventory", trailingAgniInventory)
+        scopeScheduler.runCurrent()
+
+        assertTrue(
+            "Disconnected inventory outfit emission must not write to OpenSim lookbook",
+            host.outfitLookbookStore.loadOutfitMetadata(openSimAccountKey).isEmpty(),
+        )
+        assertEquals(revisionBefore, host.outfitThumbnailRevision.value)
+
+        // Calling syncOutfitMetadataAsync with an invalidated scope must abort without updating flows.
+        val invalidatedJob = host.syncOutfitMetadataAsync(
+            entries = listOf(
+                CachedOutfitMetadata(
+                    folderId = staleOutfitId,
+                    name = "Invalidated Outfit",
+                    tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "formal")),
+                    dominantColors = listOf(0xFF112233.toInt()),
+                    wearCount = 3,
+                    lastWornAtMs = 1_700_000_700_000L,
+                ),
+            ),
+            accountScope = agniScope.accountKey,
+            persistenceScope = agniScope,
+        )
+        assertNull(invalidatedJob)
+        assertEquals(revisionBefore, host.outfitThumbnailRevision.value)
+        assertTrue(host.outfitTagsByFolder.value.isEmpty())
+        assertTrue(host.outfitColorsByFolder.value.isEmpty())
+        assertTrue(host.outfitWearHistoryByFolder.value.isEmpty())
+
+        // Reconnect on OpenSim (new epoch) and verify stale Agni scope still aborts.
+        val bobId = UUID.randomUUID()
+        val openSimScope = simulateConnectedSession(host, openSimGrid, "Bob OpenSim", bobId)
+        assertTrue(openSimScope.epoch > agniScope.epoch)
+        scopeScheduler.runCurrent()
+
+        val staleEpochJob = host.syncOutfitMetadataAsync(
+            entries = listOf(
+                CachedOutfitMetadata(
+                    folderId = staleOutfitId,
+                    name = "Stale Epoch Outfit",
+                    tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "casual")),
+                    dominantColors = listOf(0xFF445566.toInt()),
+                    wearCount = 1,
+                    lastWornAtMs = 1_700_000_701_000L,
+                ),
+            ),
+            accountScope = agniScope.accountKey,
+            persistenceScope = agniScope,
+        )
+        assertNull(staleEpochJob)
+        assertEquals(revisionBefore, host.outfitThumbnailRevision.value)
+        assertTrue(host.outfitLookbookStore.loadOutfitMetadata(openSimScope.accountKey).isEmpty())
+    }
+
+    @Test
+    fun involuntaryDisconnectRecordsLogoffTimestampForClosedSessionEvenWhenPrefsPointElsewhere() {
+        val scopeScheduler = TestCoroutineScheduler()
+        val ioScheduler = TestCoroutineScheduler()
+        val scopeDispatcher = StandardTestDispatcher(scopeScheduler)
+        val ioDispatcher = StandardTestDispatcher(ioScheduler)
+        val host = createHost("involuntary_disconnect_logoff_scope", scopeDispatcher, ioDispatcher)
+
+        scopeScheduler.runCurrent()
+        ioScheduler.runCurrent()
+
+        val aliceId = UUID.randomUUID()
+        val agniScope = simulateConnectedSession(host, Grid.AGNI, "Alice Agni", aliceId)
+        scopeScheduler.runCurrent()
+
+        val openSimAccountKey = host.prefs.canonicalAccountScope(openSimGrid.key, "Bob OpenSim")
+        val priorBobLogoffSec = 1_700_000_123L
+        host.prefs.setLastLogoffEpochSec(openSimAccountKey, priorBobLogoffSec)
+        assertNull(host.prefs.getLastLogoffEpochSec(agniScope.accountKey))
+
+        // User changes selected grid and remembered name in preferences while still connected on Agni.
+        host.prefs.gridKey = openSimGrid.key
+        host.prefs.rememberedName = "Bob OpenSim"
+
+        // Involuntary disconnect occurs (not userInitiatedLogout, no auto-reconnect).
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        scopeScheduler.runCurrent()
+
+        val recordedAgniLogoff = host.prefs.getLastLogoffEpochSec(agniScope.accountKey)
+        assertNotNull(
+            "Involuntary disconnect must record logoff timestamp for the closed Agni session",
+            recordedAgniLogoff,
+        )
+        assertTrue((recordedAgniLogoff ?: 0L) > 0L)
+        assertEquals(
+            "Involuntary disconnect on Agni must not overwrite OpenSim account's logoff timestamp",
+            priorBobLogoffSec,
+            host.prefs.getLastLogoffEpochSec(openSimAccountKey),
+        )
+        assertNull(host.connectedPersistenceScope())
     }
 }

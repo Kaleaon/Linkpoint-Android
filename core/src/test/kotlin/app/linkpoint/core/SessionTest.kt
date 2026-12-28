@@ -21,6 +21,44 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 
+/**
+ * A session field resolved to its real owner: decomposition moved fields
+ * (groupNames/payPriceWaits -> socialState, cachedTextureWaits ->
+ * appearanceState, eventQueueRecoveryAttempts -> worldState) behind
+ * extension getters, so they no longer exist as JVM fields on
+ * ViewerSession. Call sites keep passing the session; it is ignored in
+ * favour of the resolved owner.
+ */
+private class ResolvedSessionField(private val owner: Any, private val reflectedField: java.lang.reflect.Field) {
+    val type: Class<*> get() = reflectedField.type
+    fun get(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Any? {
+        val value = reflectedField.get(owner)
+        return if (value is Lazy<*>) value.value else value
+    }
+    fun set(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Any?) = reflectedField.set(owner, value)
+    fun setInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Int) = reflectedField.setInt(owner, value)
+    fun setBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession, value: Boolean) = reflectedField.setBoolean(owner, value)
+    fun getInt(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Int = reflectedField.getInt(owner)
+    fun getBoolean(@Suppress("UNUSED_PARAMETER") session: ViewerSession): Boolean = reflectedField.getBoolean(owner)
+}
+
+private fun resolveSessionField(session: ViewerSession, name: String): ResolvedSessionField {
+    fun find(owner: Any) = runCatching { owner.javaClass.getDeclaredField(name) }.getOrNull()
+        ?: runCatching { owner.javaClass.getDeclaredField(name + '$' + "delegate") }.getOrNull()
+    val owner = if (find(session) != null) {
+        session
+    } else {
+        session.javaClass.declaredFields.filter { it.name.endsWith("State") }
+            .firstNotNullOf { delegateField ->
+                delegateField.isAccessible = true
+                val delegate = delegateField.get(session)
+                if (find(delegate) != null) delegate else null
+            }
+    }
+    val field = find(owner)!!.apply { isAccessible = true }
+    return ResolvedSessionField(owner, field)
+}
+
 /** A ScriptDialogReply the viewer sent, decoded: the object answered, its channel, the button index and the label sent. */
 data class DialogReplySeen(val objectId: UUID, val channel: Int, val buttonIndex: Int, val label: String)
 
@@ -607,7 +645,7 @@ class SessionTest {
 
     @Test fun connectsChatsAndLogsOut() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
@@ -656,7 +694,7 @@ class SessionTest {
 
     @Test fun reliableMessagesAreResentUntilAcked() = runBlocking {
         val sock = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 3000 }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sock.localPort), resendIntervalMs = 100, maxResends = 3, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID()))
@@ -678,7 +716,7 @@ class SessionTest {
     @Test fun datagramsFromOtherHostsAreIgnored() = runBlocking {
         val sim = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
         val intruder = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val c = Circuit(scope, java.net.InetSocketAddress("127.0.0.1", sim.localPort), endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         c.start()
         val got = scope.async { withTimeoutOrNull(700) { c.messages.first() } }
@@ -705,21 +743,21 @@ class SessionTest {
 
         val mapPut = MutableMap::class.java.getMethod("put", Any::class.java, Any::class.java)
 
-        fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
+        fun getField(name: String): Any? = resolveSessionField(session, name).get(session)
+        fun setField(name: String, value: Any?) = resolveSessionField(session, name).set(session, value)
 
-        @Suppress("UNCHECKED_CAST")
-        val _ = (field("groupNames").get(session) as SynchronizedLruMap<UUID, String>).put(UUID.randomUUID(), "Stale Group")
+        val _ = session.socialState.groupNames.put(UUID.randomUUID(), "Stale Group")
         session.attachmentStateReconciler.recordAttach(
             itemIds = setOf(UUID.randomUUID()),
             attachmentPt = 1,
         )
-        val _ = mapPut.invoke(field("payPriceWaits").get(session), UUID.randomUUID(), payPriceWait)
-        val _ = mapPut.invoke(field("picksWaits").get(session), UUID.randomUUID(), picksWait)
-        val _ = mapPut.invoke(field("cachedTextureWaits").get(session), 7, cachedTextureWait)
+        val _ = mapPut.invoke(getField("payPriceWaits"), UUID.randomUUID(), payPriceWait)
+        val _ = mapPut.invoke(getField("picksWaits"), UUID.randomUUID(), picksWait)
+        val _ = mapPut.invoke(getField("cachedTextureWaits"), 7, cachedTextureWait)
 
         session.wornWearablesStore.setSerialForTest(42L)
-        (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).set(9)
-        (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).set(15L)
+        (getField("cachedTextureSerial") as java.util.concurrent.atomic.AtomicInteger).set(9)
+        (getField("eventQueuePollCount") as java.util.concurrent.atomic.AtomicLong).set(15L)
         session.eventQueueTelemetry.seedForTest(
             pollCount = 7L,
             totalMs = 350L,
@@ -728,13 +766,13 @@ class SessionTest {
             idleTimeouts = 4L,
             errorPolls = 3L,
         )
-        field("eventQueueRecoveryAttempts").setInt(session, 3)
-        field("lastEventQueueUrl").set(session, "https://sim.example/eq")
-        field("currentSeedCapability").set(session, "https://sim.example/seed")
-        field("seedCapabilityConsumed").setBoolean(session, true)
-        field("teleportRetriesLeft").setInt(session, 2)
+        setField("eventQueueRecoveryAttempts", 3)
+        setField("lastEventQueueUrl", "https://sim.example/eq")
+        setField("currentSeedCapability", "https://sim.example/seed")
+        setField("seedCapabilityConsumed", true)
+        setField("teleportRetriesLeft", 2)
 
-        val stageField = field("teleportProtocolStage")
+        val stageField = resolveSessionField(session, "teleportProtocolStage")
         val nonIdleStage = stageField.type.enumConstants!!.first { (it as Enum<*>).name != "IDLE" }
         stageField.set(session, nonIdleStage)
 
@@ -746,39 +784,39 @@ class SessionTest {
     }
 
     private fun assertSharedSessionStateReset(session: ViewerSession, waiters: SeededResetWaiters) {
-        fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
+        fun getField(name: String): Any? = resolveSessionField(session, name).get(session)
 
         assertTrue("payPriceWait should be cancelled", waiters.payPriceWait.isCancelled)
         assertTrue("picksWait should be cancelled", waiters.picksWait.isCancelled)
         assertTrue("cachedTextureWait should be cancelled", waiters.cachedTextureWait.isCancelled)
 
-        assertEquals(0, (field("groupNames").get(session) as SynchronizedLruMap<*, *>).size)
+        assertEquals(0, session.socialState.groupNames.size)
         assertTrue(session.attachmentStateReconciler.snapshotAttachedItemIds().isEmpty())
         assertTrue(session.wornAttachmentIds.value.isEmpty())
-        assertTrue((field("payPriceWaits").get(session) as Map<*, *>).isEmpty())
-        assertTrue((field("picksWaits").get(session) as Map<*, *>).isEmpty())
-        assertTrue((field("cachedTextureWaits").get(session) as Map<*, *>).isEmpty())
+        assertTrue((getField("payPriceWaits") as Map<*, *>).isEmpty())
+        assertTrue((getField("picksWaits") as Map<*, *>).isEmpty())
+        assertTrue((getField("cachedTextureWaits") as Map<*, *>).isEmpty())
 
         assertEquals(1L, session.wornWearablesStore.currentSerial())
-        assertEquals(1, (field("cachedTextureSerial").get(session) as java.util.concurrent.atomic.AtomicInteger).get())
-        assertEquals(0L, (field("eventQueuePollCount").get(session) as java.util.concurrent.atomic.AtomicLong).get())
+        assertEquals(1, (getField("cachedTextureSerial") as java.util.concurrent.atomic.AtomicInteger).get())
+        assertEquals(0L, (getField("eventQueuePollCount") as java.util.concurrent.atomic.AtomicLong).get())
         assertEquals(0L, session.eventQueueTelemetry.pollCountForTest())
         assertEquals(0L, session.eventQueueTelemetry.totalMsForTest())
         assertEquals(-1L, session.eventQueueTelemetry.lastMsForTest())
         assertEquals(-1L, session.eventQueueTelemetry.maxMsForTest())
         assertEquals(0L, session.eventQueueTelemetry.idleTimeoutCountForTest())
         assertEquals(0L, session.eventQueueTelemetry.errorPollCountForTest())
-        assertEquals(0, field("eventQueueRecoveryAttempts").getInt(session))
-        assertEquals("", field("lastEventQueueUrl").get(session))
-        assertEquals("", field("currentSeedCapability").get(session))
-        assertFalse(field("seedCapabilityConsumed").getBoolean(session))
-        assertEquals(0, field("teleportRetriesLeft").getInt(session))
-        assertEquals("IDLE", (field("teleportProtocolStage").get(session) as Enum<*>).name)
+        assertEquals(0, getField("eventQueueRecoveryAttempts"))
+        assertEquals("", getField("lastEventQueueUrl"))
+        assertEquals("", getField("currentSeedCapability"))
+        assertFalse(getField("seedCapabilityConsumed") as Boolean)
+        assertEquals(0, getField("teleportRetriesLeft"))
+        assertEquals("IDLE", (getField("teleportProtocolStage") as Enum<*>).name)
     }
 
     @Test fun connectResetsSharedMapsWaitersAndCounters() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val seeded = seedSharedSessionState(session)
@@ -795,7 +833,7 @@ class SessionTest {
 
     @Test fun failedConnectResetsSharedStateIdempotently() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val seeded = seedSharedSessionState(session)
@@ -818,7 +856,7 @@ class SessionTest {
 
     @Test fun logoutResetsSharedMapsWaitersAndCounters() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 

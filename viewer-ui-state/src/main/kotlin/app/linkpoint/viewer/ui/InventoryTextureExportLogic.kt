@@ -118,7 +118,7 @@ fun texturePreviewMaxDimensionPx(deviceTier: DeviceTier): Int = when (deviceTier
  * upright full-resolution Android `ARGB_8888` [Bitmap] via [TextureData.toUiBitmap] without
  * allocating an intermediate `IntArray`.
  */
-internal fun textureDataToAndroidBitmap(data: TextureData): Bitmap? {
+fun textureDataToAndroidBitmap(data: TextureData): Bitmap? {
     val maxDim = max(data.width, data.height)
     if (maxDim <= 0) return null
     return data.toUiBitmap(maxDimensionPx = maxDim)

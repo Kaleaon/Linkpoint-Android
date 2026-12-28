@@ -8,6 +8,7 @@ import app.linkpoint.core.clearLocalMeshes
 import app.linkpoint.core.reloadLocalMesh
 import app.linkpoint.core.removeLocalMesh
 import app.linkpoint.core.rezLocalMeshPlaceholder
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.LocalMeshBudgetExceededException
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
@@ -52,7 +53,12 @@ class ViewerHostLocalMeshController(
         MeshUploadEncoder.validateModelGeometry(parsed, label = displayName)
         val options = buildUploadOptions(parsed, customLodSources)
         val encoded = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
-        val decodedLods = MeshUploadEncoder.decodeAllLods(encoded.llMeshBytes)
+        val maxInflatedBytes = AssetStreamingTier.fromDeviceTier(host.deviceTier).meshMaxInflatedBytes
+        val decodedLods = MeshUploadEncoder.decodeAllLods(
+            llMeshBytes = encoded.llMeshBytes,
+            maxInflatedBytes = maxInflatedBytes,
+            maxTotalDecodedBytes = activeMaxBytes,
+        )
         val lodTriCounts = mapOf(
             MeshLodTier.HIGH to encoded.highTriangles,
             MeshLodTier.MEDIUM to encoded.mediumTriangles,
@@ -248,15 +254,16 @@ class ViewerHostLocalMeshController(
     }
 
     /**
-     * Synchronize [ViewerSession.localMeshes] budget with [tier], evicting stale GPU mesh buffers
-     * and releasing unreferenced SAF URI grants for any entries evicted by the tightened cap.
+     * Synchronize [ViewerSession.localMeshes] budget with [tier] and active memory profile,
+     * evicting stale GPU mesh buffers and releasing unreferenced SAF URI grants for any entries
+     * evicted by the tightened cap.
      */
     fun syncLocalMeshBudget(tier: DeviceTier) {
         val uriByIdBefore = snapshotActiveSourceUris()
         val budget = LocalMeshRegistry.budgetForTier(tier)
         val trimResult = host.session.localMeshes.updateBudget(
             maxEntries = budget.maxEntries,
-            maxTotalBytes = budget.maxTotalBytes,
+            maxTotalBytes = minOf(budget.maxTotalBytes, host.memoryBudgetProfile.localMeshCacheBytes),
         )
         if (trimResult.evictedMeshIds.isNotEmpty()) {
             evictLocalMeshIds(trimResult.evictedMeshIds)

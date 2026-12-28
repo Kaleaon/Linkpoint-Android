@@ -344,11 +344,15 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
     isSplitCockpitOpen: Boolean = true,
     bookLeadingPaneWidthDp: Dp? = null,
 ): Dp {
+    if (bookLeadingPaneWidthDp != null) {
+        val availableWidth = (bookLeadingPaneWidthDp - startInset - horizontalPadding).coerceAtLeast(0.dp)
+        return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
+    }
     if (!isSplitCockpitOpen || viewportWidthDp == null) {
         return ORBITAL_WIDE_CANOPY_MAX_WIDTH
     }
     val primaryPaneWidth = when (splitMode) {
-        SplitCockpitMode.BOOK -> bookLeadingPaneWidthDp ?: (viewportWidthDp * 0.5f)
+        SplitCockpitMode.BOOK -> viewportWidthDp * 0.5f
 
         SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
 
@@ -474,10 +478,9 @@ internal fun OrbitalHudShell(
                 applySystemBarPadding = false,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_orbital_rail"),
-                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
-                    horizontal = (spacingUnit * 0.3f).coerceIn(2.dp, 4.dp),
-                    vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
+                    horizontal = LocalLinkpointDensity.current.microSpacing,
+                    vertical = LocalLinkpointDensity.current.listSpacing,
                 ),
                 baseGap = railBaseGap,
                 itemCount = state.navLayout.wideItems.size,
@@ -658,10 +661,9 @@ internal fun OrbitalHudShell(
                 AdaptiveCompactNavBar(
                     items = state.navLayout.compactItems,
                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                        vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
                     ),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
@@ -669,6 +671,7 @@ internal fun OrbitalHudShell(
                     forceScroll = forceScrollBookDock,
                     overflowFadeColor = cs.surfaceContainerHigh,
                     overflowChevronInset = 8.dp,
+                    overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                 ) { dest, itemModifier, isScrollable ->
                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                     val badgeCount = state.badgeCount(dest)
@@ -790,11 +793,7 @@ internal fun OrbitalHudShell(
                         startInset = startInset,
                         horizontalPadding = panelGap * 2,
                         isSplitCockpitOpen = state.isSplitCockpitOpen,
-                        bookLeadingPaneWidthDp = if (state.splitMode == SplitCockpitMode.BOOK) {
-                            bookLeadingPaneWidthDp
-                        } else {
-                            null
-                        },
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     )
                     val wideCanopyReservedLeadingWidthDp = (windowWidthDp - wideCanopyMaxWidth).coerceAtLeast(0.dp)
                     Box(

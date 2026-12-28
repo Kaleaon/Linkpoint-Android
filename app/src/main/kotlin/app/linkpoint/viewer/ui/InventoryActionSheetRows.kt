@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,7 +30,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 
 @Composable
@@ -65,28 +62,28 @@ internal fun InventoryActionSheetShareRow(
         else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
     }
     SafeListItem(
+        enabled = caps.canShare,
         headlineContent = {
             Text(
                 text = stringResource(R.string.inventory_action_share),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurface,
             )
         },
         supportingContent = {
             Text(
                 text = shareSubtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingContent = {
             Icon(
                 LinkpointIcons.Avatar.AddFriend,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(caps.canShare)
             .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
             .testTag("inventory_sheet_share"),
     )
@@ -249,33 +246,33 @@ internal fun InventoryLinkedFolderOutfitActions(
         isOutfitMutationBusy = isOutfitSwapBusy,
     )
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
             .testTag("inventory_sheet_wear_folder"),
     )
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
         leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
             .testTag("inventory_sheet_add_folder"),
     )
     val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
     SafeListItem(
+        enabled = canMutateOutfit,
         headlineContent = { Text(removeLinkedFolderLabel) },
         supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
         leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .themedEnabledState(canMutateOutfit)
             .semantics(mergeDescendants = true) {
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                     removeLinkedFolderLabel,
@@ -301,7 +298,7 @@ internal fun InventoryActionFolderCreateRows(
 ) {
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
-        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
@@ -343,7 +340,7 @@ internal fun InventoryActionFolderCreateRows(
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
-        leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .audioClickable(role = Role.Button) { onNewBodyParts(folderId) }
@@ -437,6 +434,39 @@ internal fun InventoryActionLandmarkRows(
                 .testTag("inventory_sheet_landmark_favorite"),
         )
     }
+}
+
+@Composable
+internal fun InventoryActionFavoriteWearableRow(
+    isFavorited: Boolean,
+    enabled: Boolean,
+    onToggleFavorite: (currentlyFavorited: Boolean) -> Unit,
+) {
+    SafeListItem(
+        headlineContent = {
+            Text(
+                stringResource(
+                    if (isFavorited) {
+                        R.string.inventory_favorite_wearable_remove
+                    } else {
+                        R.string.inventory_favorite_wearable_add
+                    },
+                ),
+            )
+        },
+        leadingContent = {
+            Icon(
+                imageVector = LinkpointIcons.Action.Favorite,
+                contentDescription = null,
+                tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(enabled)
+            .audioClickable(enabled = enabled, role = Role.Button) { onToggleFavorite(isFavorited) }
+            .testTag("inventory_sheet_favorite_wearable"),
+    )
 }
 
 @Composable

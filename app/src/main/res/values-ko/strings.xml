@@ -385,6 +385,7 @@
     <string name="core_notice_rlva_edit_restricted">오브젝트 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_environment_restricted">RLVa 제한 활성화됨: 환경 설정을 변경할 수 없습니다</string>
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
+    <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_im_restricted">RLVa 제한 활성화됨: 인스턴트 메시지가 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
@@ -881,6 +882,7 @@
         <item quantity="other">+%1$d개 더</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
+    <string name="group_role_abilities_search_label">역할 권한 검색</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">%1$d개 권한 검색…</item>
     </plurals>
@@ -990,6 +992,7 @@
     <string name="hop_itinerary_name_label">투어 이름</string>
     <string name="hop_itinerary_new_tour">새 투어</string>
     <string name="hop_itinerary_no_stops_hint">즐겨찾기, 랜드마크, 기록, SLURL 입력 또는 캘린더 알림에서 경유지를 추가하세요.</string>
+    <string name="hop_itinerary_no_stops_title">아직 경유지가 없습니다</string>
     <string name="hop_itinerary_progress_summary">방문: %1$d/%2$d · 보류: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">투어 %1$s이(가) 다음 로그인을 위해 대기열에 추가됨 (경유지: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">홉 투어 이름 변경</string>
@@ -1005,6 +1008,57 @@
     <string name="hover_height_decrease_cd">0.01 미터에 의하여 낮은 hover 고도</string>
     <string name="hover_height_increase_cd">0.01 미터에 의하여 hover 고도를 절상하십시오</string>
     <string name="hover_height_reset">을 읽다</string>
+    <string name="hud_toolbar_action_ao">애니메이션 오버라이드</string>
+    <string name="hud_toolbar_action_build_studio">빌드 스튜디오</string>
+    <string name="hud_toolbar_action_cam">카메라</string>
+    <string name="hud_toolbar_action_eep">환경</string>
+    <string name="hud_toolbar_action_fly">비행</string>
+    <string name="hud_toolbar_action_friends">친구</string>
+    <string name="hud_toolbar_action_gestures">제스처</string>
+    <string name="hud_toolbar_action_groups">그룹</string>
+    <string name="hud_toolbar_action_inventory">인벤토리</string>
+    <string name="hud_toolbar_action_mini_map">미니맵</string>
+    <string name="hud_toolbar_action_outfits">의상</string>
+    <string name="hud_toolbar_action_phototools">포토툴</string>
+    <string name="hud_toolbar_action_places">장소</string>
+    <string name="hud_toolbar_action_poser">아바타 포저</string>
+    <string name="hud_toolbar_action_posture">자세</string>
+    <string name="hud_toolbar_action_radar">주변 레이더</string>
+    <string name="hud_toolbar_action_script_debug">스크립트 디버그</string>
+    <string name="hud_toolbar_action_sit">앉기</string>
+    <string name="hud_toolbar_action_snapshot">스냅샷</string>
+    <string name="hud_toolbar_action_teleport_home">홈으로 텔레포트</string>
+    <string name="hud_toolbar_action_terrain">지형</string>
+    <string name="hud_toolbar_action_world_map">월드 맵</string>
+    <string name="hud_toolbar_action_worn_huds">착용 중인 HUD</string>
+    <string name="hud_toolbar_active_section_header">%1$s 독에 활성화됨 (%2$d)</string>
+    <string name="hud_toolbar_add_action_cd">독에 %1$s 추가</string>
+    <string name="hud_toolbar_available_section_header">사용 가능한 작업</string>
+    <string name="hud_toolbar_button_style_label">버튼 스타일</string>
+    <string name="hud_toolbar_buttons_title">도구 모음 버튼</string>
+    <string name="hud_toolbar_close_cd">도구 모음 버튼 사용자 지정 닫기</string>
+    <string name="hud_toolbar_customize_button">도구 모음 버튼 사용자 지정</string>
+    <string name="hud_toolbar_dock_bottom">하단</string>
+    <string name="hud_toolbar_dock_capacity_full">가득 참 (%1$d/%2$d)</string>
+    <string name="hud_toolbar_dock_left">왼쪽</string>
+    <string name="hud_toolbar_dock_right">오른쪽</string>
+    <string name="hud_toolbar_dock_selector_cd">도구 모음 독 위치</string>
+    <string name="hud_toolbar_empty_dock">이 독에 아직 버튼이 없습니다. 아래 작업을 탭하여 추가하세요.</string>
+    <string name="hud_toolbar_long_press_hint">도구 모음 버튼 옵션</string>
+    <string name="hud_toolbar_menu_icons_and_labels">아이콘 및 라벨</string>
+    <string name="hud_toolbar_menu_icons_only">아이콘만</string>
+    <string name="hud_toolbar_menu_remove_button">이 버튼 제거</string>
+    <string name="hud_toolbar_menu_toolbar_buttons">도구 모음 버튼…</string>
+    <string name="hud_toolbar_move_down_cd">%1$s 아래로 이동</string>
+    <string name="hud_toolbar_move_up_cd">%1$s 위로 이동</string>
+    <string name="hud_toolbar_no_matching_actions">일치하는 작업 없음</string>
+    <string name="hud_toolbar_remove_action_cd">독에서 %1$s 제거</string>
+    <string name="hud_toolbar_reset_button">초기화</string>
+    <string name="hud_toolbar_reset_undo">도구 모음 버튼이 기본값으로 초기화되었습니다</string>
+    <string name="hud_toolbar_search_clear_cd">검색 지우기</string>
+    <string name="hud_toolbar_search_placeholder">작업 검색…</string>
+    <string name="hud_toolbar_style_icons_and_labels">아이콘 및 라벨</string>
+    <string name="hud_toolbar_style_icons_only">아이콘만</string>
     <string name="inbound_share_banner_from_app">%1$s에서 공유됨 · JPEG2000 (.j2c) 준비 완료</string>
     <string name="inbound_share_banner_generic">공유된 이미지 · JPEG2000 (.j2c) 준비 완료</string>
     <plurals name="inbound_share_batch_skipped_oversized">
@@ -1295,6 +1349,8 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_mutation_busy_notice">다른 인벤토리 작업이 진행 중입니다. 완료될 때까지 기다리세요.</string>
+    <string name="inventory_mutation_offline_notice">연결이 끊어졌습니다 — 변경 사항을 적용하려면 다시 연결하세요.</string>
     <string name="inventory_nav_back_cd">뒤로</string>
     <string name="inventory_nav_forward_cd">앞으로</string>
     <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
@@ -1641,6 +1697,9 @@
     <string name="more_profile_subtitle">소개, 추천 장소, 그룹 및 거주민 정보</string>
     <string name="my_environments_active_badge">활성</string>
     <string name="my_environments_empty">로드된 인벤토리 폴더에서 EEP 설정 애셋을 찾을 수 없습니다.</string>
+    <string name="my_environments_empty_filtered">현재 검색어 또는 필터와 일치하는 환경이 없습니다.</string>
+    <string name="my_environments_empty_filtered_title">일치하는 환경이 없습니다</string>
+    <string name="my_environments_empty_title">환경을 찾을 수 없습니다</string>
     <string name="my_environments_error_load_failed">설정 에셋을 불러오지 못했습니다</string>
     <string name="my_environments_filter_all">전체</string>
     <string name="my_environments_filter_day_cycle">일주기</string>
@@ -1888,6 +1947,22 @@
     <string name="outfits_diagnostics_section_title">외형 진단</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_favorites_action_add_cd">%1$s 추가</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s 부착</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s 분리</string>
+    <string name="outfits_favorites_action_remove_cd">즐겨찾기에서 %1$s 제거</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s 벗기</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s 착용</string>
+    <string name="outfits_favorites_filter_label">즐겨찾는 착용 아이템 필터링</string>
+    <string name="outfits_favorites_status_dismiss_cd">상태 메시지 닫기</string>
+    <plurals name="outfits_folder_outfit_count">
+        <item quantity="other">의상 %1$d개</item>
+    </plurals>
+    <string name="outfits_folder_tree_all_chip">전체</string>
+    <string name="outfits_folder_tree_back_cd">%1$s(으)로 돌아가기</string>
+    <string name="outfits_folder_tree_empty_folder">이 폴더에 아직 의상이 없습니다.</string>
+    <string name="outfits_folder_tree_folders_section">폴더 (%1$d)</string>
+    <string name="outfits_folder_tree_root">내 의상</string>
     <string name="outfits_hygiene_broken_links_row">끊어진 링크 (%1$d)</string>
     <string name="outfits_hygiene_button">정리</string>
     <string name="outfits_hygiene_button_cd">옷장 정리 점검 열기</string>
@@ -2036,6 +2111,10 @@
     <string name="phototools_offscreen_disabled_battery_saver">배터리 절약 모드가 켜져 있는 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_es2">색상 등급 및 bokeh는 OpenGL ES 3.0 +를 요구합니다. 스튜디오 백드롭, 아바타 고립 및 동적 날씨가 활성화됩니다.</string>
     <string name="phototools_offscreen_disabled_thermal">발열 보호가 활성화된 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
+    <string name="phototools_show_hud_label">HUD 표시</string>
+    <string name="phototools_show_hud_summary">착용 중인 3D HUD 부착물을 스냅샷에 포함</string>
+    <string name="phototools_show_ui_label">UI 표시</string>
+    <string name="phototools_show_ui_summary">2D 스냅샷에 뷰어 오버레이 및 L$ 잔액 포함</string>
     <string name="phototools_status_capturing_2d">2D 스냅 샷을 캡처 …</string>
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
@@ -2262,6 +2341,7 @@
     <string name="script_dialog_tab_history">기록 (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">%1$s 고정 해제</string>
     <string name="service_action_disconnect">연결 해제</string>
+    <string name="service_action_disconnect_all">모두 연결 해제</string>
     <string name="service_action_mute_readout">읽기 음소거</string>
     <string name="service_action_return">돌아가기</string>
     <string name="service_action_skip_readout">읽기 건너뛰기</string>
@@ -2352,6 +2432,7 @@
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
+    <string name="snapshot_preview_capture_layers_title">캡처 레이어</string>
     <string name="snapshot_preview_capturing">캡쳐링 뷰포트 …</string>
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
@@ -2411,13 +2492,11 @@
     <string name="snapshot_preview_flickr_token_expired">Flickr 인증이 만료되었습니다. 계정을 다시 연결해 주세요.</string>
     <string name="snapshot_preview_flickr_verifier_hint">자동으로 돌아오지 않았나요? 9자리 Flickr 인증 코드를 입력하세요.</string>
     <string name="snapshot_preview_flickr_verifier_label">인증 코드</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123-456-789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr 인증 코드를 입력하세요.</string>
     <string name="snapshot_preview_flickr_verify_action">로그인 완료</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
     <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
-    <string name="snapshot_preview_hide_hud_label">캡처하기 전에 HUD 숨기기</string>
-    <string name="snapshot_preview_hide_hud_summary">Temporarily 숨어있는 overlays 언제 retaking 샷</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
     <string name="snapshot_preview_include_location_label">위치 및 SLURL 포함</string>
     <string name="snapshot_preview_include_location_summary">사진 메타데이터와 공유 문구에 지역, 토지 및 SLURL을 포함합니다</string>
@@ -2460,6 +2539,11 @@
     <string name="snapshot_preview_share_chooser_title">스냅샷 공유</string>
     <string name="snapshot_preview_share_failed">공유할 스냅샷을 준비할 수 없습니다.</string>
     <string name="snapshot_preview_sharing">공유 중…</string>
+    <string name="snapshot_preview_show_hud_label">착용 중인 HUD 표시</string>
+    <string name="snapshot_preview_show_hud_summary">착용 중인 3D HUD 부착물을 스냅샷에 포함</string>
+    <string name="snapshot_preview_show_ui_360_summary">360° 파노라마에서는 비활성화됨</string>
+    <string name="snapshot_preview_show_ui_label">뷰어 UI 표시</string>
+    <string name="snapshot_preview_show_ui_summary">뷰어 오버레이 및 L$ 잔액 포함</string>
     <string name="snapshot_preview_sticker_webp_failed">투명 WebP 스티커를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_sticker_webp_format">스티커 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">스티커 WebP (512×512)</string>
@@ -2472,8 +2556,9 @@
     <string name="snapshot_preview_uploading">Photo Album에 snapshot 업로드 …</string>
     <string name="social_identity_alt_of_badge">%1$s의 부계정</string>
     <string name="social_identity_alt_single_badge">연결된 부계정 1개</string>
-    <string name="social_identity_alts_count_badge">연결된 부계정 %1$d개</string>
-    <string name="social_identity_encounter_history_section">만남 기록</string>
+    <plurals name="social_identity_alts_count_badge">
+        <item quantity="other">연결된 부계정 %1$d개</item>
+    </plurals>
     <string name="social_identity_link_alt_action">부계정 연결</string>
     <string name="social_identity_link_alt_dialog_title">%1$s에 부계정 연결</string>
     <string name="social_identity_link_alt_empty">연결할 수 있는 일치하는 주민이 없습니다.</string>
@@ -2486,11 +2571,17 @@
     <string name="social_identity_shared_note_label">연결된 부계정에서 공유됨: %1$s</string>
     <string name="social_identity_unlink_alt_action">연결 해제</string>
     <string name="social_identity_unlink_alt_cd">%1$s 연결 해제</string>
-    <string name="social_recent_encounter_count_only">%1$d번 만남</string>
+    <plurals name="social_recent_encounter_count_only">
+        <item quantity="other">%1$d번 만남</item>
+    </plurals>
     <string name="social_recent_encounter_parcel_region">%1$s, %2$s에서 만남</string>
-    <string name="social_recent_encounter_parcel_region_count">%1$s, %2$s에서 만남 · %3$d번</string>
+    <plurals name="social_recent_encounter_parcel_region_count">
+        <item quantity="other">%1$s, %2$s에서 만남 · %3$d번</item>
+    </plurals>
     <string name="social_recent_encounter_region">%1$s에서 만남</string>
-    <string name="social_recent_encounter_region_count">%1$s에서 만남 · %2$d번</string>
+    <plurals name="social_recent_encounter_region_count">
+        <item quantity="other">%1$s에서 만남 · %2$d번</item>
+    </plurals>
     <string name="sound_notif_channel_radar_alerts_desc">레이더가 감지한 아바타 출입</string>
     <string name="sound_notif_channel_radar_alerts_title">레이더 감지 알림</string>
     <string name="sound_spoken_readout_channel_group_chat">그룹 및 회의</string>
@@ -2533,6 +2624,7 @@
     <string name="spatial_pin_delete_cd">핀 삭제</string>
     <string name="spatial_pin_delete_confirm_body">로컬 현장 노트에서 \"%1$s\"을(를) 제거하시겠습니까?</string>
     <string name="spatial_pin_delete_confirm_title">공간 핀을 삭제하시겠습니까?</string>
+    <string name="spatial_pin_drop_cd">여기에 공간 핀 놓기</string>
     <string name="spatial_pin_drop_chip">핀</string>
     <string name="spatial_pin_edit_cd">핀 편집</string>
     <string name="spatial_pin_edit_title">공간 핀 편집</string>
@@ -2889,10 +2981,10 @@
     <string name="uri_object_im_owner_label">소유자</string>
     <string name="uri_object_im_teleport_cta">텔레포트</string>
     <string name="uri_object_im_view_owner">프로필</string>
-    <string name="uri_parcel_inspector_loading">선적 소포 세부사항…</string>
+    <string name="uri_parcel_inspector_loading">구획 세부 정보 불러오는 중…</string>
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
-    <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="uri_parcel_inspector_unavailable">구획 세부 정보를 불러올 수 없습니다.</string>
     <string name="uri_routine_confirm_body">%1$s에서 시작된 이 루틴을 실행하기 전에 확인하세요:</string>
     <string name="uri_routine_confirm_run">루틴 실행</string>
     <string name="uri_routine_confirm_steps_header">단계 (%1$d)</string>
@@ -3044,7 +3136,6 @@
     <string name="world_quick_prefs_catalog_subtitle">엄선된 뷰어 컨트롤을 빠른 설정 상단에 고정합니다.</string>
     <string name="world_quick_prefs_catalog_title">설정 추가</string>
     <string name="world_quick_prefs_catalog_type_choice">선택</string>
-    <string name="world_quick_prefs_catalog_type_slider">슬라이더</string>
     <string name="world_quick_prefs_catalog_type_slider_range">슬라이더 · %1$s</string>
     <string name="world_quick_prefs_catalog_type_toggle">토글</string>
     <string name="world_quick_prefs_edit_add_setting">설정 추가</string>
@@ -3069,7 +3160,9 @@
     <string name="world_quick_prefs_edit_reset_confirm_title">빠른 설정 레이아웃을 초기화할까요?</string>
     <string name="world_quick_prefs_edit_sections_header">섹션</string>
     <string name="world_quick_prefs_edit_show_section_cd">%1$s 섹션 표시</string>
-    <string name="world_quick_prefs_edit_subtitle">레이아웃 편집 중 · %1$d개 고정됨</string>
+    <plurals name="world_quick_prefs_edit_subtitle">
+        <item quantity="other">레이아웃 편집 중 · %1$d개 고정됨</item>
+    </plurals>
     <string name="world_quick_prefs_empty_hidden_hint">모든 빠른 설정 섹션이 숨겨져 있습니다. 편집을 탭하여 사용자 지정하거나 기본값으로 복원하세요.</string>
     <string name="world_quick_prefs_section_audio">오디오 및 알림음</string>
     <string name="world_quick_prefs_section_beacons">비콘 및 강조 표시</string>

@@ -13,6 +13,9 @@ import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.LookAtTargetType
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
@@ -22,8 +25,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -51,7 +52,7 @@ class AutoPilotStepTest {
         regionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS,
         monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Pair<ViewerSession, CoroutineScope> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val s = createTestViewerSession(
             noHttp,
             sc,
@@ -88,7 +89,7 @@ class AutoPilotStepTest {
         sim: FakeSim,
         monotonicClock: () -> Long = System::currentTimeMillis,
     ): Triple<ViewerSession, CoroutineScope, ScriptedEventQueue> {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val eq = ScriptedEventQueue()
         val http = FakeHttp { url, _ ->
             when {
@@ -428,7 +429,7 @@ class AutoPilotStepTest {
 
     @Test
     fun startAutoPilotToAndTeleportLocalReturnFalseWhenDisconnectedOrReconnecting() = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = liveIoTestScope()
         val sim = FakeSim("AutoPilotReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
@@ -907,7 +908,7 @@ class AutoPilotStepTest {
     fun pausedSessionDoesNotWakeAgentUpdateLoopOnLocomotionStart() = runBlocking {
         FakeSim().use { sim ->
             val fakeMono = FakeMonotonicClock(1_000L)
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = liveIoTestScope()
             val s = createTestViewerSession(
                 http = noHttp,
                 scope = sc,
@@ -1378,7 +1379,8 @@ class AutoPilotStepTest {
     @Test
     fun queuedAutoPilotAndFollowCannotReportSuccessAfterGroundSit() = runBlocking {
         FakeSim().use { sim ->
-            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L)
+            val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val (s, sc) = connectSession(sim, foregroundIdleUpdateIntervalMs = 30_000L, monotonicClock = nowMs::get)
             try {
                 s.setAgentPositionForTest(Vec3(128f, 128f, 25f))
                 val targetId = UUID.randomUUID()
@@ -2068,6 +2070,74 @@ class AutoPilotStepTest {
                     sessionIterations,
                     totalObservedUpPulses(),
                 )
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun mouselookAndLookAtSurviveAutoPilotStepsStopAndExplicitToggle() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                val sessionId = UUID.randomUUID()
+                s.setAgentPositionForTest(Vec3(100f, 100f, 25f))
+                s.updateCameraPose(eye = Vec3(100f, 100f, 26f), center = Vec3(110f, 100f, 26f))
+
+                s.setMouselook(true)
+                assertTrue(s.isMouselookActive)
+                sim.agentUpdates.clear()
+
+                assertTrue(s.startAutoPilotTo(140f, 100f, label = "North Plaza"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                val walkingFlags = sim.awaitState(what = "AutoPilot step preserving MOUSELOOK") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.MOUSELOOK) != 0L
+                    }
+                }
+                assertTrue((walkingFlags and AgentControl.MOUSELOOK) != 0L)
+                assertTrue(s.isMouselookActive)
+                val lookAtDuringAp = s.buildOutgoingLookAtPacket(sim.agent, sessionId)!!
+                val decodedDuringAp = Messages.parse(lookAtDuringAp.id, lookAtDuringAp.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedDuringAp.effects.single().lookAt!!.lookAtType)
+
+                // Explicit setMouselook(false) during AutoPilot must clear MOUSELOOK without cancelling AutoPilot.
+                sim.agentUpdates.clear()
+                s.setMouselook(false)
+                assertTrue("setMouselook(false) must not cancel AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertFalse(s.isMouselookActive)
+                val clearedFlags = sim.awaitState(what = "setMouselook(false) during AutoPilot") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) != 0L && (flags and AgentControl.MOUSELOOK) == 0L
+                    }
+                }
+                assertEquals(0L, clearedFlags and AgentControl.MOUSELOOK)
+
+                // Re-enable mouselook during AutoPilot, step again, then stopAutoPilot -> MOUSELOOK stays set.
+                sim.agentUpdates.clear()
+                s.setMouselook(true)
+                assertTrue("setMouselook(true) must not cancel AutoPilot", s.autoPilot.value is AutoPilotState.WalkingTo)
+                s.setAgentPositionForTest(Vec3(110f, 100f, 25f))
+                s.stepAutoPilot()
+                assertTrue(s.isMouselookActive)
+
+                sim.agentUpdates.clear()
+                s.stopAutoPilot()
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue("stopAutoPilot must preserve MOUSELOOK", s.isMouselookActive)
+                val stoppedFlags = sim.awaitState(what = "stopAutoPilot AgentUpdate preserving MOUSELOOK") { f ->
+                    f.agentUpdates.map(::extractControlFlags).firstOrNull { flags ->
+                        (flags and AgentControl.AT_POS) == 0L && (flags and AgentControl.MOUSELOOK) != 0L
+                    }
+                }
+                assertTrue((stoppedFlags and AgentControl.MOUSELOOK) != 0L)
+                val lookAtAfterStop = s.buildOutgoingLookAtPacket(sim.agent, sessionId)!!
+                val decodedAfterStop = Messages.parse(lookAtAfterStop.id, lookAtAfterStop.body) as Incoming.ViewerEffect
+                assertEquals(LookAtTargetType.MOUSELOOK, decodedAfterStop.effects.single().lookAt!!.lookAtType)
             } finally {
                 if (s.state.value != ConnectionState.DISCONNECTED) {
                     s.logout()

@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -64,6 +66,7 @@ internal fun GroupNoticeCard(
     host: ViewerHost,
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
+    digestScoped: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
@@ -96,17 +99,24 @@ internal fun GroupNoticeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                // Weight 2 vs the timestamp's capped weight 1 below: an
+                // unweighted timestamp sibling measured first starved
+                // this subject into mid-word wraps at fontScale 2.0x.
                 Text(
                     text = notice.subject.ifBlank { fallbackNoticeTitle },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(2f),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
 
@@ -199,8 +209,11 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.acceptGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.acceptGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.ACCEPTED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,
@@ -219,8 +232,11 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.declineGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.declineGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.DECLINED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,

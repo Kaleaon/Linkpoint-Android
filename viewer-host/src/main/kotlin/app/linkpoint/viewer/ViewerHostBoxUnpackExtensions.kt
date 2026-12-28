@@ -5,9 +5,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.UiText
 import java.util.UUID
@@ -18,18 +15,16 @@ internal fun ViewerHost.dismissUnpackProgressImpl() {
     boxUnpackCoordinator.dismiss()
 }
 
-internal fun ViewerHost.takeUnpackedBoxImpl(localId: Long) {
-    if (session.state.value == ConnectionState.CONNECTED) {
+internal fun ViewerHost.takeUnpackedBoxImpl(expected: UnpackProgressState.Unconfirmed) {
+    boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
         val _ = runCatching { session.takeObject(localId) }
     }
-    boxUnpackCoordinator.dismiss()
 }
 
-internal fun ViewerHost.deleteUnpackedBoxImpl(localId: Long) {
-    if (session.state.value == ConnectionState.CONNECTED) {
+internal fun ViewerHost.deleteUnpackedBoxImpl(expected: UnpackProgressState.Unconfirmed) {
+    boxUnpackCoordinator.recoverUnconfirmed(expected) { localId ->
         val _ = runCatching { session.deleteObject(localId) }
     }
-    boxUnpackCoordinator.dismiss()
 }
 
 internal fun ViewerHost.unpackBoxItemImpl(
@@ -108,29 +103,5 @@ internal suspend fun ViewerHost.copyTaskItemToInventoryImpl(
         obj = obj,
         item = item,
         destFolderId = destFolderId,
-    )
-}
-
-internal fun ViewerHost.recordInventoryDeliveryImpl(
-    itemName: String,
-    source: String,
-    itemCount: Int = 1,
-    confirmed: Boolean = true,
-) {
-    val name = itemName.ifBlank { "Inventory item" }
-    val from = source.ifBlank { "unknown sender" }
-    boxUnpackCoordinator.recordDelivery(
-        itemName = name,
-        summary = if (confirmed) {
-            UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_DELIVERED_FROM), itemCount, from, itemCount)
-        } else {
-            UiText.PluralResource(ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_ACCEPTED_UNCONFIRMED_FROM), itemCount, from, itemCount)
-        },
-    )
-    playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
-    val status = if (confirmed) "confirmed" else "pending"
-    bugReporter.recordBreadcrumb(
-        "inventory",
-        "Delivery ($status): $itemCount x $name from $from",
     )
 }

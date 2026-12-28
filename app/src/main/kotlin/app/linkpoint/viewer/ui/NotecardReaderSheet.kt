@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
@@ -115,7 +115,7 @@ internal object NotecardReaderLogic {
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
         0 -> LinkpointIcons.Inventory.Texture
-        1 -> Icons.Filled.MusicNote
+        1 -> LinkpointIcons.Media.MusicNote
         2 -> Icons.Filled.ContactPage
         3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
@@ -432,13 +432,28 @@ internal fun NotecardReaderBottomSheet(
                                 }
 
                                 statusMessage?.let { feedback ->
-                                    Text(
-                                        text = feedback,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (statusIsError) cs.error else cs.onSurfaceVariant,
+                                    // Mirror c1179 / iOS s2113 (40f09687):
+                                    // notecard copy status migrates to
+                                    // ThemedInline banner -- error
+                                    // assertive, neutral polite, no
+                                    // bottom/trailing action, explicit
+                                    // bodySmall (footnote analog),
+                                    // notecard_copy_status_banner kept.
+                                    ThemedInlineStatusBanner(
+                                        message = feedback,
+                                        tone = if (statusIsError) {
+                                            StatusBadgeTone.ERROR
+                                        } else {
+                                            StatusBadgeTone.NEUTRAL
+                                        },
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        liveRegionMode = if (statusIsError) {
+                                            LiveRegionMode.Assertive
+                                        } else {
+                                            LiveRegionMode.Polite
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
                                             .testTag("notecard_copy_status_banner"),
                                     )
                                 }
@@ -624,7 +639,7 @@ internal fun NotecardReaderBottomSheet(
                                 for (dest in embeddedSlurls) {
                                     ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
-                                        icon = Icons.Filled.TravelExplore,
+                                        icon = LinkpointIcons.World.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },
                                     )

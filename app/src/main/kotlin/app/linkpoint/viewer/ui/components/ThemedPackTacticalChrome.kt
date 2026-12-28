@@ -1089,7 +1089,16 @@ fun pipBoyTelemetryColors(
     highContrast: Boolean,
 ): PipBoyTelemetryColors {
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
-    val bg = surfaceBackground.copy(alpha = 1f)
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val bg = when {
+        surfaceBackground == Color.Unspecified ||
+            surfaceBackground == Color.Transparent ||
+            surfaceBackground.alpha <= 0f -> fallbackSurface
+
+        surfaceBackground.alpha < 1f -> ColorContrast.compositeOver(surfaceBackground, fallbackSurface)
+
+        else -> surfaceBackground.copy(alpha = 1f)
+    }
     val contrastedAccent = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
@@ -1205,6 +1214,65 @@ fun PipBoySegmentedPhosphorGauge(
 }
 
 /**
+ * Resolves a WCAG 2.2 contrast-verified Pip-Boy border color (`>= 3.0:1` standard, `>= 4.5:1` High
+ * Contrast) for [ThemedTelemetryCard], compositing translucent [containerColor] fills over the
+ * opaque backing surface instead of stripping alpha.
+ */
+internal fun resolvePipBoyTelemetryCardBorderColor(
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    backdropColor: Color = colorScheme.surface,
+    accentColor: Color = colorScheme.primary,
+    borderColor: Color? = null,
+    highContrast: Boolean,
+): Color {
+    val fallbackSurface = colorScheme.surface.copy(alpha = 1f)
+    val backingSurface = when {
+        backdropColor == Color.Unspecified ||
+            backdropColor == Color.Transparent ||
+            backdropColor.alpha <= 0f -> fallbackSurface
+
+        backdropColor.alpha < 1f -> ColorContrast.compositeOver(backdropColor, fallbackSurface)
+
+        else -> backdropColor.copy(alpha = 1f)
+    }
+    val effectiveBg = when {
+        containerColor == Color.Unspecified ||
+            containerColor == Color.Transparent ||
+            containerColor.alpha <= 0f -> backingSurface
+
+        containerColor.alpha < 1f -> ColorContrast.compositeOver(containerColor, backingSurface)
+
+        else -> containerColor.copy(alpha = 1f)
+    }
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    if (borderColor != null) {
+        return ColorContrast.ensureMinContrastAgainstBoth(
+            fg = borderColor,
+            bg1 = effectiveBg,
+            bg2 = backingSurface,
+            minRatio = chromeFloor,
+        )
+    }
+    val baseBorder = pipBoyTelemetryColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = effectiveBg,
+        highContrast = highContrast,
+    ).border
+    return if (containerColor != Color.Unspecified && containerColor.alpha < 1f && effectiveBg != backingSurface) {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = baseBorder,
+            bg1 = effectiveBg,
+            bg2 = backingSurface,
+            minRatio = chromeFloor,
+        )
+    } else {
+        baseBorder
+    }
+}
+
+/**
  * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
  * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], and adds CRT phosphor
  * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`.
@@ -1218,6 +1286,7 @@ fun ThemedTelemetryCard(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     borderColor: Color? = null,
     showBorder: Boolean = true,
+    backdropColor: Color = LocalLinkpointLook.current.cardContrastSurface,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1229,22 +1298,14 @@ fun ThemedTelemetryCard(
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
 
     val pipBoyBorderColor = if (isPipBoy) {
-        val bg = containerColor.copy(alpha = 1f)
-        val highContrast = look.highContrast
-        if (borderColor != null) {
-            ColorContrast.ensureMinContrast(
-                fg = borderColor,
-                bg = bg,
-                minRatio = ColorContrast.chromeFloor(highContrast),
-            )
-        } else {
-            pipBoyTelemetryColors(
-                colorScheme = cs,
-                accentColor = accentColor,
-                surfaceBackground = bg,
-                highContrast = highContrast,
-            ).border
-        }
+        resolvePipBoyTelemetryCardBorderColor(
+            colorScheme = cs,
+            containerColor = containerColor,
+            backdropColor = backdropColor,
+            accentColor = accentColor,
+            borderColor = borderColor,
+            highContrast = look.highContrast,
+        )
     } else {
         null
     }
@@ -1378,11 +1439,11 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val brush = style.strokeBrush(size)
 
-    // 1. Thin outer hairline perimeter using calibrated subtleColor at full alpha
+    // 1. Thin outer hairline perimeter using the calibrated perimeter color at full alpha
     if (drawOuterPerimeter) {
         val halfOuter = outerPx / 2f
         drawRect(
-            color = style.subtleColor,
+            color = style.perimeterColor ?: style.subtleColor,
             topLeft = Offset(halfOuter, halfOuter),
             size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
             style = Stroke(width = outerPx),

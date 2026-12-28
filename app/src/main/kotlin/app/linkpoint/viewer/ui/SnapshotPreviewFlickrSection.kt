@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,28 +60,27 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.data.SavedFlickrAccount
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -122,7 +123,7 @@ internal interface SnapshotFlickrBridge {
 
 internal val LocalSnapshotFlickrBridge = staticCompositionLocalOf<SnapshotFlickrBridge?> { null }
 
-private object ProductionFlickrHttpHolder {
+internal object ProductionFlickrHttpHolder {
     val http: OkHttpViewerHttp by lazy {
         OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
     }
@@ -244,10 +245,25 @@ internal fun SnapshotPreviewFlickrSection(
     var description by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
 
-    var pendingRequestToken by remember { mutableStateOf<FlickrRequestToken?>(null) }
+    var pendingRequestToken by remember(host.prefs) {
+        mutableStateOf<FlickrRequestToken?>(FlickrAccountStore.loadPendingRequestToken(host.prefs))
+    }
     var manualVerifier by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
     var uploadedPhotoUrl by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val observer = FlickrOAuthCallbackBus.registerObserver()
+        onDispose { observer.close() }
+    }
+
+    val accountUpdateRevision by FlickrOAuthCallbackBus.accountUpdateRevision.collectAsStateWithLifecycle()
+    LaunchedEffect(host.prefs, accountUpdateRevision) {
+        if (accountUpdateRevision > 0) {
+            linkedAccount = FlickrAccountStore.loadAccount(host.prefs)
+            pendingRequestToken = FlickrAccountStore.loadPendingRequestToken(host.prefs)
+        }
+    }
 
     val buildCreds = remember(bridge) { bridge.buildConsumerCredentials() }
     val savedCustomCreds = remember(host.prefs) { FlickrAccountStore.loadCustomConsumerCredentials(host.prefs) }
@@ -326,12 +342,21 @@ internal fun SnapshotPreviewFlickrSection(
     }
 
     val pendingCallback by FlickrOAuthCallbackBus.pendingCallback.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingCallback, pendingRequestToken) {
+    LaunchedEffect(pendingCallback, pendingRequestToken, connecting) {
         val callback = pendingCallback ?: return@LaunchedEffect
-        val pending = pendingRequestToken ?: return@LaunchedEffect
-        if (callback.oauthToken == pending.token && !connecting) {
-            FlickrOAuthCallbackBus.consume(callback)
-            completeAuthorization(callback.oauthVerifier)
+        if (connecting) return@LaunchedEffect
+        val pending = pendingRequestToken ?: FlickrAccountStore.loadPendingRequestToken(host.prefs)?.also {
+            pendingRequestToken = it
+        }
+        if (pending != null && callback.oauthToken == pending.token) {
+            if (FlickrOAuthCallbackBus.consume(callback)) {
+                completeAuthorization(callback.oauthVerifier)
+            }
+        } else if (FlickrOAuthCallbackBus.consume(callback)) {
+            val msg = ctx.getString(R.string.snapshot_preview_flickr_token_expired)
+            performHaptic(HapticEffect.REJECT)
+            onInlineStatus(msg, true)
+            onStatusMessage(msg)
         }
     }
 
@@ -482,6 +507,7 @@ internal fun SnapshotPreviewFlickrSection(
                                         consumer = consumer,
                                         callbackUri = FlickrSnapshotClient.DEFAULT_CALLBACK_URI,
                                     )
+                                    FlickrAccountStore.savePendingRequestToken(host.prefs, reqToken)
                                     pendingRequestToken = reqToken
                                     val launched = bridge.launchBrowser(reqToken.authorizeUrl)
                                     val msg = if (launched) {
@@ -565,6 +591,7 @@ internal fun SnapshotPreviewFlickrSection(
                                 AdaptiveCardButtonAction(
                                     label = stringResource(R.string.action_cancel),
                                     onClick = {
+                                        FlickrAccountStore.clearPendingRequestToken(host.prefs)
                                         pendingRequestToken = null
                                         manualVerifier = ""
                                         onInlineStatus(null, false)
@@ -752,7 +779,7 @@ internal fun SnapshotPreviewFlickrSection(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(stringResource(R.string.snapshot_preview_flickr_copy_link_action))
             }
         }
@@ -861,28 +888,18 @@ internal fun SnapshotPreviewStatusBanner(
     isError: Boolean,
 ) {
     if (inlineStatus.isNullOrBlank()) return
-    val cs = MaterialTheme.colorScheme
-    val bannerColors = cs.opaqueContainerColors(
-        if (isError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    // Mirror c1191 (Apple s2130 parity, Flickr duplicate renderer):
+    // snapshot/Flickr status -> ThemedInline NEUTRAL polite for
+    // success (explicitly not positive/primary), ERROR assertive
+    // for failures. Incumbent bodySmall + snapshot_preview_status
+    // tag kept, no bottom action.
+    ThemedInlineStatusBanner(
+        message = inlineStatus,
+        tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+        textStyle = MaterialTheme.typography.bodySmall,
+        liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
         modifier = Modifier
             .fillMaxWidth()
-            .linkpointPoliteStatus()
             .testTag("snapshot_preview_status"),
-        containerColor = bannerColors.container,
-        contentColor = bannerColors.content,
-        useDefaultBorder = false,
-    ) {
-        Text(
-            text = inlineStatus,
-            style = MaterialTheme.typography.bodySmall,
-            color = bannerColors.content,
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-            ),
-        )
-    }
+    )
 }

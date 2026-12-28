@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -172,6 +173,7 @@ internal fun ArSpatialInspectorSheet(
         ?: remember(host) { host?.let { h -> { h.hasRequestedCameraPermission() } } }
     val effectiveMarkCameraPermissionRequested: (() -> Unit)? = markCameraPermissionRequested
         ?: remember(host) { host?.let { h -> { h.markCameraPermissionRequested() } } }
+    val renderSettings = rememberHostStudioRenderSettings(host)
 
     var state by remember(subject) {
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
@@ -275,7 +277,7 @@ internal fun ArSpatialInspectorSheet(
         filamentApiPreference,
         rendererFactory,
     ) {
-        if (rendererFactory != null) {
+        val renderer = if (rendererFactory != null) {
             effectivePrepareHostEnginesForLaunch?.invoke(deviceTier, memoryBudgetProfile)
             rendererFactory(context, deviceTier)
         } else if (preFlight == null || !preFlight.isFilamentSupported) {
@@ -292,6 +294,7 @@ internal fun ArSpatialInspectorSheet(
                     gridKey = gridKey,
                     requestedFilamentApi = FilamentBackendApi.OPENGL_ES,
                     filamentApiPreference = filamentApiPreference,
+                    settings = initialStudioRenderSettings(host),
                     onTrackingStatusChanged = { tracking ->
                         state = ArSpatialInspectorReducer.onTrackingStatusChanged(state, tracking)
                     },
@@ -304,10 +307,16 @@ internal fun ArSpatialInspectorSheet(
                 )
             }.getOrNull()
         }
+        renderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        renderer
     }
 
     LaunchedEffect(activeRenderer, deviceTier) {
         activeRenderer?.applyDeviceTier(deviceTier)
+    }
+
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
     }
 
     DisposableEffect(activeRenderer) {
@@ -340,6 +349,9 @@ internal fun ArSpatialInspectorSheet(
     val currentCameraPermissionRequester by rememberUpdatedState(activeCameraPermissionRequester)
     val currentState by rememberUpdatedState(state)
     DisposableEffect(lifecycleOwner, activeRenderer) {
+        // The renderer can be created while this owner is only STARTED. Camera capture must
+        // wait for RESUMED, even before the first lifecycle callback arrives.
+        activeRenderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE,
@@ -347,7 +359,6 @@ internal fun ArSpatialInspectorSheet(
                 -> activeRenderer?.setPaused(true)
 
                 Lifecycle.Event.ON_RESUME -> {
-                    activeRenderer?.setPaused(false)
                     if (currentArCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED) {
                         val hasCameraPermission = currentCameraPermissionRequester.hasPermission()
                         if (hasCameraPermission &&
@@ -356,12 +367,14 @@ internal fun ArSpatialInspectorSheet(
                         ) {
                             state = ArSpatialInspectorReducer.onArModeReady(currentState)
                         } else if (!hasCameraPermission && currentState.isArMode) {
+                            activeRenderer?.setArModeEnabled(false)
                             state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
                                 state = currentState,
                                 reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
                             )
                         }
                     }
+                    activeRenderer?.setPaused(false)
                 }
 
                 else -> Unit
@@ -511,6 +524,7 @@ internal fun ArSpatialInspectorContent(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim)
+            .imePadding()
             .testTag("ar_spatial_inspector_sheet"),
     ) {
         // Full-bleed AR / 3D Studio Filament viewport
@@ -613,7 +627,9 @@ internal fun ArSpatialInspectorContent(
         // Height-aware overlay chrome layered over the full-bleed viewport
         val density = LocalLinkpointDensity.current
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
         ) {
             val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing

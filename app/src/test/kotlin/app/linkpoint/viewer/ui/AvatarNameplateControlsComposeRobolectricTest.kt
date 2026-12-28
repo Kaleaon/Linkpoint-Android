@@ -70,6 +70,9 @@ class AvatarNameplateControlsComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_labels").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val brieflyTab = composeRule.onNodeWithTag("quick_prefs_avatar_nameplate_mode_briefly")
         val _ = brieflyTab.performScrollTo()
         val _ = brieflyTab.performClick()
@@ -249,6 +252,7 @@ class AvatarNameplateControlsComposeRobolectricTest {
                 Box(modifier = Modifier.fillMaxSize()) {
                     ProjectedWorldLabelOverlay(
                         labelsFlow = labelsFlow,
+                        visible = true,
                         allowAvatarNames = true,
                         allowChatBubbles = true,
                         complexityXRayEnabled = false,
@@ -261,6 +265,6 @@ class AvatarNameplateControlsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertIsDisplayed()
         assertTrue("Expected group title to increase nameplate height ($twoLineH > $singleLineH)", twoLineH > singleLineH)
         assertNotEquals(contactSetBorder, xrayBorder)
-        assertEquals(AvatarComplexitySeverity.CRITICAL, AvatarComplexitySeverity.CRITICAL)
+        assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexitySeverity.OVER_LIMIT)
     }
 }

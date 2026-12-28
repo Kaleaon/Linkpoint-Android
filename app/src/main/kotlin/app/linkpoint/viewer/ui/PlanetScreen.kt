@@ -420,6 +420,7 @@ fun PlanetScreen(
 
     val planetBackPreviewState = rememberPredictiveBackPreviewState()
     val planetReducedMotion = rememberReducedMotionEnabled()
+    // ui-audio-quiet: releases 3D viewport focus or opens ConfirmDestructiveDialog (which emits its own open cue)
     PredictiveBackHandler(enabled = !showLeaveConfirm) { progressFlow ->
         try {
             progressFlow.collect { event ->
@@ -1172,7 +1173,7 @@ private fun PlanetHoldAction(
 }
 
 @Composable
-private fun PlanetViewportSurface(
+internal fun PlanetViewportSurface(
     host: ViewerHost,
     session: WorldSession,
     renderSettings: PlanetRenderSettings,
@@ -1187,6 +1188,7 @@ private fun PlanetViewportSurface(
     onActiveRendererReleased: (PlanetRenderSurface) -> Unit,
     onViewportTouchDown: () -> Unit,
     onInitError: (String) -> Unit,
+    rendererFactory: ((Context, WorldSession, PlanetRenderSettings) -> PlanetRenderSurface)? = null,
 ) {
     val (probedGlesMajor, probedGlesMinor, probedVulkanCapability) = sharedCapability
     key(session, renderSettings.renderEngineBackend, renderSettings.filamentGraphicsApi, retryNonce) {
@@ -1211,19 +1213,27 @@ private fun PlanetViewportSurface(
                             filamentApiPreference = renderSettings.filamentGraphicsApi,
                             filamentInitError = null,
                         )
-                        if (preFlight.isFilamentSupported) {
+                        if (rendererFactory == null && preFlight.isFilamentSupported) {
                             NativeGraphicsLoader.ensureInitialized(host.bugReporter)
                         }
-                        val (renderer, _) = RenderBackendProbe.createPlanetRendererWithFallback(
-                            context = ctx,
-                            session = session,
-                            settings = renderSettings,
+                        val _ = host.prepareForOverlayRenderEngine(
                             deviceTier = host.deviceTier,
-                            memoryBudgetProfile = host.memoryBudgetProfile,
-                            detectedGlesMajor = resolvedGlesMajor,
-                            detectedGlesMinor = resolvedGlesMinor,
-                            detectedVulkanCapability = probedVulkanCapability,
-                        ) { inputController.consumeForTick() }
+                            profile = host.memoryBudgetProfile,
+                        )
+                        val renderer = if (rendererFactory != null) {
+                            rendererFactory(ctx, session, renderSettings)
+                        } else {
+                            RenderBackendProbe.createPlanetRendererWithFallback(
+                                context = ctx,
+                                session = session,
+                                settings = renderSettings,
+                                deviceTier = host.deviceTier,
+                                memoryBudgetProfile = host.memoryBudgetProfile,
+                                detectedGlesMajor = resolvedGlesMajor,
+                                detectedGlesMinor = resolvedGlesMinor,
+                                detectedVulkanCapability = probedVulkanCapability,
+                            ) { inputController.consumeForTick() }.first
+                        }
                         renderer.updatePictureInPictureMode(isInPip)
                         host.registerActiveRenderEngine(renderer)
                         renderer.attachSurface(sv)

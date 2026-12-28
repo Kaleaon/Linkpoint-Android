@@ -157,9 +157,16 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         )
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val entries = CatalogScreenRegistry.ALL_ENTRIES
+        val expectedEntryCount = CatalogScreenRegistry.ENTRIES.size +
+            CatalogScreenRegistry.EXTENDED_ENTRIES.size +
+            CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size
         assertTrue(
-            "Expected 47 catalog screens (23 canonical + 22 extended + 2 supplemental route states) in registry, got ${entries.size}",
-            entries.size == 47,
+            "Expected $expectedEntryCount catalog screens " +
+                "(${CatalogScreenRegistry.ENTRIES.size} canonical + " +
+                "${CatalogScreenRegistry.EXTENDED_ENTRIES.size} extended + " +
+                "${CatalogScreenRegistry.TABLET_ROUTE_ENTRIES.size} supplemental route states) " +
+                "in registry, got ${entries.size}",
+            entries.size == expectedEntryCount,
         )
 
         composeRule.mainClock.autoAdvance = false
@@ -410,7 +417,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     fun compactPhone360dpShellChromeM3ExpressiveFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
-                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                name = "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.FLAT,
@@ -2594,9 +2601,12 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+    private fun runAll21NavChromePacksOnPhone(
+        configNamePrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        label: String,
+    ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
         assertEquals(
@@ -2619,9 +2629,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                     host = app.host,
                     entry = chatEntry,
                     config = FormFactorMatrixConfig(
-                        name = "compact_phone_360dp_shell_chrome_pack_${activePack.key}",
-                        viewportWidthDp = 360f,
-                        viewportHeightDp = 800f,
+                        name = "${configNamePrefix}_${activePack.key}",
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
                         postureKind = DevicePostureKind.FLAT,
                         fontScale = 1.0f,
                         useSplitHost = false,
@@ -2641,9 +2651,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 }
             }
             val config = FormFactorMatrixConfig(
-                name = "compact_phone_360dp_shell_chrome_pack_${pack.key}",
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
+                name = "${configNamePrefix}_${pack.key}",
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
@@ -2663,9 +2673,42 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             }
         }
         assertTrue(
-            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on 360dp phone shell chrome; got ${allViolations.size}:\n" +
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on $label; got ${allViolations.size}:\n" +
                 allViolations.joinToString("\n"),
             allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "compact_phone_360dp_shell_chrome_pack",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            label = "360dp phone shell chrome",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactPhoneLandscape640x360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "compact_phone_landscape_640x360dp_shell_chrome_pack",
+            viewportWidthDp = 640f,
+            viewportHeightDp = 360f,
+            label = "640x360dp landscape phone shell chrome",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrowPhone320dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "narrow_phone_320dp_shell_chrome_pack",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            label = "320x533dp narrow phone shell chrome",
         )
     }
 
@@ -2692,6 +2735,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             screenIds = listOf("chat", "world"),
             fontScale = 1.5f,
             checkMidWordWrap = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_tabletop_600dp_shell_chrome_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+            screenIds = listOf("chat", "world", "inventory", "more"),
         )
     }
 
@@ -3292,6 +3347,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_shell_chrome",
             "compact_phone_360dp_shell_chrome_font_scale_1.5x",
             "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+            "compact_phone_360dp_shell_chrome_m3_expressive_font_scale_2.0x",
             "compact_phone_360dp_density_compact",
             "tablet_1024dp_shell_chrome_wide_split",
             "tablet_1024dp_density_compact",

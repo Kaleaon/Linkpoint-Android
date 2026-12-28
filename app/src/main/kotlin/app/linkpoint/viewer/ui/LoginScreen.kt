@@ -613,7 +613,6 @@ fun LoginScreen(host: ViewerHost) {
         layoutKey = layoutKey, appLanguageTag = appLanguageTag, compactPane = compactPane,
         savedReports = savedReports, loginFormCard = loginFormCard,
         onOpenLanguagePicker = { showLanguagePicker = true },
-        onOpenSound = { startupOverlay = StartupOverlay.SOUND },
         onOpenAppearance = { showAppearance = true },
         onOpenSettings = { startupOverlay = StartupOverlay.SETTINGS },
         onCompactPaneChange = { compactPane = it },
@@ -748,26 +747,49 @@ fun LoginScreen(host: ViewerHost) {
         onConfirmDeleteCustomGrid = { deletedKey ->
             val (deletedWasOfflineWorld, fallbackKey) = resolveCustomGridDeletionFallback(customGrids, deletedKey)
             pendingDeleteGrid = null
-            gridSelection.resetDeletedGridReferences(deletedKey)
-            if (performCustomGridDeletion(host, gridKey, deletedKey)) {
-                gridKey = fallbackKey
-                if (deletedWasOfflineWorld) host.selectActiveGrid(fallbackKey)
-                selectedDest = null
-                selectedFavoriteName = null
-                if (start.startsWith("uri:", ignoreCase = true)) start = "last"
+            when (val result = performCustomGridDeletion(host, gridKey, deletedKey)) {
+                is CustomGridDeletionResult.Deleted -> {
+                    gridSelection.resetDeletedGridReferences(deletedKey)
+                    if (result.deletedActiveGrid) {
+                        gridKey = fallbackKey
+                        if (deletedWasOfflineWorld) host.selectActiveGrid(fallbackKey)
+                        selectedDest = null
+                        selectedFavoriteName = null
+                        if (start.startsWith("uri:", ignoreCase = true)) start = "last"
+                    }
+                }
+
+                is CustomGridDeletionResult.Rejected -> {
+                    saveProfileFeedbackMessage = result.message
+                    saveProfileFeedbackIsError = true
+                    saveProfileFeedbackToken += 1L
+                }
             }
         },
         onDismissDeleteCustomGrid = { pendingDeleteGrid = null },
     )
 }
 
+private sealed interface CustomGridDeletionResult {
+    data class Deleted(val deletedActiveGrid: Boolean) : CustomGridDeletionResult
+
+    data class Rejected(val message: String) : CustomGridDeletionResult
+}
+
 private fun performCustomGridDeletion(
     host: ViewerHost,
     activeGridKey: String,
     deletedKey: String,
-): Boolean {
+): CustomGridDeletionResult = try {
     host.deleteCustomGrid(deletedKey)
-    return activeGridKey.equals(deletedKey, ignoreCase = true)
+    CustomGridDeletionResult.Deleted(
+        deletedActiveGrid = activeGridKey.equals(deletedKey, ignoreCase = true),
+    )
+} catch (e: IllegalStateException) {
+    CustomGridDeletionResult.Rejected(
+        message = e.message?.takeIf { it.isNotBlank() }
+            ?: "Disconnect or cancel reconnect before deleting an active custom grid.",
+    )
 }
 
 @Composable

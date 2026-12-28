@@ -7,10 +7,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -62,7 +61,7 @@ class VideoOverlayCacheResetComposeRobolectricTest {
         assertEquals(0, host.activeExoPlayerRegistry.activeCount())
 
         val resetDone = CompletableDeferred<Unit>()
-        val resetScope = CoroutineScope(Dispatchers.IO)
+        val resetScope = liveIoTestScope()
         try {
             val _ = resetScope.launch {
                 host.withGridCacheLock {
@@ -124,7 +123,7 @@ class VideoOverlayCacheResetComposeRobolectricTest {
         assertEquals(0, host.activeExoPlayerRegistry.activeCount())
 
         val resetDone = CompletableDeferred<Unit>()
-        val resetScope = CoroutineScope(Dispatchers.IO)
+        val resetScope = liveIoTestScope()
         try {
             val _ = resetScope.launch {
                 host.withGridCacheLock {

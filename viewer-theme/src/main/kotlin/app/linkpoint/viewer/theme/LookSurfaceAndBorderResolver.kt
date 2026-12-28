@@ -245,7 +245,9 @@ fun resolveSurfaceAndBorderTokens(
     }
 
     val borderWidth = layout.borderWidth.coerceAtLeast(
-        if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
+        if (highContrast && look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET)) {
+            2.dp
+        } else if (look.card in setOf(CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED)) {
             1.dp
         } else {
             0.dp
@@ -275,11 +277,15 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
     }
+    val highContrastCardBorder = if (highContrast) {
+        BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor)
+    } else {
+        null
+    }
     val cardBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP, CardStyle.RULE, CardStyle.QUIET -> null
+        CardStyle.FLAT, CardStyle.RULE, CardStyle.QUIET -> null
 
-        CardStyle.TONAL ->
-            if (highContrast) BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor) else null
+        CardStyle.CAP, CardStyle.TONAL -> highContrastCardBorder
 
         CardStyle.BEVEL ->
             if (!LookResolver.isSharpBevel(layout) && borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
@@ -1042,7 +1048,11 @@ fun resolveHeaderColors(
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> {
             val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
-            val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
+            val bg = if (highContrast) {
+                colorScheme.background
+            } else {
+                ColorContrast.blend(baseBg, accentColor, 0.14f)
+            }
             val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
             fg to bg
         }

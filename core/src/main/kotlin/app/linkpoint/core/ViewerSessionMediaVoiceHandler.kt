@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.MediaNavigateResult
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.RegionEnvironment
@@ -533,6 +532,7 @@ internal fun ViewerSession.updateTypingSettingsImpl(settings: OutgoingTypingSett
         c.send(Messages.chatFromViewer(agentId, sessionId, "", ChatType.STOP_TYPING, 0))
     }
     animToStop?.let { anim ->
+        localAnimationTracker.recordUpdate(anim.first, anim.second)
         c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
     }
     if (typingStateChanged) {
@@ -557,6 +557,7 @@ internal fun ViewerSession.resetOutgoingTypingState() {
     }
     _selfAnimationSources.value = emptyList()
     _selfActiveAnimations.value = emptySet()
+    localAnimationTracker.clear()
     localOneShotAnimationCoordinator.reset()
     advanceSimulatorAnimationEpoch()
 }
@@ -819,6 +820,8 @@ internal fun ViewerSession.clearFixedEnvironmentImpl() {
 }
 
 internal fun ViewerSession.resetEnvironmentState() {
+    regionEnvironmentJob?.cancel()
+    regionEnvironmentJob = null
     environmentJob?.cancel()
     environmentJob = null
     environmentTracker.reset()
@@ -906,6 +909,7 @@ internal fun ViewerSession.resetSessionState() {
     _regionRestartState.value = null
     _balance.value = null
     _parcel.value = null
+    cancelRegionEntryParcelPropertiesFallback()
     parcelPropertiesState.clearOnRegionChangeOrDisconnect()
     _parcelOverlay.value = ParcelOverlayGrid.EMPTY
     _estateCovenant.value = null
@@ -937,6 +941,7 @@ private fun ViewerSession.resetMediaWaterAndCollisionState() {
     _parcelMedia.value = null
     _mediaPlayback.value = MediaPlayback()
     mediaImpls.clear()
+    bumpMediaImplRevision()
     clearMediaFrameQueue()
     waterPrimTracker.clear()
     _waterPrims.value = emptyMap()
@@ -949,12 +954,23 @@ internal fun ViewerSession.validateUploaderUrl(uploaderUrl: String) {
     val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
 }
 
-internal suspend fun ViewerSession.fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
+private fun ViewerSession.isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean =
+    generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
+
+internal suspend fun ViewerSession.fetchEnvironmentOnce(
+    base: String,
+    parcelLocalId: Int?,
+    generation: Int,
+    parcelRequest: Long? = null,
+    retry: Boolean = false,
+) {
     val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(base)
     val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
     if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
     if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
-    if (generation == environmentGeneration) {
+    if (isCurrentEnvironmentRequest(generation, parcelRequest) &&
+        (!retry || parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+    ) {
         RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
             regionEnvironment = it
             // A fixed sky sticks: region/parcel fetches update the REGION slot
@@ -968,11 +984,17 @@ internal suspend fun ViewerSession.fetchEnvironmentOnce(base: String, parcelLoca
 internal fun ViewerSession.requestEnvironment(parcelLocalId: Int?, envVersion: Int? = null) {
     val base = environmentBaseUrl ?: return
     if (!environmentTracker.shouldFetch(parcelLocalId, envVersion)) return
-    environmentJob?.cancel()
+    if (parcelLocalId == null) regionEnvironmentJob?.cancel() else environmentJob?.cancel()
     val generation = environmentGeneration
-    environmentJob = scope.launch {
+    val parcelRequest = if (parcelLocalId != null) ++environmentParcelRequest else null
+    val regionBootstrap = if (parcelLocalId != null) regionEnvironmentJob else null
+    val job = scope.launch {
+        // Preserve region initialization even if ParcelProperties arrives before
+        // the region GET starts. A parcel may only return an is_default stub.
+        regionBootstrap?.join()
+        if (!isCurrentEnvironmentRequest(generation, parcelRequest)) return@launch
         try {
-            fetchEnvironmentOnce(base, parcelLocalId, generation)
+            fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest)
         } catch (e: CancellationException) {
             throw e
         } catch (e: CapabilityGoneException) {
@@ -980,7 +1002,7 @@ internal fun ViewerSession.requestEnvironment(parcelLocalId: Int?, envVersion: I
             // dead URL only files noise. Forget it (a later caps refresh installs
             // a fresh one) and keep the fallback/fixed environment. Environment
             // is optional — never disconnect over it alone.
-            if (environmentBaseUrl == base) environmentBaseUrl = null
+            if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
             errorRecoveryManager?.logTelemetry(
                 "environment",
                 "ENV_FETCH_GONE",
@@ -988,50 +1010,59 @@ internal fun ViewerSession.requestEnvironment(parcelLocalId: Int?, envVersion: I
             )
         } catch (e: HttpStatusException) {
             if (e.isPermanentClientError) {
-                if (environmentBaseUrl == base) environmentBaseUrl = null
+                if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_GONE",
                     "ExtEnvironment unavailable (HTTP ${e.status}); keeping the current environment",
                 )
             } else {
-                enqueueEnvironmentRetry(base, parcelLocalId, generation)
+                enqueueEnvironmentRetry(base, parcelLocalId, generation, parcelRequest)
             }
         } catch (e: IllegalArgumentException) {
-            if (environmentBaseUrl == base) environmentBaseUrl = null
+            if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
             errorRecoveryManager?.logTelemetry(
                 "environment",
                 "ENV_FETCH_BLOCKED",
                 "ExtEnvironment blocked by transport policy: ${e.message}",
             )
         } catch (e: EndpointBlockedException) {
-            if (environmentBaseUrl == base) environmentBaseUrl = null
+            if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
             errorRecoveryManager?.logTelemetry(
                 "environment",
                 "ENV_FETCH_BLOCKED",
                 "ExtEnvironment blocked by endpoint policy: ${e.message}",
             )
         } catch (_: Exception) {
-            enqueueEnvironmentRetry(base, parcelLocalId, generation)
+            enqueueEnvironmentRetry(base, parcelLocalId, generation, parcelRequest)
         }
     }
+    if (parcelLocalId == null) regionEnvironmentJob = job else environmentJob = job
 }
 
-private fun ViewerSession.enqueueEnvironmentRetry(base: String, parcelLocalId: Int?, generation: Int) {
+private fun ViewerSession.enqueueEnvironmentRetry(base: String, parcelLocalId: Int?, generation: Int, parcelRequest: Long?) {
     errorRecoveryManager?.enqueueRetryAsync(
         category = "environment",
         code = "ENV_FETCH",
         description = "Refresh region environment",
         reportErrorOnFailure = false,
     ) {
-        if (generation == environmentGeneration && _state.value != ConnectionState.DISCONNECTED) {
+        if (isCurrentEnvironmentRequest(generation, parcelRequest) && _state.value != ConnectionState.DISCONNECTED &&
+            (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+        ) {
             try {
-                fetchEnvironmentOnce(base, parcelLocalId, generation)
+                fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest, retry = true)
             } catch (e: CapabilityGoneException) {
-                if (environmentBaseUrl == base) environmentBaseUrl = null
+                if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base &&
+                    (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+                ) {
+                    environmentBaseUrl = null
+                }
                 throw e
             } catch (e: HttpStatusException) {
-                if (e.isPermanentClientError && environmentBaseUrl == base) {
+                if (e.isPermanentClientError && isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base &&
+                    (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+                ) {
                     environmentBaseUrl = null
                 }
                 throw e
@@ -1173,7 +1204,7 @@ internal fun ViewerSession.checkWaterPrimMarkers(killed: Set<UUID> = emptySet())
     }
 }
 
-internal fun ViewerSession.onSimStats(stats: Map<Int, Float>, nowMs: Long = this@onSimStats.clock()): Boolean {
+internal fun ViewerSession.onSimStats(stats: Map<Int, Float>, nowMs: Long = this@onSimStats.clock()): Boolean = synchronized(simTelemetryLock) {
     val last = lastSimTelemetryEmitAtMs
     if (last > 0L && (nowMs - last) in 0L until SimStatId.MIN_TELEMETRY_INTERVAL_MS) {
         return false
@@ -1220,6 +1251,7 @@ internal fun ViewerSession.setActiveGridImpl(grid: Grid) {
     cancelActiveCapsJob()
     cancelVoiceRegionEntryJob()
     cancelGestureFetchJobs()
+    cancelAllGesturePlayback()
     currentSeedCapability = ""
     seedCapabilityConsumed = false
     if (_state.value == ConnectionState.DISCONNECTED) {
@@ -1522,16 +1554,20 @@ internal fun ViewerSession.submitMediaFrameImpl(objectId: UUID, faceIndex: Int, 
     if (frameBytes > effectiveMaxMediaFrameQueueBytes) return false
     val key = objectId to faceIndex
     var accepted = false
+    var changed = false
     val _ = mediaImpls.computeIfPresent(key) { _, impl ->
         if (impl.state == ObjectMediaPlayback.MediaPlaybackState.LOADING ||
             impl.state == ObjectMediaPlayback.MediaPlaybackState.PLAYING
         ) {
             accepted = true
-            ObjectMediaPlayback.onFrameArrived(impl)
+            val next = ObjectMediaPlayback.onFrameArrived(impl)
+            if (next != impl) changed = true
+            next
         } else {
             impl
         }
     }
+    if (changed) bumpMediaImplRevision()
     if (!accepted) return false
     synchronized(mediaFrameQueueLock) {
         val currentBudget = effectiveMaxMediaFrameQueueBytes
@@ -1564,12 +1600,16 @@ internal fun ViewerSession.drainMediaFramesImpl(): List<MediaFrameEvent> = run {
 /** The world reports a media texture (re)created, so the impl stops asking for one. */
 internal fun ViewerSession.markMediaTextureCreatedImpl(objectId: UUID, faceIndex: Int) {
     val key = objectId to faceIndex
-    mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.onTextureCreated(impl) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 internal fun ViewerSession.seekObjectMediaImpl(objectId: UUID, faceIndex: Int, time: Float) {
     val key = objectId to faceIndex
-    val _ = mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.seek(impl, time) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1611,7 +1651,39 @@ internal fun ViewerSession.focusObjectMediaImpl(objectId: UUID, faceIndex: Int) 
             )
         }
     }
+    bumpMediaImplRevision()
 }
+
+internal fun ViewerSession.observeObjectMediaStateImpl(
+    objectId: UUID,
+    faceIndex: Int,
+    fallbackObj: SimObject? = null,
+    assumeWornHudOwner: Boolean = false,
+): Flow<ObservedObjectMediaState> = combine(
+    scene.observeObjectMedia(objectId),
+    mediaState.mediaImplRevision.map { mediaImpls[objectId to faceIndex] }.distinctUntilChanged(),
+    objectProperties.map { it[objectId] }.distinctUntilChanged(),
+    groups,
+) { liveObj, impl, propsByFullId, _ ->
+    val effectiveObj = liveObj ?: fallbackObj
+    val props = propsByFullId ?: effectiveObj?.let { objectPropertiesFor(it.localId, objectId) }
+    val (isOwner, isGroupMember) = if (effectiveObj != null) {
+        mediaActorRelationForImpl(
+            obj = effectiveObj,
+            fullId = objectId,
+            assumeWornHudOwner = assumeWornHudOwner,
+        )
+    } else {
+        assumeWornHudOwner to false
+    }
+    ObservedObjectMediaState(
+        obj = liveObj,
+        impl = impl,
+        properties = props,
+        isOwner = isOwner,
+        isGroupMember = isGroupMember,
+    )
+}.distinctUntilChanged()
 
 /**
  * Resolve `(isOwner, isGroupMember)` for [obj] relative to the local resident.
@@ -1624,7 +1696,7 @@ internal fun ViewerSession.mediaActorRelationForImpl(
     fullId: UUID? = obj.fullId,
     assumeWornHudOwner: Boolean = false,
 ): Pair<Boolean, Boolean> {
-    val props = objectPropertiesFor(obj.localId, fullId)
+    val props = objectPropertiesFor(obj.localId, fullId) ?: fullId?.let { _objectProperties.value[it] }
     val selfId = this.selfId
     val ownerId = (props?.ownerId ?: obj.ownerId)?.takeIf { it != ObjectMedia.NULL_ID }
     val isOwner = when {
@@ -1639,16 +1711,25 @@ internal fun ViewerSession.mediaActorRelationForImpl(
 
 /** Clear first-click focus on all active object media impls. */
 internal fun ViewerSession.clearObjectMediaFocusImpl() {
+    var changed = false
     for (key in mediaImpls.keys) {
         val _ = mediaImpls.computeIfPresent(key) { _, impl ->
-            if (impl.focused) ObjectMediaPlayback.unfocus(impl) else impl
+            if (impl.focused) {
+                changed = true
+                ObjectMediaPlayback.unfocus(impl)
+            } else {
+                impl
+            }
         }
     }
+    if (changed) bumpMediaImplRevision()
 }
 
 internal fun ViewerSession.updateMediaImpl(objectId: UUID, faceIndex: Int, f: (MediaImplState) -> MediaImplState) {
     val key = objectId to faceIndex
-    val _ = mediaImpls.computeIfPresent(key) { _, impl -> f(impl) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> f(impl) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1661,7 +1742,9 @@ internal fun ViewerSession.updateMediaImpl(objectId: UUID, faceIndex: Int, f: (M
 internal fun ViewerSession.navigateObjectMediaImpl(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) {
     val key = objectId to faceIndex
     val plugin = ObjectMediaPlayback.resolvePlugin(url, contentType)
-    mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) }
+    if (mediaImpls.computeIfPresent(key) { _, impl -> ObjectMediaPlayback.navigateTo(impl, url, plugin) } != null) {
+        bumpMediaImplRevision()
+    }
 }
 
 /**
@@ -1680,15 +1763,18 @@ internal fun ViewerSession.onMediaLocationChangedImpl(objectId: UUID, faceIndex:
     val entry = scene.findByFullId(objectId)?.mediaEntries?.getOrNull(faceIndex) ?: return MediaNavigateResult.Failed
     val allowed = ObjectMediaPlayback.isNavigationAllowed(entry, newUrl, isOwner, isGroupMember)
     var result: MediaNavigateResult = MediaNavigateResult.Failed
-    mediaImpls.computeIfPresent(key) { _, impl ->
-        if (!allowed) {
-            val (next, back) = ObjectMediaPlayback.bounceBack(impl)
-            result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
-            next
-        } else {
-            result = MediaNavigateResult.Allowed
-            impl.copy(currentUrl = newUrl)
-        }
+    if (mediaImpls.computeIfPresent(key) { _, impl ->
+            if (!allowed) {
+                val (next, back) = ObjectMediaPlayback.bounceBack(impl)
+                result = if (back == null) MediaNavigateResult.Failed else MediaNavigateResult.BounceBack(back)
+                next
+            } else {
+                result = MediaNavigateResult.Allowed
+                impl.copy(currentUrl = newUrl)
+            }
+        } != null
+    ) {
+        bumpMediaImplRevision()
     }
     if (result == MediaNavigateResult.Allowed) {
         val cap = _capabilities.value["ObjectMediaNavigate"]
@@ -1769,6 +1855,7 @@ internal fun ViewerSession.startObjectMedia(fullId: UUID, entries: List<MediaEnt
         }
     }
     pruneMediaImpls()
+    bumpMediaImplRevision()
 }
 
 /**
@@ -1785,6 +1872,28 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
     faceIndices: List<Int>,
     entry: MediaEntry?,
 ): Result<List<MediaEntry?>> {
+    if (faceIndices.isEmpty() || faceIndices.any { it < 0 }) {
+        return Result.failure(IllegalArgumentException("Invalid target face indices"))
+    }
+    return updateObjectMediaImpl(
+        localId = localId,
+        faceEntries = faceIndices.associateWith { entry },
+    )
+}
+
+/**
+ * Author and/or remove Shared Media (MoaP) across multiple faces of [localId] in a single
+ * `TextureEntry` update and a single `ObjectMedia` `UPDATE` POST.
+ *
+ * Each key in [faceEntries] is a non-negative face index; a non-null value sets/updates that
+ * face's [MediaEntry] and `hasMedia = true`, while a `null` value clears that face's media and
+ * sets `hasMedia = false`. Untouched faces on the same object are preserved. If the HTTP POST
+ * fails or the coroutine is cancelled, the previous [TextureEntry] is rolled back atomically.
+ */
+internal suspend fun ViewerSession.updateObjectMediaImpl(
+    localId: Long,
+    faceEntries: Map<Int, MediaEntry?>,
+): Result<List<MediaEntry?>> {
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return Result.failure(IllegalStateException("Not connected"))
     }
@@ -1794,38 +1903,43 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
         ?: return Result.failure(IllegalArgumentException("Object $localId not found in scene"))
     val fullId = obj.fullId
         ?: return Result.failure(IllegalStateException("Object UUID unavailable"))
-    if (faceIndices.isEmpty() || faceIndices.any { it < 0 }) {
+    if (faceEntries.isEmpty() || faceEntries.keys.any { it < 0 }) {
         return Result.failure(IllegalArgumentException("Invalid target face indices"))
     }
-    if (entry != null && !ObjectMediaPlayback.isValidEntrySize(entry.widthPx, entry.heightPx)) {
-        return Result.failure(
-            IllegalArgumentException(
-                "Media size ${entry.widthPx}x${entry.heightPx} exceeds 0..${ObjectMediaPlayback.MAX_TEXTURE_SIZE}",
-            ),
-        )
+    for (entry in faceEntries.values) {
+        if (entry != null && !ObjectMediaPlayback.isValidEntrySize(entry.widthPx, entry.heightPx)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Media size ${entry.widthPx}x${entry.heightPx} exceeds 0..${ObjectMediaPlayback.MAX_TEXTURE_SIZE}",
+                ),
+            )
+        }
+    }
+    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = fullId)) {
+        return Result.failure(IllegalStateException("Editing objects is blocked by RLVa restrictions."))
     }
 
     val resolvedFaces = obj.resolvedFaceCount().coerceAtLeast(1)
-    val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceIndices.max() + 1)
-    val targetSet = faceIndices.toSet()
+    val totalFaces = maxOf(resolvedFaces, obj.mediaEntries.size, faceEntries.keys.max() + 1)
     val updatedEntries = List(totalFaces) { idx ->
-        if (idx in targetSet) entry else obj.mediaEntries.getOrNull(idx)
+        if (idx in faceEntries) faceEntries[idx] else obj.mediaEntries.getOrNull(idx)
     }
 
     val previousTe = obj.textures ?: TextureEntry(
         FaceAppearance(Llsd.NIL_UUID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
         emptyMap(),
     )
-    val hasMediaFlag = entry != null
-    val targetingAllFaces = targetSet.size >= resolvedFaces && (0 until resolvedFaces).all { it in targetSet }
-    var updatedTe = if (targetingAllFaces) {
-        previousTe.copyWithDefault(previousTe.default.copy(hasMedia = hasMediaFlag))
+    val targetingAllFaces = faceEntries.size >= resolvedFaces && (0 until resolvedFaces).all { it in faceEntries }
+    val allSameHasMedia = targetingAllFaces && faceEntries.values.map { it != null }.distinct().size == 1
+    var updatedTe = if (allSameHasMedia) {
+        val uniformHasMedia = faceEntries.values.first() != null
+        previousTe.copyWithDefault(previousTe.default.copy(hasMedia = uniformHasMedia))
     } else {
         previousTe
     }
-    for (idx in targetSet) {
+    for ((idx, entry) in faceEntries) {
         val currentFace = updatedTe.face(idx)
-        updatedTe = updatedTe.withFace(idx, currentFace.copy(hasMedia = hasMediaFlag))
+        updatedTe = updatedTe.withFace(idx, currentFace.copy(hasMedia = entry != null))
     }
 
     try {
@@ -1883,11 +1997,15 @@ internal suspend fun ViewerSession.updateObjectMediaImpl(
 /** Drop impls for objects that left the region (the viewer's cleanUpMediaImpls). */
 private fun ViewerSession.pruneMediaImpls() {
     if (mediaImpls.isEmpty()) return
-    mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }
+    if (mediaImpls.keys.removeAll { (id, _) -> scene.findByFullId(id) == null }) {
+        bumpMediaImplRevision()
+    }
 }
 
 /** Drop impls for specific killed objects in O(k) without scanning the scene. */
 private fun ViewerSession.pruneKilledMediaImpls(killed: Set<UUID>) {
     if (mediaImpls.isEmpty() || killed.isEmpty()) return
-    mediaImpls.keys.removeAll { (id, _) -> id in killed }
+    if (mediaImpls.keys.removeAll { (id, _) -> id in killed }) {
+        bumpMediaImplRevision()
+    }
 }

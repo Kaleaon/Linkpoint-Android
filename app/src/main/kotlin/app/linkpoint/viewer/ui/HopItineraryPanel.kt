@@ -53,6 +53,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -182,35 +186,54 @@ fun ColumnScope.HopItineraryPanel(
             )
         }
     } else {
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("hop_itinerary_list"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-        ) {
-            itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
-                val isActive = state.activeItineraryId == itinerary.id
-                HopItineraryCard(
-                    itinerary = itinerary,
-                    index = index,
-                    totalCount = state.itineraries.size,
-                    isActive = isActive,
-                    canTeleport = canTeleport,
-                    onStart = { onStartItinerary(itinerary.id) },
-                    onExit = onExitItinerary,
-                    onShare = { shareTarget = itinerary },
-                    onRename = { renameTarget = itinerary },
-                    onMoveUp = { onMoveItinerary(itinerary.id, -1) },
-                    onMoveDown = { onMoveItinerary(itinerary.id, 1) },
-                    onDuplicate = { onDuplicateItinerary(itinerary.id) },
-                    onDelete = { deleteTarget = itinerary },
-                    onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
-                    onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
-                    onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
-                    onTeleportToStop = { stopId -> onTeleportToStop(itinerary.id, stopId) },
-                )
+        val renderItineraryCard: @Composable (Int, HopItinerary) -> Unit = { index, itinerary ->
+            val isActive = state.activeItineraryId == itinerary.id
+            HopItineraryCard(
+                itinerary = itinerary,
+                index = index,
+                totalCount = state.itineraries.size,
+                isActive = isActive,
+                canTeleport = canTeleport,
+                onStart = { onStartItinerary(itinerary.id) },
+                onExit = onExitItinerary,
+                onShare = { shareTarget = itinerary },
+                onRename = { renameTarget = itinerary },
+                onMoveUp = { onMoveItinerary(itinerary.id, -1) },
+                onMoveDown = { onMoveItinerary(itinerary.id, 1) },
+                onDuplicate = { onDuplicateItinerary(itinerary.id) },
+                onDelete = { deleteTarget = itinerary },
+                onToggleStopVisited = { stopId -> onToggleStopVisited(itinerary.id, stopId) },
+                onMoveStop = { stopId, delta -> onMoveStop(itinerary.id, stopId, delta) },
+                onRemoveStop = { stopId -> onRemoveStop(itinerary.id, stopId) },
+                onTeleportToStop = { stopId -> onTeleportToStop(itinerary.id, stopId) },
+            )
+        }
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        val bottomPadding = LocalLinkpointDensity.current.cardPadding
+        if (LocalCompactChromeUnifiedScroll.current) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = bottomPadding)
+                    .testTag("hop_itinerary_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                state.itineraries.forEachIndexed { index, itinerary ->
+                    renderItineraryCard(index, itinerary)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("hop_itinerary_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+            ) {
+                itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
+                    renderItineraryCard(index, itinerary)
+                }
             }
         }
     }
@@ -500,10 +523,16 @@ private fun HopItineraryCard(
             }
 
             if (itinerary.stops.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.hop_itinerary_no_stops_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    surface = StateBlockSurface.INLINE,
+                    icon = LinkpointIcons.World.DestinationGuide,
+                    title = stringResource(R.string.hop_itinerary_no_stops_title),
+                    message = stringResource(R.string.hop_itinerary_no_stops_hint),
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hop_itinerary_stops_empty_${itinerary.id}"),
                 )
             } else {
                 itinerary.stops.forEachIndexed { stopIndex, stop ->

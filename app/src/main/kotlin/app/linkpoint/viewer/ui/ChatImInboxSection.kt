@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,9 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -42,6 +45,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -49,12 +53,15 @@ import app.linkpoint.viewer.ui.components.ImInboxEmptyFilterState
 import app.linkpoint.viewer.ui.components.ImInboxFilterBar
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
@@ -83,10 +90,12 @@ internal fun ChatImInboxSection(
     onComposeNewMessage: () -> Unit,
     onOpenImThread: (UUID, String) -> Unit,
     onCloseImThread: (UUID) -> Unit,
-    compactHeaderContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val chatDisplayPrefs = rememberChatDisplayPrefs(host)
+    val friendsById = remember(friends) { friends.associateBy { it.id } }
     val readingMeasure = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)
     val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
         conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
@@ -172,6 +181,7 @@ internal fun ChatImInboxSection(
             val confLines = conferenceChat[conf.sessionId].orEmpty()
             val lastLine = confLines.lastOrNull()
             val unreadCount = unreadConferences[conf.sessionId] ?: 0
+            val timestampText = formatInboxRowTimestamp(lastLine?.timestampMs, chatDisplayPrefs.showChatTimestamps)
             val participantLabel = pluralStringResource(
                 R.plurals.chat_conference_participant_count,
                 conf.participantIds.size,
@@ -201,17 +211,33 @@ internal fun ChatImInboxSection(
                     },
                     headlineContent = {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
-                            Text(
-                                text = conf.title,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            LinkpointBadge(count = unreadCount)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                Text(
+                                    text = conf.title,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                LinkpointBadge(count = unreadCount)
+                            }
+                            if (timestampText != null) {
+                                Text(
+                                    text = timestampText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("conference_thread_timestamp_${conf.sessionId}"),
+                                )
+                            }
                         }
                     },
                     supportingContent = {
@@ -236,6 +262,10 @@ internal fun ChatImInboxSection(
             val visibleName = redactPeerDisplayName(displayName, thread.peerId, me, hideNames, residentFallback)
             val unreadCount = unreadIms[sessionKey] ?: 0
             val blocked = thread.peerId in mutedIds
+            val friend = friendsById[thread.peerId]
+            val timestampText = formatInboxRowTimestamp(thread.lastTimestampMs, chatDisplayPrefs.showChatTimestamps)
+            val cs = MaterialTheme.colorScheme
+            val lp = LocalLinkpoint.current
             ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,23 +275,115 @@ internal fun ChatImInboxSection(
             ) {
                 SafeListItem(
                     containerColor = Color.Transparent,
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("im_thread_avatar_${thread.peerId}"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(LocalLinkpointLook.current.badgeShape)
+                                    .background(cs.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Avatar.ResidentRound,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (blocked || friend != null) {
+                                val markerColor = when {
+                                    blocked -> cs.error
+                                    friend?.online == true -> lp.ok
+                                    else -> cs.outlineVariant
+                                }
+                                val markerCd = stringResource(
+                                    when {
+                                        blocked -> R.string.social_people_badge_blocked
+                                        friend?.online == true -> R.string.presence_status_online
+                                        else -> R.string.presence_status_offline
+                                    },
+                                )
+                                val markerTag = when {
+                                    blocked -> "im_thread_presence_blocked_${thread.peerId}"
+                                    friend?.online == true -> "im_thread_presence_online_${thread.peerId}"
+                                    else -> "im_thread_presence_offline_${thread.peerId}"
+                                }
+                                RadarMarkerIcon(
+                                    kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
+                                    color = markerColor,
+                                    outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    filled = friend?.online == true,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .semantics { contentDescription = markerCd }
+                                        .testTag(markerTag),
+                                )
+                            }
+                        }
+                    },
                     headlineContent = {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
-                            Text(
-                                text = if (blocked) {
-                                    stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(visibleName))
-                                } else {
-                                    visibleName
-                                },
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            LinkpointBadge(count = unreadCount)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            ) {
+                                Text(
+                                    text = if (blocked) {
+                                        stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(visibleName))
+                                    } else {
+                                        visibleName
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                LinkpointBadge(count = unreadCount)
+                                if (thread.hasPendingLure) {
+                                    val lureCd = stringResource(R.string.social_chat_teleport_offer)
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.BADGE,
+                                        containerColor = cs.secondaryContainer,
+                                        borderColor = cs.secondary,
+                                        modifier = Modifier
+                                            .semantics(mergeDescendants = true) {
+                                                contentDescription = lureCd
+                                            }
+                                            .testTag("im_thread_lure_badge_${thread.peerId}"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.social_chat_im_pending_tp_badge),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = cs.onSecondaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(
+                                                horizontal = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                                                vertical = LocalLinkpointLook.current.densityTokens.microSpacing,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            if (timestampText != null) {
+                                Text(
+                                    text = timestampText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("im_thread_timestamp_${thread.peerId}"),
+                                )
+                            }
                         }
                     },
                     supportingContent = {
@@ -292,82 +414,62 @@ internal fun ChatImInboxSection(
         }
     }
 
+    val listState = rememberLazyListState()
     BoxWithConstraints(modifier = modifier) {
         val effectiveFontScale = currentEffectiveFontScale()
         val foldHeaderIntoList = compactHeaderContent != null ||
             shouldFoldSearchFilterHeaderIntoList(availableHeight = maxHeight, effectiveFontScale = effectiveFontScale)
-        if (foldHeaderIntoList) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .widthIn(max = readingMeasure)
-                        .fillMaxSize()
-                        .testTag("im_inbox_list"),
-                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+        MovableFoldableHeaderList(
+            foldHeaderIntoList = foldHeaderIntoList,
+            headerContent = { folded ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (folded) Arrangement.spacedBy(look.cardStackSpacing) else Arrangement.Top,
                 ) {
-                    if (compactHeaderContent != null) {
-                        item(key = "im_inbox_top_chrome") {
-                            compactHeaderContent()
-                        }
-                    }
-                    item(key = "im_inbox_header") {
-                        inboxActionHeader(true)
-                    }
-                    item(key = "im_inbox_filter_bar") {
-                        ImInboxFilterBar(
-                            query = imInboxSearchQuery,
-                            onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                            worldInput = host.worldInput,
-                            horizontalPadding = 0.dp,
-                        )
-                    }
-                    if (isFilterEmpty) {
-                        item(key = "im_inbox_empty_filter_state") {
-                            ImInboxEmptyFilterState(
-                                query = imInboxSearchQuery,
-                                onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                            )
-                        }
-                    } else {
-                        imInboxItems()
+                    inboxActionHeader(folded)
+                    ImInboxFilterBar(
+                        query = imInboxSearchQuery,
+                        onQueryChange = chatNavigationState::setImInboxSearchQuery,
+                        worldInput = host.worldInput,
+                        modifier = if (folded) Modifier else Modifier.widthIn(max = readingMeasure),
+                        horizontalPadding = if (folded) 0.dp else LocalLinkpointDensity.current.screenPadding,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            headerKey = "im_inbox_header_and_filter_bar",
+            listState = listState,
+            listModifier = {
+                Modifier
+                    .widthIn(max = readingMeasure)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("im_inbox_list")
+            },
+            contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            columnHorizontalAlignment = Alignment.CenterHorizontally,
+            leadingListContent = if (compactHeaderContent != null) {
+                {
+                    item(key = "im_inbox_top_chrome") {
+                        compactHeaderContent()
                     }
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                inboxActionHeader(false)
-                ImInboxFilterBar(
-                    query = imInboxSearchQuery,
-                    onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                    worldInput = host.worldInput,
-                    modifier = Modifier.widthIn(max = readingMeasure),
-                )
-                if (isFilterEmpty) {
+            } else {
+                null
+            },
+        ) {
+            if (isFilterEmpty) {
+                item(key = "im_inbox_empty_filter_state") {
                     ImInboxEmptyFilterState(
                         query = imInboxSearchQuery,
                         onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                        modifier = Modifier.weight(1f),
+                        modifier = if (foldHeaderIntoList) Modifier else Modifier.fillParentMaxHeight(),
                     )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = readingMeasure)
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("im_inbox_list"),
-                        contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                    ) {
-                        imInboxItems()
-                    }
                 }
+            } else {
+                imInboxItems()
             }
         }
     }

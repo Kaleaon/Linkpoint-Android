@@ -139,6 +139,7 @@ data class ThemedControlStateTokens(
             frostedBackdrop: Boolean = false,
             isLight: Boolean = look.isLight,
             specularHighlight: Color = look.specularHighlight,
+            glassEnabled: Boolean = true,
         ): ThemedControlStateTokens {
             val textFloor = ColorContrast.textFloor(highContrast)
             val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -454,6 +455,7 @@ data class ThemedControlStateTokens(
             val hudDisabledContainerColor = colorScheme.hudDisabledOverlaySurface(
                 look = look,
                 baseColor = hudDisabledBase,
+                glassEnabled = glassEnabled,
             )
             val hudSceneBackdrops = listOf(
                 Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),
@@ -1394,19 +1396,8 @@ private fun resolveContainerAwareCallerBorder(
     resolvedContainerColor: Color,
     hasExplicitContainerColor: Boolean,
 ): BorderStroke? = when {
-    border != null -> {
-        val solidColor = (border.brush as? SolidColor)?.value
-        if (hasExplicitContainerColor && solidColor != null) {
-            val clampedColor = look.resolveInteractiveBorderColor(
-                color = solidColor,
-                containerColor = resolvedContainerColor,
-                clampOpaque = true,
-            )
-            if (clampedColor == solidColor) border else LookResolver.borderStroke(color = clampedColor, width = border.width)
-        } else {
-            border
-        }
-    }
+    // A prebuilt stroke expresses caller intent, including deliberate disabled-state contrast opt-outs.
+    border != null -> border
 
     borderColor != null -> look.borderStroke(
         color = borderColor,

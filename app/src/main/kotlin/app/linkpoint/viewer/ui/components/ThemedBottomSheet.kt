@@ -580,6 +580,7 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    frameSurfaceBackground = tokens.surfaceColor,
                     showChevronNotches = dragHandle == null && !showDragHandle,
                 )
                 .then(
@@ -920,7 +921,10 @@ private fun ThemedBottomSheetImpl(
                     null
                 },
             )
-            CompositionLocalProvider(LocalAdaptiveSheetSpec provides currentAdaptiveSpec) {
+            CompositionLocalProvider(
+                LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
+                LocalInsideModalWindow provides true,
+            ) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,
                     restoreFocusRequester = currentRestoreFocusRequester,

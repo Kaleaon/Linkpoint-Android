@@ -88,6 +88,7 @@ import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -858,7 +859,8 @@ fun <T> ThemedSegmentedSelector(
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
         val effectiveFontScale = currentEffectiveFontScale()
-        val availableWindowWidthDp = rememberCompactNavBarAvailableWidthDp()
+        val clampedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+        val availableWindowWidthDp = clampedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp()
         val density = LocalDensity.current
         var measuredWidthPx by remember { mutableStateOf<Int?>(null) }
         val textMeasurer = rememberTextMeasurer()
@@ -1029,6 +1031,7 @@ fun <T> ThemedSegmentedSelector(
                     look.uppercaseLabels &&
                     look.headerLetterSpacing > 0.8f
                 val effectivePanelWidthDp = measuredWidthDp
+                    ?: clampedAvailableWidthDp?.let { (it - outerHorizontalPadding * 2).coerceAtLeast(0.dp) }
                 val useScroll = fillMaxWidth && (
                     adaptiveScroll ||
                         shouldScrollSegmentedSubViewBar(
@@ -1121,7 +1124,10 @@ fun <T> ThemedSegmentedSelector(
                         )
 
                         val itemBaseModifier = when {
-                            !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
+                            !fillMaxWidth -> Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = minTouchHeight,
+                            )
 
                             useScroll ->
                                 Modifier
@@ -1235,6 +1241,7 @@ fun <T> ThemedSegmentedSelector(
                         CompositionLocalProvider(LocalFocusRingShape provides segShape) {
                             Box(
                                 modifier = itemBaseModifier
+                                    .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
                                     .retroBevelChrome(
@@ -1255,6 +1262,10 @@ fun <T> ThemedSegmentedSelector(
                                         },
                                     )
                                     .then(underlineModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
                                     .then(
                                         if (optionContentDescription != null) {
                                             Modifier.semantics {
@@ -1495,6 +1506,7 @@ fun ThemedSegmentedSubViewBar(
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
@@ -1530,18 +1542,48 @@ fun ThemedSegmentedSubViewBar(
             )
         }
         CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
-            ThemedSegmentedSelector(
-                options = options,
-                selectedValue = selectedId,
-                onSelect = onSelect,
-                modifier = modifier,
-                role = Role.Tab,
-                fillMaxWidth = true,
-                scrollable = scrollable,
-                compact = compact,
-                containerTestTag = "themed_segmented_subview_bar",
-                rowTestTag = rowTestTag,
-            )
+            if (trailingContent == null) {
+                ThemedSegmentedSelector(
+                    options = options,
+                    selectedValue = selectedId,
+                    onSelect = onSelect,
+                    modifier = modifier,
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    scrollable = scrollable,
+                    compact = compact,
+                    containerTestTag = "themed_segmented_subview_bar",
+                    rowTestTag = rowTestTag,
+                )
+            } else {
+                Row(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .testTag("themed_segmented_subview_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedSegmentedSelector(
+                        options = options,
+                        selectedValue = selectedId,
+                        onSelect = onSelect,
+                        modifier = Modifier.weight(1f),
+                        role = Role.Tab,
+                        fillMaxWidth = true,
+                        scrollable = scrollable,
+                        compact = compact,
+                        containerTestTag = null,
+                        rowTestTag = rowTestTag,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .padding(end = look.densityTokens.listSpacing)
+                            .testTag("themed_segmented_subview_bar_trailing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+                        content = trailingContent,
+                    )
+                }
+            }
         }
     }
 }
@@ -1663,6 +1705,7 @@ internal fun ThemedHairlineChipTab(
     semanticsModifier: Modifier = Modifier,
     checked: Boolean? = null,
     role: Role? = null,
+    onClickLabel: String? = null,
 ) {
     val indication = LocalIndication.current
     val isActive = checked ?: (selected == true)
@@ -1675,6 +1718,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = resolvedToggleRole,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) {
                     { nextValue ->
                         if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
@@ -1694,6 +1738,7 @@ internal fun ThemedHairlineChipTab(
                 indication = indication,
                 enabled = enabled,
                 role = role ?: Role.Tab,
+                onClickLabel = onClickLabel,
                 sound = if (playInteractionSound) sound else null,
                 suppressWhenSelected = suppressSoundWhenSelected,
                 hapticEffect = HapticEffect.SELECTION_TICK,
@@ -1706,6 +1751,7 @@ internal fun ThemedHairlineChipTab(
                 interactionSource = interactionSource,
                 indication = indication,
                 enabled = enabled,
+                onClickLabel = onClickLabel,
                 role = role ?: Role.Button,
                 sound = if (playInteractionSound) sound else null,
                 hapticEffect = HapticEffect.CHIP_TAP,

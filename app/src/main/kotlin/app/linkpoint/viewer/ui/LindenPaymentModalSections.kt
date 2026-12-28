@@ -53,18 +53,19 @@ import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import kotlinx.coroutines.CancellationException
 
@@ -279,11 +280,12 @@ internal fun LindenPaymentStepContent(state: LindenPaymentModalState) {
             }
 
             target is PaymentTarget.InWorldObject && payPrice?.isPayable == false -> {
-                Text(
-                    text = stringResource(R.string.commerce_linden_payment_modal_this_object_has_hidden_all),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.commerce_linden_payment_modal_this_object_has_hidden_all),
                     modifier = Modifier.testTag("payment_not_payable_message"),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    liveRegionMode = LiveRegionMode.Polite,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -434,13 +436,12 @@ internal fun LindenPaymentEntryStep(state: LindenPaymentModalState) {
                     }
                 }
                 if (customAmountError != null) {
-                    Text(
-                        text = customAmountError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier
-                            .linkpointAssertiveAlert()
-                            .testTag("payment_validation_error"),
+                    ThemedInlineStatusBanner(
+                        message = customAmountError,
+                        modifier = Modifier.testTag("payment_validation_error"),
+                        tone = StatusBadgeTone.ERROR,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Assertive,
                     )
                 }
             }
@@ -472,13 +473,12 @@ private fun LindenPaymentEntryFooterSection(
 
         val inlineIssue = submitError ?: validationText?.takeIf { customAmountError == null }
         if (inlineIssue != null) {
-            Text(
-                text = inlineIssue,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointAssertiveAlert()
-                    .testTag("payment_validation_error"),
+            ThemedInlineStatusBanner(
+                message = inlineIssue,
+                modifier = Modifier.testTag("payment_validation_error"),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
         }
         if (
@@ -496,7 +496,7 @@ private fun LindenPaymentEntryFooterSection(
                     .testTag("payment_entry_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
@@ -605,24 +605,24 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
             }
         }
         if (paymentGateDecision is GateDecision.RequirePrompt) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     R.string.commerce_linden_payment_biometric_required_notice,
                     confirmedAmount,
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("payment_biometric_required_notice"),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
         }
         if (confirmIssue != null) {
-            Text(
-                text = confirmIssue,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .linkpointAssertiveAlert()
-                    .testTag("payment_confirm_error"),
+            ThemedInlineStatusBanner(
+                message = confirmIssue,
+                modifier = Modifier.testTag("payment_confirm_error"),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
             )
         }
         val offerConfirmBuyLinden =
@@ -643,7 +643,7 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .testTag("payment_confirm_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Icon(
                     imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,

@@ -345,18 +345,127 @@ class DesktopChromeModelTest {
         assertEquals(1, nav.focusedMenuIndex)
         assertEquals(0, nav.activeItemIndex)
 
-        // Enter invokes action, closes menu, and requests focus restoration to menu index 1
+        // Enter invokes action, closes menu without restoring header focus, and requests focus release
         res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Enter, floaters)
         assertEquals(DesktopMenuAction.Undo, res.invokedAction)
         assertNull(res.state.openMenu)
-        assertEquals(1, res.state.restoreFocusToMenuIndex)
+        assertNull(res.state.restoreFocusToMenuIndex)
+        assertTrue(res.releaseFocus)
 
-        // Escape closes menu and restores focus to triggering header
+        // NumPadEnter and Spacebar behave identically to Enter on interactive items
+        for (activationKey in listOf(Key.NumPadEnter, Key.Spacebar)) {
+            val reopened = DesktopMenuNavigationReducer.openMenu(1, floaters)
+            val activated = DesktopMenuNavigationReducer.onKeyDown(reopened, activationKey, floaters)
+            assertEquals(DesktopMenuAction.Undo, activated.invokedAction)
+            assertNull(activated.state.openMenu)
+            assertNull(activated.state.restoreFocusToMenuIndex)
+            assertTrue("Expected releaseFocus=true for $activationKey", activated.releaseFocus)
+        }
+
+        // Escape closes menu and restores focus to triggering header without releasing focus
         nav = DesktopMenuNavigationReducer.openMenu(2, floaters)
         assertEquals(DesktopMenuId.VIEW, nav.openMenu)
         res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
+        assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun shouldReleaseMenuFocusAfterActionDistinguishesWorldCommandsFromFloatersAndModals() {
+        val allClosed = defaultDesktopFloaters().map { it.copy(isOpen = false, isMinimized = false) }
+        val onlyInventoryOpen = allClosed.map { if (it.id == "inventory") it.copy(isOpen = true) else it }
+        val inventoryAndChatOpen = onlyInventoryOpen.map { if (it.id == "chat") it.copy(isOpen = true) else it }
+        val onlyMapOpen = allClosed.map { if (it.id == "map") it.copy(isOpen = true) else it }
+
+        // World commands always release menu focus back to the 3D viewport
+        for (worldCommand in listOf(
+            DesktopMenuAction.Undo,
+            DesktopMenuAction.Redo,
+            DesktopMenuAction.ToggleBuildTools,
+            DesktopMenuAction.BuildModeFocus,
+            DesktopMenuAction.BuildModeMove,
+            DesktopMenuAction.BuildModeRotate,
+            DesktopMenuAction.BuildModeStretch,
+            DesktopMenuAction.TeleportHome,
+            DesktopMenuAction.ToggleMiniMap,
+            DesktopMenuAction.ToggleFly,
+            DesktopMenuAction.ToggleSit,
+            DesktopMenuAction.ToggleShowFriendsOnly,
+        )) {
+            assertTrue(
+                "Expected $worldCommand to release menu focus",
+                shouldReleaseMenuFocusAfterAction(worldCommand, allClosed, isDesktopFloatersMode = true),
+            )
+        }
+
+        // Opening a floater does NOT release menu focus to viewport (floater must receive focus)
+        assertFalse(
+            shouldReleaseMenuFocusAfterAction(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                allClosed,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertFalse(
+            shouldReleaseMenuFocusAfterAction(
+                DesktopMenuAction.ToggleWorldMap,
+                allClosed,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Closing the last visible floater releases focus back to viewport; closing one of two does not
+        assertTrue(
+            shouldReleaseMenuFocusAfterAction(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                onlyInventoryOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertFalse(
+            shouldReleaseMenuFocusAfterAction(
+                DesktopMenuAction.ToggleFloater("inventory"),
+                inventoryAndChatOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+        assertTrue(
+            shouldReleaseMenuFocusAfterAction(
+                DesktopMenuAction.ToggleWorldMap,
+                onlyMapOpen,
+                isDesktopFloatersMode = true,
+            ),
+        )
+
+        // Actions that open modals, sheets, floaters, or world tool overlays keep focus on the new target
+        for (overlayOrFloaterAction in listOf(
+            DesktopMenuAction.UploadAsset,
+            DesktopMenuAction.TakeSnapshot,
+            DesktopMenuAction.OpenPreferences,
+            DesktopMenuAction.OpenCommandPalette,
+            DesktopMenuAction.OpenAppearance,
+            DesktopMenuAction.OpenMyProfile,
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.OpenAo,
+            DesktopMenuAction.OpenGestures,
+            DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.OpenEnvironment,
+            DesktopMenuAction.OpenParcel,
+            DesktopMenuAction.OpenVoice,
+            DesktopMenuAction.OpenScriptDebug,
+            DesktopMenuAction.OpenAreaSearch,
+            DesktopMenuAction.ShowKeyboardShortcuts,
+            DesktopMenuAction.OpenDiagnostics,
+            DesktopMenuAction.OpenAvatarHealth,
+            DesktopMenuAction.OpenCache,
+            DesktopMenuAction.OpenAbout,
+        )) {
+            assertFalse(
+                "Expected $overlayOrFloaterAction not to release menu focus to viewport",
+                shouldReleaseMenuFocusAfterAction(overlayOrFloaterAction, allClosed, isDesktopFloatersMode = true),
+            )
+        }
     }
 
     @Test
@@ -824,9 +933,12 @@ class DesktopChromeModelTest {
         nav = res.state
 
         // Enter / Spacebar on an interactive item leaves sound null (resolved via resolveDesktopMenuActionSound)
+        // and closes without restoring header focus while signaling focus release.
         val activated = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Enter, floaters)
         assertEquals(DesktopMenuAction.UploadAsset, activated.invokedAction)
         assertNull(activated.sound)
+        assertNull(activated.state.restoreFocusToMenuIndex)
+        assertTrue(activated.releaseFocus)
 
         // Escape on an open dropdown emits DRAWER_CLOSE and keeps focus on the menu header
         val escaped = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)

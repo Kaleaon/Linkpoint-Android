@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -2115,13 +2116,20 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/test_sample_guardrail.py").write_text(
             "import unittest\n", encoding="utf-8"
         )
+        (work / "tools/ci/app_test_shard_timings.json").write_text(
+            '{"schema_version": 1, "tests": {}}\n', encoding="utf-8"
+        )
         (work / "tools/ci/benchmark_baseline.json").write_text("{}\n", encoding="utf-8")
+        (work / "tools/ci/device_baseline_ratchet.json").write_text("{}\n", encoding="utf-8")
         (work / "tools/ci/canonical_workloads.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
         (work / "tools/ci/report_junit.py").write_text("# junit helper\n", encoding="utf-8")
         (work / "tools/ci/baseline_common.py").write_text("# baseline common helper\n", encoding="utf-8")
         (work / "tools/ci/strict_json.py").write_text("# strict json helper\n", encoding="utf-8")
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
+        )
+        (work / "tools/ci/ui_ratcheted_token_allowlists.json").write_text(
+            '{"schema_version": 1}\n', encoding="utf-8"
         )
         (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
             '{"schema_version": 1}\n', encoding="utf-8"
@@ -2130,12 +2138,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
             work,
             "add",
             "tools/ci/test_sample_guardrail.py",
+            "tools/ci/app_test_shard_timings.json",
             "tools/ci/baseline_common.py",
             "tools/ci/benchmark_baseline.json",
+            "tools/ci/device_baseline_ratchet.json",
             "tools/ci/canonical_workloads.json",
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
+            "tools/ci/ui_ratcheted_token_allowlists.json",
             "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
@@ -2144,12 +2155,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
         result = export_sync_branches.export_sync_trees(source_dir=work, output_dir=out_dir)
 
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.tests_only_files)
+        self.assertIn("tools/ci/app_test_shard_timings.json", result.tests_only_files)
         self.assertIn("tools/ci/baseline_common.py", result.tests_only_files)
         self.assertIn("tools/ci/benchmark_baseline.json", result.tests_only_files)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", result.tests_only_files)
         self.assertIn("tools/ci/canonical_workloads.json", result.tests_only_files)
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
+        self.assertIn("tools/ci/ui_ratcheted_token_allowlists.json", result.tests_only_files)
         self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
@@ -2158,12 +2172,15 @@ class ExportSyncBranchesTest(unittest.TestCase):
         # Ensure import-build file set stays untouched by CI tests and baselines.
         self.assertEqual(result.import_build_count, 37)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
+        self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
         self.assertNotIn("tools/ci/benchmark_baseline.json", result.import_build_files)
+        self.assertNotIn("tools/ci/device_baseline_ratchet.json", result.import_build_files)
         self.assertNotIn("tools/ci/canonical_workloads.json", result.import_build_files)
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
+        self.assertNotIn("tools/ci/ui_ratcheted_token_allowlists.json", result.import_build_files)
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -2173,9 +2190,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 19)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 21)
 
-        # Verify against the real repository: all 19 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 21 exact baseline/allowlist/runtime files and all
         # raw_material_icons_allowlist shards export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2354,6 +2371,81 @@ class ExportSyncBranchesTest(unittest.TestCase):
                 f"must not leak into import-build; leaked: {leaked_to_import_build}"
             ),
         )
+
+    _CI_JSON_LITERAL_RE = re.compile(r'"(tools/ci/[A-Za-z0-9_./-]+\.json)"')
+
+    @classmethod
+    def _find_unexported_ci_json_references(
+        cls,
+        tests_only_dir: Path,
+        tests_only_files: tuple[str, ...],
+        tracked_source_files: set[str],
+        exported_files: set[str],
+    ) -> tuple[set[str], list[str]]:
+        discovered_tracked_refs: set[str] = set()
+        missing: list[str] = []
+
+        for rel in sorted(tests_only_files):
+            if not rel.endswith((".kt", ".java")):
+                continue
+            text = (tests_only_dir / rel).read_text(encoding="utf-8")
+            for json_ref in sorted(set(cls._CI_JSON_LITERAL_RE.findall(text))):
+                if json_ref not in tracked_source_files:
+                    continue
+                discovered_tracked_refs.add(json_ref)
+                if json_ref not in exported_files:
+                    missing.append(f"{rel} references {json_ref!r} which is not exported")
+
+        return discovered_tracked_refs, missing
+
+    def test_tests_only_kotlin_java_ci_json_references_are_exported(self) -> None:
+        result = self._repo_export_result
+        tracked_source_files = set(export_sync_branches.list_source_files(REPO_ROOT))
+        exported_files = set(result.import_build_files) | set(result.tests_only_files)
+
+        discovered, missing = self._find_unexported_ci_json_references(
+            tests_only_dir=result.tests_only_dir,
+            tests_only_files=result.tests_only_files,
+            tracked_source_files=tracked_source_files,
+            exported_files=exported_files,
+        )
+        self.assertTrue(
+            {
+                "tools/ci/app_test_shard_timings.json",
+                "tools/ci/canonical_workloads.json",
+                "tools/ci/ui_ratcheted_token_allowlists.json",
+                "tools/ci/ui_token_exemption_manifest.json",
+            }.issubset(discovered),
+            msg=f"expected scanner to discover known CI JSON manifest references, got: {sorted(discovered)}",
+        )
+        self.assertEqual(
+            missing,
+            [],
+            msg=(
+                "exported Kotlin/Java tests-only files reference tracked tools/ci/*.json manifests "
+                f"missing from import-build and tests-only: {missing}"
+            ),
+        )
+
+        # Negative case: omitting a tracked manifest fails the guard, while a synthetic
+        # nonexistent tools/ci/*.json string literal is ignored.
+        synthetic_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sample_test = synthetic_dir / "app/src/test/kotlin/SampleManifestTest.kt"
+        sample_test.parent.mkdir(parents=True, exist_ok=True)
+        sample_test.write_text(
+            'val tracked = "tools/ci/future_manifest.json"\n'
+            'val fake = "tools/ci/nonexistent_synthetic_fixture.json"\n',
+            encoding="utf-8",
+        )
+        synthetic_discovered, synthetic_missing = self._find_unexported_ci_json_references(
+            tests_only_dir=synthetic_dir,
+            tests_only_files=("app/src/test/kotlin/SampleManifestTest.kt",),
+            tracked_source_files={"tools/ci/future_manifest.json"},
+            exported_files=set(),
+        )
+        self.assertEqual(synthetic_discovered, {"tools/ci/future_manifest.json"})
+        self.assertEqual(len(synthetic_missing), 1)
+        self.assertIn("tools/ci/future_manifest.json", synthetic_missing[0])
 
     def test_external_mirror_enforces_monotonic_source_commit_ordering(self) -> None:
         remote, work, sha1 = self._create_synthetic_repo()

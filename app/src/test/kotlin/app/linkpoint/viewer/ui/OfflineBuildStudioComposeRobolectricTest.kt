@@ -4,9 +4,11 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -1427,6 +1429,52 @@ class OfflineBuildStudioComposeRobolectricTest {
         }
     }
 
+    internal class TestPfsDocumentProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? {
+            val file = filesByPath[uri.path] ?: return null
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply {
+                addRow(arrayOf<Any?>(file.name, file.length()))
+            }
+        }
+
+        override fun getType(uri: Uri): String = "application/zip"
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val file = filesByPath[uri.path] ?: throw FileNotFoundException("Missing test file for ${uri.path}")
+            val pfdMode = if (mode.contains('w')) {
+                ParcelFileDescriptor.MODE_WRITE_ONLY or
+                    ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
+            } else {
+                ParcelFileDescriptor.MODE_READ_ONLY
+            }
+            return ParcelFileDescriptor.open(file, pfdMode)
+        }
+
+        companion object {
+            val filesByPath = java.util.concurrent.ConcurrentHashMap<String, File>()
+        }
+    }
+
     @Test
     fun pfsOpenBypassesConfirmationWhenEmptyAndCleanAndPromptsWhenSceneHasPrims() {
         val state = OfflineBuildStudioState()
@@ -1921,8 +1969,8 @@ class OfflineBuildStudioComposeRobolectricTest {
         // 1. Unapplied numeric transform edit guards tab switch.
         val posX = composeRule.onNodeWithTag("build_pos_x")
         val _ = posX.performScrollTo()
-        val _ = posX.performTextClearance()
-        val _ = posX.performTextInput("42.5")
+        posX.performTextClearance()
+        posX.performTextInput("42.5")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
@@ -1946,7 +1994,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         val nameLabel = app.getString(R.string.world_build_studio_name)
         val nameField = composeRule.onNodeWithText(nameLabel)
         val _ = nameField.performScrollTo()
-        val _ = nameField.performTextInput(" Draft")
+        nameField.performTextInput(" Draft")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${prim2.localId}").performScrollTo().performClick()
@@ -2035,8 +2083,8 @@ class OfflineBuildStudioComposeRobolectricTest {
             prims = seedState.buildLocalScenePrims(),
             pbrMaterials = mapOf(
                 pbrMatId to GltfMaterial(
-                    baseColorTexture = TextureSlot(assetId = pbrTexId),
                     metallicFactor = 0.65f,
+                    textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
                 ),
             ),
             assets = mapOf(

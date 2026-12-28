@@ -37,6 +37,7 @@ jobs:
       firestore_rules: ${{ steps.changes.outputs.firestore_rules }}
       spotless: ${{ steps.changes.outputs.spotless }}
       spotless_full: ${{ steps.changes.outputs.spotless_full }}
+      android_spotless: ${{ steps.changes.outputs.android_spotless }}
       core: ${{ steps.changes.outputs.core }}
       mockgrid: ${{ steps.changes.outputs.mockgrid }}
       jvm_gradle: ${{ steps.changes.outputs.jvm_gradle }}
@@ -89,6 +90,7 @@ jobs:
                   echo "firestore_rules=false"
                   echo "spotless=false"
                   echo "spotless_full=false"
+                  echo "android_spotless=false"
                   echo "core=false"
                   echo "mockgrid=false"
                   echo "jvm_gradle=false"
@@ -164,7 +166,7 @@ jobs:
           status=0
           # Guardrail fixtures can take slightly over ten minutes on four-core runners.
           # Keep both the subprocess and enclosing job bounded, with time to report failures.
-          python3 tools/ci/run_helper_tests.py --timeout 900 >"${log_file}" 2>&1 || status=$?
+          python3 tools/ci/run_helper_tests.py --verbose --timeout 900 >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
@@ -436,6 +438,120 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+  android-spotless:
+    name: Android Spotless
+    needs: [detect-changes, repo-guardrails]
+    if: needs.detect-changes.outputs.android_spotless == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (android-spotless)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Run Android Spotless checks
+        id: android-spotless
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
+        run: |
+          set -euo pipefail
+          if [ "${SPOTLESS_FULL:-false}" = "true" ] \
+            || [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
+            || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
+            || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
+            || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
+            RATCHET_FROM="none"
+          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
+            RATCHET_FROM="$(git rev-parse HEAD^1)"
+          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
+            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
+            fi
+            RATCHET_FROM="${PR_BASE_SHA}"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
+            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
+            fi
+            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              RATCHET_FROM="${PUSH_BEFORE}"
+            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              RATCHET_FROM="$(git rev-parse HEAD~1)"
+            else
+              if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+                git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+              fi
+              RATCHET_FROM="origin/main"
+            fi
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            RATCHET_FROM="$(git rev-parse HEAD~1)"
+          else
+            if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+              git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+            fi
+            RATCHET_FROM="origin/main"
+          fi
+          if [ "${RATCHET_FROM}" = "none" ]; then
+            echo "Running Android Spotless in full-repository mode (unratcheted) (event=${GITHUB_EVENT_NAME})"
+          else
+            echo "Running Android Spotless (ratcheted from ${RATCHET_FROM})"
+          fi
+          ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-spotless-cache"
+          rm -rf "${ISOLATED_CACHE_DIR}"
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            --project-cache-dir "${ISOLATED_CACHE_DIR}" \
+            :viewer-contracts:spotlessCheck \
+            :world:spotlessCheck \
+            :viewer-data:spotlessCheck \
+            :media-audio:spotlessCheck \
+            :viewer-host:spotlessCheck \
+            :viewer-theme:spotlessCheck \
+            :viewer-ui-state:spotlessCheck \
+            :app:spotlessCheck \
+            :wear:spotlessCheck \
+            :macrobenchmark:spotlessCheck \
+            "-PspotlessRatchetFrom=${RATCHET_FROM}" \
+            -Plinkpoint.skipNativeBuild=true \
+            -Dorg.gradle.unsafe.isolated-projects=true \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
+          rm -rf "${ISOLATED_CACHE_DIR}"
+
   app-compile-debug:
     name: Android App Debug Compile Warm-Up
     needs: [detect-changes, repo-guardrails]
@@ -491,7 +607,7 @@ jobs:
           scope: app-compile-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -673,7 +789,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -781,68 +897,18 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
-      - name: Verify Gradle Project Isolation and Android Spotless
+      - name: Verify Gradle Project Isolation
         if: needs.detect-changes.outputs.app == 'true'
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
         run: |
           set -euo pipefail
-          if [ "${SPOTLESS_FULL:-false}" = "true" ] \
-            || [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
-            || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
-            || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
-            || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
-            RATCHET_FROM="none"
-          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
-            RATCHET_FROM="$(git rev-parse HEAD^1)"
-          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
-            if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
-            fi
-            RATCHET_FROM="${PR_BASE_SHA}"
-          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ -n "${PUSH_BEFORE}" ] && [ "${PUSH_BEFORE}" != "0000000000000000000000000000000000000000" ]; then
-            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}" || true
-            fi
-            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-              RATCHET_FROM="${PUSH_BEFORE}"
-            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-              RATCHET_FROM="$(git rev-parse HEAD~1)"
-            else
-              if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
-                git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
-              fi
-              RATCHET_FROM="origin/main"
-            fi
-          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            RATCHET_FROM="$(git rev-parse HEAD~1)"
-          else
-            if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
-              git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
-            fi
-            RATCHET_FROM="origin/main"
-          fi
           ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-cache"
           rm -rf "${ISOLATED_CACHE_DIR}"
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             --project-cache-dir "${ISOLATED_CACHE_DIR}" \
-            :viewer-contracts:spotlessCheck \
-            :world:spotlessCheck \
-            :viewer-data:spotlessCheck \
-            :media-audio:spotlessCheck \
-            :viewer-host:spotlessCheck \
-            :viewer-theme:spotlessCheck \
-            :viewer-ui-state:spotlessCheck \
-            :app:spotlessCheck \
-            :wear:spotlessCheck \
-            :macrobenchmark:spotlessCheck \
             :app:compileDebugKotlin \
             :core:compileKotlin \
-            "-PspotlessRatchetFrom=${RATCHET_FROM}" \
+            -Plinkpoint.enableSpotless=false \
             -Dorg.gradle.unsafe.isolated-projects=true \
             --dependency-verification=strict \
             --build-cache \
@@ -1218,7 +1284,7 @@ jobs:
           scope: app-lint-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2 -Plinkpoint.enableSpotless=false"
+          task-signature: ":viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2 -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1299,8 +1365,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1365,7 +1431,7 @@ jobs:
           scope: app-lint-release
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1447,8 +1513,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -1551,6 +1617,7 @@ jobs:
             -Plinkpoint.benchmarkAbis=arm64-v8a \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --dry-run
@@ -1626,8 +1693,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -1724,6 +1791,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace
@@ -1865,8 +1933,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     outputs:
@@ -1997,6 +2065,7 @@ jobs:
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --no-daemon \
             --stacktrace
@@ -2192,11 +2261,6 @@ jobs:
         id: wear-tests
         env:
           ASSEMBLE_APKS: ${{ inputs.assemble_apks }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          RUN_SPOTLESS: ${{ needs.detect-changes.outputs.spotless }}
-          SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -2217,33 +2281,11 @@ jobs:
             :wear:checkDebugAarMetadata
             :wear:lintDebug
           )
-          if [ "${RUN_SPOTLESS}" = "true" ]; then
-            if [ "${SPOTLESS_FULL:-false}" = "true" ] \
-              || [ "${GITHUB_EVENT_NAME}" = "schedule" ] \
-              || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] \
-              || [ "${GITHUB_EVENT_NAME}" = "merge_group" ] \
-              || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF:-}" = "refs/heads/main" ]; }; then
-              RATCHET_FROM="none"
-            elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_HEAD_SHA}" ] && [ "$(git rev-parse --verify HEAD^2 2>/dev/null || true)" = "${PR_HEAD_SHA}" ]; then
-              RATCHET_FROM="$(git rev-parse HEAD^1)"
-            elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
-              if ! git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
-                git fetch --no-tags --depth=1 origin "${PR_BASE_SHA}"
-              fi
-              RATCHET_FROM="${PR_BASE_SHA}"
-            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-              RATCHET_FROM="$(git rev-parse HEAD~1)"
-            else
-              RATCHET_FROM="none"
-            fi
-            DEBUG_ARGS+=(:wear:spotlessCheck "-PspotlessRatchetFrom=${RATCHET_FROM}")
-          else
-            DEBUG_ARGS+=(-Plinkpoint.enableSpotless=false)
-          fi
           echo "Running Gradle debug tasks: ${DEBUG_ARGS[*]}"
           DEBUG_RC=0
           ./gradlew "${DEBUG_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
@@ -2328,8 +2370,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -2519,8 +2561,8 @@ jobs:
 
   benchmarks:
     name: JVM Benchmarks
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2587,7 +2629,7 @@ jobs:
           scope: benchmarks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -2836,7 +2878,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2851,6 +2893,8 @@ jobs:
           FIRESTORE_RULES_TESTS_RESULT: ${{ needs.firestore-rules-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
+          RUN_ANDROID_SPOTLESS: ${{ needs.detect-changes.outputs.android_spotless == 'true' }}
+          ANDROID_SPOTLESS_RESULT: ${{ needs.android-spotless.result }}
           RUN_APP_COMPILE_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_COMPILE_DEBUG_RESULT: ${{ needs.app-compile-debug.result }}
           RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true' }}
@@ -2883,6 +2927,7 @@ jobs:
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "firestore-rules-tests: expected=${RUN_FIRESTORE_RULES_TESTS} result=${FIRESTORE_RULES_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
+          echo "android-spotless: expected=${RUN_ANDROID_SPOTLESS} result=${ANDROID_SPOTLESS_RESULT}"
           echo "app-compile-debug: expected=${RUN_APP_COMPILE_DEBUG} result=${APP_COMPILE_DEBUG_RESULT}"
           echo "app-checks: expected=${RUN_APP_CHECKS} result=${APP_CHECKS_RESULT}"
           echo "app-unit-tests: expected=${RUN_APP_UNIT_TESTS} result=${APP_UNIT_TESTS_RESULT}"
@@ -2928,6 +2973,7 @@ jobs:
           check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "firestore-rules-tests" "${RUN_FIRESTORE_RULES_TESTS}" "${FIRESTORE_RULES_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
+          check_job "android-spotless" "${RUN_ANDROID_SPOTLESS}" "${ANDROID_SPOTLESS_RESULT}" || FAILED=1
           check_job "app-compile-debug" "${RUN_APP_COMPILE_DEBUG}" "${APP_COMPILE_DEBUG_RESULT}" || FAILED=1
           check_job "app-checks" "${RUN_APP_CHECKS}" "${APP_CHECKS_RESULT}" || FAILED=1
           check_job "app-unit-tests" "${RUN_APP_UNIT_TESTS}" "${APP_UNIT_TESTS_RESULT}" || FAILED=1

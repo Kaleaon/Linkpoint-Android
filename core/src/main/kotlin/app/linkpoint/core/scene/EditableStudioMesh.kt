@@ -250,7 +250,6 @@ class EditableStudioMesh private constructor(
             this[index * 3 + 2] = p.z
         }
 
-        private fun MeshFace.independentCopy(): MeshFace =
-            MeshFace(faceIndex, positions.copyOf(), normals.copyOf(), uvs.copyOf(), indices.copyOf())
+        private fun MeshFace.independentCopy(): MeshFace = MeshFace(faceIndex, positions.copyOf(), normals.copyOf(), uvs.copyOf(), indices.copyOf())
     }
 }

@@ -1,14 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.NavChrome
 
 /**
  * Canonical 13-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
@@ -41,7 +40,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
         compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
-        icon = Icons.Filled.People,
+        icon = LinkpointIcons.Avatar.People,
         isCompactPrimary = true,
         testTagKey = "people",
     ),
@@ -50,7 +49,7 @@ enum class NavDestination(
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         icon = LinkpointIcons.Nav.Radar,
-        isCompactPrimary = false,
+        isCompactPrimary = true,
         testTagKey = "radar",
     ),
     GROUPS(
@@ -80,10 +79,10 @@ enum class NavDestination(
     INVENTORY(
         label = "Inventory",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -106,14 +105,14 @@ enum class NavDestination(
         label = "Parcel",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
         railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
-        icon = Icons.Filled.Landscape,
+        icon = LinkpointIcons.World.ParcelLandscape,
         isCompactPrimary = false,
         testTagKey = "parcel",
     ),
     TRANSACTIONS(
         label = "Transactions",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
         icon = LinkpointIcons.System.Wallet,
         isCompactPrimary = false,
         testTagKey = "transactions",
@@ -121,7 +120,7 @@ enum class NavDestination(
     MUTE_LIST(
         label = "Mute List",
         labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST_RAIL),
+        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
         icon = LinkpointIcons.Media.VolumeMuted,
         isCompactPrimary = false,
         testTagKey = "mute_list",
@@ -164,13 +163,15 @@ enum class NavDestination(
      * Projects this destination onto the active [visibleCompactItems] rendered in a compact bar.
      *
      * - Returns `this` when present in [visibleCompactItems].
-     * - Projects [RADAR] to [FRIENDS] when [FRIENDS] is visible.
+     * - Projects [INVENTORY] to [MORE] when [MORE] is visible.
+     * - Projects [RADAR] to [FRIENDS] when [RADAR] is hidden and [FRIENDS] is visible.
      * - Otherwise falls back to [MORE] when visible, or to the first item in [visibleCompactItems].
      */
     fun compactSelection(
         visibleCompactItems: List<NavDestination> = COMPACT_ITEMS,
     ): NavDestination = when {
         this in visibleCompactItems -> this
+        this == INVENTORY && MORE in visibleCompactItems -> MORE
         this == RADAR && FRIENDS in visibleCompactItems -> FRIENDS
         MORE in visibleCompactItems -> MORE
         visibleCompactItems.isNotEmpty() -> visibleCompactItems.first()
@@ -178,8 +179,21 @@ enum class NavDestination(
     }
 
     companion object {
-        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
+        /** All 13 canonical destinations supported for routing, deep links, and More hub navigation. */
         val ALL_ITEMS: List<NavDestination> = entries
+
+        /**
+         * Canonical 6-item primary destination list rendered by wide navigation rails across all
+         * 21 layout-pack shells, aligned with `wideRailIds` in `navigation-taxonomy.v1.json`.
+         */
+        val PRIMARY_ITEMS: List<NavDestination> = listOf(
+            CHAT,
+            FRIENDS,
+            RADAR,
+            MAP,
+            WORLD,
+            MORE,
+        )
 
         /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
@@ -187,8 +201,8 @@ enum class NavDestination(
         /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
         val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
             FRIENDS,
+            RADAR,
             MAP,
-            INVENTORY,
             CHAT,
         )
 
@@ -258,118 +272,76 @@ val LCARS_DESTINATION_CODES: Map<NavDestination, String> = mapOf(
 )
 
 /**
- * Normalized user navigation customization configuration.
+ * Projects [NavigationLayoutSettings] into the immutable [NavigationLayoutProjection] consumed by
+ * all 21 Linkpoint layout-pack shells while enforcing the protected recovery floor
+ * ([NavDestination.WORLD] and [NavDestination.MORE] in compact and wide bars; [NavDestination.WORLD]
+ * in compact pivots).
  *
- * [order] always contains all 13 canonical [NavDestination] entries without duplicates so pinned
- * destinations remain reorderable. [hidden] never contains [NavDestination.PINNED_RECOVERY_DESTINATIONS].
+ * When this configuration is still at [NavigationLayoutSettings.DEFAULT] and a non-empty legacy
+ * [compactGroupsSlot] is provided, [NavDestination.GROUPS] is swapped into that swappable slot so
+ * pre-migration preferences remain intact until customized or reset.
  */
-data class NavigationBarConfig(
-    val order: List<NavDestination> = NavDestination.ALL_ITEMS,
-    val hidden: Set<NavDestination> = emptySet(),
-) {
-    /** Visible destinations for wide rails, spines, and taskbars. */
-    val visibleAllItems: List<NavDestination>
-        get() = normalizeVisibleDestinations(
-            candidates = order.filterNot { it in hidden },
+fun NavigationLayoutSettings.toProjection(
+    compactGroupsSlot: String = "",
+): NavigationLayoutProjection {
+    val normalized = normalized()
+    val effective = if (normalized.isDefault && compactGroupsSlot.isNotBlank()) {
+        val legacySlot = NavDestination.fromRouteName(compactGroupsSlot)
+            ?.takeIf { it in NavDestination.COMPACT_SWAPPABLE_SLOTS }
+        val legacyKey = legacySlot?.let { NavigationLayoutSettings.normalizeKey(it.name) }
+        if (legacyKey != null) {
+            normalized.swap(legacyKey, NavigationLayoutSettings.KEY_GROUPS)
+        } else {
+            normalized
+        }
+    } else {
+        normalized
+    }
+    val wide = if (effective.isDefault) {
+        NavDestination.PRIMARY_ITEMS
+    } else {
+        enforceRequiredDestinations(
+            candidates = effective.visibleDestinationOrder().mapNotNull(NavDestination::fromRouteName),
             required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
         )
-
-    /** Visible destinations for compact phone bottom bars (`< 720.dp`). */
-    val visibleCompactItems: List<NavDestination>
-        get() = normalizeVisibleDestinations(
-            candidates = order.filter { it.isCompactPrimary && it !in hidden },
-            required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
-        )
-
-    /**
-     * Visible destinations for compact Metro/XMB panorama pivots.
-     * [NavDestination.WORLD] remains pinned in the pivot while any omitted destination
-     * (including [NavDestination.MORE]) is surfaced in [metroOverflowMenuActions].
-     */
-    val visibleCompactPivotItems: List<NavDestination>
-        get() = normalizeVisibleDestinations(
-            candidates = order.filter { it in NavDestination.COMPACT_PIVOT_ITEMS && it !in hidden },
+    }
+    val compact = enforceRequiredDestinations(
+        candidates = effective.compactDestinationOrder().mapNotNull(NavDestination::fromRouteName),
+        required = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+    )
+    val pivot = if (effective.isDefault) {
+        NavDestination.COMPACT_PIVOT_ITEMS
+    } else {
+        enforceRequiredDestinations(
+            candidates = wide.filter { it in NavDestination.COMPACT_PIVOT_ITEMS },
             required = setOf(NavDestination.WORLD),
         )
-
-    /** Returns `true` when [destination] may be hidden in the navigation customization UI. */
-    fun canHide(destination: NavDestination): Boolean = !destination.isPinnedRecovery
-
-    /** Builds the immutable [NavigationLayoutProjection] consumed by all layout-pack shells. */
-    fun toLayoutProjection(): NavigationLayoutProjection {
-        val wide = visibleAllItems
-        val compact = visibleCompactItems
-        val pivot = visibleCompactPivotItems
-        return NavigationLayoutProjection(
-            compactItems = compact,
-            wideItems = wide,
-            pivotItems = pivot,
-            overflowItems = wide.filterNot { it in pivot },
-        )
     }
-
-    /** Projects this configuration into ordered rows for navigation customization UIs. */
-    fun toCustomizationRows(): List<NavigationCustomizationRow> {
-        val normalized = normalizeNavigationConfig(order = order, hidden = hidden)
-        return normalized.order.mapIndexed { index, destination ->
-            NavigationCustomizationRow(
-                destination = destination,
-                isVisible = destination !in normalized.hidden,
-                isPinnedRecovery = destination.isPinnedRecovery,
-                canToggleVisibility = !destination.isPinnedRecovery,
-                canMoveUp = index > 0,
-                canMoveDown = index < normalized.order.lastIndex,
-            )
-        }
-    }
-}
-
-/** UI state model for a single row in navigation bar/rail customization controls. */
-data class NavigationCustomizationRow(
-    val destination: NavDestination,
-    val isVisible: Boolean,
-    val isPinnedRecovery: Boolean,
-    val canToggleVisibility: Boolean,
-    val canMoveUp: Boolean,
-    val canMoveDown: Boolean,
-)
-
-/**
- * Normalizes a navigation customization configuration, deduplicating [order], appending any
- * missing [NavDestination.ALL_ITEMS], and stripping [NavDestination.PINNED_RECOVERY_DESTINATIONS]
- * from [hidden] so 3D World and More can never be hidden.
- */
-fun normalizeNavigationConfig(
-    order: List<NavDestination> = NavDestination.ALL_ITEMS,
-    hidden: Set<NavDestination> = emptySet(),
-): NavigationBarConfig {
-    val normalizedOrder = buildList {
-        val seen = LinkedHashSet<NavDestination>(NavDestination.ALL_ITEMS.size)
-        for (dest in order) {
-            if (seen.add(dest)) {
-                add(dest)
-            }
-        }
-        for (dest in NavDestination.ALL_ITEMS) {
-            if (seen.add(dest)) {
-                add(dest)
-            }
-        }
-    }
-    val normalizedHidden = hidden - NavDestination.PINNED_RECOVERY_DESTINATIONS
-    return NavigationBarConfig(
-        order = normalizedOrder,
-        hidden = normalizedHidden,
+    return NavigationLayoutProjection(
+        compactItems = compact,
+        wideItems = wide,
+        pivotItems = pivot,
+        overflowItems = wide.filterNot { it in pivot },
     )
 }
 
 /**
- * Normalizes a persisted or caller-supplied list of visible destinations so every destination in
- * [required] is present without duplicates while preserving caller-specified ordering.
+ * Selects the active visible [NavDestination] list rendered by the current shell chrome so
+ * `MoreScreen` can dynamically surface displaced or hidden primary tabs for recovery.
  */
-fun normalizeVisibleDestinations(
+fun resolveVisibleNavDestinations(
+    navLayout: NavigationLayoutProjection,
+    useWideRail: Boolean,
+    effectiveNavChrome: NavChrome,
+): List<NavDestination> = when {
+    useWideRail -> navLayout.wideItems
+    effectiveNavChrome == NavChrome.TOP_PIVOT || effectiveNavChrome == NavChrome.PSP_XMB -> navLayout.pivotItems
+    else -> navLayout.compactItems
+}
+
+private fun enforceRequiredDestinations(
     candidates: List<NavDestination>,
-    required: Set<NavDestination> = NavDestination.PINNED_RECOVERY_DESTINATIONS,
+    required: Set<NavDestination>,
 ): List<NavDestination> {
     val deduped = candidates.distinct().toMutableList()
     for (pinned in NavDestination.ALL_ITEMS) {
@@ -380,56 +352,6 @@ fun normalizeVisibleDestinations(
     return deduped
 }
 
-/** Decodes persisted route names into a normalized [NavigationBarConfig] with recovery floor enforced. */
-fun decodeNavigationConfig(
-    encodedOrder: List<String>,
-    encodedHidden: Collection<String>,
-): NavigationBarConfig {
-    val decodedOrder = encodedOrder.mapNotNull(NavDestination::fromRouteName)
-    val decodedHidden = encodedHidden.mapNotNull(NavDestination::fromRouteName).toSet()
-    return normalizeNavigationConfig(order = decodedOrder, hidden = decodedHidden)
-}
-
-/**
- * Toggles visibility of [destination] in [config]. Pinned recovery destinations
- * ([NavDestination.WORLD] and [NavDestination.MORE]) cannot be hidden and always remain visible.
- */
-fun toggleNavDestinationVisibility(
-    config: NavigationBarConfig,
-    destination: NavDestination,
-): NavigationBarConfig {
-    val normalized = normalizeNavigationConfig(config.order, config.hidden)
-    if (destination.isPinnedRecovery) {
-        return normalized
-    }
-    val updatedHidden = if (destination in normalized.hidden) {
-        normalized.hidden - destination
-    } else {
-        normalized.hidden + destination
-    }
-    return normalizeNavigationConfig(order = normalized.order, hidden = updatedHidden)
-}
-
-/**
- * Reorders a destination from [fromIndex] to [toIndex] within [config.order].
- * Pinned recovery destinations remain freely reorderable.
- */
-fun moveNavDestination(
-    config: NavigationBarConfig,
-    fromIndex: Int,
-    toIndex: Int,
-): NavigationBarConfig {
-    val normalized = normalizeNavigationConfig(config.order, config.hidden)
-    if (normalized.order.isEmpty()) return normalized
-    val safeFrom = fromIndex.coerceIn(0, normalized.order.lastIndex)
-    val safeTo = toIndex.coerceIn(0, normalized.order.lastIndex)
-    if (safeFrom == safeTo) return normalized
-    val reordered = normalized.order.toMutableList()
-    val moved = reordered.removeAt(safeFrom)
-    reordered.add(safeTo, moved)
-    return normalizeNavigationConfig(order = reordered, hidden = normalized.hidden)
-}
-
 /**
  * Immutable navigation destination projection consumed by all 21 Linkpoint layout-pack shells,
  * Zen exit previews, Metro overflow menus, and shared wide-rail fit solvers.
@@ -437,7 +359,7 @@ fun moveNavDestination(
 @Immutable
 data class NavigationLayoutProjection(
     val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
-    val wideItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val wideItems: List<NavDestination> = NavDestination.PRIMARY_ITEMS,
     val pivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     val overflowItems: List<NavDestination> = wideItems.filterNot { it in pivotItems },
 ) {
@@ -621,6 +543,91 @@ fun dispatchProgrammaticNavigation(
 
         is ProgrammaticNavAction.NavigateDestination -> {
             onNavigateDestination(action.destination)
+        }
+    }
+}
+
+/**
+ * Resolved navigation action for settings-open requests in `Root`.
+ */
+sealed interface SettingsNavigationAction {
+    /**
+     * Open or focus the `"settings"` desktop floater while pinning [NavDestination.WORLD] and
+     * forwarding an optional settings panel [targetKey] to `SettingsScreen`.
+     */
+    data class OpenDesktopSettingsFloater(
+        val floaterId: String = "settings",
+        val targetKey: String? = null,
+    ) : SettingsNavigationAction
+
+    /**
+     * Navigate to [NavDestination.MORE] with `openSettingsRequested = true`, optionally preserving
+     * [returnDestination] when launched from [NavDestination.WORLD].
+     */
+    data class OpenSettingsInMore(
+        val targetKey: String? = null,
+        val returnDestination: NavDestination? = null,
+    ) : SettingsNavigationAction
+}
+
+/**
+ * Pure navigation resolver for settings-open requests in `Root`.
+ *
+ * When [desktopFloatersModeActive] is true, routes settings requests to the `"settings"` desktop
+ * floater while preserving any [targetKey] for `SettingsScreen` to scroll to. Otherwise, navigates
+ * to [NavDestination.MORE] and preserves [NavDestination.WORLD] as `returnDestination` when
+ * [preserveReturnDestinationFromWorld] is true and [currentDestination] is [NavDestination.WORLD].
+ */
+fun resolveSettingsNavigation(
+    desktopFloatersModeActive: Boolean,
+    currentDestination: NavDestination,
+    targetKey: String? = null,
+    preserveReturnDestinationFromWorld: Boolean = false,
+): SettingsNavigationAction = if (desktopFloatersModeActive) {
+    SettingsNavigationAction.OpenDesktopSettingsFloater(
+        floaterId = "settings",
+        targetKey = targetKey,
+    )
+} else {
+    SettingsNavigationAction.OpenSettingsInMore(
+        targetKey = targetKey,
+        returnDestination = if (preserveReturnDestinationFromWorld && currentDestination == NavDestination.WORLD) {
+            NavDestination.WORLD
+        } else {
+            null
+        },
+    )
+}
+
+fun dispatchSettingsNavigation(
+    desktopFloatersModeActive: Boolean,
+    currentDestination: NavDestination,
+    targetKey: String? = null,
+    preserveReturnDestinationFromWorld: Boolean = false,
+    onSetSettingsTargetKey: (String) -> Unit,
+    onSetReturnDestination: (NavDestination) -> Unit,
+    onRequestMoreSettings: () -> Unit,
+    onOpenDesktopFloater: (String) -> Unit,
+    onNavigateDestination: (NavDestination) -> Unit,
+) {
+    when (
+        val action = resolveSettingsNavigation(
+            desktopFloatersModeActive = desktopFloatersModeActive,
+            currentDestination = currentDestination,
+            targetKey = targetKey,
+            preserveReturnDestinationFromWorld = preserveReturnDestinationFromWorld,
+        )
+    ) {
+        is SettingsNavigationAction.OpenDesktopSettingsFloater -> {
+            action.targetKey?.let(onSetSettingsTargetKey)
+            onOpenDesktopFloater(action.floaterId)
+        }
+
+        is SettingsNavigationAction.OpenSettingsInMore -> {
+            action.returnDestination?.let(onSetReturnDestination)
+            action.targetKey?.let(onSetSettingsTargetKey)
+            onRequestMoreSettings()
+            onNavigateDestination(NavDestination.MORE)
         }
     }
 }

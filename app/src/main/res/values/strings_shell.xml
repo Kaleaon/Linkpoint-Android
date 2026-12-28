@@ -228,6 +228,7 @@
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">No friends available</string>
+    <string name="event_ready_kit_friends_empty_title">No friends to invite</string>
     <string name="event_ready_kit_friends_label">Friends to Invite</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s selected</string>
     <string name="event_ready_kit_friends_picker_title">Select Friends to Invite</string>
@@ -796,10 +797,12 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Upload fees (L$%1$d) exceed your approved L$ cap. Edit the queued item to approve.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_warnings">Build rezzed with linkset warnings. Some prims could not be linked or delinked cleanly. Review in-world or retry.</string>
     <string name="offline_outbox_sync_error_build_parcel_mismatch">You are not on the target parcel for this queued build.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>
+    <string name="offline_outbox_sync_error_im_rlva">This instant message is currently restricted by RLVa.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">This outfit folder is no longer valid.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">This queued message has an invalid recipient.</string>
     <string name="offline_outbox_sync_error_inventory_not_ready">Inventory is still loading. Wait a moment and retry.</string>
@@ -1627,6 +1630,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_live_grid_status_title">Live Grid Status</string>
     <string name="shell_help_no_region">No region</string>
     <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
+    <string name="shell_help_no_support_links_title">No support links</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
@@ -1766,7 +1770,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_show_password_cd">Show password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
-    <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
@@ -1939,7 +1942,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
-    <string name="shell_root_47_ok">47-OK</string>
+    <string name="shell_root_47_ok" translatable="false">47-OK</string>
     <string name="shell_root_account_menu">Account menu (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_auto_reply">Auto-Reply</string>
@@ -1963,7 +1966,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Invite only</string>
     <string name="shell_root_group_open_enrollment">Open enrollment</string>
     <string name="shell_root_ignore">Ignore</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
+    <string name="shell_root_lcars_47" translatable="false">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Location Hidden</string>
     <string name="shell_root_log_out">Log Out</string>
@@ -2205,7 +2208,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
     <string name="split_detail_object_take_requested_notice">Requested to take \"%1$s\" into inventory</string>
-    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
     <string name="split_detail_object_task_inventory_empty">No contents in this object.</string>
     <string name="split_detail_object_task_inventory_loading">Loading object contents…</string>
     <string name="split_detail_object_task_inventory_refresh">Refresh</string>
@@ -2234,11 +2236,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_groups">Groups</string>
     <string name="tab_inventory">Inventory</string>
-    <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Map</string>
     <string name="tab_more">More</string>
     <string name="tab_mute_list">Mute List</string>
-    <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_objects">Objects</string>
     <string name="tab_outfits">Outfits</string>
     <string name="tab_parcel">Parcel</string>
@@ -2246,7 +2246,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_people_compact">People</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
 </resources>
