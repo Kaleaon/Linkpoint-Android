@@ -135,6 +135,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --validate-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
             --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
+            --check-instrumentation-root . \
             --require-run-provenance
 
       - name: Upload candidate OpenSim live latency baseline and raw reports
