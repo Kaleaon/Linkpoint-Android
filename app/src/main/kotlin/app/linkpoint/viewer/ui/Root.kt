@@ -503,6 +503,7 @@ internal fun Main(
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var desktopShellActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var desktopMenuBarActivationNonce by remember { mutableIntStateOf(0) }
+    var desktopFloaterFocusRequestNonce by remember { mutableIntStateOf(0) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -1204,6 +1205,7 @@ internal fun Main(
                                     onDesktopModalOverlayOpenChanged = { open ->
                                         desktopModalOverlayOpen = open
                                     },
+                                    floaterFocusRequestNonce = desktopFloaterFocusRequestNonce,
                                     onReturnFocusToViewport = returnFocusToViewport,
                                 )
                             } else if (useSplitCockpit) {
@@ -1616,6 +1618,7 @@ internal fun Main(
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
                         menuBarActivationNonce = desktopMenuBarActivationNonce,
                         onReleaseMenuFocus = returnFocusToViewport,
+                        onFocusTopFloater = { desktopFloaterFocusRequestNonce++ },
                         onReturnFocusToViewport = returnFocusToViewport,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
