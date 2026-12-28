@@ -613,7 +613,7 @@ fun VirtualTouchJoystick(
             )
         }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
-        val strokePx = with(density) { layout.borderWidth.coerceAtLeast(1.dp).toPx() }
+        val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
         val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
         val pipBoyOuterHaloStroke = remember(outerStrokeWidth, strokePx) {
@@ -1262,6 +1262,8 @@ internal fun resolveJoystickContrastColors(
         knobCenterDot = knobCenterDot,
     )
 }
+
+internal fun resolveVirtualJoystickBaseStrokeWidth(look: ResolvedLook): Dp = look.controlBorderWidth
 
 internal fun DrawScope.drawCyberpunkJoystickReticle(
     center: Offset,
