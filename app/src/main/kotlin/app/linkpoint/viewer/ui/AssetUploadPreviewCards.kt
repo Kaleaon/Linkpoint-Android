@@ -459,6 +459,7 @@ private fun PipelineStepPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val statusColors = when {
         done -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.POSITIVE,
@@ -472,6 +473,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            highContrast = look.highContrast,
         )
 
         active -> AccessibleControlsDefaults.resolveStatusCardColors(
@@ -486,6 +488,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            highContrast = look.highContrast,
         )
 
         else -> null

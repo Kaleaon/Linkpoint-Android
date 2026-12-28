@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,12 +50,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -660,13 +661,13 @@ internal fun UploadStudioStatusAndReceiptsSection(
     receipts: List<UploadedAssetReceipt>,
     onCopyUuid: (UUID) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     statusNotice?.let { notice ->
-        Text(
-            text = notice,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.primary,
-            modifier = Modifier.linkpointPoliteStatus().testTag("upload_status_notice"),
+        ThemedInlineStatusBanner(
+            message = notice,
+            tone = StatusBadgeTone.PRIMARY,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = LiveRegionMode.Polite,
+            modifier = Modifier.testTag("upload_status_notice"),
         )
     }
 
@@ -691,13 +692,16 @@ internal fun UploadStudioStatusAndReceiptsSection(
             uploadError = err,
             quoteState = quoteState,
         )
-        Text(
-            text = err,
-            color = cs.error,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier
-                .then(if (announceUploadError) Modifier.linkpointPoliteStatus() else Modifier)
-                .testTag("upload_error_text"),
+        ThemedInlineStatusBanner(
+            message = err,
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = if (announceUploadError) {
+                LiveRegionMode.Polite
+            } else {
+                LiveRegionMode.Off
+            },
+            modifier = Modifier.testTag("upload_error_text"),
         )
     }
 

@@ -130,6 +130,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
+    "tools/ci/check_trace_catalog_parity.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -914,6 +915,7 @@ run_scanners_parallel(
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
+        ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
     )

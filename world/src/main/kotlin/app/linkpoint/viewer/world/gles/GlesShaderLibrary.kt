@@ -221,6 +221,7 @@ object GlesShaderCatalog {
             #define uLightDir uLightDirPad.xyz
             #define uWaterClipZ uLightDirPad.w
             #define uLightColor uLightColorPad.xyz
+            #define uSuppressUnderwaterCamFog uLightColorPad.w
             #define uAmbientColor uAmbientColorPad.xyz
             """,
         indent,
@@ -440,10 +441,11 @@ object GlesShaderCatalog {
         return indentBlock(
             """
             vec3 outCol;
-            if (vWorldPos.z <= uWaterHeight) {
+            if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
                 outCol = applyWaterFog(lit, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
-            } else if (uCameraPos.z > uWaterHeight) {
-                float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+            } else if (uCameraPos.z > uWaterHeight || uSuppressUnderwaterCamFog > 0.5) {
+                $highpQualifier float fogCamZ = uSuppressUnderwaterCamFog > 0.5 ? max(uCameraPos.z, uWaterHeight) : uCameraPos.z;
+                float heightAtten = exp(-max(vWorldPos.z - fogCamZ, 0.0) * max(uFogHeightFalloff, 0.0));
                 float fogFactor = clamp((1.0 - exp(-max(dist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
                 float sunScatter = pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
                 $fogExpr

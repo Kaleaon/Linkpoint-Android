@@ -222,6 +222,9 @@ fun PeopleHubScreen(host: ViewerHost) {
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    LaunchedEffect(host) {
+        host.ensureRecentPeopleHydrated()
+    }
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOfferCount = remember(offers) { offers.count { it is PendingOffer.Friend } }
