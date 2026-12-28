@@ -96,9 +96,10 @@ tools/      CI guardrails, slim import-build/tests-only branch exporter, OpenSim
 docs/       provenance, the new-version design, slim import-build guide, the imported README
 ```
 
-For external workspace importers with a 1,000-file limit, see
-`docs/IMPORT-BUILD.md` for the automated `import-build` (< 1,000 files) and
-`tests-only` companion branches.
+For external workspace importers or lean app-only builds, see
+`docs/IMPORT-BUILD.md` for the automated `import-build` (slim production-only
+companion branch with no enforced file-count ceiling) and `tests-only`
+companion branches.
 
 The README that shipped with the imported tree is preserved verbatim at
 `docs/android-kotlin-README.md` — it is the detailed build/test/status

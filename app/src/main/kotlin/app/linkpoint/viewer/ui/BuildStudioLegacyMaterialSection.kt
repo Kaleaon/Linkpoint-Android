@@ -25,16 +25,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -61,14 +63,15 @@ internal fun LegacyMaterialChannelSelector(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
     ) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(density.microSpacing),
-            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+            horizontalSpacing = density.microSpacing,
+            verticalSpacing = density.microSpacing,
         ) {
             for (channel in LegacyMaterialChannel.entries) {
                 ThemedChip(
@@ -82,7 +85,6 @@ internal fun LegacyMaterialChannelSelector(
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_legacy_channel_${channel.testTagSuffix}"),
                 )
@@ -103,9 +105,9 @@ internal fun BuildStudioLegacyMaterialCapabilityBanner(
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.tertiary.copy(alpha = 0.45f),
+        borderColor = cs.tertiary,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),
     ) {
         Text(
@@ -170,7 +172,7 @@ internal fun BuildStudioLegacyDiffuseAlphaSection(
 internal fun BuildStudioLegacyMapCard(
     title: String,
     tagPrefix: String,
-    host: ViewerHost?,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     supportsInventoryBrowse: Boolean,
     uuidStr: String,
@@ -193,24 +195,24 @@ internal fun BuildStudioLegacyMapCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (uuidError != null) cs.error.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = if (uuidError != null) cs.error else cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Inventory.Texture,
-                    contentDescription = null,
-                    tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.Texture,
+                        contentDescription = null,
+                        tint = if (parsedUuid != null) cs.primary else cs.onSurfaceVariant,
+                    )
+                },
+                title = {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
@@ -230,38 +232,38 @@ internal fun BuildStudioLegacyMapCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("${tagPrefix}_map_name"),
                     )
-                }
-                ThemedButton(
-                    onClick = onToggleManualUuid,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_map_uuid_toggle"),
-                ) {
-                    Text(
-                        stringResource(
-                            if (showManualUuid) {
-                                R.string.world_build_studio_hide_uuid
-                            } else {
-                                R.string.world_build_studio_manual_uuid
-                            },
-                        ),
-                    )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onToggleManualUuid,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_map_uuid_toggle"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showManualUuid) {
+                                    R.string.world_build_studio_hide_uuid
+                                } else {
+                                    R.string.world_build_studio_manual_uuid
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = density.listSpacing,
+            ) { buttonModifier ->
                 if (supportsInventoryBrowse) {
                     ThemedButton(
                         onClick = onBrowseInventory,
                         enabled = enabled,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = buttonModifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_map_browse"),
                     ) {
@@ -272,8 +274,7 @@ internal fun BuildStudioLegacyMapCard(
                     onClick = onClear,
                     enabled = enabled && uuidStr.isNotBlank(),
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${tagPrefix}_map_clear"),
                 ) {
@@ -292,7 +293,7 @@ internal fun BuildStudioLegacyMapCard(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_map_uuid"),
                 )
             }
@@ -308,7 +309,7 @@ internal fun BuildStudioLegacyMapCard(
 internal fun BuildStudioLegacyUvCard(
     title: String,
     tagPrefix: String,
-    host: ViewerHost?,
+    worldInput: WorldInputController? = null,
     enabled: Boolean,
     repU: String,
     repV: String,
@@ -330,36 +331,37 @@ internal fun BuildStudioLegacyUvCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedButton(
-                    onClick = onSyncWithDiffuse,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_sync_uv"),
-                ) {
-                    Text(stringResource(R.string.world_build_studio_sync_with_diffuse_uv))
-                }
-            }
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+                title = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onSyncWithDiffuse,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_sync_uv"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_sync_with_diffuse_uv))
+                    }
+                },
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -376,7 +378,7 @@ internal fun BuildStudioLegacyUvCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_repeat_u"),
                 )
                 Spacer(Modifier.width(density.listSpacing))
@@ -391,7 +393,7 @@ internal fun BuildStudioLegacyUvCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                         .testTag("${tagPrefix}_repeat_v"),
                 )
             }
@@ -452,7 +454,7 @@ internal fun BuildStudioLegacyReflectanceCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         Column(

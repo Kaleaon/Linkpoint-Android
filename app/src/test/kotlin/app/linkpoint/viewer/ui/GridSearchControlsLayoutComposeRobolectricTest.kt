@@ -4,6 +4,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
@@ -229,5 +232,87 @@ class GridSearchControlsLayoutComposeRobolectricTest {
                 "(input=$inputBounds, submit=$submitBounds)",
             submitBounds.top >= inputBounds.bottom - 1.dp,
         )
+    }
+
+    @Test
+    fun eventsTabRendersDateModeChipsSltReadoutAndDayButtonsWith48dpTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "events")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GridSearchScreen(app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val upcomingNode = composeRule.onNodeWithTag("grid_search_event_date_mode_upcoming")
+        val byDateNode = composeRule.onNodeWithTag("grid_search_event_date_mode_by_date")
+
+        val _ = upcomingNode.assertIsDisplayed()
+        val _ = byDateNode.assertIsDisplayed()
+        val _ = upcomingNode.assertHeightIsAtLeast(48.dp)
+        val _ = byDateNode.assertHeightIsAtLeast(48.dp)
+
+        // Default mode is UPCOMING: day stepping controls and SLT date readout stay hidden.
+        composeRule.onNodeWithTag("grid_search_event_date_readout").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_day_previous").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_day_today").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_day_next").assertDoesNotExist()
+
+        // Switch to By Date mode: reveals SLT readout and Previous day/Today/Next day 48dp buttons.
+        val _ = byDateNode.performClick()
+        composeRule.waitForIdle()
+
+        val readoutNode = composeRule.onNodeWithTag("grid_search_event_date_readout")
+        val previousDayNode = composeRule.onNodeWithTag("grid_search_event_day_previous")
+        val todayNode = composeRule.onNodeWithTag("grid_search_event_day_today")
+        val nextDayNode = composeRule.onNodeWithTag("grid_search_event_day_next")
+
+        val _ = readoutNode.assertIsDisplayed()
+        val _ = readoutNode.assertTextContains("(SLT)", substring = true)
+        val _ = previousDayNode.assertIsDisplayed()
+        val _ = todayNode.assertIsDisplayed()
+        val _ = nextDayNode.assertIsDisplayed()
+        val _ = previousDayNode.assertTextContains(app.getString(R.string.commerce_grid_search_event_day_previous))
+        val _ = nextDayNode.assertTextContains(app.getString(R.string.commerce_grid_search_event_day_next))
+
+        val _ = previousDayNode.assertHeightIsAtLeast(48.dp)
+        val _ = todayNode.assertHeightIsAtLeast(48.dp)
+        val _ = nextDayNode.assertHeightIsAtLeast(48.dp)
+
+        // Day stepping buttons must be disabled while disconnected.
+        val _ = previousDayNode.assertIsNotEnabled()
+        val _ = todayNode.assertIsNotEnabled()
+        val _ = nextDayNode.assertIsNotEnabled()
+
+        val upcomingBounds = upcomingNode.getUnclippedBoundsInRoot()
+        val byDateBounds = byDateNode.getUnclippedBoundsInRoot()
+        val previousDayBounds = previousDayNode.getUnclippedBoundsInRoot()
+        val todayBounds = todayNode.getUnclippedBoundsInRoot()
+        val nextDayBounds = nextDayNode.getUnclippedBoundsInRoot()
+
+        assertFalse(
+            "Expected Upcoming and By Date chips not to overlap ($upcomingBounds vs $byDateBounds)",
+            rectsOverlap(upcomingBounds, byDateBounds),
+        )
+        assertFalse(
+            "Expected Previous day and Today buttons not to overlap ($previousDayBounds vs $todayBounds)",
+            rectsOverlap(previousDayBounds, todayBounds),
+        )
+        assertFalse(
+            "Expected Today and Next day buttons not to overlap ($todayBounds vs $nextDayBounds)",
+            rectsOverlap(todayBounds, nextDayBounds),
+        )
+        assertTrue(
+            "Expected Next day button right edge within 360.dp viewport, actual=${nextDayBounds.right}",
+            nextDayBounds.right <= 361.dp,
+        )
+
+        // Switching back to Upcoming hides the By Date readout and day stepping row.
+        val _ = upcomingNode.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("grid_search_event_date_readout").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_day_previous").assertDoesNotExist()
     }
 }

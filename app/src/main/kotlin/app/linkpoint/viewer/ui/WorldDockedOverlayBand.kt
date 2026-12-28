@@ -11,16 +11,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -46,16 +48,24 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
     boxScope: BoxScope,
     metrics: WorldHudLayoutMetrics,
 ) {
+    val currentState by rememberUpdatedState(this)
+    val currentMetrics by rememberUpdatedState(metrics)
+    val dockedToolContent = remember {
+        movableContentOf {
+            currentState.WorldDockedToolContent(currentMetrics)
+        }
+    }
     with(boxScope) {
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
             if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
-                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive || showMacroStrip
+                val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
                 if (showBottomCenterBand) {
                     WorldDockedBottomCenterColumn(
                         boxScope = boxScope,
                         metrics = metrics,
                         dockedBottomSheetActive = dockedBottomSheetActive,
+                        dockedToolContent = dockedToolContent,
                     )
                 }
 
@@ -116,16 +126,10 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                                 .testTag("world_docked_trailing_drawer_slot"),
                             contentAlignment = Alignment.TopEnd,
                         ) {
-                            WorldDockedToolContent(metrics)
+                            dockedToolContent()
                         }
                     }
                 }
-            } else if (!zenMode && showMacroStrip) {
-                WorldDockedBottomCenterColumn(
-                    boxScope = boxScope,
-                    metrics = metrics,
-                    dockedBottomSheetActive = false,
-                )
             }
         }
     }
@@ -136,6 +140,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
     boxScope: BoxScope,
     metrics: WorldHudLayoutMetrics,
     dockedBottomSheetActive: Boolean,
+    dockedToolContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
@@ -187,9 +192,10 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             enabled = isStandUpButtonEnabled(
                                 isConnected = isConnected,
                                 rlvaCanUnsit = rlvaCanUnsit,
+                                inputEnabled = !anyOverlayOpen,
                             ),
                             onClick = {
-                                if (host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
+                                if (!anyOverlayOpen && host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
                                     performHaptic(HapticEffect.CONFIRM)
                                 }
                             },
@@ -197,7 +203,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 containerColor = standButtonColors.container,
                                 contentColor = standButtonColors.content,
                             ),
-                            border = if (look.look.card == CardStyle.TONAL) {
+                            border = if (look.look.card == CardStyle.TONAL && !look.highContrast) {
                                 null
                             } else {
                                 look.borderStroke(
@@ -220,12 +226,27 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             variant = ThemedButtonVariant.TONAL,
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.EventSeat,
+                                imageVector = LinkpointIcons.Avatar.SitTarget,
                                 contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp),
+                                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                             )
                             Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }
+                    }
+
+                    if (buildFaceDropperActive && activeTool == ActiveWorldTool.BUILD_STUDIO) {
+                        BuildStudioFaceDropperBar(
+                            onCancel = {
+                                buildFaceDropperActive = false
+                                buildFaceDropperPreviousDetent?.let { prev ->
+                                    dockedDetent = prev
+                                    if (prev != DockedViewportDetent.PEEK) {
+                                        lastNonPeekDetent = prev
+                                    }
+                                }
+                                buildFaceDropperPreviousDetent = null
+                            },
+                        )
                     }
 
                     if (banner != null && pick == null) {
@@ -234,27 +255,6 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             onOpenMenu = {
                                 quickTouchBanner = null
                                 openPick(banner.first)
-                            },
-                        )
-                    }
-
-                    if (showMacroStrip) {
-                        HudMacroStripOverlay(
-                            macros = hudTapMacros,
-                            canShowHuds = rlvaCanShowHud,
-                            recordModeEnabled = hudMacroRecordModeEnabled,
-                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
-                            onToggleRecordMode = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
-                            },
-                            onCollapse = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.setHudMacroStripVisible(false)
-                            },
-                            modifier = Modifier.onSizeChanged { size ->
-                                macroStripWidthPx = size.width
-                                macroStripHeightPx = size.height
                             },
                         )
                     }
@@ -312,6 +312,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                     fallbackDisplayName = avatarName,
                                 )
                             },
+                            onSelectPick = { nextHit -> selectedPick = nextHit },
                             onViewInAr = { targetHit, displayName, landImpact ->
                                 val targetId = targetHit.fullId ?: targetHit.obj.fullId
                                 val liveObj = if (!targetHit.isAvatar && targetId != null) {
@@ -339,7 +340,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                     }
 
                     if (dockedBottomSheetActive) {
-                        WorldDockedToolContent(metrics)
+                        dockedToolContent()
                     }
                 }
             }

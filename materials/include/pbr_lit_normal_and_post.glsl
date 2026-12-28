@@ -12,7 +12,7 @@
 #else
             float projDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
 #endif
-#ifndef TERRAIN_SKIP_LOCAL_BOX_PROBE
+#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)
             vec3 projDielectricF0 = min(vec3(projDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
 #else
             vec3 projDielectricF0 = vec3(projDielectricBaseF0);
@@ -42,6 +42,7 @@
                     materialParams.uProjFalloff,
                     materialParams.uProjSize,
                     materialParams.uProjCenter,
+                    materialParams.uProjUvRect0,
                     materialParams.uUseProjShadowMap > 0.5,
                     materialParams.uProjLightSpaceMatrix,
                     0.0,
@@ -54,8 +55,8 @@
                     projSpecAlphaScale
                 );
             }
-            // Second bound spot-light projector (slot 1 in uProjShadowMap; shares
-            // uProjMap when uUseProjector1 < 2.5, or uses untextured cone when > 2.5).
+            // Second bound spot-light projector (slot 1 in uProjShadowMap and uProjMap
+            // 2-slot gobo atlas via uProjUvRect1, or untextured cone when > 2.5).
             if (materialParams.uUseProjector1 > 0.5) {
                 postAdd += evalProjectorSlot(
                     materialParams.uUseProjector1,
@@ -74,6 +75,7 @@
                     materialParams.uProjFalloff1,
                     materialParams.uProjSize1,
                     materialParams.uProjCenter1,
+                    materialParams.uProjUvRect1,
                     materialParams.uUseProjShadowMap > 1.5,
                     materialParams.uProjLightSpaceMatrix1,
                     0.5,
@@ -147,7 +149,11 @@
 #else
                 float probeDielectricBaseF0 = 0.16 * material.reflectance * material.reflectance;
 #endif
+#ifdef PBR_LIT_SUBSURFACE
+                vec3 probeDielectricF0 = vec3(probeDielectricBaseF0);
+#else
                 vec3 probeDielectricF0 = min(vec3(probeDielectricBaseF0) * material.specularColorFactor, vec3(1.0)) * material.specularFactor;
+#endif
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);
 #else

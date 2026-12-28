@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,9 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,39 +22,33 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -162,7 +151,6 @@ internal fun ResponsiveAxisTripleRow(
         val currentThirdError by rememberUpdatedState(thirdError)
         val currentThirdTag by rememberUpdatedState(thirdTag)
         val currentEnabled by rememberUpdatedState(enabled)
-        val currentHost by rememberUpdatedState(host)
 
         val firstAxisField = remember {
             movableContentOf<Modifier> { fieldModifier ->
@@ -177,7 +165,6 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentFirstTag != null) Modifier.testTag(currentFirstTag!!) else Modifier),
                 )
             }
@@ -195,7 +182,6 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentSecondTag != null) Modifier.testTag(currentSecondTag!!) else Modifier),
                 )
             }
@@ -213,14 +199,13 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentThirdTag != null) Modifier.testTag(currentThirdTag!!) else Modifier),
                 )
             }
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth >= 360.dp) {
+            if (rememberShouldUseExpandedInlineRow(maxWidth)) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -236,7 +221,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        firstAxisField(fieldModifier)
+                        firstAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeRowChrome(
                         value = secondValue,
@@ -249,7 +238,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        secondAxisField(fieldModifier)
+                        secondAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeRowChrome(
                         value = thirdValue,
@@ -262,7 +255,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        thirdAxisField(fieldModifier)
+                        thirdAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                 }
             } else {
@@ -281,7 +278,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) {
-                        firstAxisField(Modifier.fillMaxWidth())
+                        firstAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeStackedChrome(
                         value = secondValue,
@@ -294,7 +295,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) {
-                        secondAxisField(Modifier.fillMaxWidth())
+                        secondAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeStackedChrome(
                         value = thirdValue,
@@ -307,7 +312,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) {
-                        thirdAxisField(Modifier.fillMaxWidth())
+                        thirdAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                 }
             }
@@ -511,10 +520,10 @@ internal fun ShapeSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
     defaultValue: Float = 0f,
     host: ViewerHost? = null,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     onValueChange: (Float) -> Unit,
 ) {
     ThemedLabeledSlider(
@@ -537,59 +546,31 @@ internal fun TextureModeToggle(
     mode: TextureEditMode,
     onModeChange: (TextureEditMode) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            val modes =
-                listOf(
-                    Triple(TextureEditMode.LEGACY, R.string.world_build_studio_mode_legacy, "build_texture_mode_legacy"),
-                    Triple(TextureEditMode.PBR, R.string.world_build_studio_mode_pbr, "build_texture_mode_pbr"),
-                    Triple(TextureEditMode.MEDIA, R.string.world_build_studio_mode_media, "build_texture_mode_media"),
-                )
-            modes.forEach { (entry, labelRes, tag) ->
-                val active = mode == entry
-                val shape = MaterialTheme.shapes.small
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(shape)
-                        .background(if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
-                        .then(
-                            if (active) {
-                                Modifier.themedBorder(color = cs.primaryContainer.copy(alpha = 0.65f), shape = shape)
-                            } else {
-                                Modifier
-                            },
-                        ).semantics { selected = active }
-                        .audioClickable(
-                            role = Role.Tab,
-                            sound = if (active) null else UiInteractionSound.TAB_SWITCH,
-                        ) { onModeChange(entry) }
-                        .testTag(tag),
-                ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (active) cs.primary else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = TextureEditMode.LEGACY,
+                label = stringResource(R.string.world_build_studio_mode_legacy),
+                testTag = "build_texture_mode_legacy",
+            ),
+            ThemedSegmentedOption(
+                value = TextureEditMode.PBR,
+                label = stringResource(R.string.world_build_studio_mode_pbr),
+                testTag = "build_texture_mode_pbr",
+            ),
+            ThemedSegmentedOption(
+                value = TextureEditMode.MEDIA,
+                label = stringResource(R.string.world_build_studio_mode_media),
+                testTag = "build_texture_mode_media",
+            ),
+        ),
+        selectedValue = mode,
+        onSelect = onModeChange,
+        role = Role.Tab,
+        fillMaxWidth = true,
+        compact = true,
+        containerTestTag = "build_texture_mode_toggle",
+    )
 }
 
 internal data class AssetPickerRequest(
@@ -598,15 +579,31 @@ internal data class AssetPickerRequest(
     val onPicked: (assetId: UUID, itemName: String) -> Unit,
 )
 
+internal data class BuildStudioStatusBannerColors(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color,
+)
+
+internal fun resolveBuildStudioStatusBannerColors(
+    isError: Boolean,
+    cs: androidx.compose.material3.ColorScheme,
+): BuildStudioStatusBannerColors = BuildStudioStatusBannerColors(
+    containerColor = if (isError) cs.errorContainer else cs.primaryContainer,
+    contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer,
+    borderColor = if (isError) cs.error else cs.primary,
+)
+
 @Composable
 internal fun BuildStudioStatusBanner(
     status: BuildStudioStatus,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val containerColor = if (status.isError) cs.errorContainer else cs.primaryContainer
-    val contentColor = if (status.isError) cs.onErrorContainer else cs.onPrimaryContainer
-    val borderColor = if (status.isError) cs.error.copy(alpha = 0.25f) else cs.primary.copy(alpha = 0.25f)
+    val (containerColor, contentColor, borderColor) = resolveBuildStudioStatusBannerColors(
+        isError = status.isError,
+        cs = cs,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = containerColor,
@@ -626,7 +623,7 @@ internal fun BuildStudioStatusBanner(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (status.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
+                imageVector = if (status.isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                 contentDescription = null,
                 tint = contentColor,
             )

@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DEFAULT_AWAIT_TIMEOUT_MS
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -22,6 +24,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
@@ -56,30 +59,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class AdaptiveOptimizationPipelineTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun readCoreSource(relPath: String): String {
         val candidates = listOf(File("../core", relPath), File("core", relPath), File(relPath))
@@ -436,7 +416,7 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `world renderer tracks gpu frame health across all vsync modes and drives shedding from currentBudget`() {
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse(
             "WorldRenderer must not restrict vsyncController.recordFrameHealth to VSyncMode.ADAPTIVE",
             filamentSource.contains("vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled"),
@@ -447,7 +427,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("currentBudget.allowWaterRefraction"))
         assertTrue(filamentSource.contains("currentBudget.allowSpotShadows"))
         assertTrue(filamentSource.contains("sunCascadeReduction"))
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("currentBudget.allowSpotShadows"))
     }
 
@@ -553,7 +533,10 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `world renderer feeds presented intervals and skipped frames to governor while keeping ADPF CPU-only`() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate")
 
         // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
         assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
@@ -912,10 +895,10 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(riggedEs3.vertexSource.contains("FrameUniforms"))
         assertTrue(riggedEs3.vertexSource.contains("BoneUniforms"))
 
-        val geomSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt")
+        val geomSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(geomSource.contains("createVao("))
 
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertFalse(
             "GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()",
             glesSource.contains("session.scene.snapshot()"),
@@ -929,7 +912,11 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "createPredictivePreloadCoordinator") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "patchMovedDrawnTransforms")
         assertFalse(
             "WorldRenderer should use indexed SceneStore queries instead of snapshot()",
             filamentSource.contains("session.scene.snapshot()"),
@@ -943,7 +930,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
 
         val preloadCoordinatorSource =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
+            loadPackage("world", "app.linkpoint.viewer.world.shared")
         assertTrue(preloadCoordinatorSource.contains("prefetchTextureMipAsync("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.schedulePredictivePreload("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
@@ -1168,7 +1155,10 @@ class AdaptiveOptimizationPipelineTest {
             val writer =
                 Thread {
                     try {
-                        startLatch.await()
+                        assertTrue(
+                            "Timed out waiting for startLatch",
+                            startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                        )
                         repeat(50) { round ->
                             for (id in ids) {
                                 val add = (round % 2 == 0)
@@ -1184,7 +1174,10 @@ class AdaptiveOptimizationPipelineTest {
                 (0 until 4).map {
                     Thread {
                         try {
-                            startLatch.await()
+                            assertTrue(
+                                "Timed out waiting for startLatch",
+                                startLatch.await(DEFAULT_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                            )
                             repeat(50) {
                                 for (id in ids) {
                                     glesCache.isResidentFull(id)
@@ -1562,14 +1555,14 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(listOf(1L, 2L), batches[0].second)
         assertEquals(listOf(3L), singletons)
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("facesFor(o, dist, lodOverride = meshLod)"))
         assertTrue(filamentSource.contains("InstanceBuffer.Builder("))
         assertTrue(filamentSource.contains("b.instances(count, instanceBuffer)"))
         assertTrue(filamentSource.contains("camForward = camForward"))
         assertTrue(filamentSource.contains("localIdOf = { it.candidate.obj.localId }"))
         assertFalse(filamentSource.contains("batch.hasPreviewMip || batch.referencedTextures.any"))
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("camForward = camForward"))
         assertTrue(glesSource.contains("currentLod = drawn[o.localId]?.meshLod"))
     }
@@ -1923,7 +1916,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue("Existing drawn entity must be added to keep when fallback faces are unavailable", keptExisting)
 
         // Case 3: verify both renderers wire object swaps through DrawnRetentionPolicy.
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveStaticInstancingFaces("))
         assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveDrawn("))
         assertFalse(
@@ -1935,7 +1928,7 @@ class AdaptiveOptimizationPipelineTest {
             filamentSource.contains("if (d != null && d.signature != item.sig) {\n                destroyDrawn(d)"),
         )
 
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("DrawnRetentionPolicy.resolveDrawn("))
         assertFalse(
             "GlesWorldRenderer must not tear down drawn objects before checking maxCreatePerSync",
@@ -2015,7 +2008,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals((movedMaxX - movedMinX) * 0.5f, moved[3], 1e-4f)
         assertTrue(moved[0] + moved[3] >= 110f + radii[1] - 1e-4f)
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("if (o.hasNonZeroKinematics()) return false"))
         assertTrue(filamentSource.contains("val memberBoundRadii: FloatArray"))
         assertTrue(filamentSource.contains("var boundsDirty: Boolean"))
@@ -2712,10 +2705,10 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
-    fun `static instancing excludes alpha-blended faces while keeping opaque and alpha-masked copies batched`() {
+    fun `static instancing excludes mixed and all-blend objects while preserving opaque and masked batches`() {
         assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
 
-        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden faces remain eligible.
+        // Opaque, alpha-masked (MASKED_LIT / UNLIT_MASK), and hidden arrays remain eligible.
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim")))
         assertTrue(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask")))
@@ -2726,20 +2719,24 @@ class AdaptiveOptimizationPipelineTest {
                 arrayOf("prim_lit", "prim_lit_mask", "prim_mask", "hidden"),
             ),
         )
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("hidden", "prim_blend")))
 
-        // Empty or any alpha-blended face disqualifies the candidate from static instancing.
+        // Empty or any-alpha-blended arrays are disqualified so per-object depth ordering remains available.
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(emptyArray()))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_2pass")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_blend_2pass")))
         assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend_highlight")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_blend_2pass")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_blend")))
-        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_mask", "prim_blend_highlight")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_blend", "prim_lit_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit", "prim_lit_ext_blend")))
+        assertFalse(StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(arrayOf("prim_lit_mask", "prim_lit_ext_probe_blend")))
 
-        // Partitioning eligible candidates keeps opaque and masked copies in batches and excludes blended copies.
+        // Repeated mixed-face objects still use per-object split renderables, not a union-bound blend batch.
         val prim =
             SimObject(
                 localId = 1L,
@@ -2753,9 +2750,23 @@ class AdaptiveOptimizationPipelineTest {
         val opaqueKey = StaticInstanceBatchKey(geomKey, materialSignature = 10, castShadows = true)
         val maskedLitKey = StaticInstanceBatchKey(geomKey, materialSignature = 20, castShadows = true)
         val unlitMaskKey = StaticInstanceBatchKey(geomKey, materialSignature = 30, castShadows = false)
-        val blendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
+        val mixedSplitPlan = WorldRenderOptimization.resolveSplitRenderablePlan(
+            shaderPaths = arrayOf("prim_lit", "prim_blend"),
+            isMirror = false,
+            hud = false,
+        )
+        assertTrue(mixedSplitPlan.isMixed)
+        val mixedKey = StaticInstanceBatchKey(
+            geometryKey = geomKey,
+            materialSignature = 50,
+            castShadows = true,
+            renderPriority = mixedSplitPlan.primaryPriority,
+            hasMixedBlendCompanion = mixedSplitPlan.isMixed,
+        )
+        val allBlendKey = StaticInstanceBatchKey(geomKey, materialSignature = 40, castShadows = false)
         assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, opaqueKey.renderPriority)
         assertEquals(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD, maskedLitKey.renderPriority)
+        assertTrue(mixedKey.hasMixedBlendCompanion)
 
         data class Candidate(val localId: Long, val key: StaticInstanceBatchKey, val shaderPaths: Array<String>)
 
@@ -2767,9 +2778,10 @@ class AdaptiveOptimizationPipelineTest {
                 Candidate(202L, maskedLitKey, arrayOf("prim_lit_mask")),
                 Candidate(301L, unlitMaskKey, arrayOf("prim_mask")),
                 Candidate(302L, unlitMaskKey, arrayOf("prim_mask")),
-                Candidate(401L, blendKey, arrayOf("prim_lit_blend")),
-                Candidate(402L, blendKey, arrayOf("prim_lit_blend")),
-                Candidate(403L, blendKey, arrayOf("prim_lit", "prim_blend")),
+                Candidate(401L, allBlendKey, arrayOf("prim_lit_blend")),
+                Candidate(402L, allBlendKey, arrayOf("prim_lit_blend")),
+                Candidate(403L, mixedKey, arrayOf("prim_lit", "prim_blend")),
+                Candidate(404L, mixedKey, arrayOf("prim_lit", "prim_blend")),
             )
 
         val eligible =
@@ -2783,10 +2795,12 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(listOf(101L, 102L), batches[0].second)
         assertEquals(listOf(201L, 202L), batches[1].second)
         assertEquals(listOf(301L, 302L), batches[2].second)
+        assertTrue(batches.none { it.first.hasMixedBlendCompanion })
         val batchedIds = batches.flatMap { it.second }.toSet()
         assertFalse(401L in batchedIds)
         assertFalse(402L in batchedIds)
         assertFalse(403L in batchedIds)
+        assertFalse(404L in batchedIds)
     }
 
     @Test
@@ -3891,28 +3905,28 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(1, buildCount)
         assertEquals(64, pool.batchesByKey[key]!![0].capacity)
 
-        // Drop to 20 active (31.25% >= 25% threshold): never compacts across 5 syncs.
-        val active20 = all64.take(20)
+        // Drop to 36 active (56.25% >= 50% threshold): never compacts across 5 syncs.
+        val active36 = all64.take(36)
         repeat(5) {
-            val res = sync(active20)
+            val res = sync(active36)
             assertEquals(0, res.createdOrRebuilt)
         }
         assertEquals(1, buildCount)
         assertEquals(0, destroyCount)
         assertEquals(64, pool.batchesByKey[key]!![0].capacity)
-        assertEquals(20, pool.totalInstanceCount)
+        assertEquals(36, pool.totalInstanceCount)
 
-        // Drop to 10 active (15.6% < 25% threshold): wait 2 passes (< hysteresis), then recover to 20 to reset counter.
+        // Drop to 10 active (15.6% < 50% threshold): wait 2 passes (< hysteresis), then recover to 36 to reset counter.
         val active10 = all64.take(10)
         repeat(hysteresisPasses - 1) {
             val res = sync(active10)
             assertEquals(0, res.createdOrRebuilt)
             assertEquals(64, pool.batchesByKey[key]!![0].capacity)
         }
-        val _ = sync(active20)
+        val _ = sync(active36)
         assertEquals(0, pool.batchesByKey[key]!![0].lowOccupancySyncCount)
 
-        // Sustain 10 active for full hysteresisPasses: compacts to capacity tier 16 on the 3rd pass.
+        // Sustain 10 active for full hysteresisPasses: compacts to capacity tier 12 on the 3rd pass.
         repeat(hysteresisPasses - 1) {
             val res = sync(active10)
             assertEquals(0, res.createdOrRebuilt)
@@ -3923,7 +3937,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(2, buildCount)
         assertEquals(1, destroyCount)
         assertEquals(1, pool.totalBatchCount)
-        assertEquals(16, pool.batchesByKey[key]!![0].capacity)
+        assertEquals(12, pool.batchesByKey[key]!![0].capacity)
         assertEquals(10, pool.totalInstanceCount)
         for (item in active10) {
             assertTrue(pool.hasMember(item.id))
@@ -4078,5 +4092,712 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(1L))
         assertTrue("Deferred relocating members must remain rendered in their old batch", pool.hasMember(2L))
         assertEquals(50, pool.totalInstanceCount)
+    }
+
+    @Test
+    fun `differently tinted copies share canonical untinted material keys and batch up to 64 instances`() {
+        val texId = UUID.randomUUID()
+        val redApp = FaceAppearance(textureId = texId, color = floatArrayOf(1f, 0.2f, 0.1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+        val blueApp = FaceAppearance(textureId = texId, color = floatArrayOf(0.1f, 0.3f, 0.9f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+        val redPbr = LitMaterial.LEGACY_PRIM_PBR.copy(baseColor = floatArrayOf(0.8f, 0.5f, 0.5f, 1f))
+        val bluePbr = LitMaterial.LEGACY_PRIM_PBR.copy(baseColor = floatArrayOf(0.3f, 0.6f, 1f, 1f))
+
+        // Without stripTint, different colors produce distinct material keys.
+        val tintedUnlitA = UnlitMaterialKey.of(redApp, textureNative = 42L, blend = false, doubleSided = false, pbr = redPbr)
+        val tintedUnlitB = UnlitMaterialKey.of(blueApp, textureNative = 42L, blend = false, doubleSided = false, pbr = bluePbr)
+        assertNotEquals(tintedUnlitA, tintedUnlitB)
+
+        val noKhr = TextureTransform()
+        val tintedLitA = LitMaterialKey.ofOpaque(
+            app = redApp,
+            textureNative = 42L,
+            resolved = redPbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+        )
+        val tintedLitB = LitMaterialKey.ofOpaque(
+            app = blueApp,
+            textureNative = 42L,
+            resolved = bluePbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+        )
+        assertNotEquals(tintedLitA, tintedLitB)
+
+        // With stripTint = true, differently tinted copies share one canonical untinted key.
+        val canonicalUnlitA = UnlitMaterialKey.of(redApp, textureNative = 42L, blend = false, doubleSided = false, pbr = redPbr, stripTint = true)
+        val canonicalUnlitB = UnlitMaterialKey.of(blueApp, textureNative = 42L, blend = false, doubleSided = false, pbr = bluePbr, stripTint = true)
+        assertEquals(canonicalUnlitA, canonicalUnlitB)
+        assertEquals(1f, canonicalUnlitA.colorR, 1e-6f)
+        assertEquals(1f, canonicalUnlitA.baseColorR, 1e-6f)
+
+        val canonicalLitA = LitMaterialKey.ofOpaque(
+            app = redApp,
+            textureNative = 42L,
+            resolved = redPbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+            stripTint = true,
+        )
+        val canonicalLitB = LitMaterialKey.ofOpaque(
+            app = blueApp,
+            textureNative = 42L,
+            resolved = bluePbr,
+            khrBase = noKhr,
+            normalNative = 0L,
+            khrNormal = noKhr,
+            mrNative = 0L,
+            khrMr = noKhr,
+            emissiveNative = 0L,
+            khrEmissive = noKhr,
+            stripTint = true,
+        )
+        assertEquals(canonicalLitA, canonicalLitB)
+        assertEquals(1f, canonicalLitA.colorR, 1e-6f)
+        assertEquals(1f, canonicalLitA.baseColorR, 1e-6f)
+
+        // resolveFaceTint produces linear RGB * baseColor.rgb and linear alpha.
+        val resolvedRed = LitMaterial.resolveFaceTint(redApp, redPbr)
+        val resolvedBlue = LitMaterial.resolveFaceTint(blueApp, bluePbr)
+        assertEquals(0.8f, resolvedRed[0], 1e-4f)
+        assertEquals(1f, resolvedRed[3], 1e-6f)
+        assertTrue(resolvedRed[0] > resolvedBlue[0])
+        assertTrue(resolvedBlue[2] > resolvedRed[2])
+
+        // 70 differently tinted copies with the same canonical signature batch into 64 + 6 under MAX_INSTANCES_PER_BATCH.
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val geomKey = SharedGeometryKey.Prim(prim.params, 0)
+        val canonicalKey = StaticInstanceBatchKey(
+            geometryKey = geomKey,
+            materialSignature = canonicalLitA.hashCode(),
+            castShadows = true,
+        )
+        val candidates = (1L..70L).map { id -> canonicalKey to id }
+        val (batches, singletons) = StaticInstancingPolicy.partitionBatches(candidates, localIdOf = { it })
+        assertTrue(singletons.isEmpty())
+        assertEquals(2, batches.size)
+        assertEquals(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH, batches[0].second.size)
+        assertEquals(6, batches[1].second.size)
+    }
+
+    @Test
+    fun `sticky static instance pool updates per-instance tints in place and preserves tints across migration and compaction`() {
+        data class TintedItem(
+            val id: Long,
+            val key: StaticInstanceBatchKey,
+            val x: Float,
+            val faceColors: FloatArray,
+        )
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val keyA = StaticInstanceBatchKey(SharedGeometryKey.Prim(prim.params, 0), materialSignature = 777, castShadows = true)
+        val pool = StickyStaticInstancePool<TintedItem, String, String, Int>(compactionHysteresisPasses = 2)
+        var buildCount = 0
+        var colorUploadCount = 0
+        val faces = listOf("face0", "face1")
+        val mats = listOf("mat0", "mat1")
+
+        fun sync(items: List<TintedItem>): StaticInstanceBatchSyncResult = pool.syncBatches(
+            groups = if (items.isEmpty()) emptyList() else listOf(keyA to items),
+            localIdOf = { it.id },
+            batchKeyOf = { it.key },
+            facesOf = { faces },
+            materialsOf = { mats },
+            meshLodOf = { null },
+            referencedTexturesOf = { emptySet() },
+            hasPreviewMipOf = { false },
+            localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+            posXOf = { it.x },
+            posYOf = { 0f },
+            posZOf = { 0f },
+            rotXOf = { 0f },
+            rotYOf = { 0f },
+            rotZOf = { 0f },
+            rotWOf = { 1f },
+            scaleXOf = { 1f },
+            scaleYOf = { 1f },
+            scaleZOf = { 1f },
+            faceColorsOf = { it.faceColors },
+            buildBatch = { key, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                buildCount++
+                StickyStaticInstanceBatch(
+                    key = key,
+                    handle = buildCount,
+                    faces = faces,
+                    materialInstances = mats,
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = null,
+                    referencedTextures = textures,
+                    hasPreviewMip = hasPreview,
+                    localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                    activeCount = activeCount,
+                )
+            },
+            rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                buildCount++
+                StickyStaticInstanceBatch(
+                    key = oldBatch.key,
+                    handle = buildCount,
+                    faces = oldBatch.faces,
+                    materialInstances = oldBatch.materialInstances,
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = oldBatch.meshLod,
+                    referencedTextures = HashSet(oldBatch.referencedTextures),
+                    hasPreviewMip = oldBatch.hasPreviewMip,
+                    localHalfExtents = oldBatch.localHalfExtents,
+                    activeCount = activeCount,
+                )
+            },
+            destroyBatch = {},
+            onUploadTransforms = {},
+            onUploadColors = { colorUploadCount++ },
+            onUpdateBounds = { _, _ -> },
+        )
+
+        fun colorOf(batch: StickyStaticInstanceBatch<String, String, Int>, faceIdx: Int, slot: Int): FloatArray {
+            val base = (faceIdx * batch.capacity + slot) * 4
+            return floatArrayOf(
+                batch.instanceColors[base],
+                batch.instanceColors[base + 1],
+                batch.instanceColors[base + 2],
+                batch.instanceColors[base + 3],
+            )
+        }
+
+        // Initial 3 differently tinted members share 1 batch (capacity tier 8).
+        val initial = listOf(
+            TintedItem(1L, keyA, 1f, floatArrayOf(1f, 0f, 0f, 1f, 0.2f, 0.3f, 0.4f, 0.5f)),
+            TintedItem(2L, keyA, 2f, floatArrayOf(0f, 1f, 0f, 1f, 0.5f, 0.6f, 0.7f, 0.8f)),
+            TintedItem(3L, keyA, 3f, floatArrayOf(0f, 0f, 1f, 1f, 0.9f, 0.8f, 0.7f, 0.6f)),
+        )
+        val initRes = sync(initial)
+        assertEquals(1, initRes.createdOrRebuilt)
+        assertEquals(1, buildCount)
+        assertEquals(1, colorUploadCount)
+
+        val (batch1, slot2Before) = checkNotNull(pool.slotOf(2L))
+        assertEquals(0f, colorOf(batch1, 0, slot2Before)[0], 1e-6f)
+        assertEquals(1f, colorOf(batch1, 0, slot2Before)[1], 1e-6f)
+
+        // Updating only member 2's tint retains its slot in place with 0 rebuilds and uploads dirty colors.
+        val retinted = listOf(
+            initial[0],
+            initial[1].copy(faceColors = floatArrayOf(0.8f, 0.4f, 0.2f, 1f, 0.1f, 0.2f, 0.3f, 0.9f)),
+            initial[2],
+        )
+        val retintRes = sync(retinted)
+        assertEquals(0, retintRes.createdOrRebuilt)
+        assertEquals(1, buildCount)
+        assertEquals(2, colorUploadCount)
+        val (batchAfter, slot2After) = checkNotNull(pool.slotOf(2L))
+        assertSame(batch1, batchAfter)
+        assertEquals(slot2Before, slot2After)
+        assertEquals(0.8f, colorOf(batchAfter, 0, slot2After)[0], 1e-6f)
+        assertEquals(0.9f, colorOf(batchAfter, 1, slot2After)[3], 1e-6f)
+
+        // Re-syncing identical tints does not re-upload colors.
+        val steadyRes = sync(retinted)
+        assertEquals(0, steadyRes.createdOrRebuilt)
+        assertEquals(2, colorUploadCount)
+
+        // Scale up to 17 members (tier 32) then drop to 3 members past hysteresis -> compacts to tier 8 preserving tints.
+        val burst = (1L..17L).map { id ->
+            val r = id / 20f
+            TintedItem(id, keyA, id.toFloat(), floatArrayOf(r, 1f - r, 0.5f, 1f, 0.25f, r, 0.75f, 0.9f))
+        }
+        val _ = sync(burst)
+        val survivors = listOf(burst[0], burst[8], burst[16])
+        val _ = sync(survivors)
+        val _ = sync(survivors)
+        assertEquals(1, pool.totalBatchCount)
+        for (survivor in survivors) {
+            val (b, s) = checkNotNull(pool.slotOf(survivor.id))
+            val expectedR = survivor.id / 20f
+            assertEquals(expectedR, colorOf(b, 0, s)[0], 1e-6f)
+            assertEquals(1f - expectedR, colorOf(b, 0, s)[1], 1e-6f)
+            assertEquals(expectedR, colorOf(b, 1, s)[1], 1e-6f)
+        }
+    }
+
+    @Test
+    fun `static instancing spatial cell keying partitions distant copies into distinct keys and tight union bounds`() {
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val baseKey = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 313,
+            castShadows = true,
+        )
+        val localHalf = Vec3(0.5f, 0.5f, 0.5f)
+        val unitScale = Vec3(1f, 1f, 1f)
+
+        // Two identical objects in different 32m cells get distinct batch keys.
+        val cellAKey = StaticInstancingPolicy.withSpatialCell(
+            key = baseKey,
+            pos = Vec3(10f, 10f, 20f),
+            scale = unitScale,
+            localHalfExtents = localHalf,
+        )
+        val cellBKey = StaticInstancingPolicy.withSpatialCell(
+            key = baseKey,
+            pos = Vec3(200f, 10f, 20f),
+            scale = unitScale,
+            localHalfExtents = localHalf,
+        )
+        assertNotEquals(cellAKey, cellBKey)
+        assertEquals(0, cellAKey.spatialCellX)
+        assertEquals(6, cellBKey.spatialCellX)
+
+        // Negative coordinates quantize cleanly with floor rather than truncating toward zero.
+        val negKey = StaticInstancingPolicy.withSpatialCell(
+            key = baseKey,
+            pos = Vec3(-1f, -33f, 0f),
+            scale = unitScale,
+            localHalfExtents = localHalf,
+        )
+        assertEquals(-1, negKey.spatialCellX)
+        assertEquals(-2, negKey.spatialCellY)
+        assertEquals(0, negKey.spatialCellZ)
+
+        // Reusing a cached key in the same cell returns the same instance without allocation.
+        val sameCellReused = StaticInstancingPolicy.withSpatialCell(
+            key = cellAKey,
+            pos = Vec3(24f, 15f, 25f),
+            scale = unitScale,
+            localHalfExtents = localHalf,
+        )
+        assertSame(cellAKey, sameCellReused)
+
+        // Oversized objects whose bound radius exceeds cellSizeMeters route to the coarse cell.
+        val oversizedA = StaticInstancingPolicy.withSpatialCell(
+            key = baseKey,
+            pos = Vec3(10f, 10f, 20f),
+            scale = Vec3(60f, 60f, 60f),
+            localHalfExtents = localHalf,
+        )
+        val oversizedB = StaticInstancingPolicy.withSpatialCell(
+            key = baseKey,
+            pos = Vec3(200f, 10f, 20f),
+            scale = Vec3(60f, 60f, 60f),
+            localHalfExtents = localHalf,
+        )
+        assertEquals(StaticInstancingPolicy.COARSE_SPATIAL_CELL_COORD, oversizedA.spatialCellX)
+        assertEquals(oversizedA, oversizedB)
+
+        // Partitioning 2 copies in cell A and 2 copies in cell B yields 2 separate batches with tight union bounds.
+        data class SpatialItem(val id: Long, val key: StaticInstanceBatchKey, val x: Float)
+        val items = listOf(
+            SpatialItem(1L, cellAKey, 8f),
+            SpatialItem(2L, cellAKey, 14f),
+            SpatialItem(3L, cellBKey, 196f),
+            SpatialItem(4L, cellBKey, 204f),
+        )
+        val (batches, singletons) = StaticInstancingPolicy.partitionBatches(
+            candidates = items.map { it.key to it },
+            localIdOf = { it.id },
+        )
+        assertTrue(singletons.isEmpty())
+        assertEquals(2, batches.size)
+        assertEquals(listOf(1L, 2L), batches[0].second.map { it.id })
+        assertEquals(listOf(3L, 4L), batches[1].second.map { it.id })
+
+        val pool = StickyStaticInstancePool<SpatialItem, String, String, Int>()
+        val boundsByKey = HashMap<StaticInstanceBatchKey, FloatArray>()
+        var nextHandle = 1
+        val _ = pool.syncBatches(
+            groups = batches,
+            localIdOf = { it.id },
+            batchKeyOf = { it.key },
+            facesOf = { listOf("f0") },
+            materialsOf = { listOf("m0") },
+            meshLodOf = { "high" },
+            referencedTexturesOf = { emptySet() },
+            hasPreviewMipOf = { false },
+            localHalfExtentsOf = { localHalf },
+            posXOf = { it.x },
+            posYOf = { 10f },
+            posZOf = { 20f },
+            rotXOf = { 0f },
+            rotYOf = { 0f },
+            rotZOf = { 0f },
+            rotWOf = { 1f },
+            scaleXOf = { 1f },
+            scaleYOf = { 1f },
+            scaleZOf = { 1f },
+            buildBatch = { k, _, memberIds, transforms, inputs, radii, unionBounds, textures, hasPreview, activeCount ->
+                boundsByKey[k] = unionBounds.copyOf()
+                StickyStaticInstanceBatch(
+                    key = k,
+                    handle = nextHandle++,
+                    faces = listOf("f0"),
+                    materialInstances = listOf("m0"),
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = "high",
+                    referencedTextures = textures,
+                    hasPreviewMip = hasPreview,
+                    localHalfExtents = localHalf,
+                    activeCount = activeCount,
+                )
+            },
+            rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, unionBounds, activeCount ->
+                boundsByKey[oldBatch.key] = unionBounds.copyOf()
+                StickyStaticInstanceBatch(
+                    key = oldBatch.key,
+                    handle = nextHandle++,
+                    faces = oldBatch.faces,
+                    materialInstances = oldBatch.materialInstances,
+                    memberIds = memberIds,
+                    transforms = transforms,
+                    memberTransformInputs = inputs,
+                    memberBoundRadii = radii,
+                    meshLod = oldBatch.meshLod,
+                    referencedTextures = HashSet(oldBatch.referencedTextures),
+                    hasPreviewMip = oldBatch.hasPreviewMip,
+                    localHalfExtents = oldBatch.localHalfExtents,
+                    activeCount = activeCount,
+                )
+            },
+            destroyBatch = {},
+            onUploadTransforms = {},
+            onUpdateBounds = { batch, b -> boundsByKey[batch.key] = b.copyOf() },
+        )
+        val radius = StaticInstancingPolicy.computeBoundRadius(1f, 1f, 1f, localHalf)
+        val boundsA = requireNotNull(boundsByKey[cellAKey])
+        val boundsB = requireNotNull(boundsByKey[cellBKey])
+        assertEquals(11f, boundsA[0], 1e-4f)
+        assertEquals(3f + radius, boundsA[3], 1e-4f)
+        assertEquals(200f, boundsB[0], 1e-4f)
+        assertEquals(4f + radius, boundsB[3], 1e-4f)
+        assertTrue(boundsA[3] <= StaticInstancingPolicy.DEFAULT_SPATIAL_CELL_METERS * 0.5f + radius)
+        assertTrue(boundsB[3] <= StaticInstancingPolicy.DEFAULT_SPATIAL_CELL_METERS * 0.5f + radius)
+    }
+
+    @Test
+    fun `sticky static instance pool keeps cells isolated during reuse and migration and relocates across cell boundaries without pop-out`() {
+        data class SpatialItem(val id: Long, val key: StaticInstanceBatchKey, val x: Float)
+
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val baseKey = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 515,
+            castShadows = true,
+        )
+        val localHalf = Vec3(0.5f, 0.5f, 0.5f)
+        val cell0 = StaticInstancingPolicy.withSpatialCell(baseKey, posX = 5f, posY = 5f, posZ = 20f)
+        val cell1 = StaticInstancingPolicy.withSpatialCell(baseKey, posX = 40f, posY = 5f, posZ = 20f)
+        val cell2 = StaticInstancingPolicy.withSpatialCell(baseKey, posX = 80f, posY = 5f, posZ = 20f)
+
+        val pool = StickyStaticInstancePool<SpatialItem, String, String, Int>()
+        var nextHandle = 1
+
+        fun sync(
+            items: List<SpatialItem>,
+            maxBatchCreations: Int = Int.MAX_VALUE,
+            deferredIds: MutableSet<Long>? = null,
+        ): StaticInstanceBatchSyncResult {
+            val (groups, _) = StaticInstancingPolicy.partitionBatches(
+                candidates = items.map { it.key to it },
+                localIdOf = { it.id },
+            )
+            return pool.syncBatches(
+                groups = groups,
+                maxBatchCreations = maxBatchCreations,
+                deferredMemberIds = deferredIds,
+                localIdOf = { it.id },
+                batchKeyOf = { it.key },
+                facesOf = { listOf("f0") },
+                materialsOf = { listOf("m0") },
+                meshLodOf = { "high" },
+                referencedTexturesOf = { emptySet() },
+                hasPreviewMipOf = { false },
+                localHalfExtentsOf = { localHalf },
+                posXOf = { it.x },
+                posYOf = { 5f },
+                posZOf = { 20f },
+                rotXOf = { 0f },
+                rotYOf = { 0f },
+                rotZOf = { 0f },
+                rotWOf = { 1f },
+                scaleXOf = { 1f },
+                scaleYOf = { 1f },
+                scaleZOf = { 1f },
+                buildBatch = { k, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                    StickyStaticInstanceBatch(
+                        key = k,
+                        handle = nextHandle++,
+                        faces = listOf("f0"),
+                        materialInstances = listOf("m0"),
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = "high",
+                        referencedTextures = textures,
+                        hasPreviewMip = hasPreview,
+                        localHalfExtents = localHalf,
+                        activeCount = activeCount,
+                    )
+                },
+                rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                    StickyStaticInstanceBatch(
+                        key = oldBatch.key,
+                        handle = nextHandle++,
+                        faces = oldBatch.faces,
+                        materialInstances = oldBatch.materialInstances,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = oldBatch.meshLod,
+                        referencedTextures = HashSet(oldBatch.referencedTextures),
+                        hasPreviewMip = oldBatch.hasPreviewMip,
+                        localHalfExtents = oldBatch.localHalfExtents,
+                        activeCount = activeCount,
+                    )
+                },
+                destroyBatch = {},
+                onUploadTransforms = {},
+                onUpdateBounds = { _, _ -> },
+            )
+        }
+
+        // Seed cell0 (4 items, tier 4) and cell1 (3 items, tier 4 -> 1 vacant slot).
+        val initial = listOf(
+            SpatialItem(1L, cell0, 4f),
+            SpatialItem(2L, cell0, 6f),
+            SpatialItem(3L, cell0, 8f),
+            SpatialItem(4L, cell0, 10f),
+            SpatialItem(5L, cell1, 36f),
+            SpatialItem(6L, cell1, 40f),
+            SpatialItem(7L, cell1, 44f),
+        )
+        val initRes = sync(initial)
+        assertEquals(2, initRes.createdOrRebuilt)
+        assertEquals(2, pool.totalBatchCount)
+
+        // Intra-cell movement does not require relocation; cross-cell movement does.
+        assertFalse(pool.needsSpatialCellRelocation(1L, 12f, 5f, 20f))
+        assertTrue(pool.needsSpatialCellRelocation(1L, 40f, 5f, 20f))
+
+        // Move item 1 from cell0 into cell1 where a vacant slot exists: relocates cleanly with 0 budget.
+        val movedToCell1 = initial.map { if (it.id == 1L) SpatialItem(1L, cell1, 42f) else it }
+        val relocIntoVacantRes = sync(movedToCell1, maxBatchCreations = 0)
+        assertEquals(0, relocIntoVacantRes.createdOrRebuilt)
+        assertFalse(relocIntoVacantRes.deferred)
+        assertEquals(cell1, requireNotNull(pool.slotOf(1L)).first.key)
+        assertEquals(3, pool.batchesByKey[cell0]!![0].activeCount)
+        assertEquals(4, pool.batchesByKey[cell1]!![0].activeCount)
+
+        // Move items 1 and 5 into a brand-new cell2 with maxBatchCreations = 0: deferred without pop-out.
+        val movedToCell2 = movedToCell1.map {
+            if (it.id == 1L || it.id == 5L) SpatialItem(it.id, cell2, 80f) else it
+        }
+        val deferredIds = HashSet<Long>()
+        val deferredRes = sync(movedToCell2, maxBatchCreations = 0, deferredIds = deferredIds)
+        assertTrue(deferredRes.deferred)
+        assertTrue(1L in deferredIds && 5L in deferredIds)
+        assertTrue("Deferred cross-cell member 1 must stay rendered in old cell", pool.hasMember(1L))
+        assertTrue("Deferred cross-cell member 5 must stay rendered in old cell", pool.hasMember(5L))
+        assertEquals(cell1, requireNotNull(pool.slotOf(1L)).first.key)
+        assertEquals(cell1, requireNotNull(pool.slotOf(5L)).first.key)
+
+        // Once budget allows, items 1 and 5 relocate into cell2 and never merge with cell0/cell1 across hysteresis passes.
+        val relocatedRes = sync(movedToCell2, maxBatchCreations = 1)
+        assertEquals(1, relocatedRes.createdOrRebuilt)
+        assertFalse(relocatedRes.deferred)
+        assertEquals(cell2, requireNotNull(pool.slotOf(1L)).first.key)
+        assertEquals(cell2, requireNotNull(pool.slotOf(5L)).first.key)
+        repeat(4) {
+            val _ = sync(movedToCell2, maxBatchCreations = 0)
+        }
+        assertEquals(3, pool.totalBatchCount)
+        assertEquals(cell0, requireNotNull(pool.slotOf(2L)).first.key)
+        assertEquals(cell1, requireNotNull(pool.slotOf(6L)).first.key)
+        assertEquals(cell2, requireNotNull(pool.slotOf(1L)).first.key)
+    }
+
+    @Test
+    fun `static instancing policy uses finer capacity tiers and compacts 64-slot batch below 50 percent after 2 sync passes`() {
+        assertEquals(2, StaticInstancingPolicy.MIN_INSTANCES_PER_BATCH)
+        assertEquals(64, StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH)
+        assertEquals(2, StaticInstancingPolicy.COMPACTION_OCCUPANCY_DENOMINATOR)
+        assertEquals(2, StaticInstancingPolicy.DEFAULT_COMPACTION_HYSTERESIS_PASSES)
+
+        // Verify finer intermediate capacity tiers.
+        assertEquals(4, StaticInstancingPolicy.selectCapacityTier(2))
+        assertEquals(4, StaticInstancingPolicy.selectCapacityTier(4))
+        assertEquals(8, StaticInstancingPolicy.selectCapacityTier(5))
+        assertEquals(12, StaticInstancingPolicy.selectCapacityTier(9))
+        assertEquals(16, StaticInstancingPolicy.selectCapacityTier(13))
+        assertEquals(24, StaticInstancingPolicy.selectCapacityTier(17))
+        assertEquals(32, StaticInstancingPolicy.selectCapacityTier(25))
+        assertEquals(48, StaticInstancingPolicy.selectCapacityTier(33))
+        assertEquals(64, StaticInstancingPolicy.selectCapacityTier(49))
+
+        // Verify 50% low-occupancy boundary.
+        assertFalse(StaticInstancingPolicy.isLowOccupancyBatch(activeCount = 32, capacity = 64))
+        assertTrue(StaticInstancingPolicy.isLowOccupancyBatch(activeCount = 31, capacity = 64))
+        assertFalse(StaticInstancingPolicy.isLowOccupancyBatch(activeCount = 24, capacity = 48))
+        assertTrue(StaticInstancingPolicy.isLowOccupancyBatch(activeCount = 23, capacity = 48))
+
+        data class SimpleItem(val id: Long, val key: StaticInstanceBatchKey, val x: Float)
+        val prim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val key = StaticInstanceBatchKey(
+            geometryKey = SharedGeometryKey.Prim(prim.params, 0),
+            materialSignature = 808,
+            castShadows = true,
+            spatialCellX = 2,
+            spatialCellY = 3,
+            spatialCellZ = 0,
+        )
+        // Use default StickyStaticInstancePool constructor to verify DEFAULT_COMPACTION_HYSTERESIS_PASSES == 2.
+        val pool = StickyStaticInstancePool<SimpleItem, String, String, Int>()
+        var nextHandle = 1
+
+        fun sync(items: List<SimpleItem>): StaticInstanceBatchSyncResult {
+            val (groups, _) = StaticInstancingPolicy.partitionBatches(
+                candidates = items.map { it.key to it },
+                localIdOf = { it.id },
+            )
+            return pool.syncBatches(
+                groups = groups,
+                localIdOf = { it.id },
+                batchKeyOf = { it.key },
+                facesOf = { listOf("f0") },
+                materialsOf = { listOf("m0") },
+                meshLodOf = { "high" },
+                referencedTexturesOf = { emptySet() },
+                hasPreviewMipOf = { false },
+                localHalfExtentsOf = { Vec3(0.5f, 0.5f, 0.5f) },
+                posXOf = { it.x },
+                posYOf = { 0f },
+                posZOf = { 0f },
+                rotXOf = { 0f },
+                rotYOf = { 0f },
+                rotZOf = { 0f },
+                rotWOf = { 1f },
+                scaleXOf = { 1f },
+                scaleYOf = { 1f },
+                scaleZOf = { 1f },
+                buildBatch = { k, _, memberIds, transforms, inputs, radii, _, textures, hasPreview, activeCount ->
+                    StickyStaticInstanceBatch(
+                        key = k,
+                        handle = nextHandle++,
+                        faces = listOf("f0"),
+                        materialInstances = listOf("m0"),
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = "high",
+                        referencedTextures = textures,
+                        hasPreviewMip = hasPreview,
+                        localHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                        activeCount = activeCount,
+                    )
+                },
+                rebuildCompactedBatch = { oldBatch, memberIds, transforms, inputs, radii, _, activeCount ->
+                    StickyStaticInstanceBatch(
+                        key = oldBatch.key,
+                        handle = nextHandle++,
+                        faces = oldBatch.faces,
+                        materialInstances = oldBatch.materialInstances,
+                        memberIds = memberIds,
+                        transforms = transforms,
+                        memberTransformInputs = inputs,
+                        memberBoundRadii = radii,
+                        meshLod = oldBatch.meshLod,
+                        referencedTextures = HashSet(oldBatch.referencedTextures),
+                        hasPreviewMip = oldBatch.hasPreviewMip,
+                        localHalfExtents = oldBatch.localHalfExtents,
+                        activeCount = activeCount,
+                    )
+                },
+                destroyBatch = {},
+                onUploadTransforms = {},
+                onUpdateBounds = { _, _ -> },
+            )
+        }
+
+        val all64 = (1L..64L).map { SimpleItem(it, key, it.toFloat()) }
+        val _ = sync(all64)
+        assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+
+        // Exactly 50% (32/64) does not compact across 4 sync passes.
+        val active32 = all64.take(32)
+        repeat(4) {
+            val res = sync(active32)
+            assertEquals(0, res.createdOrRebuilt)
+        }
+        assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+
+        // Dropping below 50% (31/64) holds on pass 1 and compacts to tier 32 on pass 2.
+        val active31 = all64.take(31)
+        val pass1 = sync(active31)
+        assertEquals(0, pass1.createdOrRebuilt)
+        assertEquals(64, pool.batchesByKey[key]!![0].capacity)
+
+        val pass2 = sync(active31)
+        assertEquals(1, pass2.createdOrRebuilt)
+        assertEquals(32, pool.batchesByKey[key]!![0].capacity)
+        assertEquals(31, pool.totalInstanceCount)
     }
 }

@@ -366,7 +366,7 @@ class SoundExplorerAndBlacklistUiTest {
         bridge: FakePreviewBridge,
     ): File {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audioManager = app.getSystemService(AudioManager::class.java)!!
         audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
         host.systemAudioPolicyGate.invalidateCachedState()
         host.systemAudioPolicyGate.warmUpAsync()

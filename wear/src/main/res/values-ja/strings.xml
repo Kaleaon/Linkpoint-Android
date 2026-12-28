@@ -14,6 +14,11 @@
     <string name="wear_action_sync">スマホと同期</string>
     <string name="wear_action_teleport_home">ホームへテレポート</string>
     <string name="wear_action_unmute">ミュート解除</string>
+    <string name="wear_audio_phone_muted">スマホ側でミュート中</string>
+    <string name="wear_audio_sounds_muted">ウォッチの音声ミュート中</string>
+    <string name="wear_audio_sounds_on">ウォッチの音声オン</string>
+    <string name="wear_audio_tap_to_mute">タップしてミュート</string>
+    <string name="wear_audio_tap_to_unmute">タップしてミュート解除</string>
     <string name="wear_camera_capturing">撮影中…</string>
     <string name="wear_camera_countdown">%1$d秒後に撮影…</string>
     <string name="wear_camera_error_viewport">先にスマートフォンで3Dビューを開いてください</string>

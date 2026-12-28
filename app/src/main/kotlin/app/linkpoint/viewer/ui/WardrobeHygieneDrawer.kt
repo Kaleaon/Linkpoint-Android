@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,9 +33,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AudioBackHandler
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -77,6 +78,8 @@ internal fun WardrobeHygieneDrawer(
     onConfirmDeleteEmptyFolders: (List<InventoryFolder>) -> Unit,
     onConfirmCleanAll: (List<BrokenLinkEntry>, List<InventoryFolder>) -> Unit,
     modifier: Modifier = Modifier,
+    isCrawling: Boolean = false,
+    onScanRemainingFolders: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -90,7 +93,7 @@ internal fun WardrobeHygieneDrawer(
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
 
-    BackHandler(onBack = onClose)
+    AudioBackHandler(onBack = onClose)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -105,9 +108,6 @@ internal fun WardrobeHygieneDrawer(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
         modifier = modifier
             .fillMaxWidth()
             .testTag("wardrobe_hygiene_drawer"),
@@ -118,7 +118,7 @@ internal fun WardrobeHygieneDrawer(
                 .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding)
                 .heightIn(max = 360.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -126,7 +126,7 @@ internal fun WardrobeHygieneDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -183,12 +183,29 @@ internal fun WardrobeHygieneDrawer(
             }
 
             if (!report.isCrawlComplete) {
-                Text(
-                    text = stringResource(R.string.outfits_hygiene_crawl_incomplete),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("wardrobe_hygiene_crawl_notice"),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.outfits_hygiene_crawl_incomplete),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("wardrobe_hygiene_crawl_notice"),
+                    )
+                    if (onScanRemainingFolders != null) {
+                        ThemedButton(
+                            onClick = onScanRemainingFolders,
+                            enabled = isConnected && !isCrawling,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("wardrobe_hygiene_scan_remaining_btn"),
+                        ) {
+                            Text(stringResource(R.string.link_manager_scan_remaining_folders))
+                        }
+                    }
+                }
             }
 
             if (!isConnected) {
@@ -217,7 +234,7 @@ internal fun WardrobeHygieneDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         if (report.brokenLinks.isEmpty()) {
                             Text(
@@ -250,7 +267,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_empty_folders_row, report.emptyFolders.size),
@@ -269,7 +286,7 @@ internal fun WardrobeHygieneDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         if (report.emptyFolders.isEmpty()) {
                             Text(
@@ -280,7 +297,7 @@ internal fun WardrobeHygieneDrawer(
                         } else {
                             for (folder in report.emptyFolders.take(8)) {
                                 Text(
-                                    text = folder.name,
+                                    text = report.displayLabel(folder),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -300,7 +317,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_duplicates_row, report.duplicateGroups.size),
@@ -319,7 +336,7 @@ internal fun WardrobeHygieneDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         if (report.duplicateGroups.isEmpty()) {
                             Text(
@@ -329,8 +346,8 @@ internal fun WardrobeHygieneDrawer(
                             )
                         } else {
                             for (group in report.duplicateGroups.take(6)) {
-                                val names = group.folders.joinToString(", ") { it.name }
-                                val summary = stringResource(R.string.outfits_hygiene_duplicate_summary, group.targetItemCount)
+                                val names = group.folders.joinToString(", ") { report.displayLabel(it) }
+                                val summary = pluralStringResource(R.plurals.outfits_hygiene_duplicate_summary, group.targetItemCount, group.targetItemCount)
                                 Text(
                                     text = "$names ($summary)",
                                     style = MaterialTheme.typography.bodySmall,
@@ -342,7 +359,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_unworn_row, report.unwornOutfits.size),
@@ -361,7 +378,7 @@ internal fun WardrobeHygieneDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = density.textButtonHorizontalPadding, bottom = density.menuItemVerticalPadding),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         if (report.unwornOutfits.isEmpty()) {
                             Text(
@@ -375,7 +392,7 @@ internal fun WardrobeHygieneDrawer(
                                     stringResource(R.string.outfits_hygiene_unworn_days, days)
                                 } ?: stringResource(R.string.outfits_hygiene_unworn_never)
                                 Text(
-                                    text = "${entry.folder.name} — $detail",
+                                    text = "${report.displayLabel(entry.folder)} — $detail",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
@@ -441,16 +458,16 @@ internal fun WardrobeHygieneDrawer(
     pendingCleanup?.let { pending ->
         val bodyText = when (pending) {
             is PendingHygieneCleanup.BrokenLinks ->
-                stringResource(R.string.outfits_hygiene_confirm_broken_body, pending.entries.size)
+                pluralStringResource(R.plurals.outfits_hygiene_confirm_broken_body, pending.entries.size, pending.entries.size)
 
             is PendingHygieneCleanup.EmptyFolders ->
-                stringResource(R.string.outfits_hygiene_confirm_empty_body, pending.folders.size)
+                pluralStringResource(R.plurals.outfits_hygiene_confirm_empty_body, pending.folders.size, pending.folders.size)
 
             is PendingHygieneCleanup.Combined ->
                 stringResource(
                     R.string.outfits_hygiene_confirm_combined_body,
-                    pending.entries.size,
-                    pending.folders.size,
+                    pluralStringResource(R.plurals.outfits_hygiene_confirm_broken_fragment, pending.entries.size, pending.entries.size),
+                    pluralStringResource(R.plurals.outfits_hygiene_confirm_empty_fragment, pending.folders.size, pending.folders.size),
                 )
         }
         ThemedDialog(

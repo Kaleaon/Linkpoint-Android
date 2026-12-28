@@ -2,7 +2,6 @@ package app.linkpoint.core
 
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -78,7 +77,7 @@ class UrlConnectionHttpDeadlineTest {
         // rather than the server closing first.
         val timeoutMs = 1_000
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val acceptJob = launch(Dispatchers.IO) {
+            val acceptJob = launch(liveIoTestDispatcher()) {
                 try {
                     val sock = listener.accept()
                     // Hold the TCP socket open without replying to TLS ClientHello.
@@ -120,7 +119,7 @@ class UrlConnectionHttpDeadlineTest {
     fun tricklingResponseBodyFailsWithSocketTimeoutWithinBudget(): Unit = runBlocking {
         val timeoutMs = 300
         ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
-            val serverJob = launch(Dispatchers.IO) {
+            val serverJob = launch(liveIoTestDispatcher()) {
                 try {
                     listener.accept().use { sock ->
                         val out = sock.getOutputStream()

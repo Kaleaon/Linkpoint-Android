@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -528,5 +529,119 @@ class McpUiAutomationTest {
         // Subsequent invocations must not double-recycle.
         callback(1)
         assertEquals(1, recycleCount.get())
+    }
+
+    @Test
+    fun `clampMcpUiCaptureMaxWidth caps CONSTRAINED tier to 160-720 and STANDARD or HIGH_END to 160-4096`() {
+        assertEquals(160, clampMcpUiCaptureMaxWidth(80, DeviceTier.CONSTRAINED))
+        assertEquals(720, clampMcpUiCaptureMaxWidth(720, DeviceTier.CONSTRAINED))
+        assertEquals(720, clampMcpUiCaptureMaxWidth(1080, DeviceTier.CONSTRAINED))
+        assertEquals(720, clampMcpUiCaptureMaxWidth(4096, DeviceTier.CONSTRAINED))
+
+        assertEquals(160, clampMcpUiCaptureMaxWidth(80, DeviceTier.STANDARD))
+        assertEquals(1080, clampMcpUiCaptureMaxWidth(1080, DeviceTier.STANDARD))
+        assertEquals(4096, clampMcpUiCaptureMaxWidth(8192, DeviceTier.STANDARD))
+        assertEquals(4096, clampMcpUiCaptureMaxWidth(8192, DeviceTier.HIGH_END))
+    }
+
+    @Test
+    fun `scaleAndEncodeMcpCapture recycles source bitmap before encoding when downscaled`() {
+        class FakeBitmap(val label: String, val width: Int, val height: Int) {
+            var recycled = false
+            var recycleCount = 0
+        }
+
+        val events = mutableListOf<String>()
+        val source = FakeBitmap("source", 1440, 2880)
+        var createdScaled: FakeBitmap? = null
+        var sourceWasRecycledAtEncodeStart = false
+
+        val result = scaleAndEncodeMcpCapture(
+            source = source,
+            sourceWidth = source.width,
+            sourceHeight = source.height,
+            maxWidthPx = 720,
+            scale = { _, targetW, targetH ->
+                events += "scale:${targetW}x$targetH"
+                FakeBitmap("scaled", targetW, targetH).also { createdScaled = it }
+            },
+            recycle = { bmp ->
+                bmp.recycled = true
+                bmp.recycleCount++
+                events += "recycle:${bmp.label}"
+            },
+            isRecycled = { it.recycled },
+        ) { target ->
+            sourceWasRecycledAtEncodeStart = source.recycled
+            events += "encode:${target.label}:${target.width}x${target.height}"
+            "${target.width}x${target.height}"
+        }
+
+        assertEquals("720x1440", result)
+        assertTrue("Source bitmap must be recycled before JPEG encoding starts", sourceWasRecycledAtEncodeStart)
+        assertEquals(1, source.recycleCount)
+        assertEquals(1, createdScaled!!.recycleCount)
+        assertEquals(
+            listOf("scale:720x1440", "recycle:source", "encode:scaled:720x1440", "recycle:scaled"),
+            events,
+        )
+    }
+
+    @Test
+    fun `scaleAndEncodeMcpCapture keeps source alive during encode when not downscaled and recycles on error`() {
+        class FakeBitmap(val label: String) {
+            var recycled = false
+            var recycleCount = 0
+        }
+
+        val small = FakeBitmap("small")
+        var scaleCalled = false
+        var wasAliveDuringEncode = false
+        val encoded = scaleAndEncodeMcpCapture(
+            source = small,
+            sourceWidth = 480,
+            sourceHeight = 800,
+            maxWidthPx = 720,
+            scale = { _, _, _ ->
+                scaleCalled = true
+                FakeBitmap("unexpected")
+            },
+            recycle = {
+                it.recycled = true
+                it.recycleCount++
+            },
+            isRecycled = { it.recycled },
+        ) { target ->
+            assertSame(small, target)
+            wasAliveDuringEncode = !target.recycled
+            "ok"
+        }
+
+        assertEquals("ok", encoded)
+        assertFalse(scaleCalled)
+        assertTrue(wasAliveDuringEncode)
+        assertEquals(1, small.recycleCount)
+
+        // Verify source is still recycled if scaling throws.
+        val failingSource = FakeBitmap("failing")
+        var caught = false
+        try {
+            val _ = scaleAndEncodeMcpCapture(
+                source = failingSource,
+                sourceWidth = 1440,
+                sourceHeight = 2880,
+                maxWidthPx = 720,
+                scale = { _, _, _ -> throw OutOfMemoryError("simulated OOM") },
+                recycle = {
+                    it.recycled = true
+                    it.recycleCount++
+                },
+                isRecycled = { it.recycled },
+            ) { "unreachable" }
+        } catch (_: OutOfMemoryError) {
+            caught = true
+        }
+        assertTrue(caught)
+        assertEquals(1, failingSource.recycleCount)
     }
 }

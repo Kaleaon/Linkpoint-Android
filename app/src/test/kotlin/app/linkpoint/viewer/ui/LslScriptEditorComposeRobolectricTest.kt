@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -34,7 +35,6 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -135,7 +135,7 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         // Attempting to close while dirty triggers ConfirmDestructiveDialog instead of dismissing
-        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_discard_confirm").assertIsDisplayed()
         assert(!dismissed)
@@ -358,7 +358,7 @@ class LslScriptEditorComposeRobolectricTest {
         )
 
         MinimalConnectedSim().use { sim ->
-            runBlocking(Dispatchers.IO) {
+            runBlocking(liveIoTestDispatcher()) {
                 host.session.connect(loginResult(sim))
             }
             try {
@@ -379,7 +379,7 @@ class LslScriptEditorComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("lsl_running_toggle").assertIsNotEnabled()
                 val _ = composeRule.onNodeWithTag("lsl_reset_button").assertIsNotEnabled()
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking(liveIoTestDispatcher()) {
                     host.session.logout()
                 }
             }
@@ -403,7 +403,7 @@ class LslScriptEditorComposeRobolectricTest {
         )
 
         MinimalConnectedSim().use { sim ->
-            runBlocking(Dispatchers.IO) {
+            runBlocking(liveIoTestDispatcher()) {
                 host.session.connect(loginResult(sim))
             }
             try {
@@ -425,7 +425,7 @@ class LslScriptEditorComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("lsl_running_toggle").assertIsEnabled()
                 val _ = composeRule.onNodeWithTag("lsl_reset_button").assertIsEnabled()
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking(liveIoTestDispatcher()) {
                     host.session.logout()
                 }
             }
