@@ -59,6 +59,14 @@ internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "camdistmax",
     "camzoommin",
     "camzoommax",
+    "camavdist",
+    "camtextures",
+    "setcam",
+    "setcam_distmin",
+    "setcam_distmax",
+    "setcam_fovmin",
+    "setcam_fovmax",
+    "setcam_unlock",
     // World & environment
     "setenv",
     "rez",
@@ -202,6 +210,11 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "camavdist",
     "camtextures",
     "setcam",
+    "setcam_distmin",
+    "setcam_distmax",
+    "setcam_fovmin",
+    "setcam_fovmax",
+    "setcam_unlock",
     "setsphere",
     "setsphere_distmin",
     "setsphere_distmax",
@@ -215,6 +228,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "showhovertextall",
     "showhovertexthud",
     "showhovertextworld",
+    "adjustheight",
     -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
 
     else -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT

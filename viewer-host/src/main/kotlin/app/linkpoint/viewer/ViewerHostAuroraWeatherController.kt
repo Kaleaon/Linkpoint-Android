@@ -95,6 +95,7 @@ class ViewerHostAuroraWeatherController(
         elevationDeg: Float?,
         activeAssetId: UUID?,
     ) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         host.phototoolsSkyState.update { current ->
             current.copy(
                 activePreset = preset,

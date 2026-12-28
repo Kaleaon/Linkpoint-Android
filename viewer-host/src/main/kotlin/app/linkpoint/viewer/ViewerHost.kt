@@ -2964,7 +2964,7 @@ class ViewerHost(
         },
         navigateToWorld = { requestAppNavigation(tab = "WORLD") },
     )
-    val roleplayController = RoleplaySessionController(
+    val roleplayController: RoleplaySessionController = RoleplaySessionController(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         wearOutfitFolder = { folderId, replace ->

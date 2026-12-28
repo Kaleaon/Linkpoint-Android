@@ -465,12 +465,13 @@ internal fun ViewerSession.teleportToLandmarkImpl(assetId: UUID, name: String = 
 }
 
 internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
-    val c = circuit ?: return
+    val c = circuit
     for (eff in effects) {
         when (eff) {
-            is RlvaEffect.ReplyOnChannel -> c.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
+            is RlvaEffect.ReplyOnChannel -> c?.send(Messages.chatFromViewer(agentId, sessionId, eff.message, 1, eff.channel))
 
             is RlvaEffect.ForceSit -> {
+                if (c == null) continue
                 val blockedByUnsit = synchronized(sitStateLock) {
                     val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
                     (_isSeated.value || parented || pendingGroundSitAfterStand) &&
@@ -482,21 +483,25 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             }
 
             is RlvaEffect.ForceSitGround -> {
+                if (c == null) continue
                 val _ = sitOnGroundInternal(rlvaForced = true, rlvaSourceObjectId = eff.sourceObjectId)
             }
 
             is RlvaEffect.ForceUnsit -> {
+                if (c == null) continue
                 if (rlva.canForceUnsitBy(eff.sourceObjectId)) {
                     val _ = standUpInternal()
                 }
             }
 
             is RlvaEffect.ForceYaw -> {
+                if (c == null) continue
                 applySessionBodyYaw(eff.yawRadians)
                 sendAgentUpdate()
             }
 
             is RlvaEffect.ForceTeleport -> {
+                if (c == null) continue
                 val _ = forceTeleportByRegionHandle(
                     regionHandle = eff.regionHandle,
                     localX = eff.localX,
@@ -504,6 +509,30 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
                     localZ = eff.localZ,
                     sourceObjectId = eff.sourceObjectId,
                 )
+            }
+
+            is RlvaEffect.SetDebugSetting -> {
+                val _ = rlva.debugSettingBridge?.setDebugSetting(
+                    sourceObjectId = eff.sourceObjectId,
+                    settingName = eff.settingName,
+                    rawValue = eff.rawValue,
+                )
+            }
+
+            is RlvaEffect.GetDebugSetting -> {
+                val value = rlva.debugSettingBridge?.getDebugSetting(eff.settingName).orEmpty()
+                c?.send(Messages.chatFromViewer(agentId, sessionId, value, 1, eff.channel))
+            }
+
+            is RlvaEffect.ClearDebugSettings -> {
+                rlva.debugSettingBridge?.restoreForObject(
+                    sourceObjectId = eff.sourceObjectId,
+                    filter = eff.filter,
+                )
+            }
+
+            is RlvaEffect.AdjustHoverHeight -> {
+                setLocalHoverHeightImpl(eff.hoverHeightMeters, syncToGrid = true)
             }
 
             is RlvaEffect.QuerySharedFolder,

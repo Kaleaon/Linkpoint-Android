@@ -227,6 +227,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     voiceLiveCaptions.startObserving(scope, session.voice)
     session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
     session.setRlvaEnabled(prefs.rlvaEnabled)
+    session.rlva.debugSettingBridge = ViewerHostRlvaDebugSettingBridge(this)
     session.configureLovense(lovenseConfig.value)
     session.configureLslBridge(lslBridgeConfig.value)
     session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)

@@ -155,7 +155,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 )
                 val hudInvisible = hud && resolvedBase.isInvisible && pbr?.alphaMode != AlphaMode.OPAQUE
                 val highlightTransparent = renderDebugFilter.highlightTransparent && !hud
-                val effectiveId = if (staticHidden || hudInvisible) null else resolvedBase.textureId
+                val effectiveId = if (staticHidden || hudInvisible) null else resolveRlvaEffectiveTextureId(resolvedBase.textureId, rlvaCameraTextureOverride, hud)
                 val hadSecondaryBound = d.appliedNormal[i] != null ||
                     d.appliedLuminanceBump[i] != null ||
                     d.appliedMr[i] != null ||
@@ -778,7 +778,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         targetDim = secondaryTargetDim,
                     )
                 }
-                val splitRefractKey = if (refractNeedsPacked && pbr != null) {
+                val splitRefractKey = if (refractNeedsPacked) {
                     SplitTransmissionThicknessKey(
                         transmissionTextureId = transmissionId,
                         transmissionTransform = pbr.transmissionTextureTransform,
