@@ -1141,16 +1141,9 @@ class ViewerSession(
         data object Failed : MediaNavigateResult
     }
 
-    suspend fun updateObjectMedia(
-        localId: Long,
-        faceIndices: List<Int>,
-        entry: MediaEntry?,
-    ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceIndices, entry)
+    suspend fun updateObjectMedia(localId: Long, faceIndices: List<Int>, entry: MediaEntry?): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceIndices, entry)
 
-    suspend fun updateObjectMedia(
-        localId: Long,
-        faceEntries: Map<Int, MediaEntry?>,
-    ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceEntries)
+    suspend fun updateObjectMedia(localId: Long, faceEntries: Map<Int, MediaEntry?>): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceEntries)
 
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
@@ -1394,13 +1387,7 @@ class ViewerSession(
         onLocalChat: ((String) -> Unit)? = null,
         onLocalSound: ((UUID) -> Unit)? = null,
         onStopLocalPreview: (() -> Unit)? = null,
-    ) = gestureHandler.executeGestureSteps(
-        gesture = gesture,
-        localOnly = localOnly,
-        onLocalChat = onLocalChat,
-        onLocalSound = onLocalSound,
-        onStopLocalPreview = onStopLocalPreview,
-    )
+    ) = gestureHandler.executeGestureSteps(gesture, localOnly, onLocalChat, onLocalSound, onStopLocalPreview)
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
@@ -1414,17 +1401,7 @@ class ViewerSession(
         classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
         regionFilter: String = "",
         queryStart: Int = 0,
-    ) = directorySearchHandler.searchDirectory(
-        tab = tab,
-        query = query,
-        includeGeneral = includeGeneral,
-        includeModerate = includeModerate,
-        includeAdult = includeAdult,
-        placeCategory = placeCategory,
-        classifiedCategory = classifiedCategory,
-        regionFilter = regionFilter,
-        queryStart = queryStart,
-    )
+    ) = directorySearchHandler.searchDirectory(tab, query, includeGeneral, includeModerate, includeAdult, placeCategory, classifiedCategory, regionFilter, queryStart)
 
     fun searchDirectory(
         tab: GridSearchTab,
@@ -1432,13 +1409,7 @@ class ViewerSession(
         filter: GridSearchFilter,
         queryStart: Int = filter.queryStart,
         regionFilter: String = "",
-    ) = directorySearchHandler.searchDirectory(
-        tab = tab,
-        query = query,
-        filter = filter,
-        queryStart = queryStart,
-        regionFilter = regionFilter,
-    )
+    ) = directorySearchHandler.searchDirectory(tab, query, filter, queryStart, regionFilter)
 
     /** Directory people search (resident picker). */
     fun searchPeople(query: String) = searchPeopleImpl(query)
