@@ -972,9 +972,7 @@ private fun VoiceChannelSwitcherSection(
             active = true,
             enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("voice_join_button"),
+            modifier = Modifier.fillMaxWidth().testTag("voice_join_button"),
         )
     }
 }
@@ -991,9 +989,7 @@ internal fun VoiceSpatialModerationSection(
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("voice_spatial_moderation_bar"),
+        modifier = Modifier.fillMaxWidth().testTag("voice_spatial_moderation_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedChip(
@@ -1350,9 +1346,7 @@ fun VoiceControlsSheet(
                         null
                     },
                     pointerInputKey = voice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("voice_ptt_hold_button"),
+                    modifier = Modifier.fillMaxWidth().testTag("voice_ptt_hold_button"),
                 ) {
                     Row(
                         modifier = Modifier
