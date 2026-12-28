@@ -157,6 +157,7 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
     "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
     "setenv" -> stringResource(R.string.social_rlva_desc_setenv)
+    "setgroup" -> stringResource(R.string.social_rlva_desc_setgroup)
     "rez" -> stringResource(R.string.social_rlva_desc_rez)
     "fartouch" -> stringResource(R.string.social_rlva_desc_fartouch)
     "showhud" -> stringResource(R.string.social_rlva_desc_showhud)
@@ -385,6 +386,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
                 if (!rlva.canAcceptTeleportLure()) add(stringResource(R.string.social_rlva_flag_tp_lures_blocked))
                 if (!rlva.canSetEnvironment()) add(stringResource(R.string.social_rlva_flag_env_locked))
+                if (!rlva.canSetGroup()) add(stringResource(R.string.social_rlva_flag_setgroup_locked))
                 rlva.maxTouchDistanceMeters()?.let { dist ->
                     add(stringResource(R.string.social_rlva_guard_touch_max, LocaleFormatters.formatMeters(dist)))
                 }

@@ -245,4 +245,36 @@ class RlvaSafetyHubComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("(@sendim:$friendId=add)", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("(@camdistmax:0=n)", substring = true).assertIsDisplayed()
     }
+
+    @Test
+    fun activeLocksTabShowsSetGroupDescriptionAndGuardChipWithEmergencyClear() {
+        val host = createHost("rlva_hub_setgroup_prefs")
+        host.setRlvaEnabled(true)
+
+        val collarId = UUID.fromString("50000000-0000-4000-8000-000000000001")
+        val _ = host.session.rlva.processCommand(collarId, "Obsidian Collar v4", "@setgroup=n")
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rlva_active_guards_summary").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Group locked", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Lock Active Group", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@setgroup=n)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.session.rlva.canSetGroup())
+        val _ = composeRule.onNodeWithTag("rlva_active_locks_empty").assertIsDisplayed()
+    }
 }
