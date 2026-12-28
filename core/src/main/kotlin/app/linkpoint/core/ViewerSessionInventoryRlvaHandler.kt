@@ -252,8 +252,8 @@ internal fun ViewerSession.matchCreatedInventoryCandidate(
     wearableType: Int,
     name: String,
     rejectNullItemId: Boolean,
-    folderId: UUID,
-    ownerId: UUID,
+    folderId: UUID? = null,
+    ownerId: UUID? = null,
 ): InventoryItem? = matchCreatedInventoryCandidateInternal(
     items = items,
     beforeIds = beforeIds,
@@ -2242,8 +2242,7 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean =
-    returnObjectCheckedImpl(localId)
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
 
 internal fun ViewerSession.returnObjectCheckedImpl(
     localId: Long,
