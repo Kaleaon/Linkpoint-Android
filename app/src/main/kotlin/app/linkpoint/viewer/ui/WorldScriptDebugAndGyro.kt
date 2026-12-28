@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +16,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.xr.GyroViewfinderState
@@ -38,7 +37,7 @@ internal fun WorldScriptDebugHudChip(
     val chipCd = stringResource(R.string.world_script_debug_hud_chip_cd, badgeCount)
     ThemedHudChip(
         label = badgeCount.toString(),
-        icon = Icons.Filled.BugReport,
+        icon = LinkpointIcons.System.BugReport,
         checked = active,
         active = state.unreadCount > 0,
         accent = lp.warn,

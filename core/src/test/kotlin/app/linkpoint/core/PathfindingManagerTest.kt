@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.NavMeshStatusState
+import app.linkpoint.core.model.PathfindingError
+import app.linkpoint.core.model.PathfindingException
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.net.Caps
@@ -10,6 +12,9 @@ import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -285,7 +290,7 @@ class PathfindingManagerTest {
             }
         }
 
-        val session = ViewerSession(scope = backgroundScope, http = http)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(caps)
         assertTrue(session.pathfindingState.value.isAvailable)
 
@@ -311,7 +316,7 @@ class PathfindingManagerTest {
         assertTrue(session.pathfindingState.value.rebaking)
 
         // EventQueue NavMeshStatusUpdate transitions to COMPLETE immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("NavMeshStatusUpdate", mapOf("status" to "complete", "version" to 8)),
         )
         assertEquals(NavMeshStatusState.COMPLETE, session.pathfindingState.value.navMeshStatus.state)
@@ -333,7 +338,7 @@ class PathfindingManagerTest {
         assertEquals(PathfindingWalkability(75, 70, 60, 50), session.pathfindingState.value.terrainWalkability)
 
         // EventQueue AgentStateUpdate revokes modify permission immediately.
-        session.teleportHandlerForTest().onEvent(
+        session.onEvent(
             SimEvent("AgentStateUpdate", mapOf("can_modify_navmesh" to false)),
         )
         assertFalse(session.pathfindingState.value.canModifyNavMesh)
@@ -353,7 +358,7 @@ class PathfindingManagerTest {
     @Test
     fun missingRetrieveNavMeshSrcSkipsAllHttpRequests() = runTest {
         val http = RecordingPathfindingHttp { HttpResponse(500, ByteArray(0)) }
-        val session = ViewerSession(scope = backgroundScope, http = http)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(
             mapOf(
                 Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent-state",
@@ -364,13 +369,149 @@ class PathfindingManagerTest {
         assertFalse(session.pathfindingState.value.isAvailable)
         val result = session.refreshPathfinding().getOrThrow()
         assertFalse(result.isAvailable)
-        assertTrue(session.requestRebakeNavMesh().isFailure)
+        val rebakeFailure = session.requestRebakeNavMesh().exceptionOrNull() as? PathfindingException
+        assertNotNull(rebakeFailure)
+        assertEquals(PathfindingError.UnavailableInRegion, rebakeFailure?.error)
+        assertEquals(PathfindingError.UnavailableInRegion, session.pathfindingState.value.lastErrorReason)
         assertTrue(http.calls.isEmpty())
     }
 
-    private fun ViewerSession.teleportHandlerForTest(): ViewerSessionTeleportHandler {
-        val field = ViewerSession::class.java.getDeclaredField("teleportHandler")
-        field.isAccessible = true
-        return field.get(this) as ViewerSessionTeleportHandler
+    @Test
+    fun pathfindingFailuresEmitTypedExceptionsAndPopulateLastErrorReason() = runTest {
+        val objectId = UUID.fromString("12345678-1234-4234-8234-123456789abc")
+        var responder: (RecordedHttpCall) -> HttpResponse = { HttpResponse(503, ByteArray(0)) }
+        val http = RecordingPathfindingHttp { call -> responder(call) }
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
+
+        // 1. Missing capability for rebake
+        session.setCapabilitiesForTest(
+            mapOf(
+                Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+                Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            ),
+        )
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        val missingCap = session.requestRebakeNavMesh().exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.CapabilityUnavailable(Caps.CAP_NAV_MESH_GENERATION_STATUS), missingCap?.error)
+        assertEquals(missingCap?.error, session.pathfindingState.value.lastErrorReason)
+
+        // 2. Permission denied for terrain walkability
+        session.setCapabilitiesForTest(
+            mapOf(
+                Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+                Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+                Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/obj",
+                Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/terrain",
+                Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav",
+            ),
+        )
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to false)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        session.fetchPathfindingAgentState()
+        val permDenied = session.updateTerrainWalkability(PathfindingWalkability(100, 100, 100, 100))
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.PermissionDeniedTerrain, permDenied?.error)
+        assertEquals(PathfindingError.PermissionDeniedTerrain, session.pathfindingState.value.lastErrorReason)
+
+        // 3. Invalid UNKNOWN linkset useType
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        session.fetchPathfindingAgentState()
+        val invalidType = session.updatePathfindingLinkset(objectId, PathfindingLinksetUseType.UNKNOWN)
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.InvalidLinksetUseType, invalidType?.error)
+        assertEquals(PathfindingError.InvalidLinksetUseType, session.pathfindingState.value.lastErrorReason)
+
+        // 4. HTTP status error on linkset update
+        responder = { HttpResponse(502, ByteArray(0)) }
+        val httpError = session.updatePathfindingLinkset(objectId, PathfindingLinksetUseType.WALKABLE)
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(
+            PathfindingError.HttpError(Caps.CAP_OBJECT_NAV_MESH_PROPERTIES, 502),
+            httpError?.error,
+        )
+        assertEquals(httpError?.error, session.pathfindingState.value.lastErrorReason)
+
+        // 5. Transport exception on refresh wraps into RefreshFailed
+        responder = { throw RuntimeException("socket reset") }
+        val transportError = session.refreshPathfinding().exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.RefreshFailed, transportError?.error)
+        assertEquals(PathfindingError.RefreshFailed, session.pathfindingState.value.lastErrorReason)
+    }
+
+    @Test
+    fun cancellingRequestRebakeNavMeshResetsRebakingToFalse() = runTest {
+        val postStarted = CompletableDeferred<Unit>()
+        val holdPostForever = CompletableDeferred<HttpResponse>()
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+            Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav-status",
+        )
+        val suspendingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = if (url == caps[Caps.CAP_AGENT_STATE]) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postStarted.complete(Unit)
+                return holdPostForever.await()
+            }
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val session = createTestViewerSession(http = suspendingHttp, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+        val canModify = session.fetchPathfindingAgentState()
+        assertTrue(canModify)
+
+        val rebakeJob = launch {
+            val _ = session.requestRebakeNavMesh()
+        }
+        postStarted.await()
+        assertTrue(session.pathfindingState.value.rebaking)
+
+        rebakeJob.cancelAndJoin()
+        assertTrue(rebakeJob.isCancelled)
+        assertFalse(session.pathfindingState.value.rebaking)
+        assertEquals(NavMeshStatusState.UNKNOWN, session.pathfindingState.value.navMeshStatus.state)
     }
 }

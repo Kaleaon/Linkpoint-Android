@@ -31,6 +31,9 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.resetSettingsCategories
+import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointTheme

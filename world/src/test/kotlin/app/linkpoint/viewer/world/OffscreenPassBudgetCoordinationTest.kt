@@ -443,4 +443,90 @@ class OffscreenPassBudgetCoordinationTest {
         assertFalse(canReuseDeferredPlanarMirror(false, 101L, 101L))
         assertFalse(canReuseDeferredPlanarMirror(true, null, 101L))
     }
+
+    @Test
+    fun coordinatorBudgetsProjectorGoboAtlasPassAndPreservesPendingCompositeWhenDeferred() {
+        val coordinator = OffscreenPassFrameCoordinator()
+        val goboState = ProjectorGoboAtlas.State<String>()
+        val tex0 = "gobo_slot_0"
+        val tex1 = "gobo_slot_1"
+        val atlas = "gobo_atlas"
+
+        // Resolving two distinct gobos sets pendingCompositeRequest and falls back to slot0 direct + slot1 3f.
+        val initialPlan = goboState.resolvePlan(
+            hasProjector0 = true,
+            tex0 = tex0,
+            srgb0 = false,
+            hasProjector1 = true,
+            tex1 = tex1,
+            srgb1 = true,
+        )
+        assertTrue(initialPlan.needsComposite)
+        assertEquals(1f, initialPlan.useFlag0, 0f)
+        assertEquals(3f, initialPlan.useFlag1, 0f)
+        val pendingReq = goboState.pendingCompositeRequest
+        assertTrue(pendingReq != null)
+
+        // Frame 0: gpuBackpressure yields budgetCap = 0 -> PROJECTOR_GOBO_ATLAS is deferred and pending request stays intact.
+        val deferredBackpressure = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+            ),
+        )
+        assertEquals(0, deferredBackpressure.budgetCapUnits)
+        assertTrue(deferredBackpressure.isDeferred(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertSame(pendingReq, goboState.pendingCompositeRequest)
+
+        // Frame 1: under BALANCED (cap = 1) with a higher-urgency missing-target camera pass,
+        // PROJECTOR_GOBO_ATLAS defers and slot 1 keeps its 3f fallback with pending request intact.
+        val deferredContention = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+                waterRefractionEligible = true,
+                waterRefractionMissingTarget = true,
+            ),
+        )
+        assertEquals(1, deferredContention.budgetCapUnits)
+        assertEquals(1, deferredContention.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.WATER_REFRACTION), deferredContention.executedPasses)
+        assertTrue(deferredContention.isDeferred(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertSame(pendingReq, goboState.pendingCompositeRequest)
+
+        // Frame 2: when budget opens up (FULL = 2 units), PROJECTOR_GOBO_ATLAS executes at single-view cost (1).
+        val grantedPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                projectorGoboAtlasEligible = true,
+                projectorGoboAtlasMissingTarget = true,
+                planarMirrorEligible = true,
+            ),
+        )
+        assertEquals(2, grantedPlan.budgetCapUnits)
+        assertEquals(2, grantedPlan.usedCostUnits)
+        assertTrue(grantedPlan.shouldExecute(OffscreenPassKind.PROJECTOR_GOBO_ATLAS))
+        assertTrue(grantedPlan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR))
+
+        // Completing the composite clears pendingCompositeRequest and switches both slots to atlas sub-rects.
+        goboState.markComposited(atlas, tex0, false, tex1, true)
+        assertEquals(null, goboState.pendingCompositeRequest)
+        val compositedPlan = goboState.resolvePlan(true, tex0, false, true, tex1, true)
+        assertTrue(compositedPlan.usesAtlas)
+        assertSame(atlas, compositedPlan.boundTexture)
+    }
 }

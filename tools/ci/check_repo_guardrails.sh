@@ -74,6 +74,9 @@
 #  19. Validates tools/ci/benchmark_baseline.json schema, sample-floor invariants, and
 #      default-threshold alignment with .github/workflows/benchmark-baseline-refresh.yml
 #      via tools/ci/report_benchmarks.py --validate-baseline --check-refresh-workflow.
+#  20. Rejects direct ${{ ... }} expression interpolation inside run: shell blocks
+#      across .github/workflows/*.yml and .github/actions/*/action.yml so dynamic
+#      values are passed through step env: bindings or runner environment variables.
 
 set -euo pipefail
 
@@ -122,6 +125,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -693,18 +697,6 @@ print(
 PY
 
 ./tools/ci/check_pinned_actions.sh
-./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
-./tools/ci/check_android_string_escaping.py --repo-root "$REPO_ROOT"
-./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
-./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
-./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
-./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
-./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
-./tools/ci/check_module_abi_guardrails.py --repo-root "$REPO_ROOT"
-./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
-./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
-python3 ./tools/ci/sort_string_catalogs.py --check
-./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 # One-way CI ratchets flipped from 0 -> 1 automatically by tools/ci/promote_device_baselines.py
 # on the first calibrated promotion PR for each scope (also auto-enforced whenever a committed
 # baseline carries CI run provenance or renderer* trace metrics).
@@ -717,180 +709,245 @@ THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
 PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
-OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
 
-baseline_has_calibrated_metadata() {
-    python3 - "$1" "$2" <<'PY'
+JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
+EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
+PHYSICAL_MACROBENCHMARK_STRICT="$PHYSICAL_MACROBENCHMARK_STRICT" \
+PSS_SOAK_STRICT="$PSS_SOAK_STRICT" \
+PHYSICAL_PSS_SOAK_STRICT="$PHYSICAL_PSS_SOAK_STRICT" \
+THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
+PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
+OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
+OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+python3 - "$REPO_ROOT" <<'PY'
+import importlib.util
 import json
-import sys
-
-path, kind = sys.argv[1], sys.argv[2]
-with open(path, encoding="utf-8") as fh:
-    data = json.load(fh)
-
-if kind == "jvm":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId")
-    )
-    sys.exit(0 if has_provenance else 1)
-
-if kind == "macrobenchmark":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId", "benchmarksSha256")
-    )
-    has_renderer = any(
-        ".rendererFrameDurationMs." in key
-        or ".rendererRenderDurationMs." in key
-        or ".rendererGpuSubmitSwapDurationMs." in key
-        for key in benchmarks
-    )
-    sys.exit(0 if (has_provenance or has_renderer) else 1)
-
-if kind == "commit_provenance":
-    commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
-    has_provenance = any(
-        bool(str(commit.get(k) or "").strip())
-        for k in ("workflow", "runId")
-    )
-    sys.exit(0 if has_provenance else 1)
-
-provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
-has_provenance = any(
-    bool(str(provenance.get(k) or "").strip())
-    for k in ("workflow", "runId")
-)
-sys.exit(0 if has_provenance else 1)
-PY
-}
-
-JVM_BENCHMARK_ARGS=()
-if [ "$JVM_BENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/benchmark_baseline.json jvm; then
-    JVM_BENCHMARK_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/benchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
-  --check-suites-root "$REPO_ROOT" \
-  --require-static-benchmark-metrics \
-  "${JVM_BENCHMARK_ARGS[@]}"
-
-if [ -f ".github/workflows/benchmark-record.yml" ]; then
-  python3 - ".github/workflows/benchmark-record.yml" <<'PY'
+import os
 import re
 import sys
 from pathlib import Path
 
-path = Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-errors = []
+repo_root = Path(sys.argv[1])
+tools_ci_dir = repo_root / "tools" / "ci"
+if str(tools_ci_dir) not in sys.path:
+    sys.path.insert(0, str(tools_ci_dir))
 
-if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
-    errors.append(f"{path}: diagnostic benchmark-record workflow must not request contents: write")
-if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
-    errors.append(f"{path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
-if "--dependency-verification=strict" not in text:
-    errors.append(f"{path}: must pass --dependency-verification=strict to ./gradlew")
-if re.search(r"--write-baseline\b", text):
-    errors.append(
-        f"{path}: diagnostic benchmark-record workflow must not pass --write-baseline "
-        f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
-    )
+_MODULE_CACHE = {}
 
-if errors:
-    for err in errors:
-        print(f"ERROR: {err}", file=sys.stderr)
-    sys.exit(1)
+
+def run_tool(script_name: str, argv: list[str]) -> None:
+    script_path = tools_ci_dir / script_name
+    mod = _MODULE_CACHE.get(script_name)
+    if mod is None:
+        module_name = f"_linkpoint_guardrail_{script_path.stem}"
+        spec = importlib.util.spec_from_file_location(module_name, script_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Failed to load guardrail script: {script_path}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = mod
+        spec.loader.exec_module(mod)
+        _MODULE_CACHE[script_name] = mod
+
+    old_argv = sys.argv
+    sys.argv = [str(script_path), *argv]
+    try:
+        rc = mod.main(argv)
+    except SystemExit as exc:
+        code = exc.code
+        rc = 0 if code is None else (code if isinstance(code, int) else 1)
+    finally:
+        sys.argv = old_argv
+
+    if rc:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        sys.exit(rc)
+
+
+def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+
+    if kind == "jvm":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    if kind == "macrobenchmark":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
+        has_provenance = any(
+            bool(str(commit.get(k) or "").strip())
+            for k in ("workflow", "runId", "benchmarksSha256")
+        )
+        has_renderer = any(
+            ".rendererFrameDurationMs." in key
+            or ".rendererRenderDurationMs." in key
+            or ".rendererGpuSubmitSwapDurationMs." in key
+            for key in benchmarks
+        )
+        return has_provenance or has_renderer
+
+    if kind == "commit_provenance":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
+    return any(bool(str(provenance.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+
+repo_root_str = str(repo_root)
+kotlin_file_size_args = ["--repo-root", repo_root_str]
+ratchet_base_sha = (
+    os.environ.get("PR_BASE_SHA", "").strip()
+    or os.environ.get("MERGE_GROUP_BASE_SHA", "").strip()
+)
+if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
+    kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
+
+xml_localization_args = ["--repo-root", repo_root_str]
+if (repo_root / "wear/build.gradle.kts").is_file():
+    xml_localization_args.append("--require-wear")
+
+for script_name, args in (
+    ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
+    ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
+    ("check_revyl_config.py", ["--repo-root", repo_root_str]),
+    ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_file_size.py", kotlin_file_size_args),
+    ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
+    ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
+    ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+    ("sort_string_catalogs.py", ["--check"]),
+    ("check_xml_localization_guardrails.py", xml_localization_args),
+):
+    run_tool(script_name, args)
+
+jvm_args = [
+    "--validate-baseline", "tools/ci/benchmark_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/benchmark-baseline-refresh.yml",
+    "--check-suites-root", repo_root_str,
+    "--require-static-benchmark-metrics",
+]
+if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/benchmark_baseline.json", "jvm"
+):
+    jvm_args.append("--require-run-provenance")
+run_tool("report_benchmarks.py", jvm_args)
+
+benchmark_record_path = Path(".github/workflows/benchmark-record.yml")
+if benchmark_record_path.is_file():
+    text = benchmark_record_path.read_text(encoding="utf-8")
+    errors = []
+    if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
+        errors.append(f"{benchmark_record_path}: diagnostic benchmark-record workflow must not request contents: write")
+    if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
+        errors.append(f"{benchmark_record_path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
+    if "--dependency-verification=strict" not in text:
+        errors.append(f"{benchmark_record_path}: must pass --dependency-verification=strict to ./gradlew")
+    if re.search(r"--write-baseline\b", text):
+        errors.append(
+            f"{benchmark_record_path}: diagnostic benchmark-record workflow must not pass --write-baseline "
+            f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
+        )
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.exit(1)
+
+opensim_workload_args = [
+    "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/opensim-workload-baseline-refresh.yml",
+]
+if os.environ.get("OPENSIM_WORKLOAD_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/opensim_workload_baseline.json", "commit_provenance"
+):
+    opensim_workload_args.append("--require-run-provenance")
+run_tool("report_benchmarks.py", opensim_workload_args)
+
+emulator_macro_args = [
+    "--validate-baseline", "tools/ci/macrobenchmark_baseline.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/macrobenchmark-baseline-refresh.yml",
+]
+if os.environ.get("EMULATOR_MACROBENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/macrobenchmark_baseline.json", "macrobenchmark"
+):
+    emulator_macro_args.extend(["--require-run-provenance", "--require-renderer-trace-baselines"])
+run_tool("report_benchmarks.py", emulator_macro_args)
+
+physical_macro_args = [
+    "--validate-baseline", "tools/ci/macrobenchmark_baseline_physical.json",
+    "--require-commit",
+    "--require-max-spread",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_MACROBENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/macrobenchmark_baseline_physical.json", "macrobenchmark"
+):
+    physical_macro_args.extend(["--require-run-provenance", "--require-renderer-trace-baselines"])
+run_tool("report_benchmarks.py", physical_macro_args)
+
+pss_soak_args = [
+    "--validate-baseline", "tools/ci/pss_soak_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/pss-soak-baseline-refresh.yml",
+]
+if os.environ.get("PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/pss_soak_baseline.json", "provenance"
+):
+    pss_soak_args.append("--require-run-provenance")
+run_tool("report_pss_soak.py", pss_soak_args)
+
+thermal_args = [
+    "--validate-baseline", "tools/ci/thermal_stability_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/thermal-stability-baseline-refresh.yml",
+]
+if os.environ.get("THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/thermal_stability_baseline.json", "provenance"
+):
+    thermal_args.append("--require-run-provenance")
+run_tool("verify_thermal_stability_report.py", thermal_args)
+
+physical_pss_args = [
+    "--validate-baseline", "tools/ci/pss_soak_baseline_physical.json",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/pss_soak_baseline_physical.json", "provenance"
+):
+    physical_pss_args.append("--require-run-provenance")
+run_tool("report_pss_soak.py", physical_pss_args)
+
+physical_thermal_args = [
+    "--validate-baseline", "tools/ci/thermal_stability_baseline_physical.json",
+    "--check-refresh-workflow", ".github/workflows/physical-device-lab.yml",
+]
+if os.environ.get("PHYSICAL_THERMAL_STABILITY_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/thermal_stability_baseline_physical.json", "provenance"
+):
+    physical_thermal_args.append("--require-run-provenance")
+run_tool("verify_thermal_stability_report.py", physical_thermal_args)
+
+opensim_latency_args = [
+    "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
+    "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+    "--require-run-provenance",
+]
+run_tool("report_junit.py", opensim_latency_args)
 PY
-fi
-
-OPENSIM_WORKLOAD_ARGS=()
-if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
-    OPENSIM_WORKLOAD_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/opensim_workload_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml \
-  "${OPENSIM_WORKLOAD_ARGS[@]}"
-
-EMULATOR_MACRO_ARGS=()
-if [ "$EMULATOR_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline.json macrobenchmark; then
-    EMULATOR_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/macrobenchmark_baseline.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml \
-  "${EMULATOR_MACRO_ARGS[@]}"
-
-PHYSICAL_MACRO_ARGS=()
-if [ "$PHYSICAL_MACROBENCHMARK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/macrobenchmark_baseline_physical.json macrobenchmark; then
-    PHYSICAL_MACRO_ARGS+=(--require-run-provenance --require-renderer-trace-baselines)
-fi
-python3 ./tools/ci/report_benchmarks.py \
-  --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
-  --require-commit \
-  --require-max-spread \
-  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-  "${PHYSICAL_MACRO_ARGS[@]}"
-
-PSS_SOAK_ARGS=()
-if [ "$PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline.json provenance; then
-    PSS_SOAK_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_pss_soak.py \
-  --validate-baseline tools/ci/pss_soak_baseline.json \
-  --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml \
-  "${PSS_SOAK_ARGS[@]}"
-
-THERMAL_ARGS=()
-if [ "$THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline.json provenance; then
-    THERMAL_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/verify_thermal_stability_report.py \
-  --validate-baseline tools/ci/thermal_stability_baseline.json \
-  --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml \
-  "${THERMAL_ARGS[@]}"
-
-if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || [ -f tools/ci/pss_soak_baseline_physical.json ]; then
-    PHYSICAL_PSS_SOAK_ARGS=()
-    if [ "$PHYSICAL_PSS_SOAK_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/pss_soak_baseline_physical.json provenance; then
-        PHYSICAL_PSS_SOAK_ARGS+=(--require-run-provenance)
-    fi
-    python3 ./tools/ci/report_pss_soak.py \
-      --validate-baseline tools/ci/pss_soak_baseline_physical.json \
-      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-      "${PHYSICAL_PSS_SOAK_ARGS[@]}"
-fi
-
-if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || [ -f tools/ci/thermal_stability_baseline_physical.json ]; then
-    PHYSICAL_THERMAL_ARGS=()
-    if [ "$PHYSICAL_THERMAL_STABILITY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/thermal_stability_baseline_physical.json provenance; then
-        PHYSICAL_THERMAL_ARGS+=(--require-run-provenance)
-    fi
-    python3 ./tools/ci/verify_thermal_stability_report.py \
-      --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
-      --check-refresh-workflow .github/workflows/physical-device-lab.yml \
-      "${PHYSICAL_THERMAL_ARGS[@]}"
-fi
-
-OPENSIM_LIVE_LATENCY_ARGS=()
-if [ "$OPENSIM_LIVE_LATENCY_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_live_latency_baseline.json commit_provenance; then
-    OPENSIM_LIVE_LATENCY_ARGS+=(--require-run-provenance)
-fi
-python3 ./tools/ci/report_junit.py \
-  --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
-  --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
-  "${OPENSIM_LIVE_LATENCY_ARGS[@]}"
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
 # - Reject missing, empty, or wildcard-only ART baseline profiles (zero non-wildcard rules).
@@ -984,6 +1041,157 @@ print(
     f"({len(rule_lines)} rule(s), {len(wildcard_lines)} wildcard rule(s) <= {max_wildcards}); "
     f"startup-prof.txt: {startup_summary}."
 )
+PY
+
+# Non-blocking status line making uncalibrated device baseline ratchets visible on every CI run.
+EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
+PHYSICAL_MACROBENCHMARK_STRICT="$PHYSICAL_MACROBENCHMARK_STRICT" \
+PSS_SOAK_STRICT="$PSS_SOAK_STRICT" \
+THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
+STRICT_BASELINE_PROFILE="$STRICT_BASELINE_PROFILE" \
+python3 - "$REPO_ROOT" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+
+repo_root = Path(sys.argv[1])
+core_ratchets = (
+    "EMULATOR_MACROBENCHMARK_STRICT",
+    "PHYSICAL_MACROBENCHMARK_STRICT",
+    "PSS_SOAK_STRICT",
+    "THERMAL_STABILITY_STRICT",
+    "STRICT_BASELINE_PROFILE",
+)
+disabled_ratchets = [
+    name
+    for name in core_ratchets
+    if os.environ.get(name, "0").strip().lower() not in ("1", "true", "yes")
+]
+
+disabled_fail_on_new: list[str] = []
+ratchet_json_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
+if ratchet_json_path.is_file():
+    try:
+        ratchet_data = json.loads(ratchet_json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ratchet_data = {}
+    if isinstance(ratchet_data, dict):
+        for key in ("emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew"):
+            if ratchet_data.get(key) is False:
+                disabled_fail_on_new.append(key)
+
+if disabled_ratchets or disabled_fail_on_new:
+    fail_on_new_note = (
+        f"; fail-on-new disabled: {', '.join(disabled_fail_on_new)}"
+        if disabled_fail_on_new
+        else ""
+    )
+    ratchet_list = ", ".join(disabled_ratchets) if disabled_ratchets else "none"
+    status_line = (
+        f"[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 "
+        f"({len(disabled_ratchets)}/{len(core_ratchets)}): {ratchet_list}{fail_on_new_note}."
+    )
+    print(status_line)
+else:
+    status_line = (
+        f"[check_repo_guardrails] OK: all {len(core_ratchets)} device baseline ratchets are enabled (1) "
+        f"and macrobenchmark fail-on-new ratchets are active."
+    )
+    print(status_line)
+
+renderer_trace_tokens = (
+    ".rendererFrameDurationMs.",
+    ".rendererRenderDurationMs.",
+    ".rendererGpuSubmitSwapDurationMs.",
+)
+
+
+def baseline_has_renderer_trace_entries(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    benchmarks = payload.get("benchmarks")
+    if not isinstance(benchmarks, dict):
+        return False
+    return any(
+        token in key
+        for key in benchmarks
+        for token in renderer_trace_tokens
+    )
+
+
+promotion_warnings: list[tuple[str, str, str]] = []
+for scope_name, rel_baseline, strict_env, refresh_hint in (
+    (
+        "emulator-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline.json",
+        "EMULATOR_MACROBENCHMARK_STRICT",
+        "macrobenchmark-baseline-refresh.yml and promote-device-baselines.yml (scope=emulator-macrobenchmark)",
+    ),
+    (
+        "physical-macrobenchmark",
+        "tools/ci/macrobenchmark_baseline_physical.json",
+        "PHYSICAL_MACROBENCHMARK_STRICT",
+        "physical-device-lab.yml (refresh_baselines=true) and promote-device-baselines.yml (scope=physical-macrobenchmark)",
+    ),
+):
+    strict_enabled = os.environ.get(strict_env, "0").strip().lower() in ("1", "true", "yes")
+    if not strict_enabled and not baseline_has_renderer_trace_entries(repo_root / rel_baseline):
+        promotion_warnings.append((
+            f"Promotion readiness ({scope_name})",
+            f"{rel_baseline} has 0 calibrated 3D renderer trace baseline(s) and {strict_env}=0; "
+            f"run {refresh_hint} to lock renderer trace gating.",
+            f"- Promotion readiness warning (`{scope_name}`): `{rel_baseline}` has 0 calibrated 3D renderer trace baselines (`{strict_env}=0`).",
+        ))
+
+startup_profile_path = repo_root / "app" / "src" / "main" / "startup-prof.txt"
+strict_profile_enabled = os.environ.get("STRICT_BASELINE_PROFILE", "0").strip().lower() in ("1", "true", "yes")
+if not strict_profile_enabled and not startup_profile_path.is_file():
+    promotion_warnings.append((
+        "Promotion readiness (profile)",
+        "app/src/main/startup-prof.txt is missing and STRICT_BASELINE_PROFILE=0; "
+        "run baseline-profile-refresh.yml and promote-device-baselines.yml (scope=profile) "
+        "to lock trace-captured ART profiles.",
+        "- Promotion readiness warning (`profile`): `app/src/main/startup-prof.txt` is missing (`STRICT_BASELINE_PROFILE=0`).",
+    ))
+
+for warn_title, warn_message, _ in promotion_warnings:
+    print(f"::warning title={warn_title}::{warn_message}")
+
+summary_env = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+if summary_env:
+    try:
+        summary_path = Path(summary_env)
+        if summary_path.parent.is_dir():
+            with summary_path.open("a", encoding="utf-8") as fh:
+                fh.write("\n### Device Baseline Ratchet Status\n")
+                if disabled_ratchets:
+                    fh.write(
+                        f"- Uncalibrated strict ratchets remaining at `0` "
+                        f"({len(disabled_ratchets)}/{len(core_ratchets)}): "
+                        + ", ".join(f"`{name}`" for name in disabled_ratchets)
+                        + "\n"
+                    )
+                else:
+                    fh.write(
+                        f"- All {len(core_ratchets)} core device baseline strict ratchets are enabled (`1`).\n"
+                    )
+                if disabled_fail_on_new:
+                    fh.write(
+                        "- Macrobenchmark `--fail-on-new` ratchets disabled in `tools/ci/device_baseline_ratchet.json`: "
+                        + ", ".join(f"`{key}`" for key in disabled_fail_on_new)
+                        + "\n"
+                    )
+                for _, _, summary_bullet in promotion_warnings:
+                    fh.write(summary_bullet + "\n")
+    except OSError:
+        pass
 PY
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
@@ -1462,9 +1670,9 @@ if rsc
   end
 
   expected_contexts = [
-    "Sensitive Path Gate",
+    "sensitive-path-gate / Sensitive Path Gate",
     "verify / Verify Gate",
-    "OpenSim Live Gate"
+    "opensim-live / OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
   required_status_check_contexts = actual_contexts
@@ -1473,7 +1681,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/reusable-sensitive-path-gate.yml/opensim-live.yml/reusable-opensim-live.yml"
     end
   end
 end
@@ -2040,29 +2248,43 @@ else
   end
 
   sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
+  reusable_sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
   if !File.exist?(sensitive_gate_wf_path)
     errors << ".github/workflows/sensitive-path-gate.yml: missing dedicated Sensitive Path Gate workflow"
   else
     sensitive_gate_wf = YAML.safe_load(File.read(sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
     sensitive_gate_jobs = sensitive_gate_wf.is_a?(Hash) && sensitive_gate_wf["jobs"].is_a?(Hash) ? sensitive_gate_wf["jobs"] : {}
-    sensitive_gate_job = sensitive_gate_jobs["sensitive-path-gate"]
+    sensitive_caller_job = sensitive_gate_jobs["sensitive-path-gate"]
+    if !sensitive_caller_job.is_a?(Hash)
+      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate caller job"
+    elsif sensitive_caller_job["uses"] != "./.github/workflows/reusable-sensitive-path-gate.yml"
+      errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job["uses"].inspect})"
+    end
+  end
+  if !File.exist?(reusable_sensitive_gate_wf_path)
+    errors << ".github/workflows/reusable-sensitive-path-gate.yml: missing reusable Sensitive Path Gate workflow"
+  else
+    reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    reusable_sensitive_jobs = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) ? reusable_sensitive_wf["jobs"] : {}
+    sensitive_gate_job = reusable_sensitive_jobs["sensitive-path-gate"]
     if !sensitive_gate_job.is_a?(Hash)
-      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate job"
+      errors << "reusable-sensitive-path-gate.yml: must define a sensitive-path-gate job"
     else
       unless sensitive_gate_job["name"] == "Sensitive Path Gate"
-        errors << "sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
+        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
       end
       sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
       has_check_gate = sensitive_gate_steps.any? do |step|
         step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
       end
       unless has_check_gate
-        errors << "sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
+        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
       end
     end
   end
 
   heavy_android_jobs = %w[
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -2126,15 +2348,56 @@ else
     unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
       errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
     end
+    strip_gradle_comments = lambda do |source|
+      source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
+        match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
+      end
+    end
+    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-library|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+    discovered_android_library_modules = []
+    settings_path = File.join(repo_root, "settings.gradle.kts")
+    if File.file?(settings_path)
+      settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
+      settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
+        args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
+          mod = mod_match[0]
+          next if discovered_android_library_modules.include?(mod)
+
+          mod_dir = mod.delete_prefix(":")
+          next if mod_dir == "build-logic"
+
+          build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
+          next unless File.file?(build_file)
+
+          build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
+          if build_text.match?(android_library_plugin_re)
+            discovered_android_library_modules << mod
+          end
+        end
+      end
+    end
+    required_app_compile_tasks = discovered_android_library_modules.map { |mod| "#{mod}:compileDebugKotlin" } + %w[
+      :app:compileDebugKotlin
+      :app:compileDebugUnitTestKotlin
+    ]
     app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
     app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
     if app_compile_step.nil?
       errors << "reusable-verify.yml (job app-compile-debug): must define an app-compile-debug step"
     else
       app_compile_run = app_compile_step["run"].to_s
-      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin].each do |task|
+      required_app_compile_tasks.each do |task|
         unless app_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-compile-debug): must run #{task}"
+        end
+      end
+    end
+    app_compile_config_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if app_compile_config_step.is_a?(Hash) && app_compile_config_step["with"].is_a?(Hash)
+      app_compile_task_sig = app_compile_config_step["with"]["task-signature"].to_s
+      required_app_compile_tasks.each do |task|
+        unless app_compile_task_sig.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include #{task}"
         end
       end
     end
@@ -2269,7 +2532,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :app:lintDebug].each do |task|
         unless lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): must run #{task}"
         end
@@ -2291,6 +2554,8 @@ else
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lint_report_upload
@@ -2300,6 +2565,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    android-spotless
     app-compile-debug
     app-checks
     app-unit-tests
@@ -2346,25 +2612,36 @@ if !File.exist?(sdk_action_path)
 else
   sdk_action = YAML.safe_load(File.read(sdk_action_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
   sdk_action_steps = sdk_action.is_a?(Hash) && sdk_action["runs"].is_a?(Hash) ? sdk_action["runs"]["steps"] : nil
-  sdk_cache_steps = (sdk_action_steps.is_a?(Array) ? sdk_action_steps : []).select do |s|
+  sdk_monolithic_cache_steps = (sdk_action_steps.is_a?(Array) ? sdk_action_steps : []).select do |s|
     s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache@")
   end
-  if sdk_cache_steps.empty?
-    errors << ".github/actions/setup-android-sdk/action.yml: missing actions/cache step for Android SDK 37"
-  else
-    seen_sdk_cache_keys = []
-    sdk_cache_steps.each_with_index do |step, idx|
-      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
-      cache_key = with_cfg["key"].to_s.strip
-      seen_sdk_cache_keys << cache_key
-      unless expected_sdk_cache_keys.include?(cache_key)
-        step_label = step["name"] || "step ##{idx + 1}"
-        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be one of #{expected_sdk_cache_keys.inspect} (got #{cache_key.inspect})"
-      end
+  unless sdk_monolithic_cache_steps.empty?
+    errors << ".github/actions/setup-android-sdk/action.yml: must split actions/cache into actions/cache/restore and main-only actions/cache/save"
+  end
+  [
+    ["actions/cache/restore@", "actions/cache/restore"],
+    ["actions/cache/save@", "actions/cache/save"],
+  ].each do |uses_prefix, action_label|
+    sdk_cache_steps = (sdk_action_steps.is_a?(Array) ? sdk_action_steps : []).select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?(uses_prefix)
     end
-    missing_sdk_cache_keys = expected_sdk_cache_keys - seen_sdk_cache_keys
-    unless missing_sdk_cache_keys.empty?
-      errors << ".github/actions/setup-android-sdk/action.yml: missing expected Android SDK 37 cache key(s) #{missing_sdk_cache_keys.inspect}"
+    if sdk_cache_steps.empty?
+      errors << ".github/actions/setup-android-sdk/action.yml: missing #{action_label} step for Android SDK 37"
+    else
+      seen_sdk_cache_keys = []
+      sdk_cache_steps.each_with_index do |step, idx|
+        with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+        cache_key = with_cfg["key"].to_s.strip
+        seen_sdk_cache_keys << cache_key
+        unless expected_sdk_cache_keys.include?(cache_key)
+          step_label = step["name"] || "step ##{idx + 1}"
+          errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be one of #{expected_sdk_cache_keys.inspect} (got #{cache_key.inspect})"
+        end
+      end
+      missing_sdk_cache_keys = expected_sdk_cache_keys - seen_sdk_cache_keys
+      unless missing_sdk_cache_keys.empty?
+        errors << ".github/actions/setup-android-sdk/action.yml: missing expected Android SDK 37 cache key(s) #{missing_sdk_cache_keys.inspect}"
+      end
     end
   end
   sdk_action_scripts = sdk_action_steps.is_a?(Array) ? sdk_action_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n") : ""
@@ -2386,8 +2663,10 @@ else
   end
 end
 
-required_ci_tasks = %w[
+required_ci_baseline_tasks = %w[
   :build-logic:test
+  :wear-contract:test
+  :core:test
   :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
@@ -2395,28 +2674,64 @@ required_ci_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeOcclusion
   :app:testNativeJ2k
   :app:testNativeVorbis
   :viewer-contracts:testDebugUnitTest
   :world:testDebugUnitTest
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
+  :viewer-host:testDebugUnitTest
+  :viewer-theme:testDebugUnitTest
+  :viewer-ui-state:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :app:checkDebugAarMetadata
   :viewer-contracts:lintDebug
   :world:lintDebug
   :viewer-data:lintDebug
   :media-audio:lintDebug
+  :viewer-host:lintDebug
+  :viewer-theme:lintDebug
+  :viewer-ui-state:lintDebug
+  :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
+  :viewer-host:lintRelease
+  :viewer-theme:lintRelease
+  :viewer-ui-state:lintRelease
+  :app:lintRelease
 ]
-required_ci_tasks.each do |task|
+required_ci_baseline_tasks.each do |task|
   unless ci_run_scripts.include?(task)
     errors << "reusable-verify.yml: expected active CI task #{task.inspect} not found in workflow steps"
   end
 end
+
+active_verification_job_ids = %w[
+  core-and-mockgrid
+  app-checks
+  app-roborazzi
+  app-lint-debug
+  app-lint-release
+]
+dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
+  job = reusable_jobs[job_id]
+  next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+  job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
+  end
+end.uniq
+
+required_ci_tasks = (required_ci_baseline_tasks + dynamic_ci_tasks).uniq
 
 required_wear_local_tasks = %w[
   :wear:testDebugUnitTest
@@ -2430,13 +2745,35 @@ required_local_checks = [
   "python3 tools/ci/run_helper_tests.py"
 ]
 
-[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+[".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
     end
   end
+end
+
+app_compile_debug_job = reusable_jobs["app-compile-debug"]
+if app_compile_debug_job.is_a?(Hash) && app_compile_debug_job["steps"].is_a?(Array)
+  compiled_debug_modules = app_compile_debug_job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] if run_script.empty? || run_script.include?("--dry-run")
+
+    run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+):compileDebugKotlin\b/).flatten
+  end.uniq
+  auto_publish_compile_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
+  compiled_debug_modules.each do |mod|
+    unless auto_publish_compile_text.include?("`#{mod}`")
+      errors << "docs/AUTO-PUBLISH.md: missing active app-compile-debug module #{mod.inspect}"
+    end
+  end
+end
+
+[".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
+  file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_wear_local_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required Wear local task #{task.inspect}"
@@ -2452,6 +2789,47 @@ required_local_checks = [
   end
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
+  end
+end
+
+pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
+unless pre_commit_text.include?("tools/ci/detect_ci_changes.py --check-precommit-roborazzi")
+  errors << ".githooks/pre-commit: must delegate Roborazzi path triggering to tools/ci/detect_ci_changes.py --check-precommit-roborazzi"
+end
+
+detect_ci_changes_path = File.join(repo_root, "tools", "ci", "detect_ci_changes.py")
+if File.exist?(detect_ci_changes_path)
+  require "open3"
+  py_probe = <<~PY
+    import importlib.util, json, re, sys
+    spec = importlib.util.spec_from_file_location("detect_ci_changes", sys.argv[1])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    non_lib = {"app/", "materials/"}
+    expected = []
+    for m in re.finditer(r"(?<=[(|])([a-z0-9-]+/)(?=[|)])", mod.APP_TEST_AND_LINT_RE.pattern):
+        p = m.group(1)
+        if p not in non_lib and p not in expected:
+            expected.append(p)
+    missing = [p for p in expected if not mod.needs_precommit_roborazzi([f"{p}src/main/kotlin/Example.kt"])]
+    print(json.dumps({"expected": expected, "missing": missing}))
+  PY
+  probe_out, probe_err, probe_status = Open3.capture3("python3", "-c", py_probe, detect_ci_changes_path)
+  if !probe_status.success?
+    errors << "tools/ci/detect_ci_changes.py: failed to verify pre-commit Roborazzi library module parity: #{probe_err.strip}"
+  else
+    probe_data = JSON.parse(probe_out)
+    expected_roborazzi_modules = probe_data["expected"] || []
+    missing_roborazzi_modules = probe_data["missing"] || []
+    unless missing_roborazzi_modules.empty?
+      errors << "tools/ci/detect_ci_changes.py: needs_precommit_roborazzi does not trigger for APP_TEST_AND_LINT_RE library module(s) #{missing_roborazzi_modules.inspect}"
+    end
+    agents_roborazzi_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+    expected_roborazzi_modules.each do |prefix|
+      unless agents_roborazzi_text.include?("`#{prefix}`")
+        errors << "AGENTS.md: must document pre-commit Roborazzi trigger path #{prefix.inspect}"
+      end
+    end
   end
 end
 
@@ -2589,8 +2967,11 @@ end
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
   :build-logic:compileTestKotlin
+  :wear-contract:compileTestKotlin
+  :core:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :mockgrid:compileTestKotlin
   resolveVerificationDependencies
   :viewer-contracts:compileDebugUnitTestKotlin
   :viewer-contracts:compileReleaseKotlin
@@ -2603,6 +2984,10 @@ required_common_verification_tasks = %w[
   :media-audio:compileReleaseKotlin
   :viewer-host:compileDebugUnitTestKotlin
   :viewer-host:compileReleaseKotlin
+  :viewer-theme:compileDebugUnitTestKotlin
+  :viewer-theme:compileReleaseKotlin
+  :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -2618,6 +3003,65 @@ required_common_verification_tasks = %w[
 required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
 required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
+require "shellwords"
+gradle_flags_with_value = %w[
+  --write-verification-metadata
+  --dependency-verification
+  --exclude-task
+  -x
+  --max-workers
+  --project-dir
+  -p
+  --build-file
+  -b
+  --settings-file
+  -c
+  --init-script
+  -I
+  --gradle-user-home
+  -g
+  --args
+  --tests
+  --console
+  --warning-mode
+  --configuration-cache-problems
+  --priority
+  --include-build
+  -D
+  -P
+  --system-prop
+  --project-prop
+]
+extract_gradle_verification_tasks = lambda do |cmd|
+  tokens = begin
+    Shellwords.split(cmd)
+  rescue ArgumentError
+    cmd.split(/\s+/)
+  end
+  gradlew_idx = tokens.index { |tok| tok == "./gradlew" || tok.end_with?("/gradlew") }
+  return [] unless gradlew_idx
+
+  tasks = []
+  skip_next = false
+  tokens[(gradlew_idx + 1)..].each do |tok|
+    if skip_next
+      skip_next = false
+      next
+    end
+    break if tok.match?(/\A(?:&&|\|\||;|\||[0-9]*>[>&]?|>>|<)\z/)
+
+    if gradle_flags_with_value.include?(tok)
+      skip_next = true
+      next
+    end
+    next if tok.start_with?("-")
+
+    tasks << tok
+  end
+  tasks.uniq
+end
+
+doc_write_verification_task_sets = {}
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   unfolded = file_text.gsub(/\\\r?\n/, " ")
@@ -2630,6 +3074,9 @@ required_strict_verification_tasks = [":core:settingsTest"] + required_common_ve
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
+    doc_write_verification_task_sets[rel_path] = write_cmd_matches.map do |cmd|
+      extract_gradle_verification_tasks.call(cmd)
+    end
     settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
     if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
       errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
@@ -2953,7 +3400,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -3034,6 +3481,15 @@ gradlew_invocations = lambda do |script|
   unfolded.lines.map(&:strip).select { |line| line.match?(/(?:^|&&|\|\||;)\s*\.\/gradlew\b/) }
 end
 
+gradle_properties_path = File.join(repo_root, "gradle.properties")
+isolated_projects_enabled = File.exist?(gradle_properties_path) &&
+  File.read(gradle_properties_path, encoding: "UTF-8")
+      .lines
+      .reject { |line| line.lstrip.start_with?("#", "!") }
+      .any? { |line| line.strip.match?(/\Aorg\.gradle\.unsafe\.isolated-projects\s*=\s*true\z/) }
+isolated_projects_false_re = /(?:^|[\s'"])-Dorg\.gradle\.unsafe\.isolated-projects=false(?=$|[\s'"|;&])/
+no_config_cache_re = /(?:^|[\s'"])--no-configuration-cache(?=$|[\s'"|;&])/
+
 compute_job = refresh_jobs["compute-refresh"]
 if !compute_job.is_a?(Hash) || !compute_job["steps"].is_a?(Array)
   errors << "refresh-verification-metadata.yml: missing compute-refresh job steps"
@@ -3111,6 +3567,9 @@ else
     unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
       errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
     end
+    if isolated_projects_enabled && !cmd.match?(isolated_projects_false_re)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
+    end
     unless cmd.match?(/(?:^|\s)--no-build-cache(?:\s|$)/)
       errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-build-cache"
     end
@@ -3159,6 +3618,22 @@ else
       end
       if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
         errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
+    end
+  end
+
+  unless write_cmds.empty?
+    workflow_write_tasks = write_cmds.flat_map { |cmd| extract_gradle_verification_tasks.call(cmd) }.uniq - ["spotlessCheck"]
+    doc_write_verification_task_sets.each do |rel_path, cmd_task_lists|
+      cmd_task_lists.each do |doc_tasks|
+        missing_in_doc = workflow_write_tasks - doc_tasks
+        unless missing_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command is missing task(s) from refresh-verification-metadata.yml: #{missing_in_doc.join(', ')}"
+        end
+        extra_in_doc = doc_tasks - workflow_write_tasks
+        unless extra_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: #{extra_in_doc.join(', ')}"
+        end
       end
     end
   end
@@ -3313,15 +3788,42 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
+# 8a. Reject direct ${{ ... }} expression interpolation inside run: blocks across workflows and composite actions.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"]
+      next unless run_script.is_a?(String) && run_script.include?("${{")
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): run: block must not interpolate ${{ ... }} expressions directly; bind them via step env: and reference quoted shell variables instead"
+    end
+  end
+end
+
 # 8b. Reject unallowlisted duplicate .gradle/configuration-cache scopes or static save keys across distinct workflow jobs.
 allowed_shared_config_cache_job_groups = [
   [
     ".github/workflows/reusable-verify.yml:benchmarks",
     ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
-  ],
-  [
-    ".github/workflows/reusable-verify.yml:app-macrobenchmark",
-    ".github/workflows/macrobenchmark-baseline-refresh.yml:refresh-macrobenchmark-baseline",
   ],
 ]
 config_cache_scopes_by_pair = Hash.new { |h, k| h[k] = [] }
@@ -3347,11 +3849,25 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v3" if key_version.empty?
+        key_version = "v4" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
           config_cache_scopes_by_pair["#{key_version}:#{scope}"] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+        end
+        task_signature = with_cfg["task-signature"].to_s.strip
+        if task_signature.empty?
+          errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty task-signature"
+        end
+        raw_restore_path = with_cfg["path"].to_s.strip
+        unless raw_restore_path.empty?
+          restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_path = restore_paths.any? do |p|
+            p == "build-logic/build" || p.end_with?("/build-logic/build")
+          end
+          unless has_build_logic_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/build"
+          end
         end
         next
       end
@@ -3363,6 +3879,13 @@ workflow_paths.each do |file_path|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
       end
       next unless targets_config_cache
+
+      has_build_logic_save_path = cache_paths.any? do |p|
+        p == "build-logic/build" || p.end_with?("/build-logic/build")
+      end
+      unless has_build_logic_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/build"
+      end
 
       cache_key = with_cfg["key"].to_s.strip
       if cache_key.empty?
@@ -3404,16 +3927,126 @@ config_cache_saves_by_key.each do |cache_key, entries|
   errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
 end
 
-# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions,
-#     except the strict 4-entry allowlist of git-pushing checkout steps.
-allowed_persisted_checkout_steps = [
-  [".github/workflows/branch-hygiene.yml", "prune-branches", "Check out repository"],
-  [".github/workflows/promote-device-baselines.yml", "open-promotion-pr", "Check out main"],
-  [".github/workflows/refresh-verification-metadata.yml", "commit-and-comment", "Check out PR commit"],
-  [".github/workflows/sync-branches.yml", "sync-branches", "Check out repository"],
-]
-matched_persisted_checkout_steps = Hash.new(0)
-(workflow_paths + action_paths).each do |file_path|
+# 8b-gmd. Enforce --no-configuration-cache on all Gradle Managed Device (GMD) invocations
+#         and reject unused .gradle/configuration-cache restore/snapshot/save steps in GMD jobs.
+gmd_task_re = /:[A-Za-z0-9_-]+:pixel6Api34Atd[A-Za-z0-9_]*AndroidTest\b/
+workflow_paths.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+  doc["jobs"].each do |job_id, job|
+    next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+    job_has_gmd = false
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      run_script = step["run"].to_s
+      next unless run_script.include?("./gradlew") && run_script.match?(gmd_task_re)
+
+      job_has_gmd = true
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      unfolded = run_script.gsub(/\\\r?\n\s*/, " ")
+      gradle_cmds = unfolded.lines.map(&:strip).select do |line|
+        !line.empty? && !line.start_with?("#") && line.include?("./gradlew") && !line.match?(/^\.\/gradlew\s+--stop(?:\s|$)/)
+      end
+      gmd_cmds = gradle_cmds.select { |cmd| cmd.match?(gmd_task_re) || cmd.include?("GRADLE_ARGS") }
+      gmd_cmds = gradle_cmds if gmd_cmds.empty?
+      gmd_cmds.each do |cmd|
+        unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
+          errors << "#{loc}: Gradle Managed Device invocation must pass --no-configuration-cache"
+        end
+        if isolated_projects_enabled && !cmd.match?(isolated_projects_false_re)
+          errors << "#{loc}: Gradle Managed Device invocation must pass -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
+        end
+      end
+    end
+
+    next unless job_has_gmd
+
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
+      targets_config_cache = cache_paths.any? do |p|
+        p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
+      end
+
+      if uses == "./.github/actions/setup-gradle-config-cache" ||
+         ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache)
+        errors << "#{loc}: Gradle Managed Device job must not restore or save .gradle/configuration-cache"
+      end
+
+      run_script = step["run"].to_s
+      if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
+        errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
+      end
+    end
+  end
+end
+
+# 8b-ip. When gradle.properties enables org.gradle.unsafe.isolated-projects=true, every
+#        ./gradlew invocation or gradle/actions/* step in .github/workflows/* that passes
+#        --no-configuration-cache must pair it with -Dorg.gradle.unsafe.isolated-projects=false.
+if isolated_projects_enabled
+  workflow_paths.each do |file_path|
+    rel_path = file_path.delete_prefix("#{repo_root}/")
+    doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      job["steps"].each_with_index do |step, idx|
+        next unless step.is_a?(Hash)
+
+        step_label = step["name"] || "step ##{idx + 1}"
+        loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+        run_script = step["run"].to_s
+        if run_script.include?("./gradlew")
+          uncommented = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+          unfolded = uncommented.gsub(/\\\r?\n\s*/, " ")
+          unfolded.lines.map(&:strip).each do |line|
+            next if line.empty? || !line.include?("./gradlew")
+            next unless line.match?(no_config_cache_re)
+            next if line.match?(isolated_projects_false_re)
+
+            array_vars = line.scan(/\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}/).flatten
+            handled_by_array = array_vars.any? do |var|
+              run_script.match?(/\b#{Regexp.escape(var)}\+=\([^)]*-Dorg\.gradle\.unsafe\.isolated-projects=false/)
+            end
+            next if handled_by_array
+
+            errors << "#{loc}: Gradle invocation passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+          end
+        end
+
+        uses = step["uses"].to_s.strip
+        if uses.start_with?("gradle/actions/")
+          with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+          with_cfg.each do |arg_key, raw_val|
+            val = raw_val.to_s
+            if val.match?(no_config_cache_re) && !val.match?(isolated_projects_false_re)
+              errors << "#{loc}: Gradle action #{uses} (#{arg_key}) passes --no-configuration-cache without -Dorg.gradle.unsafe.isolated-projects=false while gradle.properties enables org.gradle.unsafe.isolated-projects=true"
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+# 8c. Enforce persist-credentials: false on every actions/checkout step across workflows and composite actions
+#     with zero exceptions.
+checkout_workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
+checkout_action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "**", "action.{yml,yaml}")).sort
+(checkout_workflow_paths + checkout_action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
   next unless doc.is_a?(Hash)
@@ -3423,43 +4056,30 @@ matched_persisted_checkout_steps = Hash.new(0)
     doc["jobs"].each do |job_id, job|
       next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
-      step_groups << [job_id.to_s, "job #{job_id}", job["steps"]]
+      step_groups << ["job #{job_id}", job["steps"]]
     end
   end
   if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
-    step_groups << ["composite", "composite", doc["runs"]["steps"]]
+    step_groups << ["composite", doc["runs"]["steps"]]
   end
 
-  step_groups.each do |group_key, group_label, steps|
+  step_groups.each do |group_label, steps|
     steps.each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
-      uses = step["uses"].to_s.strip
+      uses = step["uses"].to_s.strip.downcase
       next unless uses == "actions/checkout" || uses.start_with?("actions/checkout@")
 
-      step_name = step["name"].to_s.strip
       step_label = step["name"] || "step ##{idx + 1}"
       loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       persist = with_cfg["persist-credentials"]
       has_persist_false = (persist == false || persist.to_s.strip.downcase == "false")
 
-      allowlist_key = [rel_path, group_key, step_name]
-      if allowed_persisted_checkout_steps.include?(allowlist_key)
-        matched_persisted_checkout_steps[allowlist_key] += 1
-        if has_persist_false
-          errors << "#{loc}: allowlisted actions/checkout step sets persist-credentials: false; remove stale entry #{allowlist_key.inspect} from allowed_persisted_checkout_steps"
-        end
-      elsif !has_persist_false
+      unless has_persist_false
         errors << "#{loc}: actions/checkout must set persist-credentials: false (got #{persist.inspect})"
       end
     end
-  end
-end
-
-allowed_persisted_checkout_steps.each do |entry|
-  if matched_persisted_checkout_steps[entry] == 0
-    errors << "actions/checkout persist-credentials allowlist: stale allowlist entry #{entry.inspect} does not match any actions/checkout step"
   end
 end
 
@@ -3495,6 +4115,7 @@ if app_build_job.is_a?(Hash) && app_build_job["steps"].is_a?(Array)
 
     run_script = step["run"].to_s
     next [] unless run_script.match?(/\.\/gradlew\b/)
+    next [] if run_script.include?("--dry-run")
 
     run_script.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
   end
@@ -3776,6 +4397,7 @@ unless ruleset_only
       if !pdl_jobs.is_a?(Hash) || pdl_jobs.empty?
         errors << "physical-device-lab.yml: missing jobs mapping"
       else
+        expected_preflight_job = "ftl-preflight"
         expected_build_jobs = {
           "build-instrumentation-apks" => "-Plinkpoint.debugAbis=arm64-v8a",
           "build-benchmark-apks" => "-Plinkpoint.benchmarkAbis=arm64-v8a"
@@ -3790,7 +4412,7 @@ unless ruleset_only
           "report-macrobenchmark" => "ftl-macrobenchmark"
         }
 
-        (expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
+        ([expected_preflight_job] + expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
           unless pdl_jobs[req_job].is_a?(Hash)
             errors << "physical-device-lab.yml: missing required job #{req_job}"
           end
@@ -3815,10 +4437,54 @@ unless ruleset_only
           job_id_s = job_id.to_s
           job_perms = job["permissions"]
           grants_id_token = job_perms.is_a?(Hash) && job_perms["id-token"].to_s.strip == "write"
-          is_ftl_job = grants_id_token || expected_ftl_jobs.key?(job_id_s)
+          is_preflight_job = job_id_s == expected_preflight_job
+          is_ftl_job = !is_preflight_job && (grants_id_token || expected_ftl_jobs.key?(job_id_s))
           job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
 
-          if is_ftl_job
+          if is_preflight_job
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job permissions must be strictly {contents: read} without id-token: write (got #{job_perms.inspect})"
+            end
+
+            raw_env = job["environment"]
+            env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+            unless env_name == "physical-device-lab"
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must target environment: physical-device-lab (got #{raw_env.inspect})"
+            end
+
+            job_if = job["if"].to_s.strip
+            unless job_if.include?("github.repository == 'Kaleaon/Linkpoint-Android'") &&
+                   job_if.include?("github.ref == 'refs/heads/main'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must guard with github.repository == 'Kaleaon/Linkpoint-Android' and github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
+            end
+            if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
+            end
+
+            job_outputs = job["outputs"]
+            unless job_outputs.is_a?(Hash) && job_outputs["ftl_configured"].to_s.strip != ""
+              errors << "physical-device-lab.yml (job #{job_id_s}): preflight job must declare ftl_configured output"
+            end
+
+            job_steps.each_with_index do |step, idx|
+              next unless step.is_a?(Hash)
+
+              step_label = step["name"] || "step ##{idx + 1}"
+              uses = step["uses"].to_s.strip
+              run_script = step["run"].to_s
+              uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+
+              if uses.start_with?("actions/checkout@")
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not run actions/checkout"
+              end
+              if uncommented_run.match?(/(?:^|\s)\.\/gradlew(?:\s|$)/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not invoke ./gradlew"
+              end
+              if uncommented_run.match?(/tools\/ci\/[A-Za-z0-9_.-]+\.py/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): preflight job must not execute repository Python scripts"
+              end
+            end
+          elsif is_ftl_job
             unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read", "id-token" => "write" }
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch permissions must be strictly {contents: read, id-token: write} (got #{job_perms.inspect})"
             end
@@ -3837,6 +4503,9 @@ unless ruleset_only
             if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
             end
+            unless job_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+            end
 
             if expected_ftl_jobs.key?(job_id_s)
               raw_needs = job["needs"]
@@ -3848,6 +4517,9 @@ unless ruleset_only
               req_build = expected_ftl_jobs[job_id_s]
               unless needs_list.include?(req_build)
                 errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{req_build} (got #{raw_needs.inspect})"
+              end
+              unless needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{expected_preflight_job} (got #{raw_needs.inspect})"
               end
             end
 
@@ -3944,6 +4616,12 @@ unless ruleset_only
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
                 errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with #{expected_abi_flag} and --dependency-verification=strict"
               end
+              unless build_scripts.include?("--no-configuration-cache")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with --no-configuration-cache"
+              end
+              if isolated_projects_enabled && !build_scripts.match?(isolated_projects_false_re)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with -Dorg.gradle.unsafe.isolated-projects=false alongside --no-configuration-cache"
+              end
               apk_uploads = job_steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@") }
               if apk_uploads.empty?
                 errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload compiled APKs via actions/upload-artifact"
@@ -3958,6 +4636,14 @@ unless ruleset_only
                     errors << "physical-device-lab.yml (job #{job_id_s}): cross-job APK artifact name must be run-scoped without github.run_attempt"
                   end
                 end
+              end
+              has_failure_log_upload = apk_uploads.any? do |up|
+                up_if = up["if"].to_s
+                with_cfg = up["with"].is_a?(Hash) ? up["with"] : {}
+                up_if.include?("failure()") && with_cfg["path"].to_s.include?("gradle.log")
+              end
+              unless has_failure_log_upload
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload Gradle build logs on failure()"
               end
             end
 
@@ -4009,9 +4695,9 @@ ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes:
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
+expected_ci_cancel = "${{ github.event_name != 'workflow_dispatch' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so pull_request and main push runs cancel superseded runs while merge_group and workflow_dispatch stay non-cancelling (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded main/PR/merge-group runs cancel active verification and only manual dispatch finishes (got #{ci_cancel.inspect})"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }
@@ -4088,9 +4774,26 @@ unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") 
        opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
   errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
 end
-opensim_gate_if = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) && opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
-if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
-  errors << "opensim-live.yml (job opensim-live-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+opensim_caller_job = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live"] : nil
+unless opensim_caller_job.is_a?(Hash) && opensim_caller_job["uses"] == "./.github/workflows/reusable-opensim-live.yml"
+  errors << "opensim-live.yml (job opensim-live): must invoke ./.github/workflows/reusable-opensim-live.yml (got #{opensim_caller_job.is_a?(Hash) ? opensim_caller_job["uses"].inspect : "missing"})"
+end
+opensim_caller_if = opensim_caller_job.is_a?(Hash) ? opensim_caller_job["if"].to_s : ""
+unless opensim_caller_if.include?("github.event.action != 'labeled'") &&
+       opensim_caller_if.include?("github.event.action != 'unlabeled'") &&
+       opensim_caller_if.include?("github.event.label.name == 'duplicate-pr'") &&
+       opensim_caller_if.include?("github.event.label.name == 'run-opensim-benchmarks'")
+  errors << "opensim-live.yml (job opensim-live): if guard must skip unrelated pull_request labeled/unlabeled events while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_caller_if.inspect})"
+end
+reusable_opensim_path = File.join(repo_root, ".github", "workflows", "reusable-opensim-live.yml")
+if !File.exist?(reusable_opensim_path)
+  errors << "reusable-opensim-live.yml: reusable workflow not found"
+else
+  reusable_opensim_wf = YAML.safe_load(File.read(reusable_opensim_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  opensim_gate_if = reusable_opensim_wf.is_a?(Hash) && reusable_opensim_wf["jobs"].is_a?(Hash) && reusable_opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? reusable_opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
+  if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
+    errors << "reusable-opensim-live.yml (job opensim-live-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+  end
 end
 
 sensitive_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
@@ -4102,9 +4805,25 @@ unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.r
        sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
   errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
 end
-sensitive_gate_if = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) && sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
-if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
-  errors << "sensitive-path-gate.yml (job sensitive-path-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
+sensitive_caller_job = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"] : nil
+unless sensitive_caller_job.is_a?(Hash) && sensitive_caller_job["uses"] == "./.github/workflows/reusable-sensitive-path-gate.yml"
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["uses"].inspect : "missing"})"
+end
+sensitive_caller_if = sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["if"].to_s : ""
+unless sensitive_caller_if.include?("github.event.action != 'labeled'") &&
+       sensitive_caller_if.include?("github.event.action != 'unlabeled'") &&
+       sensitive_caller_if.include?("github.event.label.name == 'duplicate-pr'")
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{sensitive_caller_if.inspect})"
+end
+reusable_sensitive_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
+if !File.exist?(reusable_sensitive_path)
+  errors << "reusable-sensitive-path-gate.yml: reusable workflow not found"
+else
+  reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  sensitive_gate_if = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) && reusable_sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? reusable_sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
+  if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
+    errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
+  end
 end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
@@ -4129,14 +4848,14 @@ else
   unless check_runs.include?("exit 1")
     errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
   end
-  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&status=success&per_page=100")
-    errors << "publish.yml (job check-changes): must query ci.yml runs with branch=main&status=success&per_page=100 so cancelled runs do not hide green runs"
+  unless check_runs.include?("actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")
+    errors << "publish.yml (job check-changes): must query ci.yml runs for HEAD_SHA with branch=main&head_sha=${HEAD_SHA}&per_page=100"
   end
   if check_runs.include?("/commits?sha=")
-    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan; validate ancestry via /compare/ instead"
+    errors << "publish.yml (job check-changes): must not rely on unpaginated /commits?sha= history scan"
   end
-  unless check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}")
-    errors << "publish.yml (job check-changes): must validate candidate ancestry against HEAD_SHA via /compare/${candidate_sha}...${HEAD_SHA}"
+  if check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}") || check_runs.include?("SELECTED_SHA")
+    errors << "publish.yml (job check-changes): must not promote earlier ancestor commits; scheduled runs must target HEAD_SHA for SLSA OIDC parity"
   end
 end
 
@@ -4185,6 +4904,21 @@ if verify_job.is_a?(Hash)
   unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
     errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
   end
+  has_verify_head_parity = verify_steps.any? do |step|
+    next false unless step.is_a?(Hash)
+    step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+    run_text = step["run"].to_s
+    parity_idx = run_text.index('if [ "$TARGET_SHA" != "$HEAD_SHA" ]; then')
+    mode_idx = run_text.index('if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then')
+    step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.check-changes.outputs.target_sha }}" &&
+      !parity_idx.nil? &&
+      !mode_idx.nil? &&
+      parity_idx < mode_idx
+  end
+  unless has_verify_head_parity
+    errors << "publish.yml (job verify): must enforce fail-closed target_sha == github.sha parity for all verification modes before branching on VERIFICATION_MODE"
+  end
 end
 
 %w[build build-wear].each do |job_id|
@@ -4206,11 +4940,49 @@ end
       end
     end
   end
+
+  build_cache_restore_steps = job_steps.select do |step|
+    next false unless step.is_a?(Hash)
+    uses = step["uses"].to_s
+    with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+    uses.start_with?("actions/cache/restore@") && with_cfg["path"].to_s.strip == "~/.gradle/caches/build-cache-1"
+  end
+  if build_cache_restore_steps.empty?
+    errors << "publish.yml (job #{job_id}): missing actions/cache/restore step for ~/.gradle/caches/build-cache-1"
+  else
+    build_cache_restore_steps.each do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_key = with_cfg["key"].to_s.strip
+      if !cache_key.include?("${{ needs.verify.outputs.target_sha }}") || cache_key.include?("${{ github.sha }}")
+        errors << "publish.yml (job #{job_id}): build-cache-1 restore key must use ${{ needs.verify.outputs.target_sha }} instead of ${{ github.sha }} (got #{with_cfg["key"].inspect})"
+      end
+    end
+  end
 end
 
 release_job = publish_jobs["release"]
 if release_job.is_a?(Hash)
   release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  attest_idx = release_steps.index do |step|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/attest-build-provenance@")
+  end
+  if attest_idx.nil?
+    errors << "publish.yml (job release): missing actions/attest-build-provenance step"
+  else
+    prior_steps = release_steps[0...attest_idx]
+    has_release_parity_guard = prior_steps.any? do |step|
+      next false unless step.is_a?(Hash)
+      step_env = step["env"].is_a?(Hash) ? step["env"] : {}
+      run_text = step["run"].to_s
+      step_env["TARGET_SHA"].to_s.strip == "${{ needs.verify.outputs.target_sha }}" &&
+        step_env["HEAD_SHA"].to_s.strip == "${{ github.sha }}" &&
+        run_text.include?('"$TARGET_SHA" != "$HEAD_SHA"') &&
+        run_text.include?("exit 1")
+    end
+    unless has_release_parity_guard
+      errors << "publish.yml (job release): must enforce fail-closed target_sha == github.sha parity before actions/attest-build-provenance"
+    end
+  end
   publish_release_steps = release_steps.select do |step|
     step.is_a?(Hash) && step["name"].to_s == "Publish GitHub Release"
   end
@@ -4352,74 +5124,11 @@ python3 -c 'import os, re, subprocess, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
+sys.path.insert(0, str(repo_root / "tools" / "ci"))
+from kotlin_lexing_helpers import strip_kotlin_comments as strip_gradle_comments
+
 skip_dirs = {".git", ".gradle", "build", ".idea"}
 policy_note = "R8 minification and ProGuard rules are prohibited by the no-R8 build policy (Dec 15, 2026 directive)."
-
-SINGLE_QUOTE = chr(39)
-
-
-def strip_gradle_comments(source: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        # Triple-quoted Kotlin/Groovy string literal
-        if source.startswith("\"\"\"", i):
-            out.append("\"\"\"")
-            i += 3
-            while i < n:
-                if source.startswith("\"\"\"", i):
-                    while i + 3 < n and source[i + 3] == "\"":
-                        out.append(source[i])
-                        i += 1
-                    out.append("\"\"\"")
-                    i += 3
-                    break
-                out.append(source[i])
-                i += 1
-            continue
-        # Double-quoted or single-quoted string literal
-        if ch == "\"" or ch == SINGLE_QUOTE:
-            quote = ch
-            out.append(ch)
-            i += 1
-            while i < n:
-                c = source[i]
-                out.append(c)
-                i += 1
-                if c == "\\" and i < n:
-                    out.append(source[i])
-                    i += 1
-                elif c == quote:
-                    break
-            continue
-        # Line comment //
-        if ch == "/" and i + 1 < n and source[i + 1] == "/":
-            i += 2
-            while i < n and source[i] != "\n":
-                i += 1
-            continue
-        # Block comment /* ... */ with Kotlin nesting depth tracking
-        if ch == "/" and i + 1 < n and source[i + 1] == "*":
-            depth = 1
-            i += 2
-            out.append(" ")
-            while i < n and depth > 0:
-                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
-                    depth += 1
-                    i += 2
-                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
-                    depth -= 1
-                    i += 2
-                else:
-                    if source[i] == "\n":
-                        out.append("\n")
-                    i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
 
 
 gradle_rules = (
@@ -4616,135 +5325,41 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts, world/build.gradle.kts, viewer-contracts/build.gradle.kts, viewer-data/build.gradle.kts, and media-audio/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify :wear and all dynamically discovered Android library modules align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-module_specs = (
-    (
-        ":wear",
-        "wear/build.gradle.kts",
-        "linkpoint.wearTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
-            ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":world",
-        "world/build.gradle.kts",
-        "linkpoint.worldTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
-            ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":viewer-contracts",
-        "viewer-contracts/build.gradle.kts",
-        "linkpoint.viewerContractsTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.viewerContractsTestMaxParallelForks", "-Plinkpoint.viewerContractsTestMaxParallelForks support"),
-            ("linkpoint.viewerContractsTestMaxHeapSize", "-Plinkpoint.viewerContractsTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":viewer-data",
-        "viewer-data/build.gradle.kts",
-        "linkpoint.viewerDataTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.viewerDataTestMaxParallelForks", "-Plinkpoint.viewerDataTestMaxParallelForks support"),
-            ("linkpoint.viewerDataTestMaxHeapSize", "-Plinkpoint.viewerDataTestMaxHeapSize support"),
-        ),
-    ),
-    (
-        ":media-audio",
-        "media-audio/build.gradle.kts",
-        "linkpoint.mediaAudioTestMaxHeapSize",
-        (
-            ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-            ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
-            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-            ("linkpoint.mediaAudioTestMaxParallelForks", "-Plinkpoint.mediaAudioTestMaxParallelForks support"),
-            ("linkpoint.mediaAudioTestMaxHeapSize", "-Plinkpoint.mediaAudioTestMaxHeapSize support"),
-        ),
-    ),
-)
+sys.path.insert(0, str(repo_root / "tools" / "ci"))
+from kotlin_lexing_helpers import strip_kotlin_comments as strip_gradle_comments
 
 SINGLE_QUOTE = chr(39)
 
 
-def strip_gradle_comments(source: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(source)
-    while i < n:
-        ch = source[i]
-        if source.startswith("\"\"\"", i):
-            out.append("\"\"\"")
-            i += 3
-            while i < n:
-                if source.startswith("\"\"\"", i):
-                    while i + 3 < n and source[i + 3] == "\"":
-                        out.append(source[i])
-                        i += 1
-                    out.append("\"\"\"")
-                    i += 3
-                    break
-                out.append(source[i])
-                i += 1
-            continue
-        if ch == "\"" or ch == SINGLE_QUOTE:
-            quote = ch
-            out.append(ch)
-            i += 1
-            while i < n:
-                c = source[i]
-                out.append(c)
-                i += 1
-                if c == "\\" and i < n:
-                    out.append(source[i])
-                    i += 1
-                elif c == quote:
-                    break
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "/":
-            i += 2
-            while i < n and source[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and source[i + 1] == "*":
-            depth = 1
-            i += 2
-            out.append(" ")
-            while i < n and depth > 0:
-                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
-                    depth += 1
-                    i += 2
-                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
-                    depth -= 1
-                    i += 2
-                else:
-                    if source[i] == "\n":
-                        out.append("\n")
-                    i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+def to_camel_case(module_name: str) -> str:
+    parts = [part for part in re.split(r"[-_]", module_name) if part]
+    if not parts:
+        return ""
+    first = parts[0][0].lower() + parts[0][1:]
+    rest = [part[0].upper() + part[1:] for part in parts[1:]]
+    return first + "".join(rest)
+
+
+def build_module_spec(dir_name: str) -> tuple[str, str, str, tuple[tuple[str, str], ...]]:
+    module_name = f":{dir_name}"
+    rel_path = f"{dir_name}/build.gradle.kts"
+    camel_name = to_camel_case(dir_name)
+    heap_prop = f"linkpoint.{camel_name}TestMaxHeapSize"
+    forks_prop = f"linkpoint.{camel_name}TestMaxParallelForks"
+    required_tokens = (
+        ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+        ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
+        ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+        (forks_prop, f"-P{forks_prop} support"),
+        (heap_prop, f"-P{heap_prop} support"),
+    )
+    return (module_name, rel_path, heap_prop, required_tokens)
+
 
 
 def find_block_spans(source: str, pattern: str, openers: tuple[str, ...]) -> list[tuple[int, int]]:
@@ -4796,6 +5411,37 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
         ("{",),
     )
 
+
+android_library_plugin_re = re.compile(
+    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-library|com\.android\.library)\"\s*\)"
+    r"|alias\s*\(\s*libs\.plugins\.android\.library\s*\))"
+)
+non_android_library_modules = {
+    "app",
+    "build-logic",
+    "core",
+    "macrobenchmark",
+    "mockgrid",
+    "wear",
+    "wear-contract",
+}
+module_specs: list[tuple[str, str, str, tuple[tuple[str, str], ...]]] = [build_module_spec("wear")]
+seen_module_dirs: set[str] = {"wear"}
+settings_file = repo_root / "settings.gradle.kts"
+if settings_file.is_file():
+    settings_stripped = strip_gradle_comments(settings_file.read_text(encoding="utf-8"))
+    for include_match in re.finditer(r"\binclude\s*\(([^)]*)\)", settings_stripped):
+        for dir_name in re.findall(r"\":([A-Za-z0-9_-]+)\"", include_match.group(1)):
+            if dir_name in seen_module_dirs or dir_name in non_android_library_modules:
+                continue
+            seen_module_dirs.add(dir_name)
+            build_file = repo_root / dir_name / "build.gradle.kts"
+            if not build_file.is_file():
+                module_specs.append(build_module_spec(dir_name))
+                continue
+            build_stripped = strip_gradle_comments(build_file.read_text(encoding="utf-8"))
+            if android_library_plugin_re.search(build_stripped):
+                module_specs.append(build_module_spec(dir_name))
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
 convention_plugin_checked = False

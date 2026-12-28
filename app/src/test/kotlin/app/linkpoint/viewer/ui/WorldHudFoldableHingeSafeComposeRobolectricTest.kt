@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -33,23 +36,46 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ScriptDialogMacroReplayState
+import app.linkpoint.core.model.ScriptDialogMacroStep
+import app.linkpoint.core.model.ScriptDialogMacroStepKind
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.lens.NormalizedCropRect
+import app.linkpoint.viewer.lens.VisualLensOcrEngine
+import app.linkpoint.viewer.lens.VisualLensQrEngine
+import app.linkpoint.viewer.lens.VisualLensScanner
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
+import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.voice.VoiceCaptionSegment
+import app.linkpoint.viewer.voice.VoiceCaptionState
+import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.RenderBackendStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -57,6 +83,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that all five World HUD overlay hosts
@@ -117,6 +144,29 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    private fun assertInBookPane(
+        label: String,
+        boundsDp: DpRect,
+        density: Density,
+        hingeBoundsPx: HingeBoundsPx,
+        posture: WindowPostureState,
+        layoutDirection: LayoutDirection,
+        horizontalAnchor: HingeSafeOverlayHorizontalAnchor,
+    ) {
+        val expectPhysicalLeft = when (horizontalAnchor) {
+            HingeSafeOverlayHorizontalAnchor.LEADING -> layoutDirection == LayoutDirection.Ltr
+            HingeSafeOverlayHorizontalAnchor.TRAILING -> layoutDirection == LayoutDirection.Rtl
+        }
+        assertDisjointFromBookHinge(
+            label = label,
+            boundsDp = boundsDp,
+            density = density,
+            hingeBoundsPx = hingeBoundsPx,
+            posture = posture,
+            expectedSide = if (expectPhysicalLeft) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        )
     }
 
     private fun assertDisjointFromTabletopHinge(
@@ -773,6 +823,321 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldVoiceCaptionsMacroStripAndHopItineraryAvoidHingeInBookLtrRtlAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateField = VoiceLiveCaptionController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+        val captionEnabledField = VoiceLiveCaptionController::class.java.getDeclaredField("enabled").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateFlow = captionStateField.get(host.voiceLiveCaptions) as MutableStateFlow<VoiceCaptionState>
+        val originalCaptionState = captionStateFlow.value
+        val originalCaptionEnabled = captionEnabledField.getBoolean(host.voiceLiveCaptions)
+
+        val testMacroId = "foldable-test-macro"
+        try {
+            host.closePlacesDrawer()
+            val _ = host.addHudTapMacro(
+                HudTapMacro(
+                    id = testMacroId,
+                    label = "Dance",
+                    hudKey = HudStableKey.ObjectUuid(UUID.fromString("11111111-2222-3333-4444-555555555555")),
+                    hudLabel = "Dance HUD",
+                ),
+            )
+            host.setHudMacroStripVisible(true)
+            host.hopItineraryController.bindAccount("foldable-test-account")
+            val tour = host.hopItineraryController.createItinerary("Foldable Grid Tour")
+            val _ = host.hopItineraryController.addStop(
+                itineraryId = tour.id,
+                stop = HopItineraryStop(
+                    id = "stop-1",
+                    title = "Sandbox Plaza",
+                    regionName = "Sandbox",
+                    status = HopStopStatus.PENDING,
+                ),
+            )
+            host.hopItineraryController.startItinerary(tour.id)
+
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, true)
+            captionStateFlow.value = VoiceCaptionState(
+                supported = true,
+                enabled = true,
+                active = true,
+                activeSpeakerName = "Ada Resident",
+                segments = listOf(
+                    VoiceCaptionSegment(
+                        id = 1L,
+                        speakerId = UUID.randomUUID(),
+                        speakerName = "Ada Resident",
+                        text = "Testing foldable hinge-safe voice captions.",
+                        timestampMs = 1_700_000_000_000L,
+                        isFinal = true,
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. BOOK LTR
+            composeRule.waitForIdle()
+            val captionsLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val macroLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val hopLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.HOP_ITINERARY.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge("VOICE_CAPTIONS BOOK LTR", captionsLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+            assertDisjointFromBookHinge("MACRO_STRIP BOOK LTR", macroLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+            assertDisjointFromBookHinge("HOP_ITINERARY BOOK LTR", hopLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+
+            // 2. BOOK RTL
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val captionsRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}")
+                .getUnclippedBoundsInRoot()
+            val macroRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}")
+                .getUnclippedBoundsInRoot()
+            val hopRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.HOP_ITINERARY.key}")
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromBookHinge("VOICE_CAPTIONS BOOK RTL", captionsRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+            assertDisjointFromBookHinge("MACRO_STRIP BOOK RTL", macroRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+            assertDisjointFromBookHinge("HOP_ITINERARY BOOK RTL", hopRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+
+            // 3. TABLETOP
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            val captionsTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}")
+                .getUnclippedBoundsInRoot()
+            val macroTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}")
+                .getUnclippedBoundsInRoot()
+            val hopTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.HOP_ITINERARY.key}")
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("VOICE_CAPTIONS TABLETOP", captionsTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+            assertDisjointFromTabletopHinge("MACRO_STRIP TABLETOP", macroTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+            assertDisjointFromTabletopHinge("HOP_ITINERARY TABLETOP", hopTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+        } finally {
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, originalCaptionEnabled)
+            captionStateFlow.value = originalCaptionState
+            host.setHudMacroStripVisible(false)
+            val _ = host.deleteHudTapMacro(testMacroId)
+            host.hopItineraryController.exitActiveItinerary()
+            host.hopItineraryController.reset()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun visualLensSheetAvoidsBookHingeAndClampsHeightInTabletopPosture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        val longSignText = (1..24).joinToString(separator = "\n") { idx ->
+            "Sign notice line $idx: Visit secondlife://Ahern/128/128/25 for foldable layout verification."
+        }
+        val fakeScanner = VisualLensScanner(
+            ocrEngine = object : VisualLensOcrEngine {
+                override suspend fun recognizeText(bitmap: android.graphics.Bitmap): String = longSignText
+            },
+            qrEngine = object : VisualLensQrEngine {
+                override suspend fun decodeQr(bitmap: android.graphics.Bitmap): String? = null
+            },
+        )
+        val target = VisualLensSessionTarget.ViewportLens
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VisualLensHost(
+                            host = app.host,
+                            target = target,
+                            surfaceViewProvider = { null },
+                            onDismiss = {},
+                            scannerOverride = fakeScanner,
+                            captureSnapshot = { createBitmap(64, 64) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Confirm scan from crop overlay so VisualLensSheet is shown
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_scan").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // 1. BOOK LTR
+        val sheetLtr = composeRule.onNodeWithTag("visual_lens_sheet").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("VisualLensSheet BOOK LTR", sheetLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+
+        // 2. BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val sheetRtl = composeRule.onNodeWithTag("visual_lens_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("VisualLensSheet BOOK RTL", sheetRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+
+        // 3. TABLETOP: sheet must clamp height inside lower pane instead of overflowing 460dp across the crease
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val sheetTabletop = composeRule.onNodeWithTag("visual_lens_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("VisualLensSheet TABLETOP", sheetTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+        assertTrue(
+            "VisualLensSheet height (${sheetTabletop.bottom - sheetTabletop.top}) must be capped below 440dp lower pane height",
+            (sheetTabletop.bottom - sheetTabletop.top) <= 440.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun visualLensCropOverlayChromeBarsAvoidHingeWhileCropSurfaceRemainsFullViewport() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var cropRect by mutableStateOf(NormalizedCropRect.DEFAULT)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            val snapshot = remember { createBitmap(64, 64).asImageBitmap() }
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VisualLensCropOverlay(
+                            snapshotImage = snapshot,
+                            cropRect = cropRect,
+                            onCropChange = { cropRect = it },
+                            onConfirmScan = {},
+                            onRecapture = {},
+                            onCancel = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // 1. BOOK LTR: header & action bar disjoint from vertical hinge; crop canvas stays full-viewport
+        composeRule.waitForIdle()
+        val canvasBounds = composeRule.onNodeWithTag("visual_lens_crop_canvas").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Crop canvas must remain full-viewport width (got ${canvasBounds.right - canvasBounds.left})",
+            (canvasBounds.right - canvasBounds.left) >= 719.dp,
+        )
+        assertTrue(
+            "Crop canvas must remain full-viewport height (got ${canvasBounds.bottom - canvasBounds.top})",
+            (canvasBounds.bottom - canvasBounds.top) >= 899.dp,
+        )
+        val headerLtr = composeRule.onNodeWithTag("visual_lens_crop_header").getUnclippedBoundsInRoot()
+        val actionBarLtr = composeRule.onNodeWithTag("visual_lens_crop_action_bar").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("VisualLensCropOverlay header BOOK LTR", headerLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+        assertDisjointFromBookHinge("VisualLensCropOverlay action bar BOOK LTR", actionBarLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr)
+
+        // 2. BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val headerRtl = composeRule.onNodeWithTag("visual_lens_crop_header").getUnclippedBoundsInRoot()
+        val actionBarRtl = composeRule.onNodeWithTag("visual_lens_crop_action_bar").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge("VisualLensCropOverlay header BOOK RTL", headerRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+        assertDisjointFromBookHinge("VisualLensCropOverlay action bar BOOK RTL", actionBarRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl)
+
+        // 3. TABLETOP: header in upper pane, action bar in lower pane
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val headerTabletop = composeRule.onNodeWithTag("visual_lens_crop_header").getUnclippedBoundsInRoot()
+        val actionBarTabletop = composeRule.onNodeWithTag("visual_lens_crop_action_bar").getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge("VisualLensCropOverlay header TABLETOP", headerTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+        assertDisjointFromTabletopHinge("VisualLensCropOverlay action bar TABLETOP", actionBarTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun worldDockedOverlayBandPreservesToolStateAcross600dpPlacementTransition() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -831,6 +1196,552 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
                 .assertTextContains("secondlife://Ahern/128/128/24")
         } finally {
             host.closePlacesDrawer()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun tabletopImeRelocatesBottomAnchoredWorldOverlaysAboveHingeAndRestoresOnClose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        lateinit var density: Density
+        var rootView: View? = null
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateField = VoiceLiveCaptionController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+        val captionEnabledField = VoiceLiveCaptionController::class.java.getDeclaredField("enabled").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val captionStateFlow = captionStateField.get(host.voiceLiveCaptions) as MutableStateFlow<VoiceCaptionState>
+        val originalCaptionState = captionStateFlow.value
+        val originalCaptionEnabled = captionEnabledField.getBoolean(host.voiceLiveCaptions)
+        val testMacroId = "foldable-ime-test-macro"
+
+        try {
+            val _ = host.addHudTapMacro(
+                HudTapMacro(
+                    id = testMacroId,
+                    label = "Wave",
+                    hudKey = HudStableKey.ObjectUuid(UUID.fromString("22222222-3333-4444-5555-666666666666")),
+                    hudLabel = "Wave HUD",
+                ),
+            )
+            host.setHudMacroStripVisible(true)
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, true)
+            captionStateFlow.value = VoiceCaptionState(
+                supported = true,
+                enabled = true,
+                active = true,
+                activeSpeakerName = "Ada Resident",
+                segments = listOf(
+                    VoiceCaptionSegment(
+                        id = 2L,
+                        speakerId = UUID.randomUUID(),
+                        speakerName = "Ada Resident",
+                        text = "Tabletop IME caption relocation test.",
+                        timestampMs = 1_700_000_000_000L,
+                        isFinal = true,
+                    ),
+                ),
+            )
+            host.closePlacesDrawer()
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                rootView = LocalView.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                            HingeSafeOverlayFrame(
+                                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                                paneContentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                WorldInlineSubViewOverlayHost(
+                                    host = host,
+                                    worldSubView = "cam",
+                                    camMode = CameraMode.ORBIT,
+                                    onSnapFront = {},
+                                    onSelectOrbit = {},
+                                    onSelectMouselook = {},
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val chatInput = composeRule.onNodeWithTag("world_chat_input")
+            val _ = chatInput.performClick()
+            chatInput.performTextInput("Tabletop IME chat")
+            composeRule.waitForIdle()
+
+            // IME closed: all bottom-anchored world overlays sit below the horizontal hinge.
+            assertDisjointFromTabletopHinge(
+                "Inline subview (IME closed)",
+                composeRule.onNodeWithTag("world_inline_cam_row").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "Voice captions (IME closed)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "HUD macro strip (IME closed)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME closed)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+
+            // Open IME (320px leaves 120px < 200dp below hinge) -> all bottom-anchored overlays relocate above hinge.
+            val view = requireNotNull(rootView)
+            composeRule.runOnIdle {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            assertDisjointFromTabletopHinge(
+                "Inline subview (IME open)",
+                composeRule.onNodeWithTag("world_inline_cam_row").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            assertDisjointFromTabletopHinge(
+                "Voice captions (IME open)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.VOICE_CAPTIONS.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}")
+                .assertDoesNotExist()
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME open)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            val _ = composeRule.onNodeWithTag("world_chat_input")
+                .assertIsFocused()
+                .assertTextContains("Tabletop IME chat")
+
+            // Close IME -> all overlays return below the hinge with focus & draft preserved.
+            composeRule.runOnIdle {
+                val closedInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+            }
+            composeRule.waitForIdle()
+
+            assertDisjointFromTabletopHinge(
+                "HUD macro strip (IME closed again)",
+                composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MACRO_STRIP.key}").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            assertDisjointFromTabletopHinge(
+                "World chat bar (IME closed again)",
+                composeRule.onNodeWithTag("world_chat_bar").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            val _ = composeRule.onNodeWithTag("world_chat_input").assertTextContains("Tabletop IME chat")
+
+            // Open docked Places trailing drawer and verify it also relocates above the hinge under IME.
+            composeRule.runOnUiThread {
+                host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME closed)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+            composeRule.runOnIdle {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME open)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = true,
+            )
+            composeRule.runOnIdle {
+                val closedInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+            }
+            composeRule.waitForIdle()
+            assertDisjointFromTabletopHinge(
+                "Docked trailing drawer (IME closed again)",
+                composeRule.onNodeWithTag("world_docked_trailing_drawer_slot").getUnclippedBoundsInRoot(),
+                density,
+                tabletopHinge,
+                tabletopPosture,
+                expectUpperPane = false,
+            )
+        } finally {
+            host.closePlacesDrawer()
+            host.setHudMacroStripVisible(false)
+            val _ = host.deleteHudTapMacro(testMacroId)
+            captionStateFlow.value = originalCaptionState
+            captionEnabledField.setBoolean(host.voiceLiveCaptions, originalCaptionEnabled)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun worldTopEssentialsPerfLagMinimapAndDesktopCameraHudAvoidHingeInBookLtrRtlAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 768)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 374, right = 840, bottom = 394)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        val originalPerfMonitor = host.performanceMonitorEnabled.value
+        val originalMiniMapVisible = host.miniMapState.value.visible
+        val originalDesktopCamVisible = host.desktopCameraHudVisible.value
+        try {
+            host.closePlacesDrawer()
+            host.setPerformanceMonitorEnabled(true)
+            host.setMiniMapVisible(true)
+            host.setDesktopCameraHudVisible(true)
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. BOOK LTR: TOP_ESSENTIALS & PERF_LAG in LEADING (physical left); MINIMAP & DESKTOP_CAMERA_HUD in TRAILING (physical right)
+            composeRule.waitForIdle()
+            val topEssentialsLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val perfLagLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.PERF_LAG.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val minimapLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MINIMAP.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val desktopCamLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.DESKTOP_CAMERA_HUD.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("TOP_ESSENTIALS BOOK LTR", topEssentialsLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+            assertInBookPane("PERF_LAG BOOK LTR", perfLagLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+            assertInBookPane("MINIMAP BOOK LTR", minimapLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.TRAILING)
+            assertInBookPane("DESKTOP_CAMERA_HUD BOOK LTR", desktopCamLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.TRAILING)
+
+            // 2. BOOK RTL: LEADING mirrors to physical right; TRAILING mirrors to physical left
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val topEssentialsRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .getUnclippedBoundsInRoot()
+            val perfLagRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.PERF_LAG.key}")
+                .getUnclippedBoundsInRoot()
+            val minimapRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MINIMAP.key}")
+                .getUnclippedBoundsInRoot()
+            val desktopCamRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.DESKTOP_CAMERA_HUD.key}")
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("TOP_ESSENTIALS BOOK RTL", topEssentialsRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+            assertInBookPane("PERF_LAG BOOK RTL", perfLagRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+            assertInBookPane("MINIMAP BOOK RTL", minimapRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.TRAILING)
+            assertInBookPane("DESKTOP_CAMERA_HUD BOOK RTL", desktopCamRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.TRAILING)
+
+            // 3. TABLETOP: TOP_ESSENTIALS, PERF_LAG, MINIMAP above crease; DESKTOP_CAMERA_HUD below crease
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            val topEssentialsTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .getUnclippedBoundsInRoot()
+            val perfLagTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.PERF_LAG.key}")
+                .getUnclippedBoundsInRoot()
+            val minimapTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MINIMAP.key}")
+                .getUnclippedBoundsInRoot()
+            val desktopCamTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.DESKTOP_CAMERA_HUD.key}")
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("TOP_ESSENTIALS TABLETOP", topEssentialsTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+            assertDisjointFromTabletopHinge("PERF_LAG TABLETOP", perfLagTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+            assertDisjointFromTabletopHinge("MINIMAP TABLETOP", minimapTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = true)
+            assertDisjointFromTabletopHinge("DESKTOP_CAMERA_HUD TABLETOP", desktopCamTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+        } finally {
+            host.setPerformanceMonitorEnabled(originalPerfMonitor)
+            host.setMiniMapVisible(originalMiniMapVisible)
+            host.setDesktopCameraHudVisible(originalDesktopCamVisible)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun worldMovementPadAndActionClusterMirrorBookPanesWithThumbstickPlacementAndAvoidTabletopHinge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        val originalThumbstickPlacement = host.thumbstickPlacement.value
+        try {
+            host.closePlacesDrawer()
+            host.setThumbstickPlacement(ThumbstickPlacement.LEFT)
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            WorldScreenHudTestHost(
+                                host = host,
+                                selection = selection,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. BOOK LTR + LEFT thumbstick: MOVEMENT_PAD in LEADING, ACTION_CLUSTER in TRAILING
+            composeRule.waitForIdle()
+            val moveLeftLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val actionLeftLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("MOVEMENT_PAD LEFT LTR", moveLeftLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+            assertInBookPane("ACTION_CLUSTER LEFT LTR", actionLeftLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.TRAILING)
+
+            // 2. Swap thumbstickPlacement -> RIGHT: MOVEMENT_PAD moves to TRAILING, ACTION_CLUSTER moves to LEADING
+            composeRule.runOnUiThread { host.setThumbstickPlacement(ThumbstickPlacement.RIGHT) }
+            composeRule.waitForIdle()
+            val moveRightLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+            val actionRightLtr = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("MOVEMENT_PAD RIGHT LTR", moveRightLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.TRAILING)
+            assertInBookPane("ACTION_CLUSTER RIGHT LTR", actionRightLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.LEADING)
+
+            // 3. BOOK RTL + RIGHT thumbstick: panes mirror cleanly across the vertical crease
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val moveRightRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+            val actionRightRtl = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("MOVEMENT_PAD RIGHT RTL", moveRightRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.TRAILING)
+            assertInBookPane("ACTION_CLUSTER RIGHT RTL", actionRightRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.LEADING)
+
+            // 4. TABLETOP: both bottom control clusters stay below the horizontal crease
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            val moveTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+            val actionTabletop = composeRule.onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("MOVEMENT_PAD TABLETOP", moveTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+            assertDisjointFromTabletopHinge("ACTION_CLUSTER TABLETOP", actionTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+        } finally {
+            host.setThumbstickPlacement(originalThumbstickPlacement)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun scriptDialogMacroReplayBannerAvoidsHingeInBookLtrRtlAndTabletop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        val socialField = host.session.javaClass.getDeclaredField("socialState").apply {
+            isAccessible = true
+        }
+        val socialState = checkNotNull(socialField.get(host.session))
+        val replayFlowField = socialState.javaClass.getDeclaredField("_scriptDialogMacroReplay").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val replayFlow = replayFlowField.get(socialState) as MutableStateFlow<ScriptDialogMacroReplayState>
+        val originalReplayState = replayFlow.value
+        try {
+            replayFlow.value = ScriptDialogMacroReplayState.Running(
+                macroName = "Foldable Dance Macro",
+                objectId = UUID.fromString("22222222-3333-4444-5555-666666666666"),
+                steps = listOf(
+                    ScriptDialogMacroStep(kind = ScriptDialogMacroStepKind.BUTTON, value = "Play"),
+                    ScriptDialogMacroStep(kind = ScriptDialogMacroStepKind.BUTTON, value = "Confirm"),
+                ),
+                currentStepIndex = 0,
+                waitingForNextDialog = true,
+                stepStartedAtMs = 1_700_000_000_000L,
+            )
+
+            composeRule.setContent {
+                density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalLayoutDirection provides direction,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            SystemDialogSheetHost(
+                                host = host,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1. BOOK LTR: banner stays inside trailing (physical right) pane
+            composeRule.waitForIdle()
+            val bannerLtr = composeRule.onNodeWithTag("script_dialog_macro_replay_status")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("ScriptDialogMacroReplayBanner BOOK LTR", bannerLtr, density, bookHinge, bookPosture, LayoutDirection.Ltr, HingeSafeOverlayHorizontalAnchor.TRAILING)
+
+            // 2. BOOK RTL: banner stays inside trailing (physical left) pane
+            composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+            composeRule.waitForIdle()
+            val bannerRtl = composeRule.onNodeWithTag("script_dialog_macro_replay_status")
+                .getUnclippedBoundsInRoot()
+            assertInBookPane("ScriptDialogMacroReplayBanner BOOK RTL", bannerRtl, density, bookHinge, bookPosture, LayoutDirection.Rtl, HingeSafeOverlayHorizontalAnchor.TRAILING)
+
+            // 3. TABLETOP: banner stays inside lower pane below the horizontal crease
+            composeRule.runOnUiThread {
+                direction = LayoutDirection.Ltr
+                posture = tabletopPosture
+            }
+            composeRule.waitForIdle()
+            val bannerTabletop = composeRule.onNodeWithTag("script_dialog_macro_replay_status")
+                .getUnclippedBoundsInRoot()
+            assertDisjointFromTabletopHinge("ScriptDialogMacroReplayBanner TABLETOP", bannerTabletop, density, tabletopHinge, tabletopPosture, expectUpperPane = false)
+        } finally {
+            replayFlow.value = originalReplayState
         }
     }
 }

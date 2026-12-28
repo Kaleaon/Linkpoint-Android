@@ -1,0 +1,433 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudToolbarActionIds
+import app.linkpoint.viewer.data.HudToolbarDisplayMode
+import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.data.HudToolbarLayoutSettings
+import app.linkpoint.viewer.data.KEY_HUD_TOOLBAR_LAYOUT
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.hudToolbarLayoutSettings
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Behavioral & Compose Robolectric tests for the customizable multi-edge HUD toolbar
+ * ("Toolbar Buttons" Toybox sheet, side dock rails, SL-style long-press context menu,
+ * hinge policy, and SharedPreferences persistence).
+ */
+@RunWith(RobolectricTestRunner::class)
+class HudToolbarCustomizerComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun catalogMatchesAllowlistAndFailsClosedOnUnknownActionIds() {
+        val catalogIds = HudToolbarActionCatalog.entries.map { it.id }.toSet()
+        assertEquals(HudToolbarActionIds.ALLOWED_SET, catalogIds)
+        assertEquals(HudToolbarActionIds.ALLOWED_SET.size, HudToolbarActionCatalog.entries.size)
+
+        assertNotNull(HudToolbarActionCatalog.findById(HudToolbarActionIds.CORE_CAM))
+        assertNotNull(HudToolbarActionCatalog.findById(HudToolbarActionIds.SHORTCUT_INVENTORY))
+        assertNull(HudToolbarActionCatalog.findById("unknown_scripted_action"))
+        assertNull(HudToolbarActionCatalog.findById(""))
+    }
+
+    @Test
+    fun catalogFilterAvailableExcludesActiveDockButtonsAndMatchesQuery() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val active = listOf(HudToolbarActionIds.CORE_CAM, HudToolbarActionIds.CORE_FLY)
+        val unfiltered = HudToolbarActionCatalog.filterAvailable(
+            dockButtons = active,
+            query = "",
+            labelProvider = { context.getString(it) },
+        )
+        assertTrue(unfiltered.none { it.id == HudToolbarActionIds.CORE_CAM })
+        assertTrue(unfiltered.none { it.id == HudToolbarActionIds.CORE_FLY })
+        assertEquals(HudToolbarActionCatalog.entries.size - 2, unfiltered.size)
+
+        val mapMatches = HudToolbarActionCatalog.filterAvailable(
+            dockButtons = active,
+            query = "map",
+            labelProvider = { context.getString(it) },
+        )
+        val mapIds = mapMatches.map { it.id }.toSet()
+        assertTrue(HudToolbarActionIds.SHORTCUT_MINI_MAP in mapIds)
+        assertTrue(HudToolbarActionIds.SHORTCUT_WORLD_MAP in mapIds)
+    }
+
+    @Test
+    fun hingePolicyAssignsEachDockEdgeToSafePane() {
+        val left = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.LEFT)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.LEADING, left.horizontalAnchor)
+        assertEquals("world_toolbar_left_hinge_pane", left.defaultPaneTestTag)
+
+        val right = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.RIGHT)
+        assertEquals(HingeSafeOverlayHorizontalAnchor.TRAILING, right.horizontalAnchor)
+        assertEquals("world_toolbar_right_hinge_pane", right.defaultPaneTestTag)
+
+        val bottom = resolveWorldHudToolbarDockHingePolicy(HudToolbarDockEdge.BOTTOM)
+        assertEquals(HingeSafeOverlayVerticalAnchor.BOTTOM, bottom.verticalAnchor)
+        assertEquals("world_toolbar_bottom_hinge_pane", bottom.defaultPaneTestTag)
+    }
+
+    @Test
+    fun hudOverlayLayoutControlsShowsCustomizeToolbarButtonsActionWith48dpTarget() {
+        var customizeClicked = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    HudOverlayLayoutControls(
+                        settings = HudOverlayLayoutSettings.DEFAULT,
+                        onGlobalScaleChange = {},
+                        onHorizontalPaddingChange = {},
+                        onTopPaddingChange = {},
+                        onBottomPaddingChange = {},
+                        onSelectPreset = {},
+                        onReset = {},
+                        onCustomizeToolbarButtons = { customizeClicked = true },
+                        tagPrefix = "test_hud",
+                    )
+                }
+            }
+        }
+
+        val btn = composeRule.onNodeWithTag("test_hud_customize_toolbar_buttons")
+        btn.performScrollTo()
+        btn.assertIsDisplayed()
+        btn.assertHeightIsAtLeast(48.dp)
+        btn.performClick()
+        assertTrue(customizeClicked)
+    }
+
+    @Test
+    fun toyboxSheetBodySupportsEdgeSwitchingAddReorderRemoveSearchAndStyleToggle() {
+        var layout by mutableStateOf(HudToolbarLayoutSettings.DEFAULT)
+        var selectedEdge by mutableStateOf(HudToolbarDockEdge.BOTTOM)
+        var searchQuery by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    HudToolbarToyboxSheetBody(
+                        layout = layout,
+                        selectedEdge = selectedEdge,
+                        onSelectEdge = { selectedEdge = it },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        onSelectDisplayMode = { mode ->
+                            layout = layout.withDisplayMode(selectedEdge, mode)
+                        },
+                        onMoveUp = { id ->
+                            layout = layout.moveButtonUp(selectedEdge, id)
+                        },
+                        onMoveDown = { id ->
+                            layout = layout.moveButtonDown(selectedEdge, id)
+                        },
+                        onRemove = { id ->
+                            layout = layout.removeButton(selectedEdge, id)
+                        },
+                        onAdd = { id ->
+                            layout = layout.addButton(selectedEdge, id)
+                        },
+                    )
+                }
+            }
+        }
+
+        // Default Bottom dock shows default actions.
+        composeRule.onNodeWithTag("hud_toolbar_active_row_${HudToolbarActionIds.CORE_POSTURE}").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_active_row_${HudToolbarActionIds.CORE_CAM}").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_active_row_${HudToolbarActionIds.CORE_FLY}").assertIsDisplayed()
+
+        // Reorder Cam up above Posture.
+        composeRule.onNodeWithTag("hud_toolbar_move_up_${HudToolbarActionIds.CORE_CAM}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                HudToolbarActionIds.CORE_CAM,
+                HudToolbarActionIds.CORE_POSTURE,
+                HudToolbarActionIds.CORE_SIT,
+                HudToolbarActionIds.CORE_FLY,
+                HudToolbarActionIds.CORE_WORN_HUDS,
+            ),
+            layout.buttonsFor(HudToolbarDockEdge.BOTTOM),
+        )
+
+        // Toggle Bottom dock display mode to Icons Only.
+        composeRule.onNodeWithTag("hud_toolbar_style_icons_only").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            HudToolbarDisplayMode.ICONS_ONLY,
+            layout.displayModeFor(HudToolbarDockEdge.BOTTOM),
+        )
+
+        // Switch to Left dock (initially empty).
+        composeRule.onNodeWithTag("hud_toolbar_dock_tab_left").performClick()
+        composeRule.waitForIdle()
+        assertEquals(HudToolbarDockEdge.LEFT, selectedEdge)
+        composeRule.onNodeWithTag("hud_toolbar_empty_dock_notice").assertIsDisplayed()
+
+        // Filter available actions for "Inventory" and add it to the Left dock.
+        composeRule.onNodeWithTag("hud_toolbar_search_field").performScrollTo().performTextInput("Inventory")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_toolbar_add_${HudToolbarActionIds.SHORTCUT_INVENTORY}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(HudToolbarActionIds.SHORTCUT_INVENTORY), layout.buttonsFor(HudToolbarDockEdge.LEFT))
+
+        // Remove Inventory from Left dock.
+        composeRule.onNodeWithTag("hud_toolbar_remove_${HudToolbarActionIds.SHORTCUT_INVENTORY}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(layout.buttonsFor(HudToolbarDockEdge.LEFT).isEmpty())
+    }
+
+    @Test
+    fun toyboxSheetBodyDisablesAvailableTilesWhenDockCapacityIsFull() {
+        val fullRight = HudToolbarActionCatalog.entries
+            .take(HudToolbarLayoutSettings.MAX_SIDE_DOCK_BUTTONS)
+            .map { it.id }
+        val layout = HudToolbarLayoutSettings.DEFAULT.withButtons(HudToolbarDockEdge.RIGHT, fullRight)
+        val remainingActionId = HudToolbarActionCatalog.entries[HudToolbarLayoutSettings.MAX_SIDE_DOCK_BUTTONS].id
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    HudToolbarToyboxSheetBody(
+                        layout = layout,
+                        selectedEdge = HudToolbarDockEdge.RIGHT,
+                        onSelectEdge = {},
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        onSelectDisplayMode = {},
+                        onMoveUp = {},
+                        onMoveDown = {},
+                        onRemove = {},
+                        onAdd = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("hud_toolbar_capacity_full").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_add_$remainingActionId")
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun sideToolbarDockRailRespectsIconsOnly48dpTargetsAndLongPressContextMenu() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dispatchedId: String? = null
+        var removedId: String? = null
+        var openedCustomize = false
+        var selectedMode: HudToolbarDisplayMode? = null
+        var displayMode by mutableStateOf(HudToolbarDisplayMode.ICONS_AND_LABELS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldHudSideToolbarDockRail(
+                        edge = HudToolbarDockEdge.RIGHT,
+                        buttonIds = listOf(
+                            HudToolbarActionIds.SHORTCUT_INVENTORY,
+                            HudToolbarActionIds.SHORTCUT_WORLD_MAP,
+                        ),
+                        displayMode = displayMode,
+                        activeIndicators = HudToolbarActiveIndicators(),
+                        enabled = true,
+                        recessed = false,
+                        maxRailHeightDp = 400.dp,
+                        maxRailWidthDp = 180.dp,
+                        onDispatchAction = { dispatchedId = it },
+                        onRemoveButton = { removedId = it },
+                        onOpenToolbarButtons = { openedCustomize = true },
+                        onSelectDisplayMode = { selectedMode = it },
+                    )
+                }
+            }
+        }
+
+        val invId = HudToolbarActionIds.SHORTCUT_INVENTORY
+        val mapId = HudToolbarActionIds.SHORTCUT_WORLD_MAP
+        val invChip = composeRule.onNodeWithTag("world_toolbar_right_$invId")
+        invChip.assertIsDisplayed()
+        invChip.assertHeightIsAtLeast(48.dp)
+        invChip.assertWidthIsAtLeast(48.dp)
+        composeRule.onNodeWithText(context.getString(R.string.hud_toolbar_action_inventory)).assertIsDisplayed()
+
+        // Tap dispatches the action.
+        invChip.performClick()
+        assertEquals(invId, dispatchedId)
+
+        // Long-press opens SL-style context menu with Remove / Toolbar buttons / Icons and labels / Icons only.
+        invChip.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_toolbar_menu_remove_right_$invId").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_menu_customize_right_$invId").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_menu_icons_and_labels_right_$invId").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toolbar_menu_icons_only_right_$invId").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("hud_toolbar_menu_icons_only_right_$invId").performClick()
+        composeRule.waitForIdle()
+        assertEquals(HudToolbarDisplayMode.ICONS_ONLY, selectedMode)
+
+        // Switch to Icons Only and verify label text is hidden while chip keeps >=48dp touch target.
+        displayMode = HudToolbarDisplayMode.ICONS_ONLY
+        composeRule.waitForIdle()
+        invChip.assertIsDisplayed()
+        invChip.assertHeightIsAtLeast(48.dp)
+        invChip.assertWidthIsAtLeast(48.dp)
+        composeRule.onAllNodesWithTag("world_toolbar_right_$invId").assertCountEquals(1)
+
+        // Long-press again and verify Remove this button and Toolbar buttons callbacks.
+        invChip.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_toolbar_menu_remove_right_$invId").performClick()
+        assertEquals(invId, removedId)
+
+        val mapChip = composeRule.onNodeWithTag("world_toolbar_right_$mapId")
+        mapChip.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_toolbar_menu_customize_right_$mapId").performClick()
+        assertTrue(openedCustomize)
+    }
+
+    @Test
+    fun prefsPersistsToolbarLayoutAcrossReloadAndIsRegisteredForBackup() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(context)
+        val customized = HudToolbarLayoutSettings.DEFAULT
+            .addButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            .withDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_ONLY)
+            .addButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.TOOL_PHOTOTOOLS)
+
+        prefs.hudToolbarLayoutSettings = customized
+
+        val reloaded = Prefs(context).hudToolbarLayoutSettings
+        assertEquals(customized, reloaded)
+        assertEquals(
+            SettingsCategory.APPEARANCE_UI,
+            PrefsKeyRegistry.resolve(KEY_HUD_TOOLBAR_LAYOUT)?.category,
+        )
+
+        prefs.hudToolbarLayoutSettings = HudToolbarLayoutSettings.DEFAULT
+        assertEquals(HudToolbarLayoutSettings.DEFAULT, Prefs(context).hudToolbarLayoutSettings)
+        assertTrue(Prefs(context).hudToolbarLayoutSettings.buttonsFor(HudToolbarDockEdge.LEFT).isEmpty())
+        assertTrue(Prefs(context).hudToolbarLayoutSettings.buttonsFor(HudToolbarDockEdge.RIGHT).isEmpty())
+    }
+
+    @Test
+    fun customizeButtonRendersInsideSnackbarProvider() {
+        val hostState = SnackbarHostState()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides hostState) {
+                    HudToolbarCustomizeButton(onClick = {}, tagPrefix = "hud_test")
+                }
+            }
+        }
+        composeRule.onNodeWithTag("hud_test_customize_toolbar_buttons").assertIsDisplayed()
+    }
+
+    @Test
+    fun toyboxSheetBodyRendersSegmentedSubViewBarAndSectionHeadingsUnderLcars() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selectedEdge by mutableStateOf(HudToolbarDockEdge.BOTTOM)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                CompositionLocalProvider(LocalLcarsRailHostedSubViewKey provides "world_hud") {
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        HudToolbarToyboxSheetBody(
+                            layout = HudToolbarLayoutSettings.DEFAULT,
+                            selectedEdge = selectedEdge,
+                            onSelectEdge = { selectedEdge = it },
+                            searchQuery = "",
+                            onSearchQueryChange = {},
+                            onSelectDisplayMode = {},
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onRemove = {},
+                            onAdd = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Dock selector remains visible under LCARS (hideOnLcars = false) and uses ThemedSegmentedSubViewBar.
+        val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
+        val tabRoleMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        for (edge in HudToolbarDockEdge.entries) {
+            val _ = composeRule.onNodeWithTag("hud_toolbar_dock_tab_${edge.key}")
+                .assertIsDisplayed()
+                .assert(tabRoleMatcher)
+        }
+        val _ = composeRule.onNodeWithTag("hud_toolbar_dock_tab_right").performClick()
+        composeRule.waitForIdle()
+        assertEquals(HudToolbarDockEdge.RIGHT, selectedEdge)
+
+        // Section headings use ThemedSectionTitle with heading semantics.
+        val _ = composeRule.onNodeWithTag("hud_toolbar_active_heading")
+            .assertIsDisplayed()
+            .assert(isHeading())
+        val availableTitle = context.getString(R.string.hud_toolbar_available_section_header).uppercase()
+        assertTrue(
+            "Expected available actions heading with heading semantics under LCARS",
+            composeRule.onAllNodes(isHeading() and hasText(availableTitle)).fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+}

@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.retiredNotificationChannelIds
+import app.linkpoint.viewer.data.setRetiredNotificationChannelIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -37,7 +35,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +61,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTab
@@ -141,9 +137,19 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
     "share" -> stringResource(R.string.social_rlva_desc_share)
     "sendchat" -> stringResource(R.string.social_rlva_desc_sendchat)
     "recvchat" -> stringResource(R.string.social_rlva_desc_recvchat)
+    "emote" -> stringResource(R.string.social_rlva_desc_emote)
+    "recvemote" -> stringResource(R.string.social_rlva_desc_recvemote)
+    "chatshout" -> stringResource(R.string.social_rlva_desc_chatshout)
+    "chatnormal" -> stringResource(R.string.social_rlva_desc_chatnormal)
+    "chatwhisper" -> stringResource(R.string.social_rlva_desc_chatwhisper)
+    "redirchat" -> stringResource(R.string.social_rlva_desc_redirchat)
+    "rediremote" -> stringResource(R.string.social_rlva_desc_rediremote)
+    "sendchannel", "sendchannel_except" -> stringResource(R.string.social_rlva_desc_sendchannel)
+    "sendgesture" -> stringResource(R.string.social_rlva_desc_sendgesture)
     "sendim" -> stringResource(R.string.social_rlva_desc_sendim)
     "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
-    "shownames", "shownametags" -> stringResource(R.string.social_rlva_desc_shownames)
+    "shownames" -> stringResource(R.string.social_rlva_desc_shownames)
+    "shownametags" -> stringResource(R.string.social_rlva_desc_shownametags)
     "camunlock" -> stringResource(R.string.social_rlva_desc_camunlock)
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
     "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
@@ -161,7 +167,6 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
  * auditable command diagnostics, and a persistent safe-word emergency release footer.
  * RLVa is strictly OFF by default in Settings.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RlvaAuditSheet(
     host: ViewerHost,
@@ -202,9 +207,9 @@ fun RlvaAuditSheet(
         modifier = modifier.testTag("rlva_audit_sheet"),
         footer = if (enabled) {
             {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rlva_emergency_clear_all),
-                    icon = Icons.Filled.LockOpen,
+                    icon = LinkpointIcons.System.Unlocked,
                     active = true,
                     accent = cs.error,
                     onClick = { host.clearAllRlvaRestrictions() },
@@ -214,7 +219,7 @@ fun RlvaAuditSheet(
                         .testTag("rlva_emergency_clear"),
                 )
 
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_rlva_disable),
                     icon = LinkpointIcons.System.PermissionsShield,
                     onClick = {
@@ -333,7 +338,6 @@ fun RlvaAuditSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaActiveLocksTabItems(
     host: ViewerHost,
     restrictions: List<RlvaRestriction>,
@@ -392,6 +396,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
                         .testTag("rlva_active_guards_summary"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -471,11 +476,14 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                             val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
                             val plainDesc = rlvaRestrictionDescription(r.behaviour)
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = look.densityTokens.itemSpacing,
+                                    vertical = look.densityTokens.microSpacing,
+                                ),
                                 containerColor = cs.surfaceContainer,
                             ) {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -485,7 +493,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                                     )
                                     Text(
                                         text = "($rawCode)",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
                                         color = cs.secondary,
                                     )
                                 }
@@ -552,7 +560,6 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaTrustPoliciesTabItems(
     trustPolicy: RlvaTrustPolicy,
     onSelectPreset: (RlvaTrustPreset) -> Unit,
@@ -648,11 +655,13 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                 RlvaAuditOutcome.APPLIED -> stringResource(R.string.social_rlva_log_status_applied)
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> stringResource(R.string.social_rlva_log_status_blocked_policy)
                 RlvaAuditOutcome.REJECTED_OWNER -> stringResource(R.string.social_rlva_log_status_rejected_owner)
+                RlvaAuditOutcome.UNSUPPORTED -> stringResource(R.string.social_rlva_log_status_unsupported)
             }
             val statusColor = when (entry.outcome) {
                 RlvaAuditOutcome.APPLIED -> cs.primary
                 RlvaAuditOutcome.BLOCKED_BY_POLICY -> cs.secondary
                 RlvaAuditOutcome.REJECTED_OWNER -> cs.error
+                RlvaAuditOutcome.UNSUPPORTED -> cs.onSurfaceVariant
             }
             val canTrustOwner = entry.outcome == RlvaAuditOutcome.REJECTED_OWNER &&
                 entry.ownerId != RlvaEngine.NULL_UUID
@@ -672,7 +681,7 @@ private fun LazyListScope.rlvaCommandLogTabItems(
                     ) {
                         Text(
                             text = entry.rawCommand,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = look.monoFontFamily),
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -749,12 +758,18 @@ fun RlvaLockedModalPlaceholder(
     onEmergencyClear: () -> Unit,
     onDisableRlva: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
+    closeTestTag: String? = null,
+    embeddedInSheet: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedToolPanel(
         title = title,
         subtitle = stringResource(R.string.social_rlva_restriction_active_subtitle),
         accentColor = cs.tertiary,
+        onClose = onClose,
+        closeTestTag = closeTestTag,
+        embeddedInSheet = embeddedInSheet,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -771,11 +786,12 @@ fun RlvaLockedModalPlaceholder(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointAssertiveAlert(announcement = message),
             )
         }
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_rlva_emergency_clear_all),
-            icon = Icons.Filled.LockOpen,
+            icon = LinkpointIcons.System.Unlocked,
             active = true,
             accent = cs.error,
             onClick = onEmergencyClear,
@@ -783,7 +799,7 @@ fun RlvaLockedModalPlaceholder(
                 .fillMaxWidth()
                 .testTag("rlva_locked_emergency_clear"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.social_rlva_disable),
             icon = LinkpointIcons.System.PermissionsShield,
             onClick = onDisableRlva,
@@ -992,7 +1008,7 @@ internal fun LovenseControlSheetContent(
         modifier = modifier.testTag("lovense_control_sheet"),
         footer = if (config.enabled) {
             {
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.settings_lovense_disable_action),
                     icon = Icons.Filled.Vibration,
                     onClick = onDisable,
@@ -1017,7 +1033,7 @@ internal fun LovenseControlSheetContent(
 
         // Primary 1-tap safety shutoff always pinned at top of sheet.
         val panicStopCd = stringResource(R.string.social_lovense_panic_stop_cd)
-        ThemedHudChip(
+        ThemedChip(
             label = if (status.panicStopped) {
                 stringResource(R.string.settings_lovense_panic_stop_engaged)
             } else {
@@ -1035,7 +1051,7 @@ internal fun LovenseControlSheetContent(
         )
 
         if (status.panicStopped) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.settings_lovense_resume_action),
                 icon = LinkpointIcons.Media.Play,
                 active = true,

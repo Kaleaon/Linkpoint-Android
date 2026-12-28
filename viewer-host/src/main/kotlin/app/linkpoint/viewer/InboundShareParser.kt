@@ -36,7 +36,12 @@ data class PendingInboundTextShare(
     val subject: String? = null,
     val sourceAppLabel: String? = null,
     val directShareTarget: DirectShareTarget? = null,
-)
+    val gridScope: String? = null,
+) {
+    /** True when this share is bound to a specific grid session or Direct Share target. */
+    val isSessionScoped: Boolean
+        get() = directShareTarget != null || !gridScope.isNullOrBlank()
+}
 
 /** Queued inbound share or upload shortcut waiting for `AssetUploadScreen` to consume. */
 sealed class PendingInboundUpload {
@@ -73,6 +78,12 @@ sealed class PendingInboundUpload {
     /** One-tap promotion of a session-scoped Local PBR Material pack into Upload Studio. */
     data class LocalPbrMaterialPromotion(
         val localMaterialId: UUID,
+        val displayName: String,
+    ) : PendingInboundUpload()
+
+    /** One-tap promotion of a session-scoped Local Mesh into Upload Studio's L$ quote flow. */
+    data class LocalMeshPromotion(
+        val localMeshId: UUID,
         val displayName: String,
     ) : PendingInboundUpload()
 }

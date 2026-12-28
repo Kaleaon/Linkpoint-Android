@@ -429,7 +429,7 @@ sealed class Incoming {
         val extraParams: List<Pair<String, String>> = emptyList(),
     ) : Incoming()
 
-    /** ParcelOverlay (High 24): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
+    /** ParcelOverlay (Low 196): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
     data class ParcelOverlay(
         val sequenceId: Int,
         val data: ByteArray,
@@ -453,6 +453,11 @@ sealed class Incoming {
     /** MeanCollisionAlert (Low 136): bump, llPushObject, or object collision reports from the simulator. */
     data class MeanCollisionAlert(
         val collisions: List<MeanCollisionEntry>,
+    ) : Incoming()
+
+    /** HealthMessage (Low 138): simulator-reported avatar health (0..100). */
+    data class HealthMessage(
+        val health: Float,
     ) : Incoming()
 
     /** LoadURL (Low 194): an object script's `llLoadURL` web page request. */
@@ -535,6 +540,7 @@ sealed class Incoming {
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>, val hasMore: Boolean = false) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
     data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
+    data class ParcelDwellReply(val localId: Int, val parcelId: UUID, val dwell: Float) : Incoming()
 
     /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
     data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()

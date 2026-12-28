@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,13 +42,16 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -131,6 +132,8 @@ internal fun WorldCameraPassthroughOverlay(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val performUiAudio = LocalUiAudioFeedback.current
+    val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
     val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val backSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
@@ -194,6 +197,11 @@ internal fun WorldCameraPassthroughOverlay(
                         canDismiss = true,
                     )
                 ) {
+                    if (modalTransitionCloseAudio != null) {
+                        modalTransitionCloseAudio()
+                    } else {
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                    }
                     onExitPassthrough()
                     true
                 } else {
@@ -478,7 +486,6 @@ internal fun WorldCameraPassthroughOverlay(
                         ArCaptureModeToggle(
                             captureMode = captureMode,
                             enabled = !isVideoRecording && !isVideoBusy,
-                            scrimColors = scrimColors,
                             look = look,
                             onSelectCaptureMode = onSelectCaptureMode,
                         )
@@ -610,87 +617,33 @@ private fun ArViewfinderPillButton(
 private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
     enabled: Boolean,
-    scrimColors: ViewportOverlayScrimColors,
     look: ResolvedLook,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
-    val segmentGap = look.densityTokens.listSpacing.coerceAtMost(6.dp)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.segShape,
-        containerColor = scrimColors.glassPillContainer,
-        contentColor = scrimColors.glassPillContent,
-        borderColor = scrimColors.glassPillBorder,
-        modifier = Modifier.testTag("ar_passthrough_mode_switch"),
-    ) {
-        Row(
-            modifier = Modifier
-                .selectableGroup()
-                .padding(segmentGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ArCaptureModeSegment(
-                label = stringResource(R.string.world_phototools_arcore_mode_photo),
-                selected = captureMode == PhototoolsCaptureMode.PHOTO,
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = PhototoolsCaptureMode.PHOTO,
+                label = formatArHudLabel(stringResource(R.string.world_phototools_arcore_mode_photo), look),
                 enabled = enabled,
-                scrimColors = scrimColors,
-                look = look,
-                onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
-                modifier = Modifier.testTag("ar_passthrough_mode_photo"),
-            )
-            Spacer(modifier = Modifier.width(segmentGap))
-            ArCaptureModeSegment(
-                label = stringResource(R.string.world_phototools_arcore_mode_video),
-                selected = captureMode == PhototoolsCaptureMode.VIDEO,
-                enabled = enabled,
-                scrimColors = scrimColors,
-                look = look,
-                onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
-                modifier = Modifier.testTag("ar_passthrough_mode_video"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ArCaptureModeSegment(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    scrimColors: ViewportOverlayScrimColors,
-    look: ResolvedLook,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val densityTokens = look.densityTokens
-    val baseContentColor = if (selected) scrimColors.modeSelectedContent else scrimColors.modeUnselectedContent
-    val contentColor = if (enabled) baseContentColor else baseContentColor.copy(alpha = baseContentColor.alpha * 0.5f)
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .defaultMinSize(minWidth = 76.dp, minHeight = densityTokens.minTouchTarget)
-            .clip(look.segShape)
-            .background(if (selected) scrimColors.modeSelectedContainer else Color.Transparent)
-            .audioSelectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.Tab,
-                sound = UiInteractionSound.SELECTION_TICK,
-                onClick = onClick,
-            )
-            .padding(horizontal = densityTokens.controlHorizontalPadding),
-    ) {
-        Text(
-            text = formatArHudLabel(label, look),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontFamily = look.hudChipLabelFontFamily,
-                letterSpacing = look.hudChipLabelLetterSpacing,
+                testTag = "ar_passthrough_mode_photo",
             ),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = contentColor,
-        )
-    }
+            ThemedSegmentedOption(
+                value = PhototoolsCaptureMode.VIDEO,
+                label = formatArHudLabel(stringResource(R.string.world_phototools_arcore_mode_video), look),
+                enabled = enabled,
+                testTag = "ar_passthrough_mode_video",
+            ),
+        ),
+        selectedValue = captureMode,
+        onSelect = onSelectCaptureMode,
+        role = Role.Tab,
+        fillMaxWidth = false,
+        compact = true,
+        useHudScrim = true,
+        containerTestTag = "ar_passthrough_mode_switch",
+        sound = UiInteractionSound.SELECTION_TICK,
+    )
 }
 
 @Composable
