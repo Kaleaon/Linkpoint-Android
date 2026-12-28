@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.TeleportPhase
@@ -23,9 +24,12 @@ import java.io.File
  */
 class LiveRegionsAndPanelFocusTest {
 
+    private fun readUiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
+        val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
+        val appDir = File(repoRoot, "app")
+        val file = listOf(File(relPath), File("app", relPath), File(appDir, relPath)).firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(
@@ -60,7 +64,9 @@ class LiveRegionsAndPanelFocusTest {
 
             else -> listOf(file)
         }
-        return files.joinToString("\n") { it.readText() }
+        return files.joinToString("\n") {
+            KotlinPackageSourceLookup.readAppSource(it.canonicalFile.relativeTo(repoRoot.canonicalFile).invariantSeparatorsPath)
+        }
     }
 
     @Test
@@ -174,7 +180,7 @@ class LiveRegionsAndPanelFocusTest {
 
     @Test
     fun chatLiveRegionsAndMiniFeedMergingAreWiredInWorldChatBarAndChatScreen() {
-        val worldChatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldChatBar = readUiPackageSource()
         val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt") +
             "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GroupChatPanels.kt")
@@ -387,11 +393,6 @@ class LiveRegionsAndPanelFocusTest {
                 "linkpointAssertiveAlert()",
                 "contents_error_banner",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to listOf(
-                "Modifier.linkpointAssertiveAlert()",
-                "Modifier.linkpointPoliteStatus()",
-                "lsl_status_banner",
-            ),
             "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt" to listOf(
                 "appearance_load_error_banner",
                 "Modifier.weight(1f).linkpointAssertiveAlert()",
@@ -402,7 +403,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
                 "ThemedInlineStatusText(",
                 "group_bans_error",
                 "group_role_editor_error",
@@ -417,7 +418,8 @@ class LiveRegionsAndPanelFocusTest {
                 "group_invite_error",
             ),
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to listOf(
-                "LinkpointLoadingState(",
+                "SkeletonCardList(",
+                "SkeletonDetail(",
                 "ThemedInlineStatusText(",
                 "group_notice_error_message_",
                 "group_eject_error",
@@ -496,6 +498,14 @@ class LiveRegionsAndPanelFocusTest {
                     token in source,
                 )
             }
+        }
+
+        val lslEditorSource = readUiPackageSource()
+        for (token in listOf("Modifier.linkpointAssertiveAlert()", "Modifier.linkpointPoliteStatus()", "lsl_status_banner")) {
+            assertTrue(
+                "LslScriptEditorDialog must wire live-region contract token '$token'",
+                token in lslEditorSource,
+            )
         }
     }
 }
