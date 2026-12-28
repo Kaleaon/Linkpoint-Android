@@ -242,7 +242,7 @@ class InventoryLibraryTest {
         val dir = Files.createTempDirectory("linkpoint-library-test").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginClient.login(
@@ -423,7 +423,7 @@ class InventoryLibraryTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
@@ -496,7 +496,7 @@ class InventoryLibraryTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectLibraryOutfitSession(
                 sim = sim,
                 scope = scope,
@@ -780,7 +780,7 @@ class InventoryLibraryTest {
         )
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = connectLibraryOutfitSession(
                 sim = sim,
                 scope = scope,
