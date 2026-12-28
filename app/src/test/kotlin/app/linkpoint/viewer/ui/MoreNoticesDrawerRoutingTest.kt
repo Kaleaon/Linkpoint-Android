@@ -658,12 +658,14 @@ class MoreNoticesDrawerRoutingTest {
             for (restriction in listOf("showinv", "shownames", "showloc")) {
                 composeRule.runOnUiThread {
                     val _ = host.session.rlva.processCommand(relayId, "Relay", "@$restriction=n")
+                    setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
                 }
                 composeRule.waitForIdle()
                 preview.assertDoesNotExist()
 
                 composeRule.runOnUiThread {
                     val _ = host.session.rlva.processCommand(relayId, "Relay", "@$restriction=y")
+                    setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
                 }
                 composeRule.waitForIdle()
                 val _ = preview.assertIsDisplayed()
@@ -679,6 +681,7 @@ class MoreNoticesDrawerRoutingTest {
         } finally {
             composeRule.runOnUiThread {
                 val _ = host.session.rlva.processCommand(relayId, "Relay", "@clear")
+                setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
                 host.setRlvaEnabled(originalRlva)
                 host.setPrivacyShieldManualEnabled(originalShield)
             }
