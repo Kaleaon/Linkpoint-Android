@@ -2002,7 +2002,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
     <string name="shell_redo_action">Ripeti</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu account (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un collegamento esterno ha richiesto un teletrasporto in-world verso questa regione e coordinate. Conferma per teletrasportarti ora.</string>
     <string name="shell_root_auto_reply">Risposta automatica</string>
@@ -2027,7 +2026,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_group_invite_only">Solo su invito</string>
     <string name="shell_root_group_open_enrollment">Iscrizione aperta</string>
     <string name="shell_root_ignore">Ignora</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Posizione nascosta</string>
     <string name="shell_root_log_out">Disconnetti</string>

@@ -281,12 +281,30 @@ object ObjectDecoder {
             val ph = c.u16()
             val teLen = c.u32().toInt()
             val te = TextureEntry.parse(d, c.pos, minOf(teLen, d.size - c.pos))
-            if (teLen > 0 && c.pos + teLen <= d.size) c.skip(teLen)
+            var cursorAligned = teLen >= 0 && teLen <= d.size - c.pos
+            if (cursorAligned && teLen > 0) c.skip(teLen)
             var textureAnim: TextureAnimParams? = null
-            if ((flags and 0x40L) != 0L && c.pos + 4 <= d.size) {
-                val taLen = c.u32().toInt()
-                if (taLen >= 16 && c.pos + taLen <= d.size) {
-                    textureAnim = TextureAnimParams.parse(d.copyOfRange(c.pos, c.pos + taLen))
+            if (cursorAligned && (flags and 0x40L) != 0L) {
+                if (c.pos + 4 <= d.size) {
+                    val taLen = c.u32().toInt()
+                    if (taLen >= 0 && taLen <= d.size - c.pos) {
+                        if (taLen >= 16) {
+                            textureAnim = TextureAnimParams.parse(d.copyOfRange(c.pos, c.pos + taLen))
+                        }
+                        c.skip(taLen)
+                    } else {
+                        cursorAligned = false
+                    }
+                } else {
+                    cursorAligned = false
+                }
+            }
+            // FLAGS_HAS_PARTICLES_NEW (0x0400): trailing u32 length-prefixed PSBlock after TextureAnimation.
+            if (cursorAligned && (flags and 0x0400L) != 0L && c.pos + 4 <= d.size) {
+                val psLen = c.u32().toInt()
+                if (psLen > 0 && psLen <= d.size - c.pos) {
+                    ParticleParams.parse(d, c.pos, c.pos + psLen)?.let { particles = it }
+                    c.skip(psLen)
                 }
             }
             return SimObject(

@@ -2070,7 +2070,6 @@
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
-    <string name="shell_root_47_ok">47-ОК</string>
     <string name="shell_root_account_menu">Меню аккаунта (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Внешняя ссылка запросила телепортацию в этот регион и координаты. Подтвердите, чтобы телепортироваться сейчас.</string>
     <string name="shell_root_auto_reply">Автоответ</string>
@@ -2096,7 +2095,6 @@
     <string name="shell_root_group_invite_only">Только по приглашению</string>
     <string name="shell_root_group_open_enrollment">Открытый вход</string>
     <string name="shell_root_ignore">Игнорировать</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Местоположение скрыто</string>
     <string name="shell_root_log_out">Выйти</string>
