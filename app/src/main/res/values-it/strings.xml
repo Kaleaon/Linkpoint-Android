@@ -2092,6 +2092,14 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_favorites_action_add_cd">Aggiungi %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Indossa allegato %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Rimuovi allegato %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Rimuovi %1$s dai preferiti</string>
+    <string name="outfits_favorites_action_take_off_cd">Togli %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Indossa %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtra capi preferiti</string>
+    <string name="outfits_favorites_status_dismiss_cd">Chiudi messaggio di stato</string>
     <string name="outfits_hygiene_broken_links_row">Collegamenti interrotti (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenzione</string>
     <string name="outfits_hygiene_button_cd">Apri il controllo del guardaroba</string>

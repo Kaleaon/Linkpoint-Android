@@ -2092,6 +2092,14 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_favorites_action_add_cd">Adicionar %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Anexar %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Desanexar %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Remover %1$s dos favoritos</string>
+    <string name="outfits_favorites_action_take_off_cd">Tirar %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Vestir %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrar itens favoritos</string>
+    <string name="outfits_favorites_status_dismiss_cd">Dispensar mensagem de status</string>
     <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
     <string name="outfits_hygiene_button">Manutenção</string>
     <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>

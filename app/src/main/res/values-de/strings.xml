@@ -2018,6 +2018,14 @@
     <string name="outfits_diagnostics_section_title">Aussehensdiagnose</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_favorites_action_add_cd">%1$s hinzufügen</string>
+    <string name="outfits_favorites_action_attach_cd">%1$s anhängen</string>
+    <string name="outfits_favorites_action_detach_cd">%1$s abnehmen</string>
+    <string name="outfits_favorites_action_remove_cd">%1$s aus Favoriten entfernen</string>
+    <string name="outfits_favorites_action_take_off_cd">%1$s ausziehen</string>
+    <string name="outfits_favorites_action_wear_cd">%1$s tragen</string>
+    <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
+    <string name="outfits_favorites_status_dismiss_cd">Statusmeldung schließen</string>
     <string name="outfits_hygiene_broken_links_row">Defekte Links (%1$d)</string>
     <string name="outfits_hygiene_button">Aufräumen</string>
     <string name="outfits_hygiene_button_cd">Outfit-Aufräumprüfung öffnen</string>

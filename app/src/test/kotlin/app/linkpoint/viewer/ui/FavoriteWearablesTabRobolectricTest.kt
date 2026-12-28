@@ -1,14 +1,33 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -17,6 +36,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -24,10 +44,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -151,6 +174,16 @@ class FavoriteWearablesTabRobolectricTest {
         attached.addAll(ids)
         val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds").apply { isAccessible = true }
         (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setWornWearables(session: ViewerSession, wearables: Map<WearableType, List<WornWearable>>) {
+        val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply {
+            isAccessible = true
+        }
+        val store = storeField.get(session)
+        val flowField = store.javaClass.getDeclaredField("_wornWearables").apply { isAccessible = true }
+        (flowField.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = wearables
     }
 
     @Test
@@ -348,5 +381,406 @@ class FavoriteWearablesTabRobolectricTest {
 
         // Library items are ineligible for linking, so no favorite toggle is offered.
         assertEquals(false, inv.canCreateLinkTo(libItem))
+    }
+
+    private fun isDescendantOf(node: SemanticsNode, ancestorId: Int): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (current.id == ancestorId) return true
+            current = current.parent
+        }
+        return false
+    }
+
+    @Test
+    fun accessibilitySemanticsCoverSubfolderGroupSearchLabelSortAndMoreMenusAndItemButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val unwornAttachmentId = UUID.fromString("00000000-0000-4000-8000-000000000914")
+        val wornShirtItemId = UUID.fromString("00000000-0000-4000-8000-000000000915")
+        val unwornAttachmentLinkId = UUID.fromString("00000000-0000-4000-8000-000000000924")
+        val wornShirtLinkId = UUID.fromString("00000000-0000-4000-8000-000000000925")
+
+        val baseInv = sampleInventory()
+        val unwornAttachment = InventoryItem(
+            id = unwornAttachmentId,
+            parentId = clothingFolderId,
+            name = "Cyber Visor",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 250,
+        )
+        val wornShirtAssetId = UUID.randomUUID()
+        val wornShirt = InventoryItem(
+            id = wornShirtItemId,
+            parentId = clothingFolderId,
+            name = "Silk Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = wornShirtAssetId,
+            flags = WearableType.SHIRT.code,
+            creationDate = 240,
+        )
+        val unwornAttachmentLink = InventoryItem(
+            id = unwornAttachmentLinkId,
+            parentId = wearableFavsId,
+            name = "Cyber Visor",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = unwornAttachmentId,
+            creationDate = 250,
+        )
+        val wornShirtLink = InventoryItem(
+            id = wornShirtLinkId,
+            parentId = wearableFavsId,
+            name = "Silk Shirt",
+            assetType = 24,
+            invType = 18,
+            description = "",
+            assetId = wornShirtItemId,
+            creationDate = 240,
+        )
+        val inv = baseInv.copy(
+            items = baseInv.items + mapOf(
+                clothingFolderId to (baseInv.items[clothingFolderId].orEmpty() + listOf(unwornAttachment, wornShirt)),
+                wearableFavsId to (baseInv.items[wearableFavsId].orEmpty() + listOf(unwornAttachmentLink, wornShirtLink)),
+            ),
+        )
+
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        setWornAttachmentIds(host.session, setOf(hairItemId))
+        setWornWearables(
+            host.session,
+            mapOf(
+                WearableType.SHIRT to listOf(
+                    WornWearable(
+                        itemId = wornShirtItemId,
+                        assetId = wornShirtAssetId,
+                        wearableType = WearableType.SHIRT,
+                        name = "Silk Shirt",
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FavoriteWearablesTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Subfolder filter strip exposes SelectableGroup; "+ Folder" chip is outside it without Selected state.
+        val filterGroupNode = composeRule.onNodeWithTag("outfits_favorites_subfolder_row").fetchSemanticsNode()
+        assertTrue(
+            "Subfolder filter strip should expose SelectableGroup",
+            SemanticsProperties.SelectableGroup in filterGroupNode.config,
+        )
+        val newFolderNode = composeRule.onNodeWithTag("outfits_favorites_new_folder_chip").fetchSemanticsNode()
+        assertFalse(
+            "New Folder action chip must stay outside SelectableGroup",
+            isDescendantOf(newFolderNode, filterGroupNode.id),
+        )
+        assertFalse(
+            "New Folder action chip should not expose Selected semantics",
+            SemanticsProperties.Selected in newFolderNode.config,
+        )
+
+        // Search input exposes persistent accessibilityLabel.
+        val searchNode = composeRule.onNodeWithTag("outfits_favorites_search_input").fetchSemanticsNode()
+        assertEquals(
+            listOf("Filter favorite wearables"),
+            searchNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        // Sort button deduplicates speech and exposes collapsed/expanded state.
+        val sortButtonCollapsed = composeRule.onNodeWithTag("outfits_favorites_sort_button").fetchSemanticsNode()
+        assertEquals(
+            listOf("Sort favorite wearables: Name"),
+            sortButtonCollapsed.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertTrue(
+            "Sort button text should be cleared so TalkBack does not duplicate sort label",
+            sortButtonCollapsed.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+        assertEquals(
+            "Collapsed",
+            sortButtonCollapsed.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = composeRule.onNodeWithTag("outfits_favorites_sort_button").performClick()
+        composeRule.waitForIdle()
+        val sortButtonExpanded = composeRule.onNodeWithTag("outfits_favorites_sort_button").fetchSemanticsNode()
+        assertEquals(
+            "Expanded",
+            sortButtonExpanded.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = composeRule.onNodeWithTag("outfits_favorites_sort_name").performClick()
+        composeRule.waitForIdle()
+
+        // Item-specific primary action labels and More menu expandable semantics.
+        val listNode = composeRule.onNodeWithTag("outfits_favorites_list")
+
+        val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_detach_$hairLinkId"))
+        assertEquals(
+            listOf("Detach Midnight Wave Hair"),
+            composeRule.onNodeWithTag("outfits_favorites_detach_$hairLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_take_off_$wornShirtLinkId"))
+        assertEquals(
+            listOf("Take off Silk Shirt"),
+            composeRule.onNodeWithTag("outfits_favorites_take_off_$wornShirtLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_attach_$unwornAttachmentLinkId"))
+        assertEquals(
+            listOf("Attach Cyber Visor"),
+            composeRule.onNodeWithTag("outfits_favorites_attach_$unwornAttachmentLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_wear_$jacketLinkId"))
+        assertEquals(
+            listOf("Wear Leather Jacket"),
+            composeRule.onNodeWithTag("outfits_favorites_wear_$jacketLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf("Add Leather Jacket"),
+            composeRule.onNodeWithTag("outfits_favorites_add_$jacketLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val moreCollapsed = composeRule.onNodeWithTag("outfits_favorites_more_$jacketLinkId").fetchSemanticsNode()
+        assertEquals("Collapsed", moreCollapsed.config.getOrNull(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("outfits_favorites_more_$jacketLinkId").performClick()
+        composeRule.waitForIdle()
+        val moreExpanded = composeRule.onNodeWithTag("outfits_favorites_more_$jacketLinkId").fetchSemanticsNode()
+        assertEquals("Expanded", moreExpanded.config.getOrNull(SemanticsProperties.StateDescription))
+
+        val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_remove_broken_$brokenLinkId"))
+        assertEquals(
+            listOf("Remove Missing Boots from Favorites"),
+            composeRule.onNodeWithTag("outfits_favorites_remove_broken_$brokenLinkId")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        setWornWearables(host.session, emptyMap())
+    }
+
+    @Test
+    fun statusBannerAndFilteredEmptyStateExposeLiveRegionsAndDedicatedDismissLabel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventory()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        setWornAttachmentIds(host.session, emptySet())
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FavoriteWearablesTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Filtered empty state exposes polite live region.
+        composeRule.onNodeWithTag("outfits_favorites_search_input").performTextInput("no-such-wearable")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_empty_state")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("outfits_favorites_search_clear").performClick()
+        composeRule.waitForIdle()
+
+        // Non-error notice banner (creating an already-existing subfolder "Hair" succeeds locally).
+        val _ = composeRule.onNodeWithTag("outfits_favorites_new_folder_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("outfits_favorites_create_folder_input").performTextInput("Hair")
+        val _ = composeRule.onNodeWithTag("outfits_favorites_create_folder_confirm").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val dismissNode = composeRule.onNodeWithTag("outfits_favorites_status_dismiss").fetchSemanticsNode()
+        assertEquals(
+            listOf("Dismiss status message"),
+            dismissNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertTrue(
+            "Banner dismiss button must remain a distinct clickable node",
+            SemanticsActions.OnClick in dismissNode.config,
+        )
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_dismiss").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("outfits_favorites_status_banner").assertDoesNotExist()
+
+        // Error banner (removing broken favorite link without a live grid transport throws and sets error banner).
+        val _ = composeRule.onNodeWithTag("outfits_favorites_chip_all").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_list")
+            .performScrollToNode(hasTestTag("outfits_favorites_remove_broken_$brokenLinkId"))
+        val _ = composeRule.onNodeWithTag("outfits_favorites_remove_broken_$brokenLinkId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_banner")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        val _ = composeRule.onNodeWithTag("outfits_favorites_status_dismiss").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("outfits_favorites_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun createFolderDialogShowsInlineErrorAndClearsOnEditAndDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", sampleInventory())
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FavoriteWearablesTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Creating a brand-new folder without a live grid circuit fails and surfaces inline error in dialog.
+        val _ = composeRule.onNodeWithTag("outfits_favorites_new_folder_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("outfits_favorites_create_folder_input").performTextInput("Shoes")
+        val _ = composeRule.onNodeWithTag("outfits_favorites_create_folder_confirm").performClick()
+        composeRule.waitForIdle()
+
+        val inputWithError = composeRule.onNodeWithTag("outfits_favorites_create_folder_input").fetchSemanticsNode()
+        assertTrue(
+            "Create Folder input should expose inline SemanticsProperties.Error on failure",
+            SemanticsProperties.Error in inputWithError.config,
+        )
+        composeRule.onNodeWithTag("outfits_favorites_status_banner").assertDoesNotExist()
+
+        // Editing text clears the inline error.
+        composeRule.onNodeWithTag("outfits_favorites_create_folder_input").performTextInput("2")
+        composeRule.waitForIdle()
+        val inputAfterEdit = composeRule.onNodeWithTag("outfits_favorites_create_folder_input").fetchSemanticsNode()
+        assertFalse(
+            "Editing folder name should clear inline error",
+            SemanticsProperties.Error in inputAfterEdit.config,
+        )
+
+        // Trigger error again, dismiss via Cancel, and reopen -> error stays cleared.
+        val _ = composeRule.onNodeWithTag("outfits_favorites_create_folder_confirm").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            SemanticsProperties.Error in composeRule
+                .onNodeWithTag("outfits_favorites_create_folder_input")
+                .fetchSemanticsNode().config,
+        )
+        val _ = composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfits_favorites_new_folder_chip").performClick()
+        composeRule.waitForIdle()
+        assertFalse(
+            "Reopening Create Folder dialog should not carry stale error semantics",
+            SemanticsProperties.Error in composeRule
+                .onNodeWithTag("outfits_favorites_create_folder_input")
+                .fetchSemanticsNode().config,
+        )
+    }
+
+    @Test
+    fun favoriteWearablesTabReflowsAt320DpAnd2xFontScaleWith48DpTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w320dp-h900dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", sampleInventory())
+        setWornAttachmentIds(host.session, setOf(hairItemId))
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("reflow_viewport"),
+                    ) {
+                        FavoriteWearablesTab(
+                            host = host,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewportBounds = composeRule.onNodeWithTag("reflow_viewport").getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("outfits_favorites_search_input").getUnclippedBoundsInRoot()
+        val sortBounds = composeRule.onNodeWithTag("outfits_favorites_sort_button").getUnclippedBoundsInRoot()
+        val newFolderBounds = composeRule.onNodeWithTag("outfits_favorites_new_folder_chip").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Sort button should stack below search input at 320dp / 2.0x font scale",
+            sortBounds.top >= searchBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Sort button should fit within 320dp viewport without clipping",
+            sortBounds.left >= viewportBounds.left - 1.dp && sortBounds.right <= viewportBounds.right + 1.dp,
+        )
+        assertTrue("Sort button must keep >= 48dp touch target height", sortBounds.height >= 48.dp)
+        assertTrue(
+            "New Folder chip should fit within 320dp viewport without clipping",
+            newFolderBounds.left >= viewportBounds.left - 1.dp && newFolderBounds.right <= viewportBounds.right + 1.dp,
+        )
+        assertTrue("New Folder chip must keep >= 48dp touch target height", newFolderBounds.height >= 48.dp)
+
+        // Verify card actions stack below title and keep >= 48dp height without clipping.
+        val _ = composeRule.onNodeWithTag("outfits_favorites_list")
+            .performScrollToNode(hasTestTag("outfits_favorites_wear_$jacketLinkId"))
+        composeRule.waitForIdle()
+        val titleBounds = composeRule.onNodeWithText("Leather Jacket").getUnclippedBoundsInRoot()
+        for (tag in listOf(
+            "outfits_favorites_wear_$jacketLinkId",
+            "outfits_favorites_add_$jacketLinkId",
+            "outfits_favorites_more_$jacketLinkId",
+        )) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag should stack below wearable title on compact 320dp / 2.0x layout",
+                bounds.top >= titleBounds.bottom - 1.dp,
+            )
+            assertTrue(
+                "$tag should fit inside 320dp viewport without horizontal clipping",
+                bounds.left >= viewportBounds.left - 1.dp && bounds.right <= viewportBounds.right + 1.dp,
+            )
+            assertTrue("$tag must preserve >= 48dp touch target height", bounds.height >= 48.dp)
+        }
     }
 }
