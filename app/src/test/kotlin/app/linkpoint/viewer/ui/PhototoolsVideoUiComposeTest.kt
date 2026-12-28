@@ -91,10 +91,12 @@ class PhototoolsVideoUiComposeTest {
         // Initially in Photo mode
         composeRule.onNodeWithTag("phototools_capture_2d").assertIsDisplayed()
 
-        // Switch to Video mode
+        // Switch to Video mode and expand Video & Replay accordion
         composeRule.onNodeWithTag("phototools_mode_video").performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("phototools_video_res_720p").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_res_1080p").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_timer", useUnmergedTree = true).assertIsDisplayed()
@@ -136,6 +138,8 @@ class PhototoolsVideoUiComposeTest {
             }
         }
 
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("phototools_video_unsupported").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_res_720p").assertIsNotEnabled()
@@ -165,6 +169,8 @@ class PhototoolsVideoUiComposeTest {
             }
         }
 
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
         // Default is World Audio with World Audio caption
         composeRule.onNodeWithTag("phototools_video_audio_world").assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsDisplayed()
@@ -235,6 +241,8 @@ class PhototoolsVideoUiComposeTest {
             }
         }
 
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
         // Select 30s replay window
         composeRule.onNodeWithTag("phototools_video_replay_window_30s").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -294,6 +302,8 @@ class PhototoolsVideoUiComposeTest {
         }
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_rail").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         for ((preset, presetTag) in presetsToVerify) {
@@ -364,6 +374,8 @@ class PhototoolsVideoUiComposeTest {
         }
 
         composeRule.onNodeWithTag("phototools_tab_camera").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("phototools_accordion_camera_rail").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Select 360° Orbit (default CW) and save once
