@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -253,6 +254,36 @@ class CastControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_music_cast_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_music_cast_strip").assertIsDisplayed()
+    }
+
+    @Test
+    fun parcelCastStripDispatchesUserPlayPauseAndStopThroughParcelTransport() {
+        val state = mutableStateOf(
+            CastRouteState(
+                isConnected = true,
+                activeSource = CastMediaSource.PARCEL_MUSIC,
+                isRemotePlaying = true,
+            ),
+        )
+        val requests = mutableListOf<String>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAudioCastRouteStrip(
+                    castState = state.value,
+                    onPlay = { requests += "play" },
+                    onPause = { requests += "pause" },
+                    onStop = { requests += "stop" },
+                    onVolumeChange = {},
+                    onDisconnect = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithTag("sound_music_cast_strip_play_pause").performClick()
+        assertTrue(requests == listOf("pause"))
+        composeRule.runOnIdle { state.value = state.value.copy(isRemotePlaying = false) }
+        val _ = composeRule.onNodeWithTag("sound_music_cast_strip_play_pause").performClick()
+        val _ = composeRule.onNodeWithTag("sound_music_cast_strip_stop").performClick()
+        assertTrue(requests == listOf("pause", "play", "stop"))
     }
 
     private fun assertCastControlsPhoneInvariants(

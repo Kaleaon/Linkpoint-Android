@@ -344,7 +344,7 @@ internal fun NonWorldSplitHost(
     onCyclePaneMode: () -> Unit,
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit,
     modifier: Modifier = Modifier,
-    sidePaneVisible: Boolean = true,
+    sidePaneVisible: Boolean = false,
     onToggleSidePaneVisible: () -> Unit = {},
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,

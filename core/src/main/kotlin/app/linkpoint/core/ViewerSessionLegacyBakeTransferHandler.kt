@@ -176,7 +176,13 @@ internal suspend fun <T> ViewerSession.runSessionAppearanceSave(
                         previousBake.cancel()
                         previousBake.join()
                     }
-                    currentCoroutineContext().ensureActive()
+                    // A coordinator cancellation or superseding bake can detach the old
+                    // job reference before its cancellable pipeline finishes cleanup.
+                    // Drain that ownership too; do not hold the legacy mutex during the
+                    // explicit save, which may itself launch and await a fresh bake.
+                    legacyBakeMutex.withLock {
+                        currentCoroutineContext().ensureActive()
+                    }
                     block(markTerminalState)
                 }
             } finally {

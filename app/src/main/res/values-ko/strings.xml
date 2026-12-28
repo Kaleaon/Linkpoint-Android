@@ -409,6 +409,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 제한 활성화됨: 앉아 있는 동안 텔레포트할 수 없습니다</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 제한 활성화됨: 오브젝트가 터치 가능 거리(%1$s) 밖에 있습니다</string>
     <string name="core_notice_rlva_touch_restricted">이 오브젝트 터치가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_viewnote_restricted">노트카드 보기 및 편집이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_viewscript_restricted">스크립트 보기 및 편집이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_save_new_shape_failed">새 체형을 저장할 수 없습니다.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">의상 %1$s을(를) 저장할 수 없습니다: %2$d개 링크가 모두 실패했습니다.</item>
@@ -2624,6 +2626,7 @@
     <string name="spatial_pin_delete_cd">핀 삭제</string>
     <string name="spatial_pin_delete_confirm_body">로컬 현장 노트에서 \"%1$s\"을(를) 제거하시겠습니까?</string>
     <string name="spatial_pin_delete_confirm_title">공간 핀을 삭제하시겠습니까?</string>
+    <string name="spatial_pin_drop_cd">여기에 공간 핀 놓기</string>
     <string name="spatial_pin_drop_chip">핀</string>
     <string name="spatial_pin_edit_cd">핀 편집</string>
     <string name="spatial_pin_edit_title">공간 핀 편집</string>

@@ -433,6 +433,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restriction RLVa active : impossible de se téléporter en étant assis</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restriction RLVa active : l\'objet est au-delà de la portée de toucher de %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toucher cet objet est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">L\'affichage ou la modification des notes est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">L\'affichage ou la modification des scripts est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossible d\'enregistrer la nouvelle silhouette.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossible d\'enregistrer la tenue %1$s : le %2$d lien a échoué.</item>
@@ -2822,6 +2824,7 @@
     <string name="spatial_pin_delete_cd">Supprimer l\'épingle</string>
     <string name="spatial_pin_delete_confirm_body">Retirer « %1$s » de vos notes de terrain locales ?</string>
     <string name="spatial_pin_delete_confirm_title">Supprimer l\'épingle spatiale ?</string>
+    <string name="spatial_pin_drop_cd">Placer un repère spatial ici</string>
     <string name="spatial_pin_drop_chip">Épingle</string>
     <string name="spatial_pin_edit_cd">Modifier l\'épingle</string>
     <string name="spatial_pin_edit_title">Modifier l\'épingle spatiale</string>

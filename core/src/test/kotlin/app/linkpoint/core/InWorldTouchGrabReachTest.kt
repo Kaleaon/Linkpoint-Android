@@ -122,6 +122,8 @@ class InWorldTouchGrabReachTest {
                 )
                 yield() // Drain notice collectors on the same runBlocking event loop.
                 assertEquals(noticeCountBefore, notices.value.size)
+                // The renderer may lift without seeing the abort. It must not send a duplicate DeGrab.
+                assertFalse(session.endTouchObject(pillar.localId, 0, nearPos, Vec3.ZERO, Vec3.ZERO))
             } finally {
                 session.logout()
                 scope.cancel()
@@ -221,6 +223,37 @@ class InWorldTouchGrabReachTest {
                         .takeIf { it.size >= 2 }
                 }
                 assertEquals(2, restrictedNotices.size)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recycledLocalIdRejectsStaleUpdateAndRelease() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "recycled-grab-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                assertTrue(session.beginTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO, nowMs = 1_000L))
+                val replacement = pillar.copy(fullId = UUID(1L, pillar.localId))
+                session.scene.putForTest(replacement)
+                assertFalse(session.updateTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO, nowMs = 1_100L))
+                assertFalse(session.isTouchGrabActive(pillar.localId))
+                assertFalse(session.endTouchObject(pillar.localId, 0, pillar.position, Vec3.ZERO, Vec3.ZERO))
+
+                // The same local ID is usable for a new, deliberate gesture on its new occupant.
+                assertTrue(session.beginTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
+                assertTrue(session.endTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
+                assertFalse(session.endTouchObject(replacement.localId, 0, replacement.position, Vec3.ZERO, Vec3.ZERO))
             } finally {
                 session.logout()
                 scope.cancel()

@@ -409,6 +409,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">RLVa 限制生效中：坐着时无法传送</string>
     <string name="core_notice_rlva_touch_distance_exceeded">RLVa 限制生效中：物体超出了 %1$s 的触碰距离</string>
     <string name="core_notice_rlva_touch_restricted">触碰此对象已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewnote_restricted">查看或编辑记事卡已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_viewscript_restricted">查看或编辑脚本已被 RLVa 限制阻止。</string>
     <string name="core_notice_save_new_shape_failed">无法保存新体型。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">无法保存服装 %1$s：全部 %2$d 个链接均失败。</item>
@@ -2624,6 +2626,7 @@
     <string name="spatial_pin_delete_cd">删除标记</string>
     <string name="spatial_pin_delete_confirm_body">要从本地现场笔记中移除“%1$s”吗？</string>
     <string name="spatial_pin_delete_confirm_title">删除空间标记？</string>
+    <string name="spatial_pin_drop_cd">在此放置空间标记</string>
     <string name="spatial_pin_drop_chip">标记</string>
     <string name="spatial_pin_edit_cd">编辑标记</string>
     <string name="spatial_pin_edit_title">编辑空间标记</string>

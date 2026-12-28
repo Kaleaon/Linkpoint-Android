@@ -70,6 +70,9 @@ class AvatarNameplateControlsComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_labels").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val brieflyTab = composeRule.onNodeWithTag("quick_prefs_avatar_nameplate_mode_briefly")
         val _ = brieflyTab.performScrollTo()
         val _ = brieflyTab.performClick()
