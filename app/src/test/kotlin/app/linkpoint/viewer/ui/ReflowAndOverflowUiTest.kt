@@ -233,10 +233,53 @@ class ReflowAndOverflowUiTest {
         )
     }
 
+    private fun extractLinkpointHorizontalScrollStripBlocks(src: String): List<String> {
+        val blocks = mutableListOf<String>()
+        val marker = "LinkpointHorizontalScrollStrip("
+        var searchFrom = 0
+        while (true) {
+            val pos = src.indexOf(marker, startIndex = searchFrom)
+            if (pos < 0) break
+            var i = pos + marker.length
+            var parenDepth = 1
+            while (i < src.length && parenDepth > 0) {
+                when (src[i]) {
+                    '(' -> parenDepth++
+                    ')' -> parenDepth--
+                }
+                i++
+            }
+            while (i < src.length && src[i].isWhitespace()) {
+                i++
+            }
+            if (i < src.length && src[i] == '{') {
+                val blockStart = i
+                var braceDepth = 1
+                i++
+                while (i < src.length && braceDepth > 0) {
+                    when (src[i]) {
+                        '{' -> braceDepth++
+                        '}' -> braceDepth--
+                    }
+                    i++
+                }
+                blocks += src.substring(blockStart, i)
+            }
+            searchFrom = i
+        }
+        return blocks
+    }
+
+    private fun hasUnguardedCustomChildInsideHorizontalScrollStrip(src: String): Boolean = extractLinkpointHorizontalScrollStripBlocks(src).any { block ->
+        val hasCustomFocusableChild = (".selectable(" in block) || (".audioClickable(" in block)
+        hasCustomFocusableChild && ("linkpointBringIntoViewOnFocus" !in block)
+    }
+
     @Test
     fun everyHorizontalScrollFileWiresFocusAutoScroll() {
         val root = uiRootDir()
         val missingFocusAutoScroll = mutableListOf<String>()
+        val missingCustomChildFocusAutoScroll = mutableListOf<String>()
         root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
@@ -251,6 +294,9 @@ class ReflowAndOverflowUiTest {
                         missingFocusAutoScroll += relPath
                     }
                 }
+                if ("LinkpointHorizontalScrollStrip(" in src && hasUnguardedCustomChildInsideHorizontalScrollStrip(src)) {
+                    missingCustomChildFocusAutoScroll += relPath
+                }
             }
 
         assertEquals(
@@ -258,6 +304,58 @@ class ReflowAndOverflowUiTest {
                 "linkpointBringIntoViewOnFocus, or BringIntoViewRequester so D-pad focus stays visible.",
             emptyList<String>(),
             missingFocusAutoScroll,
+        )
+        assertEquals(
+            "Every LinkpointHorizontalScrollStrip block defining custom .selectable(...) or " +
+                ".audioClickable(...) children must wire linkpointBringIntoViewOnFocus.",
+            emptyList<String>(),
+            missingCustomChildFocusAutoScroll,
+        )
+    }
+
+    @Test
+    fun horizontalScrollStripGuardFlagsUnguardedCustomChildrenAndAllowsGuardedOrSharedChips() {
+        val unguardedSelectable = """
+            LinkpointHorizontalScrollStrip(modifier = Modifier.fillMaxWidth()) {
+                ThemedSurface(modifier = Modifier.selectable(selected = true, onClick = {})) {}
+            }
+        """.trimIndent()
+        val unguardedAudioClickable = """
+            LinkpointHorizontalScrollStrip(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.audioClickable(onClick = {})) {}
+            }
+        """.trimIndent()
+        val guardedCustomChild = """
+            LinkpointHorizontalScrollStrip(modifier = Modifier.fillMaxWidth()) {
+                ThemedSurface(
+                    modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
+                        .selectable(selected = true, onClick = {}),
+                ) {}
+            }
+        """.trimIndent()
+        val sharedChipStripWithExternalAudioClickable = """
+            LinkpointHorizontalScrollStrip(modifier = Modifier.fillMaxWidth()) {
+                ThemedChip(selected = true, onClick = {}, label = { Text("All") })
+            }
+            Box(modifier = Modifier.audioClickable(onClick = {})) {}
+        """.trimIndent()
+
+        assertTrue(
+            "Unguarded .selectable(...) inside LinkpointHorizontalScrollStrip must be flagged",
+            hasUnguardedCustomChildInsideHorizontalScrollStrip(unguardedSelectable),
+        )
+        assertTrue(
+            "Unguarded .audioClickable(...) inside LinkpointHorizontalScrollStrip must be flagged",
+            hasUnguardedCustomChildInsideHorizontalScrollStrip(unguardedAudioClickable),
+        )
+        assertFalse(
+            "Custom child with linkpointBringIntoViewOnFocus must pass",
+            hasUnguardedCustomChildInsideHorizontalScrollStrip(guardedCustomChild),
+        )
+        assertFalse(
+            "Shared ThemedChip strip with unrelated .audioClickable(...) outside the strip must pass",
+            hasUnguardedCustomChildInsideHorizontalScrollStrip(sharedChipStripWithExternalAudioClickable),
         )
     }
 
