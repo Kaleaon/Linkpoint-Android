@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -230,16 +231,18 @@ internal fun PostDisconnectChatSheet(
         closeTestTag = "post_disconnect_chat_close",
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 160.dp,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val isShellUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .then(if (isShellUnifiedScroll) Modifier else Modifier.fillMaxHeight()),
         ) {
-            val useUnifiedCompactList = shouldUseUnifiedCompactDisconnectList(maxHeight)
+            val useUnifiedCompactList = isShellUnifiedScroll || shouldUseUnifiedCompactDisconnectList(maxHeight)
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String
@@ -554,7 +557,7 @@ internal fun PostDisconnectChatSheet(
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     chatTextColors = chatDisplayPrefs.chatTextColors,
                     friendIds = retainedFriendIds,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (isShellUnifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                 )
             } else {
                 Column(

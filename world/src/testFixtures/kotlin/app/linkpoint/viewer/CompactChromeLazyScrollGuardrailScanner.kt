@@ -27,12 +27,14 @@ object CompactChromeLazyScrollGuardrailScanner {
         }
     }
 
-    private val SHELL_CALL_RE = Regex("""\b(ThemedToolPanel|ThemedBottomSheet)\s*\(""")
+    private val SHELL_CALL_RE = Regex("""\b(ThemedToolPanel|ThemedBottomSheet|ThemedDialog)\s*\(""")
     private val MODAL_WINDOW_CALL_RE = Regex(
         """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet)\s*\(""",
     )
     private val LAZY_CALL_RE = Regex("""\b(LazyColumn|LazyVerticalGrid|ResponsiveLazyColumn)\s*\(""")
+    private val VERTICAL_SCROLL_RE = Regex("""\.\s*verticalScroll\s*\(""")
     private val ADAPTIVE_DISABLED_RE = Regex("""\bcompactHeightScrollAdaptive\s*=\s*false\b""")
+    private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val GUARDED_LAZY_ARGS_RE = Regex(
         """\b(?:adaptiveSheetListHeight|viewportBoundedHeightIn|heightIn)\s*\(|\.\s*height\s*\(""",
     )
@@ -46,8 +48,11 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     private val EXCLUDED_INFRA_FILES = setOf(
         "CompactChromeScrollContract.kt",
+        "StatePrimitives.kt",
         "ThemedToolChrome.kt",
         "ThemedBottomSheet.kt",
+        "ThemedDialog.kt",
+        "ThemedDialogsAndMenus.kt",
     )
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
@@ -237,24 +242,43 @@ object CompactChromeLazyScrollGuardrailScanner {
             val openParenIdx = shellMatch.range.last
             val (args, bodyStart, body) = extractCallArgsAndTrailingLambda(masked, openParenIdx)
             if (body.isEmpty()) continue
-            if (ADAPTIVE_DISABLED_RE.containsMatchIn(args)) continue
+            val isAdaptive = !ADAPTIVE_DISABLED_RE.containsMatchIn(args)
+            val isScrollingDialog = shellName == "ThemedDialog" && !SCROLLABLE_BODY_DISABLED_RE.containsMatchIn(args)
+            val checkVerticalScroll = isScrollingDialog
+            if (!isAdaptive && !checkVerticalScroll) continue
 
             val shellLine = lineNumberAt(masked, shellMatch.range.first)
 
             val inlineBody = maskModalWindowSubtrees(body)
 
-            // 1. Direct lazy children inside the shell body.
-            scanBodyForUnguardedLazy(
-                shellFileName = fileName,
-                shellName = shellName,
-                shellLine = shellLine,
-                targetFileName = fileName,
-                body = inlineBody,
-                bodyStartOffset = bodyStart,
-                fullMaskedSource = masked,
-                viaHelper = null,
-                violations = violations,
-            )
+            // 1. Direct lazy children and nested verticalScroll inside the shell body.
+            if (isAdaptive) {
+                scanBodyForUnguardedLazy(
+                    shellFileName = fileName,
+                    shellName = shellName,
+                    shellLine = shellLine,
+                    targetFileName = fileName,
+                    body = inlineBody,
+                    bodyStartOffset = bodyStart,
+                    fullMaskedSource = masked,
+                    viaHelper = null,
+                    violations = violations,
+                )
+            }
+            if (checkVerticalScroll) {
+                scanBodyForNestedVerticalScroll(
+                    shellFileName = fileName,
+                    shellName = shellName,
+                    shellLine = shellLine,
+                    alwaysScrolling = isScrollingDialog,
+                    targetFileName = fileName,
+                    body = inlineBody,
+                    bodyStartOffset = bodyStart,
+                    fullMaskedSource = masked,
+                    viaHelper = null,
+                    violations = violations,
+                )
+            }
 
             // 2. Transitive same-file and cross-file @Composable helper calls (up to depth 3).
             val visitedHelpers = mutableSetOf<String>()
@@ -276,17 +300,33 @@ object CompactChromeLazyScrollGuardrailScanner {
                         if (!visitedHelpers.add(visitKey)) continue
                         val viaLabel = if (helper.fileName == fileName) callee else "${helper.fileName}#$callee"
                         val inlineHelperBody = maskModalWindowSubtrees(helper.body)
-                        scanBodyForUnguardedLazy(
-                            shellFileName = fileName,
-                            shellName = shellName,
-                            shellLine = shellLine,
-                            targetFileName = helper.fileName,
-                            body = inlineHelperBody,
-                            bodyStartOffset = helper.bodyStart,
-                            fullMaskedSource = helper.maskedSource,
-                            viaHelper = viaLabel,
-                            violations = violations,
-                        )
+                        if (isAdaptive) {
+                            scanBodyForUnguardedLazy(
+                                shellFileName = fileName,
+                                shellName = shellName,
+                                shellLine = shellLine,
+                                targetFileName = helper.fileName,
+                                body = inlineHelperBody,
+                                bodyStartOffset = helper.bodyStart,
+                                fullMaskedSource = helper.maskedSource,
+                                viaHelper = viaLabel,
+                                violations = violations,
+                            )
+                        }
+                        if (checkVerticalScroll) {
+                            scanBodyForNestedVerticalScroll(
+                                shellFileName = fileName,
+                                shellName = shellName,
+                                shellLine = shellLine,
+                                alwaysScrolling = isScrollingDialog,
+                                targetFileName = helper.fileName,
+                                body = inlineHelperBody,
+                                bodyStartOffset = helper.bodyStart,
+                                fullMaskedSource = helper.maskedSource,
+                                viaHelper = viaLabel,
+                                violations = violations,
+                            )
+                        }
                         nextFrontier += collectCalledUpperCamelNames(inlineHelperBody)
                     }
                 }
@@ -336,6 +376,38 @@ object CompactChromeLazyScrollGuardrailScanner {
         }
     }
 
+    private fun scanBodyForNestedVerticalScroll(
+        shellFileName: String,
+        shellName: String,
+        shellLine: Int,
+        alwaysScrolling: Boolean,
+        targetFileName: String,
+        body: String,
+        bodyStartOffset: Int,
+        fullMaskedSource: String,
+        viaHelper: String?,
+        violations: MutableList<String>,
+    ) {
+        for (scrollMatch in VERTICAL_SCROLL_RE.findAll(body)) {
+            if (!alwaysScrolling && isGuardedByUnifiedScrollBranch(body, scrollMatch.range.first)) {
+                continue
+            }
+            val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
+            val helperSuffix = viaHelper?.let { " (via $it)" } ?: ""
+            val locationPrefix = if (targetFileName == shellFileName) {
+                "$shellFileName:$scrollLine"
+            } else {
+                "$shellFileName:$shellLine -> $targetFileName:$scrollLine"
+            }
+            val reason = if (alwaysScrolling) {
+                "scrolling $shellName (line $shellLine)$helperSuffix (scrollableBody = true)"
+            } else {
+                "adaptive $shellName (line $shellLine)$helperSuffix without LocalCompactChromeUnifiedScroll guard"
+            }
+            violations += "$locationPrefix nests verticalScroll inside $reason."
+        }
+    }
+
     /**
      * Returns `true` when [body] reads `LocalCompactChromeUnifiedScroll` before [lazyOffset] and
      * places the lazy container inside an `else` branch (e.g. `if (unifiedScroll) Column { ... } else LazyColumn { ... }`).
@@ -382,6 +454,7 @@ object CompactChromeLazyScrollGuardrailScanner {
         .filter {
             it != "ThemedToolPanel" &&
                 it != "ThemedBottomSheet" &&
+                it != "ThemedDialog" &&
                 it != "LazyColumn" &&
                 it != "LazyVerticalGrid" &&
                 it != "ResponsiveLazyColumn"

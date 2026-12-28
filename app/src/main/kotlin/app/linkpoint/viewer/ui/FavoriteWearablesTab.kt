@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -85,6 +87,36 @@ internal enum class FavoriteWearablesSortMode {
     NAME,
     RECENT,
     TYPE,
+}
+
+/**
+ * Pure, JVM-testable helper deciding when [FavoriteWearablesTab] should fold its subfolder strip,
+ * `+ Folder` chip, search field, sort button, and status banner into scrollable `LazyColumn`
+ * header items so the list never starves below [COMPACT_CHROME_MIN_BODY_HEIGHT_DP] in compact
+ * landscape, IME-open, or large font-scale layouts.
+ */
+internal fun shouldScrollFavoriteWearablesControlsWithList(
+    availableHeight: Dp,
+    availableWidth: Dp,
+    fontScale: Float,
+    imeVisible: Boolean,
+    hasStatusBanner: Boolean,
+    hasLoadingIndicator: Boolean,
+): Boolean {
+    if (imeVisible) return true
+    if (availableHeight == Dp.Unspecified || availableHeight == Dp.Infinity) return false
+    val compactStacked = isCompactActionBarSpace(availableWidth, fontScale)
+    val scale = fontScale.coerceAtLeast(1f)
+    val baseControlsHeight = if (compactStacked) {
+        (240f * scale).dp
+    } else {
+        (128f * scale).dp
+    }
+    val extraChromeHeight = (if (hasStatusBanner) 64.dp else 0.dp) +
+        (if (hasLoadingIndicator) 36.dp else 0.dp) +
+        24.dp
+    val minReadableListHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 48.dp
+    return (availableHeight - baseControlsHeight - extraChromeHeight) < minReadableListHeight
 }
 
 /**
@@ -268,15 +300,9 @@ internal fun FavoriteWearablesTab(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = densityTokens.screenPadding)
-            .testTag("outfits_favorites_tab"),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-    ) {
-        Spacer(modifier = Modifier.height(densityTokens.microSpacing))
+    val imeVisible = rememberImeVisible()
 
+    val subfolderControls: @Composable () -> Unit = {
         // Subfolder filter chips group + separate "+ Folder" action
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isCompactFilterStrip = isCompactActionBarSpace(maxWidth, effectiveFontScale)
@@ -348,7 +374,9 @@ internal fun FavoriteWearablesTab(
                 }
             }
         }
+    }
 
+    val searchAndSortControls: @Composable () -> Unit = {
         // Search input + Sort dropdown button (stacks on compact widths or large font scale)
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isCompactControls = isCompactActionBarSpace(maxWidth, effectiveFontScale)
@@ -451,162 +479,216 @@ internal fun FavoriteWearablesTab(
                 }
             }
         }
+    }
 
-        if (loading) {
-            LinkpointLoadingState(
-                layout = LinkpointLoadingLayout.Inline,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("outfits_favorites_loading"),
-            )
-        }
-
-        statusMessage?.let { msg ->
-            ThemedInlineStatusBanner(
-                message = msg,
-                tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                icon = if (statusIsError) {
-                    LinkpointIcons.Status.ErrorOutline
-                } else {
-                    LinkpointIcons.Status.CheckCircle
-                },
-                textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.testTag("outfits_favorites_status_banner"),
-                trailingAction = {
-                    ThemedIconButton(
-                        onClick = { statusMessage = null },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("outfits_favorites_status_dismiss"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.outfits_favorites_status_dismiss_cd),
-                        )
-                    }
-                },
-            )
-        }
-
-        LazyColumn(
+    val loadingBanner: @Composable () -> Unit = {
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .testTag("outfits_favorites_list"),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = densityTokens.sectionSpacing),
-        ) {
-            if (displayedEntries.isEmpty() && !loading) {
-                item(key = "empty") {
-                    LinkpointStateBlock(
-                        kind = StateBlockKind.EMPTY,
-                        title = if (snapshot.entries.isEmpty()) {
-                            stringResource(R.string.outfits_favorites_empty_title)
-                        } else {
-                            null
-                        },
-                        message = if (snapshot.entries.isEmpty()) {
-                            stringResource(R.string.outfits_favorites_empty_body)
-                        } else {
-                            stringResource(R.string.outfits_favorites_empty_filtered)
-                        },
-                        scrollable = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("outfits_favorites_empty_state"),
+                .testTag("outfits_favorites_loading"),
+        )
+    }
+
+    val statusBanner: @Composable (String) -> Unit = { msg ->
+        ThemedInlineStatusBanner(
+            message = msg,
+            tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+            icon = if (statusIsError) {
+                LinkpointIcons.Status.ErrorOutline
+            } else {
+                LinkpointIcons.Status.CheckCircle
+            },
+            textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("outfits_favorites_status_banner"),
+            trailingAction = {
+                ThemedIconButton(
+                    onClick = { statusMessage = null },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("outfits_favorites_status_dismiss"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.outfits_favorites_status_dismiss_cd),
                     )
                 }
-            } else {
-                items(displayedEntries, key = { it.linkItem.id }) { entry ->
-                    val wornEntry = wornWearableByTargetId[entry.targetItemId]
-                        ?: wornWearableByTargetId[entry.linkItem.id]
-                    val isAttached = entry.targetItemId in wornAttachmentIds || entry.linkItem.id in wornAttachmentIds
-                    val isWorn = !entry.isBroken && (wornEntry != null || isAttached)
-                    val isRemoving = entry.linkItem.id in removingLinkIds
+            },
+        )
+    }
 
-                    FavoriteWearableCard(
-                        entry = entry,
-                        inv = inv,
-                        host = host,
-                        wornEntry = wornEntry,
-                        isAttached = isAttached,
-                        isWorn = isWorn,
-                        canMutateOutfit = canMutateOutfit,
-                        canRemoveFavorite = isConnected && !isRemoving,
-                        onWear = { replace ->
-                            val target = entry.resolvedItem ?: entry.linkItem
-                            val res = host.session.wearItemResult(target, replace = replace)
-                            val fallback = if (replace) {
-                                ctx.getString(R.string.outfits_item_wearing, entry.displayName)
-                            } else {
-                                ctx.getString(R.string.outfits_item_added, entry.displayName)
-                            }
-                            handleOutfitResult(res, fallback)
-                        },
-                        onAttach = { add ->
-                            val target = entry.resolvedItem ?: entry.linkItem
-                            val res = host.session.attachInventoryItemResult(target, attachmentPt = 0, add = add)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_wearing, entry.displayName),
-                            )
-                        },
-                        onDetach = {
-                            val pointName = host.session.resolveAttachmentPointName(entry.targetItemId).orEmpty()
-                            val res = host.session.detachInventoryItemResult(entry.targetItemId, pointName)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_detached, entry.displayName),
-                            )
-                        },
-                        onTakeOff = {
-                            val idToTakeOff = wornEntry?.itemId ?: entry.targetItemId
-                            val res = host.session.takeOffWearableItemResult(idToTakeOff)
-                            handleOutfitResult(
-                                res,
-                                ctx.getString(R.string.outfits_item_took_off, entry.displayName),
-                            )
-                        },
-                        onRemoveFavorite = {
-                            removingLinkIds = removingLinkIds + entry.linkItem.id
-                            scope.launch {
-                                try {
-                                    val _ = host.session.removeFavoriteWearableAsync(entry.linkItem.id)
-                                    statusMessage = ctx.getString(
-                                        R.string.outfits_favorites_removed_notice,
-                                        entry.displayName,
-                                    )
-                                    statusIsError = false
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    statusMessage = e.message?.takeIf { it.isNotBlank() }
-                                        ?: ctx.getString(
-                                            R.string.outfits_favorites_remove_failed,
-                                            entry.displayName,
-                                        )
-                                    statusIsError = true
-                                } finally {
-                                    removingLinkIds = removingLinkIds - entry.linkItem.id
-                                }
-                            }
-                        },
-                    )
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = densityTokens.screenPadding)
+            .testTag("outfits_favorites_tab"),
+    ) {
+        val scrollControlsWithList = shouldScrollFavoriteWearablesControlsWithList(
+            availableHeight = maxHeight,
+            availableWidth = maxWidth,
+            fontScale = effectiveFontScale,
+            imeVisible = imeVisible,
+            hasStatusBanner = statusMessage != null,
+            hasLoadingIndicator = loading,
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            if (!scrollControlsWithList) {
+                Spacer(modifier = Modifier.height(densityTokens.microSpacing))
+                subfolderControls()
+                searchAndSortControls()
+                if (loading) {
+                    loadingBanner()
+                }
+                statusMessage?.let { msg ->
+                    statusBanner(msg)
                 }
             }
 
-            item(key = "sync_footer") {
-                Text(
-                    text = stringResource(R.string.outfits_favorites_sync_footer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = densityTokens.compactSpacing)
-                        .testTag("outfits_favorites_sync_footer"),
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("outfits_favorites_list"),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                contentPadding = PaddingValues(
+                    top = if (scrollControlsWithList) densityTokens.microSpacing else 0.dp,
+                    bottom = densityTokens.sectionSpacing,
+                ),
+            ) {
+                if (scrollControlsWithList) {
+                    item(key = "favorites_subfolder_controls") {
+                        subfolderControls()
+                    }
+                    item(key = "favorites_search_sort_controls") {
+                        searchAndSortControls()
+                    }
+                    if (loading) {
+                        item(key = "favorites_loading") {
+                            loadingBanner()
+                        }
+                    }
+                    statusMessage?.let { msg ->
+                        item(key = "favorites_status_banner") {
+                            statusBanner(msg)
+                        }
+                    }
+                }
+                if (displayedEntries.isEmpty() && !loading) {
+                    item(key = "empty") {
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            title = if (snapshot.entries.isEmpty()) {
+                                stringResource(R.string.outfits_favorites_empty_title)
+                            } else {
+                                null
+                            },
+                            message = if (snapshot.entries.isEmpty()) {
+                                stringResource(R.string.outfits_favorites_empty_body)
+                            } else {
+                                stringResource(R.string.outfits_favorites_empty_filtered)
+                            },
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("outfits_favorites_empty_state"),
+                        )
+                    }
+                } else {
+                    items(displayedEntries, key = { it.linkItem.id }) { entry ->
+                        val wornEntry = wornWearableByTargetId[entry.targetItemId]
+                            ?: wornWearableByTargetId[entry.linkItem.id]
+                        val isAttached = entry.targetItemId in wornAttachmentIds || entry.linkItem.id in wornAttachmentIds
+                        val isWorn = !entry.isBroken && (wornEntry != null || isAttached)
+                        val isRemoving = entry.linkItem.id in removingLinkIds
+
+                        FavoriteWearableCard(
+                            entry = entry,
+                            inv = inv,
+                            host = host,
+                            wornEntry = wornEntry,
+                            isAttached = isAttached,
+                            isWorn = isWorn,
+                            canMutateOutfit = canMutateOutfit,
+                            canRemoveFavorite = isConnected && !isRemoving,
+                            onWear = { replace ->
+                                val target = entry.resolvedItem ?: entry.linkItem
+                                val res = host.session.wearItemResult(target, replace = replace)
+                                val fallback = if (replace) {
+                                    ctx.getString(R.string.outfits_item_wearing, entry.displayName)
+                                } else {
+                                    ctx.getString(R.string.outfits_item_added, entry.displayName)
+                                }
+                                handleOutfitResult(res, fallback)
+                            },
+                            onAttach = { add ->
+                                val target = entry.resolvedItem ?: entry.linkItem
+                                val res = host.session.attachInventoryItemResult(target, attachmentPt = 0, add = add)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_wearing, entry.displayName),
+                                )
+                            },
+                            onDetach = {
+                                val pointName = host.session.resolveAttachmentPointName(entry.targetItemId).orEmpty()
+                                val res = host.session.detachInventoryItemResult(entry.targetItemId, pointName)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_detached, entry.displayName),
+                                )
+                            },
+                            onTakeOff = {
+                                val idToTakeOff = wornEntry?.itemId ?: entry.targetItemId
+                                val res = host.session.takeOffWearableItemResult(idToTakeOff)
+                                handleOutfitResult(
+                                    res,
+                                    ctx.getString(R.string.outfits_item_took_off, entry.displayName),
+                                )
+                            },
+                            onRemoveFavorite = {
+                                removingLinkIds = removingLinkIds + entry.linkItem.id
+                                scope.launch {
+                                    try {
+                                        val _ = host.session.removeFavoriteWearableAsync(entry.linkItem.id)
+                                        statusMessage = ctx.getString(
+                                            R.string.outfits_favorites_removed_notice,
+                                            entry.displayName,
+                                        )
+                                        statusIsError = false
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        statusMessage = e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(
+                                                R.string.outfits_favorites_remove_failed,
+                                                entry.displayName,
+                                            )
+                                        statusIsError = true
+                                    } finally {
+                                        removingLinkIds = removingLinkIds - entry.linkItem.id
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+
+                item(key = "sync_footer") {
+                    Text(
+                        text = stringResource(R.string.outfits_favorites_sync_footer),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = densityTokens.compactSpacing)
+                            .testTag("outfits_favorites_sync_footer"),
+                    )
+                }
             }
         }
     }

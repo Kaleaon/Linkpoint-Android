@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -509,6 +510,9 @@ internal fun ProfileExtrasDialog(
         }
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
+        val profileBodyHeaderReserve = 136.dp +
+            (if (!isConnected) 56.dp else 0.dp) +
+            (if (statusText != null) 64.dp else 0.dp)
 
         ThemedDialog(
             title = resolvedTitle,
@@ -520,6 +524,7 @@ internal fun ProfileExtrasDialog(
             maxWidth = 540.dp,
             maxHeight = 660.dp,
             scrollableBody = false,
+            compactBodyHeaderReserve = profileBodyHeaderReserve,
             headerActions = if (isOwnProfile && host.session.canSetDisplayName) {
                 {
                     ThemedButton(
@@ -572,12 +577,20 @@ internal fun ProfileExtrasDialog(
             }
 
             val imeVisible = rememberImeVisible()
+            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             // Scrollable body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (unifiedScroll) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        },
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 when (tab) {

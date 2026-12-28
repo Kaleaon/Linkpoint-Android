@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material3.Icon
@@ -1321,29 +1319,8 @@ internal fun GestureEditorDialogContent(
                     testTag = "gesture_editor_error",
                 )
             }
-            deletedStepUndo?.let { deleted ->
-                val stepLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(deleted.step))
-                LinkpointInlineStatusBanner(
-                    feedback = AsyncActionFeedback.Success(
-                        stringResource(
-                            R.string.world_gesture_editor_step_removed_banner,
-                            deleted.index + 1,
-                            stepLabel,
-                        ),
-                    ),
-                    onDismiss = {
-                        steps = GestureEditorLogic.restoreStep(steps, deleted)
-                        deletedStepUndo = null
-                    },
-                    dismissLabel = stringResource(R.string.world_gesture_editor_action_undo),
-                    testTag = "gesture_editor_undo_banner",
-                )
-            }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isReadOnly) {
@@ -1440,6 +1417,25 @@ internal fun GestureEditorDialogContent(
                             fontWeight = FontWeight.Medium,
                         )
                     }
+                }
+
+                deletedStepUndo?.let { deleted ->
+                    val stepLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(deleted.step))
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Success(
+                            stringResource(
+                                R.string.world_gesture_editor_step_removed_banner,
+                                deleted.index + 1,
+                                stepLabel,
+                            ),
+                        ),
+                        onDismiss = {
+                            steps = GestureEditorLogic.restoreStep(steps, deleted)
+                            deletedStepUndo = null
+                        },
+                        dismissLabel = stringResource(R.string.world_gesture_editor_action_undo),
+                        testTag = "gesture_editor_undo_banner",
+                    )
                 }
 
                 if (!isReadOnly) {
@@ -2253,10 +2249,7 @@ private fun InventoryAssetPickerList(
 
             else -> {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     items.forEach { item ->
