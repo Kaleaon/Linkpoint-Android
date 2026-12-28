@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedBorderStroke
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -2652,6 +2653,138 @@ class LookTokenAndControlContractTest {
                     allowOnRetroBevel = true,
                 )
                 assertEquals(2.dp, optInOverridden.width)
+            }
+        }
+    }
+
+    @Test
+    fun themedBorderSpecAndStrokeEnforceControlBorderWidthFloorAcrossCyberpunkStargateAndAllPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+            assertEquals("${pack.key} standard controlBorderWidth", 1.dp, stdLook.controlBorderWidth)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            assertEquals("${pack.key} high contrast controlBorderWidth", 2.dp, hcLook.controlBorderWidth)
+
+            // Explicit positive widths below controlBorderWidth clamp up to 2.dp in High Contrast.
+            assertEquals(1.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.dp).width)
+            assertEquals(1.5.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.5.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.5.dp).width)
+
+            // Explicit widths above controlBorderWidth remain verbatim.
+            assertEquals(2.5.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 2.5.dp).width)
+            assertEquals(3.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 3.dp).width)
+
+            // 0.dp and Color.Transparent are never forced to 2.dp.
+            assertEquals(0.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 0.dp).width)
+            assertEquals(
+                1.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = Color.Transparent,
+                    width = 1.dp,
+                    enforceContrast = false,
+                ).width,
+            )
+
+            // Micro-previews can opt out via enforceMinWidth = false.
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderSpec(
+                    look = stdLook,
+                    color = stdScheme.outlineVariant,
+                    width = 0.5.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+            assertEquals(
+                0.75.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+
+            // BorderStroke overload enforces the same floor for solid and gradient strokes.
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.5.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(2.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                null,
+                resolveThemedBorderStroke(hcLook, BorderStroke(0.dp, hcScheme.primary)),
+            )
+            assertEquals(
+                1.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(1.dp, Color.Transparent),
+                    enforceContrast = false,
+                )?.width,
+            )
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(0.5.dp, hcScheme.primary),
+                    enforceMinWidth = false,
+                )?.width,
+            )
+            val gradientStroke = BorderStroke(1.dp, Brush.linearGradient(listOf(hcScheme.primary, hcScheme.secondary)))
+            val resolvedGradient = resolveThemedBorderStroke(hcLook, gradientStroke)
+            assertEquals(2.dp, resolvedGradient?.width)
+            assertEquals(gradientStroke.brush, resolvedGradient?.brush)
+        }
+
+        // All 21 packs enforce the High Contrast floor while preserving retro bevel suppression.
+        for (pack in LayoutPacks.ALL) {
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            val spec = resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp)
+            val stroke = resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))
+            if (hcLook.usesRetroBevelChrome()) {
+                assertEquals("${pack.key} retro bevel must still suppress spec width to 0.dp", 0.dp, spec.width)
+                assertEquals("${pack.key} retro bevel must still suppress solid BorderStroke", null, stroke)
+                assertEquals(
+                    "${pack.key} retro bevel opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp, allowOnRetroBevel = true).width,
+                )
+                assertEquals(
+                    "${pack.key} retro bevel BorderStroke opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderStroke(
+                        hcLook,
+                        BorderStroke(1.dp, hcScheme.primary),
+                        allowOnRetroBevel = true,
+                    )?.width,
+                )
+            } else {
+                assertTrue(
+                    "${pack.key} HC spec width ${spec.width} must be >= ${hcLook.controlBorderWidth}",
+                    spec.width >= hcLook.controlBorderWidth && spec.width >= 2.dp,
+                )
+                assertTrue(
+                    "${pack.key} HC BorderStroke width ${stroke?.width} must be >= ${hcLook.controlBorderWidth}",
+                    stroke != null && stroke.width >= hcLook.controlBorderWidth && stroke.width >= 2.dp,
+                )
             }
         }
     }
