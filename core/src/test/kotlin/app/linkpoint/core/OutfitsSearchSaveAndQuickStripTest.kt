@@ -8,10 +8,12 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.computeOutfitLinkDiff
 import app.linkpoint.core.net.EndpointPolicy
@@ -1574,6 +1576,178 @@ class OutfitsSearchSaveAndQuickStripTest {
                 }
                 assertEquals(1, sim.packets.count { it.first == Msg.AgentIsNowWearing } - packetsBefore)
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun partialRlvaLockedStackedRemovalReindexesSurvivingCofLayerOrderAndReleasesGuard(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val sessionId = UUID.randomUUID()
+            val rlvRootId = UUID.randomUUID()
+            val lockedFolderId = UUID.randomUUID()
+            val shapeId = UUID.randomUUID()
+            val shirtUnlockedId = UUID.randomUUID()
+            val shirtLockedId = UUID.randomUUID()
+            val pantsLockedId = UUID.randomUUID()
+            val shirtUnlockedLinkId = UUID.randomUUID()
+            val shirtLockedLinkId = UUID.randomUUID()
+            val pantsLockedLinkId = UUID.randomUUID()
+
+            val shirtLayer0Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 0))
+            val shirtLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.SHIRT, 1))
+            val pantsStaleLayer1Desc = requireNotNull(WearableLayerOrderCodec.format(WearableType.PANTS, 1))
+
+            val shirtUnlockedItem = testItem(
+                id = shirtUnlockedId,
+                parentId = rootId,
+                name = "Unlocked Base Shirt",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.SHIRT.code,
+            )
+            val shirtLockedItem = testItem(
+                id = shirtLockedId,
+                parentId = lockedFolderId,
+                name = "Locked Over Shirt",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.SHIRT.code,
+            )
+            val pantsLockedItem = testItem(
+                id = pantsLockedId,
+                parentId = lockedFolderId,
+                name = "Locked Pants",
+                assetType = 5,
+                invType = 18,
+                assetId = UUID.randomUUID(),
+                flags = WearableType.PANTS.code,
+            )
+            val cofItems = listOf(
+                testItem(
+                    id = shirtUnlockedLinkId,
+                    parentId = cofId,
+                    name = shirtUnlockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = shirtLayer0Desc,
+                    assetId = shirtUnlockedId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                testItem(
+                    id = shirtLockedLinkId,
+                    parentId = cofId,
+                    name = shirtLockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = shirtLayer1Desc,
+                    assetId = shirtLockedId,
+                    flags = WearableType.SHIRT.code,
+                ),
+                testItem(
+                    id = pantsLockedLinkId,
+                    parentId = cofId,
+                    name = pantsLockedItem.name,
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 18,
+                    description = pantsStaleLayer1Desc,
+                    assetId = pantsLockedId,
+                    flags = WearableType.PANTS.code,
+                ),
+            )
+
+            val calls = CopyOnWriteArrayList<RecordedCall>()
+            val session = ViewerSession(
+                testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        rootId to listOf(shirtUnlockedItem),
+                        lockedFolderId to listOf(shirtLockedItem, pantsLockedItem),
+                        cofId to cofItems,
+                    ),
+                ),
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(testLogin(sim, sessionId = sessionId))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+                invField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as MutableStateFlow<InventoryState>
+                invFlow.value = InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                        cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                        lockedFolderId to InventoryFolder(lockedFolderId, rlvRootId, "Locked", -1, 1),
+                    ),
+                    items = mapOf(
+                        rootId to listOf(shirtUnlockedItem),
+                        lockedFolderId to listOf(shirtLockedItem, pantsLockedItem),
+                        cofId to cofItems,
+                    ),
+                    loaded = setOf(rootId, cofId, rlvRootId, lockedFolderId),
+                )
+
+                val wearablesPacket = buildAgentWearablesUpdate(
+                    agentId = sim.agent,
+                    sessionId = sessionId,
+                    wearables = listOf(
+                        Triple(shapeId, UUID.randomUUID(), WearableType.SHAPE.code),
+                        Triple(shirtUnlockedId, shirtUnlockedItem.assetId!!, WearableType.SHIRT.code),
+                        Triple(shirtLockedId, shirtLockedItem.assetId!!, WearableType.SHIRT.code),
+                        Triple(pantsLockedId, pantsLockedItem.assetId!!, WearableType.PANTS.code),
+                    ),
+                )
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesPacket, true))
+                val _ = session.wornWearables.awaitState(what = "stacked SHIRT and locked PANTS worn") {
+                    it[WearableType.SHIRT]?.map { w -> w.itemId } == listOf(shirtUnlockedId, shirtLockedId) &&
+                        it[WearableType.PANTS]?.map { w -> w.itemId } == listOf(pantsLockedId)
+                }
+
+                session.setRlvaEnabled(true)
+                val rlvaOwner = UUID.randomUUID()
+                val _ = session.rlva.processCommand(rlvaOwner, "RLVa Lock", "@detach:Locked=n")
+                calls.clear()
+
+                val res = session.removeAllClothesResult()
+                assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("locked by RLVa") == true)
+                assertEquals(listOf(shirtLockedId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
+                assertEquals(listOf(pantsLockedId), session.wornWearables.value[WearableType.PANTS]?.map { it.itemId })
+
+                val patchReceived = withTimeoutOrNull(5_000) {
+                    while (calls.none { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") } ||
+                        session.pendingLayerOrderMutations.isNotEmpty()
+                    ) {
+                        kotlinx.coroutines.delay(25)
+                    }
+                    true
+                }
+                assertTrue("Expected AIS PATCH for surviving locked shirt link and released guard, calls=$calls", patchReceived == true)
+
+                val delIdx = calls.indexOfFirst { it.method == "DELETE" && it.url.endsWith("/$shirtUnlockedLinkId") }
+                val patchIdx = calls.indexOfFirst { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") }
+                assertTrue("Expected DELETE before PATCH in AIS calls: $calls", delIdx in 0 until patchIdx)
+                val patchBody = Llsd.parseXml(calls[patchIdx].body.orEmpty()) as? Map<*, *>
+                assertEquals(shirtLayer0Desc, patchBody?.get("desc")?.toString())
+                assertTrue(
+                    "Untouched RLVa-locked PANTS slot must not be patched: $calls",
+                    calls.none { it.method == "PATCH" && it.url.endsWith("/$pantsLockedLinkId") },
+                )
+                assertTrue(session.pendingLayerOrderMutations.isEmpty())
+            } finally {
+                session.logout()
                 scope.cancel()
             }
         }
