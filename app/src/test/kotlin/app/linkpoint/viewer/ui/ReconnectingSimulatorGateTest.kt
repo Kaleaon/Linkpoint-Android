@@ -65,7 +65,7 @@ class ReconnectingSimulatorGateTest {
             }
             val scriptOk = runConnectedSessionAction(session, msg, reported::add) {
                 executed = true
-                session.setScriptRunning(UUID.randomUUID(), UUID.randomUUID(), false)
+                val _ = session.setScriptRunning(UUID.randomUUID(), UUID.randomUUID(), false)
             }
             val estateOk = runConnectedSessionAction(session, msg, reported::add) {
                 executed = true
