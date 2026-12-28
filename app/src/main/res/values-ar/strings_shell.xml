@@ -2012,7 +2012,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">وحدة اتصال SGC // رابط الشبكة</string>
     <string name="shell_login_show_password_cd">إظهار كلمة المرور</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · تسجيل الدخول إلى الشبكة</string>
-    <string name="shell_login_sound">الصوت</string>
     <string name="shell_login_start_at">ابدأ</string>
     <string name="shell_login_start_custom_placeholder">منطقة مخصصة أو SLurl</string>
     <string name="shell_login_start_favorites">المفضلة</string>

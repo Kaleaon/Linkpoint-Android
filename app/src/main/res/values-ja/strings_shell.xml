@@ -1702,7 +1702,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGCダイヤリングコンソール // グリッドリンク</string>
     <string name="shell_login_show_password_cd">パスワードを表示</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
-    <string name="shell_login_sound">サウンド</string>
     <string name="shell_login_start_at">スタート</string>
     <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
     <string name="shell_login_start_favorites">お気に入り</string>

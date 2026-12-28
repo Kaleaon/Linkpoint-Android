@@ -1888,7 +1888,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">КОНСОЛЬ SGC // КАНАЛ ГРИДА</string>
     <string name="shell_login_show_password_cd">Показать пароль</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Вход в грид</string>
-    <string name="shell_login_sound">Звук</string>
     <string name="shell_login_start_at">Начать в</string>
     <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
     <string name="shell_login_start_favorites">Избранное</string>

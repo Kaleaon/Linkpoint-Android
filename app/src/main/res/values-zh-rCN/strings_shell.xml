@@ -1702,7 +1702,6 @@
     <string name="shell_login_sgc_dialing_console_grid_link">SGC 拨号控制台 // 网格链接</string>
     <string name="shell_login_show_password_cd">显示密码</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
-    <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
     <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>

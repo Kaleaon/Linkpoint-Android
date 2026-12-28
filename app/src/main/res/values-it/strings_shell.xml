@@ -1826,7 +1826,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE SGC // COLLEGAMENTO GRID</string>
     <string name="shell_login_show_password_cd">Mostra password</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Accesso grid</string>
-    <string name="shell_login_sound">Audio</string>
     <string name="shell_login_start_at">Inizia da</string>
     <string name="shell_login_start_custom_placeholder">Regione personalizzata o SLurl</string>
     <string name="shell_login_start_favorites">Preferiti</string>
