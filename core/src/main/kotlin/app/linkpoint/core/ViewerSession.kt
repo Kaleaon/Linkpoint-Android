@@ -1152,6 +1152,11 @@ class ViewerSession(
         entry: MediaEntry?,
     ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceIndices, entry)
 
+    suspend fun updateObjectMedia(
+        localId: Long,
+        faceEntries: Map<Int, MediaEntry?>,
+    ): Result<List<MediaEntry?>> = updateObjectMediaImpl(localId, faceEntries)
+
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
 
