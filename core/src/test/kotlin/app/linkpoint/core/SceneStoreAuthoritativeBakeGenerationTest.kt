@@ -1,7 +1,10 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AvatarLayerCompositor
+import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,5 +75,117 @@ class SceneStoreAuthoritativeBakeGenerationTest {
         assertTrue(recreated > previous)
         assertFalse(store.withAuthoritativeBakeGeneration(avatar, previous) { error("obsolete generation") })
         assertTrue(store.withAuthoritativeBakeGeneration(avatar, recreated) {})
+    }
+
+    @Test
+    fun publishLegacyBakedTexturesUpdatesTexturesAndPreservesMetadataAndDirtyPreview() {
+        val store = SceneStore()
+        val self = UUID.randomUUID()
+        val persisted = byteArrayOf(11, 22)
+        val dirtyPreview = byteArrayOf(55, 66)
+        val attachments = listOf(UUID.randomUUID() to 2)
+        val hover = Vec3(0f, 0f, 0.25f)
+        val initialUpper = UUID.randomUUID()
+        val bakedUpper = UUID.randomUUID()
+        val initialTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(1 to initialUpper), hasSkirt = false).serialize()
+        val bakedTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(1 to bakedUpper), hasSkirt = false).serialize()
+
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = self,
+                textureEntryBytes = initialTe,
+                visualParams = persisted,
+                appearanceVersion = 2,
+                cofVersion = 3,
+                hoverHeight = hover,
+                authoritative = true,
+                attachments = attachments,
+            ),
+        )
+        assertTrue(
+            store.applyAvatarAppearance(
+                avatarId = self,
+                textureEntryBytes = ByteArray(0),
+                visualParams = dirtyPreview,
+                appearanceVersion = 2,
+                cofVersion = 3,
+                hoverHeight = hover,
+                authoritative = false,
+            ),
+        )
+
+        val before = requireNotNull(store.avatarAppearance(self))
+        val beforeAppearanceRev = store.appearanceRevision.value
+        val beforeStructural = store.structuralVersion
+        val beforeVersion = store.version
+
+        assertTrue(store.publishLegacyBakedTextures(self, before.authoritativeBakeGeneration) { bakedTe })
+
+        val after = requireNotNull(store.avatarAppearance(self))
+        val resolvedUpper = AvatarAppearanceResolver.resolveTexture(
+            AvatarTextureSlots.BOM_UPPER,
+            after,
+            null,
+        )
+        assertTrue(resolvedUpper.isBom)
+        assertEquals(bakedUpper, resolvedUpper.textureId)
+        assertArrayEquals(bakedTe, after.textureEntryBytes)
+        assertArrayEquals(dirtyPreview, after.visualParams)
+        assertArrayEquals(persisted, after.persistedVisualParams)
+        assertEquals(2, after.appearanceVersion)
+        assertEquals(3, after.cofVersion)
+        assertEquals(hover, after.hoverHeight)
+        assertEquals(attachments, after.attachments)
+        assertEquals(before.authoritativeBakeGeneration, after.authoritativeBakeGeneration)
+        assertEquals(before.revision + 1L, after.revision)
+        assertEquals(beforeAppearanceRev + 1L, store.appearanceRevision.value)
+        assertEquals(beforeStructural + 1L, store.structuralVersion)
+        assertEquals(beforeVersion + 1L, store.version)
+    }
+
+    @Test
+    fun publishLegacyBakedTexturesDropsStaleGenerationAndPreservesPriorOnInvalidBytes() {
+        val store = SceneStore()
+        val self = UUID.randomUUID()
+        val serverUpper = UUID.randomUUID()
+        val staleUpper = UUID.randomUUID()
+        val serverTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(1 to serverUpper), hasSkirt = false).serialize()
+        val staleTe = AvatarLayerCompositor.buildBakedTextureEntry(mapOf(1 to staleUpper), hasSkirt = false).serialize()
+
+        assertTrue(store.applyAvatarAppearance(self, serverTe, byteArrayOf(10), 1, 1))
+        val oldGen = requireNotNull(store.avatarAppearance(self)).authoritativeBakeGeneration
+        assertTrue(store.applyAvatarAppearance(self, serverTe, byteArrayOf(20), 2, 2))
+        val currentGen = requireNotNull(store.avatarAppearance(self)).authoritativeBakeGeneration
+        assertTrue(currentGen > oldGen)
+
+        var staleInvoked = false
+        assertFalse(
+            store.publishLegacyBakedTextures(self, oldGen) {
+                staleInvoked = true
+                staleTe
+            },
+        )
+        assertFalse(staleInvoked)
+        assertEquals(
+            serverUpper,
+            AvatarAppearanceResolver.resolveTexture(
+                AvatarTextureSlots.BOM_UPPER,
+                store.avatarAppearance(self),
+                null,
+            ).textureId,
+        )
+
+        val beforeInvalidRev = requireNotNull(store.avatarAppearance(self)).revision
+        assertTrue(store.publishLegacyBakedTextures(self, currentGen) { ByteArray(0) })
+        val afterInvalid = requireNotNull(store.avatarAppearance(self))
+        assertEquals(beforeInvalidRev, afterInvalid.revision)
+        assertEquals(
+            serverUpper,
+            AvatarAppearanceResolver.resolveTexture(
+                AvatarTextureSlots.BOM_UPPER,
+                afterInvalid,
+                null,
+            ).textureId,
+        )
     }
 }

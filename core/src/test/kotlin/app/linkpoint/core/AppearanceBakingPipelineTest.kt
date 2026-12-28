@@ -29,6 +29,7 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
@@ -7471,6 +7472,302 @@ class AppearanceBakingPipelineTest {
                 assertArrayEquals(expectedAfterSave, appearance.persistedVisualParams)
                 assertArrayEquals(expectedAfterSave, appearance.visualParams)
             } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakePublishesBomTexturesToLocalSceneStoreAndPreservesDirtyVisualParams() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val bakedHead = UUID.randomUUID()
+        val bakedUpper = UUID.randomUUID()
+        val bakedLower = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val shirtBytes = llWearableBytes(
+            name = "BoM Fixture Shirt",
+            type = WearableType.SHIRT,
+            textures = emptyMap(),
+        )
+        val cachedByBakeIndex = mapOf(
+            BakedTextureLayer.HEAD.bakeIndex to bakedHead,
+            BakedTextureLayer.UPPER.bakeIndex to bakedUpper,
+            BakedTextureLayer.LOWER.bakeIndex to bakedLower,
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                if (url.contains("clothing_id=$shirtAssetId")) {
+                    return HttpResponse(200, shirtBytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val response = items.mapNotNull { (index, _) ->
+                    cachedByBakeIndex[index]?.let { textureId ->
+                        Incoming.CachedTextureEntry(textureIndex = index, textureId = textureId, hostName = "sim.legacy.test")
+                    }
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
+            },
+        ).use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialLegacyAppearancePacket(sim, session)
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
+
+                val persisted = VisualParams.defaultParams().also {
+                    it[VisualParams.IDX_HEIGHT] = 90.toByte()
+                }
+                val dirtyPreview = persisted.copyOf().also {
+                    it[VisualParams.IDX_HEIGHT] = 30.toByte()
+                }
+                val unresolvedSentinelTe = AvatarLayerCompositor.buildBakedTextureEntry(
+                    mapOf(
+                        BakedTextureLayer.HEAD.bakeIndex to AvatarTextureSlots.BOM_HEAD,
+                        BakedTextureLayer.UPPER.bakeIndex to AvatarTextureSlots.BOM_UPPER,
+                        BakedTextureLayer.LOWER.bakeIndex to AvatarTextureSlots.BOM_LOWER,
+                    ),
+                    hasSkirt = false,
+                ).serialize()
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = unresolvedSentinelTe,
+                    visualParams = persisted,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
+                )
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = dirtyPreview,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = false,
+                )
+                session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE))
+
+                val beforePackets = sim.appearancePackets.size
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(shirtItemId)
+                            .uuid(shirtAssetId)
+                            .u8(WearableType.SHIRT.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "legacy bake AgentSetAppearance") {
+                    sim.appearancePackets.size > beforePackets &&
+                        sim.appearancePackets.last().wearableData.isNotEmpty()
+                }
+
+                val sceneState = session.scene.awaitSceneValue(what = "local SceneStore legacy baked BoM textures") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf { state ->
+                        AvatarAppearanceResolver.resolveTexture(
+                            AvatarTextureSlots.BOM_HEAD,
+                            state,
+                            sc.findByFullId(sim.agent)?.textures,
+                        ).textureId == bakedHead
+                    }
+                }
+                val resolvedHead = AvatarAppearanceResolver.resolveTexture(
+                    AvatarTextureSlots.BOM_HEAD,
+                    sceneState,
+                    session.scene.findByFullId(sim.agent)?.textures,
+                )
+                val resolvedUpper = AvatarAppearanceResolver.resolveTexture(
+                    AvatarTextureSlots.BOM_UPPER,
+                    sceneState,
+                    session.scene.findByFullId(sim.agent)?.textures,
+                )
+                val resolvedLower = AvatarAppearanceResolver.resolveTexture(
+                    AvatarTextureSlots.BOM_LOWER,
+                    sceneState,
+                    session.scene.findByFullId(sim.agent)?.textures,
+                )
+                assertTrue("Expected HEAD BoM sentinel to resolve locally", resolvedHead.isBom)
+                assertEquals(bakedHead, resolvedHead.textureId)
+                assertTrue("Expected UPPER BoM sentinel to resolve locally", resolvedUpper.isBom)
+                assertEquals(bakedUpper, resolvedUpper.textureId)
+                assertTrue("Expected LOWER BoM sentinel to resolve locally", resolvedLower.isBom)
+                assertEquals(bakedLower, resolvedLower.textureId)
+                assertEquals(
+                    "persistedVisualParams must remain untouched by legacy texture publication",
+                    90,
+                    sceneState.persistedVisualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Dirty preview visualParams must remain untouched by legacy texture publication",
+                    30,
+                    sceneState.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun supersededLegacyBakeDoesNotOverwriteNewerServerBakedTexturesInSceneStore() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val staleBakedUpper = UUID.randomUUID()
+        val serverBakedUpper = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val fetchStarted = CompletableDeferred<Unit>()
+        val releaseFetch = CompletableDeferred<Unit>()
+        val shirtBytes = llWearableBytes(
+            name = "Fixture Shirt",
+            type = WearableType.SHIRT,
+            textures = emptyMap(),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                if (url.contains("clothing_id=$shirtAssetId")) {
+                    val _ = fetchStarted.complete(Unit)
+                    releaseFetch.await()
+                    return HttpResponse(200, shirtBytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val response = items.map { (index, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = index, textureId = staleBakedUpper, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
+            },
+        ).use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialLegacyAppearancePacket(sim, session)
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
+
+                val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
+                val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 190.toByte() }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = original,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
+                )
+
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(shirtItemId)
+                            .uuid(shirtAssetId)
+                            .u8(WearableType.SHIRT.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                withTimeout(5_000) { fetchStarted.await() }
+                val oldJob = checkNotNull(session.legacyBakeTracker.currentJob())
+
+                val serverTeBytes = AvatarLayerCompositor.buildBakedTextureEntry(
+                    mapOf(BakedTextureLayer.UPPER.bakeIndex to serverBakedUpper),
+                    hasSkirt = false,
+                ).serialize()
+                val appearance = WireWriter()
+                    .uuid(sim.agent)
+                    .bool(false)
+                    .bin2(serverTeBytes)
+                    .u8(newer.size)
+                for (b in newer) appearance.u8(b.toInt() and 0xFF)
+                appearance.u8(1).u8(2).s32(3).u32(0L).u8(1).vec3(0f, 0f, 0f)
+                sim.inject(Outgoing(Msg.AvatarAppearance, appearance.toByteArray(), true))
+
+                val _ = session.scene.awaitSceneValue(what = "server AvatarAppearance with newer baked texture") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 && it.cofVersion == 3 &&
+                            AvatarAppearanceResolver.resolveTexture(
+                                AvatarTextureSlots.BOM_UPPER,
+                                it,
+                                null,
+                            ).textureId == serverBakedUpper
+                    }
+                }
+
+                val _ = releaseFetch.complete(Unit)
+                withTimeout(5_000) { oldJob.join() }
+
+                val finalState = requireNotNull(session.scene.avatarAppearance(sim.agent))
+                assertEquals(
+                    "Stale legacy bake must not overwrite newer server baked texture in SceneStore",
+                    serverBakedUpper,
+                    AvatarAppearanceResolver.resolveTexture(
+                        AvatarTextureSlots.BOM_UPPER,
+                        finalState,
+                        session.scene.findByFullId(sim.agent)?.textures,
+                    ).textureId,
+                )
+            } finally {
+                val _ = releaseFetch.complete(Unit)
                 session.logout()
                 scope.cancel()
             }
