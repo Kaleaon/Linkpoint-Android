@@ -1,16 +1,19 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 internal enum class FrostedControlSurfaceMode {
@@ -213,6 +216,51 @@ internal fun calibrateNestedFrostedForeground(
     ),
     minRatio = minRatio,
 )
+
+/**
+ * Resolves the raw rim border color for a standalone frosted icon button, using
+ * [frostedBorderColor] when explicitly specified and falling back to [ColorScheme.outlineVariant].
+ */
+internal fun resolveFrostedIconButtonBorderColor(
+    frostedBorderColor: Color,
+    colorScheme: ColorScheme,
+): Color = if (frostedBorderColor != Color.Unspecified) {
+    frostedBorderColor
+} else {
+    colorScheme.outlineVariant
+}
+
+/**
+ * Resolves the border stroke for a nested frosted icon button inside an active frosted glass host.
+ *
+ * When [frostedBorderColor] is specified, calibrates it against the nested frosted inset composite
+ * envelope to at least [ResolvedLook.chromeFloor] (>= 3.0:1 standard, >= 4.5:1 high contrast)
+ * instead of falling back to [resolveFrostedInsetBorder].
+ */
+internal fun resolveNestedFrostedIconButtonBorder(
+    frostedBorderColor: Color,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+    insetColor: Color = resolveFrostedInsetContainerColor(colorScheme, isLight),
+): BorderStroke {
+    if (frostedBorderColor == Color.Unspecified) {
+        return resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
+    }
+    val calibratedBorder = calibrateNestedFrostedForeground(
+        rawForeground = frostedBorderColor,
+        look = look,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        insetColor = insetColor,
+        minRatio = look.chromeFloor,
+    )
+    return look.borderStroke(
+        color = calibratedBorder,
+        width = 1.dp,
+        enforceContrast = false,
+    )
+}
 
 internal const val FROSTED_DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
 internal const val FROSTED_HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0

@@ -1069,6 +1069,7 @@ fun ThemedFilledTonalIconButton(
     playInteractionSound: Boolean = true,
     active: Boolean = false,
     drawBevelRim: Boolean = true,
+    frostedBorderColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1143,7 +1144,10 @@ fun ThemedFilledTonalIconButton(
             baseContainer = baseContainer,
             alpha = 0.80f,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            rawBorderColor = cs.outlineVariant,
+            rawBorderColor = resolveFrostedIconButtonBorderColor(
+                frostedBorderColor = frostedBorderColor,
+                colorScheme = cs,
+            ),
             look = look,
             highlight = lp.specularHighlight,
             isLight = lp.isLight,
@@ -1152,6 +1156,11 @@ fun ThemedFilledTonalIconButton(
         null
     }
     val nestedFrostedIconButton = useNestedFrostedInset && baseContainer != Color.Transparent
+    val nestedInsetFill = if (nestedFrostedIconButton) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    } else {
+        Color.Unspecified
+    }
     val frostedModifier = when {
         frostedButtonSurface != null ->
             Modifier
@@ -1172,7 +1181,16 @@ fun ThemedFilledTonalIconButton(
         nestedFrostedIconButton ->
             Modifier
                 .clip(shape)
-                .border(border = resolveFrostedInsetBorder(look = look, colorScheme = cs), shape = shape)
+                .border(
+                    border = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = frostedBorderColor,
+                        look = look,
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        insetColor = nestedInsetFill,
+                    ),
+                    shape = shape,
+                )
 
         else -> Modifier
     }
@@ -1210,17 +1228,16 @@ fun ThemedFilledTonalIconButton(
         )
 
         nestedFrostedIconButton -> {
-            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
             resolvedColors.copy(
-                containerColor = insetFill,
+                containerColor = nestedInsetFill,
                 contentColor = calibrateNestedFrostedForeground(
                     rawForeground = resolvedColors.contentColor,
                     look = look,
                     colorScheme = cs,
                     isLight = lp.isLight,
-                    insetColor = insetFill,
+                    insetColor = nestedInsetFill,
                 ),
-                disabledContainerColor = insetFill.copy(alpha = insetFill.alpha * 0.6f),
+                disabledContainerColor = nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f),
             )
         }
 

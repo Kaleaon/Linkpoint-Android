@@ -983,7 +983,7 @@ internal fun OutfitsDetailInspector(
             }
             val myOutfitsId = host.session.myOutfitsFolderId()
             val savedCount = remember(inv, myOutfitsId) {
-                myOutfitsId?.let { inv.children(it).size } ?: 0
+                inv.collectPersonalOutfitsTree(myOutfitsId).wearableOutfitFolders.size
             }
             DetailEmptySummaryCard(
                 message = stringResource(R.string.split_detail_empty_outfits),

@@ -19,10 +19,14 @@ from prune_actions_caches import (
     CANONICAL_SETUP_GRADLE_JOB,
     CANONICAL_SETUP_GRADLE_JOBS,
     CUTOVER_RUNBOOK_PATH,
+    DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
     DEFAULT_MAX_TOTAL_MIB,
     DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+    DRAIN_WORKFLOW_PATH,
     LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
     MAIN_REF,
+    MONITORED_DYNAMIC_WORKFLOW_PATHS,
     PruneCandidate,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
@@ -31,8 +35,10 @@ from prune_actions_caches import (
     _is_temurin_gradle_cache_key,
     evaluate_legacy_auto_submission_drift,
     format_legacy_auto_submission_drift_message,
+    format_step_summary_markdown,
     main,
     select_caches_to_delete,
+    summarize_dynamic_workflow_runs,
 )
 
 
@@ -71,6 +77,14 @@ if args[:3] == ["api", "--paginate", "--slurp"]:
     state_path.write_text(json.dumps(state), encoding="utf-8")
     if "/actions/workflows" in endpoint:
         print(json.dumps(state.get("workflow_pages", [])))
+    elif "/actions/runs" in endpoint:
+        if state.get("fail_runs_api"):
+            sys.stderr.write("502 bad gateway\\n")
+            sys.exit(1)
+        if "status=in_progress" in endpoint:
+            print(json.dumps(state.get("in_progress_run_pages", [])))
+        else:
+            print(json.dumps(state.get("queued_run_pages", [])))
     else:
         print(json.dumps(state.get("pages", [])))
     sys.exit(0)
@@ -1604,6 +1618,160 @@ class PruneActionsCachesTest(unittest.TestCase):
             'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission',
             content,
         )
+
+
+    def test_dual_dynamic_workflow_drift_and_queue_saturation_telemetry(self) -> None:
+        self.assertEqual(
+            MONITORED_DYNAMIC_WORKFLOW_PATHS,
+            (
+                LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+            ),
+        )
+        self.assertEqual(DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD, 10)
+
+        # CodeQL Default Setup active while auto-submission is disabled -> still flags drift!
+        workflows_codeql_only = [
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "disabled_manually",
+            },
+            {
+                "id": 999000111,
+                "name": "CodeQL",
+                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                "state": "active",
+            },
+        ]
+        queued_runs = [
+            *[{"id": i, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH} for i in range(1, 8)],
+            *[{"id": i, "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH} for i in range(8, 13)],
+            {"id": 99, "path": ".github/workflows/ci.yml"},
+        ]
+        in_progress_runs = [
+            {"id": 200, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH},
+            {"id": 201, "path": ".github/workflows/pr-audit.yml"},
+        ]
+        queue_snapshot = summarize_dynamic_workflow_runs(
+            queued_runs,
+            in_progress_runs,
+            warning_threshold=10,
+        )
+        self.assertEqual(queue_snapshot.total_queued, 13)
+        self.assertEqual(queue_snapshot.dynamic_queued, 12)
+        self.assertEqual(queue_snapshot.total_in_progress, 2)
+        self.assertEqual(queue_snapshot.dynamic_in_progress, 1)
+        self.assertTrue(queue_snapshot.queue_saturated)
+
+        report = evaluate_legacy_auto_submission_drift(
+            workflows_codeql_only,
+            [],
+            queue_snapshot=queue_snapshot,
+        )
+        self.assertFalse(report.workflow_active)
+        self.assertTrue(report.any_workflow_active)
+        self.assertTrue(report.has_drift)
+        self.assertEqual(len(report.monitored_workflows), 2)
+        self.assertEqual(
+            [wf.workflow_path for wf in report.active_workflows],
+            [LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH],
+        )
+
+        msg = format_legacy_auto_submission_drift_message(report, fail_on_drift=True)
+        self.assertIn("ERROR:", msg)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, msg)
+        self.assertIn("WARNING: Queued dynamic/* workflow runs (12 of 13 total)", msg)
+        self.assertIn(DRAIN_WORKFLOW_PATH, msg)
+
+        summary = format_step_summary_markdown(
+            deleted=2,
+            freed_bytes=100 * BYTES_PER_MIB,
+            dry_run=False,
+            drift_report=report,
+            fail_on_drift=True,
+        )
+        self.assertIn(LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH, summary)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+        self.assertIn("Queued `dynamic/*` runs: **12** of **13** total", summary)
+        self.assertIn("> **WARNING**: **12** queued `dynamic/*` workflow run(s)", summary)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, summary)
+
+    def test_cli_prunes_before_codeql_drift_failure_and_fails_open_on_runs_api_error(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            summary_file = tmpdir / "summary.md"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(
+                                21,
+                                "Linux-jdk21-temurin-gradle-branch-codeql",
+                                ref="refs/heads/stitch/test",
+                                created_at="2026-12-20T00:00:00Z",
+                                size_in_bytes=100 * mib,
+                            )
+                        ]
+                    }
+                ],
+                "workflow_pages": [
+                    {
+                        "workflows": [
+                            {
+                                "id": 469393159,
+                                "name": "Automatic Dependency Submission",
+                                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                                "state": "disabled_manually",
+                            },
+                            {
+                                "id": 999000111,
+                                "name": "CodeQL",
+                                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                                "state": "active",
+                            },
+                        ]
+                    }
+                ],
+                "fail_runs_api": True,
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+            env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--check-legacy-auto-submission",
+                    "--fail-on-legacy-auto-submission",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            # Cache pruning MUST have completed before drift check failed.
+            self.assertEqual(after.get("deleted_ids"), [21])
+            summary = summary_file.read_text(encoding="utf-8")
+            self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+            self.assertIn("unavailable (fail-open)", summary)
 
 
 if __name__ == "__main__":

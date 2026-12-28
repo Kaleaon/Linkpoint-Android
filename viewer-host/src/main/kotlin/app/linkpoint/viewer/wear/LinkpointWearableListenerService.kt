@@ -96,6 +96,7 @@ fun handleWearRespondToOffer(
             context = context,
             snapshot = updatedOffers,
             forceImmediate = true,
+            alreadyNormalized = true,
         )
     }
     return succeeded
@@ -376,6 +377,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                     context = appContext,
                     snapshot = updatedOutfits,
                     forceImmediate = true,
+                    alreadyNormalized = true,
                 )
             }
         }

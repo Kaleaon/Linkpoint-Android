@@ -991,6 +991,7 @@
     <string name="teleport_transfer_failed">No se pudo completar la transferencia</string>
     <string name="teleport_within_region">Teletransportándote dentro de %1$s</string>
     <string name="texture_console_action_copied">Copiado</string>
+    <string name="texture_console_action_copied_cd">UUID de textura %1$s copiado</string>
     <string name="texture_console_action_copy">Copiar</string>
     <string name="texture_console_action_copy_cd">Copiar UUID de textura %1$s</string>
     <string name="texture_console_action_evict">Expulsar</string>
@@ -1319,6 +1320,7 @@
     <string name="world_animation_explorer_title">Explorador de animaciones</string>
     <string name="world_animation_explorer_unknown_source">Origen desconocido</string>
     <string name="world_ao_add_animation_chip">Añadir animación</string>
+    <string name="world_ao_body_attachment_fallback">AO de accesorio corporal</string>
     <string name="world_ao_client_enabled_summary">Anula estar de pie, caminar, correr, volar, flotar y sentarse sin HUDs con script</string>
     <string name="world_ao_client_enabled_title">AO del cliente activado</string>
     <string name="world_ao_confirm_delete_set_message">Elimina permanentemente el juego \"%1$s\" Animation Overrider y sus asignaciones de ranura.</string>
@@ -1387,6 +1389,7 @@
     <string name="world_ao_rename_set_title">Renombrar conjunto AO</string>
     <string name="world_ao_section_animation_slots">Ranuras de animación</string>
     <string name="world_ao_section_sets">Conjuntos AO</string>
+    <string name="world_ao_server_override_fallback">AO del servidor</string>
     <string name="world_ao_shuffle_chip">Aleatorio</string>
     <string name="world_ao_sit_mode_always">Siempre</string>
     <string name="world_ao_sit_mode_always_summary">Reproduce siempre el asiento del AO, incluso en muebles con script y poseballs</string>
@@ -1395,6 +1398,7 @@
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
     <string name="world_ao_stop_preview_anim_cd">Detener vista previa local de %1$s</string>
+    <string name="world_ao_subtitle_body_ao_conflict">%1$s · %2$s · conflicto de AO corporal (%3$s)</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
@@ -1404,6 +1408,7 @@
         <item quantity="other">Apagado · %1$s (%2$d anim.)</item>
     </plurals>
     <string name="world_ao_subtitle_paused_furniture_sit">En pausa al sentarse en muebles</string>
+    <string name="world_ao_subtitle_server_ao_conflict">%1$s · %2$s · conflicto de AO del servidor (%3$s)</string>
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cedido a %1$s</string>
@@ -1411,8 +1416,8 @@
     <string name="world_ao_tab_slots">Ranuras AO</string>
     <string name="world_ao_transport_idle_format">Activo: %1$s</string>
     <string name="world_ao_transport_off">AO del cliente desactivado</string>
-    <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD con script anima tu avatar</string>
-    <string name="world_ao_yield_hud_title">Ceder al AO del HUD equipado</string>
+    <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD equipado, un AO corporal o una anulación del servidor anima tu avatar</string>
+    <string name="world_ao_yield_hud_title">Ceder al AO externo</string>
     <string name="world_area_search_action_clear_beacon">Quitar baliza</string>
     <string name="world_area_search_action_derez">Retirar</string>
     <string name="world_area_search_action_deselect">Deseleccionar</string>
@@ -2042,6 +2047,7 @@
     <string name="world_build_studio_base_material_load_failed">Error al cargar el recurso de material base.</string>
     <string name="world_build_studio_blank">En blanco</string>
     <string name="world_build_studio_blank_texture_name">Textura en blanco</string>
+    <string name="world_build_studio_box_select">Selección por caja</string>
     <string name="world_build_studio_browse">Navega</string>
     <string name="world_build_studio_bulk_content_perms_all">Todos</string>
     <string name="world_build_studio_bulk_content_perms_apply">Aplicar a elementos coincidentes</string>
@@ -2126,9 +2132,14 @@
     <string name="world_build_studio_close">Cerrar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiar todo al inventario</string>
     <string name="world_build_studio_copy_and_wear">Copiar y vestir</string>
+    <string name="world_build_studio_copy_center">Centrar copia</string>
     <string name="world_build_studio_copy_face">Copiar cara</string>
+    <string name="world_build_studio_copy_keep_tool">Mantener herramienta</string>
+    <string name="world_build_studio_copy_pill_hint">Toca una superficie para copiar la selección</string>
     <string name="world_build_studio_copy_position_cd">Copiar posición</string>
+    <string name="world_build_studio_copy_rotate">Rotar copia</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
+    <string name="world_build_studio_copy_selection">Copiar selección</string>
     <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_copy_to_inventory_failed">No se pudo copiar %1$s al inventario.</string>
@@ -2343,6 +2354,9 @@
     <string name="world_build_studio_mapping">Mapeo</string>
     <string name="world_build_studio_mapping_default">Predeterminado</string>
     <string name="world_build_studio_mapping_planar">Plano</string>
+    <string name="world_build_studio_marquee_none_found">No hay objetos válidos en el recuadro</string>
+    <string name="world_build_studio_marquee_pill_drag">Arrastra para seleccionar</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Arrastra para seleccionar · %1$d seleccionados</string>
     <string name="world_build_studio_max_select_distance_label">Distancia máx. de selección (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Introduce un valor entre 1 y 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Rango: 1 a 256 m desde el avatar</string>
@@ -2722,7 +2736,7 @@
     <string name="world_build_studio_size_ratio_locked_hint">Escalado proporcional bloqueado</string>
     <string name="world_build_studio_size_ratio_locked_status">Relación de aspecto del tamaño bloqueada</string>
     <string name="world_build_studio_size_ratio_unlocked_status">Relación de aspecto del tamaño desbloqueada</string>
-    <string name="world_build_studio_size_section">Tamaño m)</string>
+    <string name="world_build_studio_size_section">Tamaño (m)</string>
     <string name="world_build_studio_size_stretch_both_sides">Ambos lados</string>
     <string name="world_build_studio_size_stretch_textures">Estirar texturas</string>
     <string name="world_build_studio_size_unlock_ratio_cd">Desbloquear relación de aspecto del tamaño</string>
@@ -2736,12 +2750,17 @@
     <string name="world_build_studio_status_added_item">Añadido %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Material base aplicado a %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformación y rotación aplicadas</string>
+    <string name="world_build_studio_status_box_select_off">Selección por caja desactivada</string>
+    <string name="world_build_studio_status_box_select_on">Selección por caja activa — arrastra en la vista para seleccionar</string>
     <string name="world_build_studio_status_changed_shape">Forma cambiada a %1$s</string>
     <string name="world_build_studio_status_cleared_multi_select">Selección múltiple borrada</string>
     <string name="world_build_studio_status_cleared_pbr_override">Anulación PBR eliminada de %1$s</string>
     <string name="world_build_studio_status_commit_pbr_failed">Error al guardar en %1$s. Se restauraron los últimos valores guardados.</string>
     <string name="world_build_studio_status_committed_pbr_override">Anulación PBR aplicada a %1$s</string>
+    <string name="world_build_studio_status_copied_selection">Selección copiada sobre la superficie</string>
     <string name="world_build_studio_status_copied_to_inventory">Copiado %1$s al inventario</string>
+    <string name="world_build_studio_status_copy_selection_off">Copiar selección desactivado</string>
+    <string name="world_build_studio_status_copy_selection_on">Copiar selección activo — toca una superficie para crear copias</string>
     <string name="world_build_studio_status_created_new_script">Nuevo script creado en el prim</string>
     <string name="world_build_studio_status_delink_requested">Desvinculación solicitada</string>
     <string name="world_build_studio_status_duplicated_object">Objeto duplicado</string>
@@ -2999,7 +3018,7 @@
     <string name="world_eep_editor_apply_to_region">Aplicar a la Región</string>
     <string name="world_eep_editor_confirm_apply">Aplicar</string>
     <string name="world_eep_editor_confirm_cancel">Cancelar</string>
-    <string name="world_eep_editor_confirm_parcel_body">Sobreescribir el entorno EEP para el paquete \"%1$s\"? Otros residentes en este paquete verán inmediatamente este cambio.</string>
+    <string name="world_eep_editor_confirm_parcel_body">¿Sobrescribir el entorno EEP de la parcela \"%1$s\"? Otros residentes en esta parcela verán este cambio de inmediato.</string>
     <string name="world_eep_editor_confirm_parcel_title">¿Aplicar a Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
@@ -3858,7 +3877,7 @@
     <string name="world_lsl_script_editor_retry">Reintentar</string>
     <string name="world_lsl_script_editor_running">Corriendo</string>
     <string name="world_lsl_script_editor_save_compile">Guardar y compilar</string>
-    <string name="world_lsl_script_editor_saving">Salvando…</string>
+    <string name="world_lsl_script_editor_saving">Guardando…</string>
     <string name="world_lsl_script_editor_signature_hint_cd">Firma de parámetros: %1$s</string>
     <string name="world_lsl_script_editor_slua">SLua</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
@@ -3875,7 +3894,7 @@
     <string name="world_lsl_script_editor_status_inventory">Guion de inventario · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Reiniciamiento de script enviado</string>
     <string name="world_lsl_script_editor_status_running">Corrección · %1$s</string>
-    <string name="world_lsl_script_editor_status_save_failed">Salvar falló.</string>
+    <string name="world_lsl_script_editor_status_save_failed">Error al guardar</string>
     <string name="world_lsl_script_editor_status_stopped">Detenido · %1$s</string>
     <string name="world_lsl_script_editor_stopped">Detenido.</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insertar %1$s</string>
@@ -5258,7 +5277,7 @@
     <string name="world_sound_stream_unsupported_url">URL de stream no compatible (debe ser http:// o https://)</string>
     <string name="world_sound_streaming_media">Medios de transmisión: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
-    <string name="world_sound_this_parcel_has_no_media">Este paquete no tiene corriente de medios.</string>
+    <string name="world_sound_this_parcel_has_no_media">Esta parcela no tiene transmisión multimedia.</string>
     <string name="world_sound_track_copy">Copiar canción</string>
     <string name="world_sound_track_copy_cd">Copiar %1$s</string>
     <string name="world_sound_track_search">Buscar canción</string>

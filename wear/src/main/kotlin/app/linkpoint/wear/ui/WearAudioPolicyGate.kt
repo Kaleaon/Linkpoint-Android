@@ -60,6 +60,7 @@ data class WearOsAudioPolicyState(
 data class WearAudioDecision(
     val allowAudio: Boolean,
     val allowHapticFallback: Boolean,
+    val allowHaptics: Boolean,
 )
 
 /**
@@ -270,9 +271,11 @@ class WearAudioPolicyGate internal constructor(
             snapshot.uiSoundsEnabled &&
             !snapshot.voiceActive &&
             osState.allowsUiSound()
+        val allowHaptics = snapshot.hapticFeedbackEnabled
         return WearAudioDecision(
             allowAudio = allowAudio,
-            allowHapticFallback = !allowAudio && snapshot.hapticFeedbackEnabled,
+            allowHapticFallback = !allowAudio && allowHaptics,
+            allowHaptics = allowHaptics,
         )
     }
 

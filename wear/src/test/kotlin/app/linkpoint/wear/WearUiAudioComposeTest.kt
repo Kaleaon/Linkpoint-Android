@@ -1,15 +1,19 @@
 package app.linkpoint.wear
 
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioManager
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.SoundEffectConstants
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -40,6 +44,7 @@ import app.linkpoint.wear.data.WearPresenceDataMapCodec
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.ui.LocalWearFeedback
 import app.linkpoint.wear.ui.LocalWearUiAudioFeedback
+import app.linkpoint.wear.ui.ProvideWearAudioFeedback
 import app.linkpoint.wear.ui.WearAudioButton
 import app.linkpoint.wear.ui.WearAudioCompactButton
 import app.linkpoint.wear.ui.WearAudioPolicyGate
@@ -50,6 +55,8 @@ import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearFeedbackCue
 import app.linkpoint.wear.ui.WearOsAudioPolicyState
 import app.linkpoint.wear.ui.WearUiAudioCue
+import app.linkpoint.wear.ui.rememberWearFeedback
+import app.linkpoint.wear.ui.rememberWearUiAudioFeedback
 import app.linkpoint.wear.ui.resolveWearHapticConstant
 import com.google.android.gms.wearable.DataMap
 import org.junit.Assert.assertEquals
@@ -242,12 +249,14 @@ class WearUiAudioComposeTest {
         val coldDecision = coldGate.evaluateFeedback(normalSnapshot, localUiAudioMuted = false)
         assertFalse(coldDecision.allowAudio)
         assertTrue(coldDecision.allowHapticFallback)
+        assertTrue(coldDecision.allowHaptics)
 
         // Running the queued refresh warms the cache and allows audio.
         deferredTasks.forEach { it.run() }
         val warmDecision = coldGate.evaluateFeedback(normalSnapshot, localUiAudioMuted = false)
         assertTrue(warmDecision.allowAudio)
         assertFalse(warmDecision.allowHapticFallback)
+        assertTrue(warmDecision.allowHaptics)
 
         val gate = WearAudioPolicyGate(
             queryOsState = { osState },
@@ -260,6 +269,7 @@ class WearUiAudioComposeTest {
         val localMuted = gate.evaluateFeedback(normalSnapshot, localUiAudioMuted = true)
         assertFalse(localMuted.allowAudio)
         assertTrue(localMuted.allowHapticFallback)
+        assertTrue(localMuted.allowHaptics)
 
         // Phone UI sounds disabled suppresses audio; disabling haptics also disables haptic fallback.
         val phoneMutedWithHaptics = gate.evaluateFeedback(
@@ -268,6 +278,7 @@ class WearUiAudioComposeTest {
         )
         assertFalse(phoneMutedWithHaptics.allowAudio)
         assertTrue(phoneMutedWithHaptics.allowHapticFallback)
+        assertTrue(phoneMutedWithHaptics.allowHaptics)
 
         val phoneMutedNoHaptics = gate.evaluateFeedback(
             normalSnapshot.copy(uiSoundsEnabled = false, hapticFeedbackEnabled = false),
@@ -275,6 +286,15 @@ class WearUiAudioComposeTest {
         )
         assertFalse(phoneMutedNoHaptics.allowAudio)
         assertFalse(phoneMutedNoHaptics.allowHapticFallback)
+        assertFalse(phoneMutedNoHaptics.allowHaptics)
+
+        val audioAllowedNoHaptics = gate.evaluateFeedback(
+            normalSnapshot.copy(uiSoundsEnabled = true, hapticFeedbackEnabled = false),
+            localUiAudioMuted = false,
+        )
+        assertTrue(audioAllowedNoHaptics.allowAudio)
+        assertFalse(audioAllowedNoHaptics.allowHapticFallback)
+        assertFalse(audioAllowedNoHaptics.allowHaptics)
 
         // Active Second Life voice suppresses UI audio.
         val voiceActiveDecision = gate.evaluateFeedback(
@@ -628,5 +648,397 @@ class WearUiAudioComposeTest {
             HapticFeedbackConstants.LONG_PRESS,
             resolveWearHapticConstant(WearFeedbackCue.ERROR, Build.VERSION_CODES.Q),
         )
+    }
+
+    @Test
+    fun provideWearAudioFeedbackEnforcesPolicyForWearCompanionScreenCommandResults() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recordingView = RecordingFeedbackView(context)
+        var osState = WearOsAudioPolicyState(
+            audioMode = AudioManager.MODE_NORMAL,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+            soundEffectsEnabled = true,
+        )
+        val gate = WearAudioPolicyGate(
+            queryOsState = { osState },
+            observerHandle = WearAudioPolicyGate.NoOpObserverHandle,
+            refreshExecutor = Executor { it.run() },
+        )
+        gate.startObserving()
+
+        var snapshot by mutableStateOf(
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 2,
+                voiceActive = false,
+                uiSoundsEnabled = true,
+                hapticFeedbackEnabled = true,
+                presenceStatus = PresenceStatus.ONLINE,
+            ),
+        )
+        var localMuted by mutableStateOf(false)
+        var nextResult: WearCommandResult = WearCommandResult.Sent
+
+        composeRule.setContent {
+            val realView = LocalView.current
+            CompositionLocalProvider(LocalView provides recordingView) {
+                ProvideWearAudioFeedback(
+                    audioPolicyGate = gate,
+                    snapshot = snapshot,
+                    localUiAudioMuted = localMuted,
+                ) {
+                    CompositionLocalProvider(LocalView provides realView) {
+                        WearCompanionScreen(
+                            snapshot = snapshot,
+                            localUiAudioMuted = localMuted,
+                            onCommand = { nextResult },
+                        )
+                    }
+                }
+            }
+        }
+
+        val successHaptic = resolveWearHapticConstant(WearFeedbackCue.SUCCESS)
+        val errorHaptic = resolveWearHapticConstant(WearFeedbackCue.ERROR)
+
+        // 1. Policy allows both audio and haptics: Sent emits card CLICK + SUCCESS audio & haptic.
+        nextResult = WearCommandResult.Sent
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(SoundEffectConstants.CLICK, SoundEffectConstants.CLICK),
+            recordingView.soundEffects,
+        )
+        assertEquals(listOf(successHaptic), recordingView.hapticFeedbacks)
+
+        // 2. Local mute suppresses audio while preserving haptic fallback and semantic haptics.
+        recordingView.clear()
+        composeRule.runOnIdle { localMuted = true }
+        composeRule.waitForIdle()
+        nextResult = WearCommandResult.Failed("timeout")
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, errorHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        // 3. uiSoundsEnabled = false suppresses audio while preserving haptics.
+        recordingView.clear()
+        composeRule.runOnIdle {
+            localMuted = false
+            snapshot = snapshot.copy(uiSoundsEnabled = false)
+        }
+        composeRule.waitForIdle()
+        nextResult = WearCommandResult.Sent
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, successHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        // 4. voiceActive = true suppresses audio while preserving haptics.
+        recordingView.clear()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(uiSoundsEnabled = true, voiceActive = true)
+        }
+        composeRule.waitForIdle()
+        nextResult = WearCommandResult.NoConnectedPhone
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, errorHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        // 5. DND suppresses audio while preserving haptics.
+        recordingView.clear()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(voiceActive = false)
+        }
+        osState = osState.copy(interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE)
+        gate.refreshAsync()
+        composeRule.waitForIdle()
+        nextResult = WearCommandResult.Sent
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, successHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        // 6. Silent ringer suppresses audio while preserving haptics.
+        recordingView.clear()
+        osState = osState.copy(
+            interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+            ringerMode = AudioManager.RINGER_MODE_SILENT,
+        )
+        gate.refreshAsync()
+        nextResult = WearCommandResult.Sent
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, successHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        // 7. Silent ringer + hapticFeedbackEnabled = false suppresses both audio and haptics.
+        recordingView.clear()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(hapticFeedbackEnabled = false)
+        }
+        composeRule.waitForIdle()
+        nextResult = WearCommandResult.Failed("timeout")
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        // 8. Normal ringer + hapticFeedbackEnabled = false allows audio and emits zero haptics.
+        recordingView.clear()
+        osState = osState.copy(ringerMode = AudioManager.RINGER_MODE_NORMAL)
+        gate.refreshAsync()
+        nextResult = WearCommandResult.Sent
+        composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(SoundEffectConstants.CLICK, SoundEffectConstants.CLICK),
+            recordingView.soundEffects,
+        )
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        gate.stopObserving()
+    }
+
+    @Test
+    fun provideWearAudioFeedbackEnforcesPolicyForWearCameraScreenCountdownAndOutcomes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recordingView = RecordingFeedbackView(context)
+        var osState = WearOsAudioPolicyState(
+            audioMode = AudioManager.MODE_NORMAL,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+            soundEffectsEnabled = true,
+        )
+        val gate = WearAudioPolicyGate(
+            queryOsState = { osState },
+            observerHandle = WearAudioPolicyGate.NoOpObserverHandle,
+            refreshExecutor = Executor { it.run() },
+        )
+        gate.startObserving()
+
+        var snapshot by mutableStateOf(
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                voiceActive = false,
+                uiSoundsEnabled = true,
+                hapticFeedbackEnabled = true,
+            ),
+        )
+        var localMuted by mutableStateOf(false)
+        var cameraStatus by mutableStateOf(WearCameraStatusSnapshot.IDLE)
+
+        composeRule.setContent {
+            val realView = LocalView.current
+            CompositionLocalProvider(LocalView provides recordingView) {
+                ProvideWearAudioFeedback(
+                    audioPolicyGate = gate,
+                    snapshot = snapshot,
+                    localUiAudioMuted = localMuted,
+                ) {
+                    CompositionLocalProvider(LocalView provides realView) {
+                        WearCameraScreen(
+                            cameraStatus = cameraStatus,
+                            listState = rememberTransformingLazyColumnState(),
+                            isSending = false,
+                            feedbackBanner = null,
+                            onCapture = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val tickHaptic = resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK)
+        val successHaptic = resolveWearHapticConstant(WearFeedbackCue.SUCCESS)
+        val errorHaptic = resolveWearHapticConstant(WearFeedbackCue.ERROR)
+
+        // 1. Audio muted + haptics enabled: countdown and outcomes emit zero sound and mapped haptics.
+        composeRule.runOnIdle { localMuted = true }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_TIMER_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_TIMER_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(3_500L)
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(
+            listOf(HapticFeedbackConstants.CONTEXT_CLICK, tickHaptic, tickHaptic, tickHaptic),
+            recordingView.hapticFeedbacks,
+        )
+
+        recordingView.clear()
+        composeRule.runOnIdle {
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.SAVED,
+                fileName = "snap_1.jpg",
+                updatedAtMs = 1_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(listOf(successHaptic), recordingView.hapticFeedbacks)
+
+        // 2. DND + haptics disabled: countdown, SUCCESS, and ERROR stay completely silent with no vibration.
+        recordingView.clear()
+        composeRule.runOnIdle {
+            localMuted = false
+            snapshot = snapshot.copy(hapticFeedbackEnabled = false)
+            cameraStatus = WearCameraStatusSnapshot.IDLE
+        }
+        osState = osState.copy(interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE)
+        gate.refreshAsync()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_TIMER_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_TIMER_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(3_500L)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.SAVED,
+                fileName = "snap_2.jpg",
+                updatedAtMs = 2_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.ERROR,
+                errorMessage = "Viewport inactive",
+                updatedAtMs = 3_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        // 3. uiSoundsEnabled = false, voiceActive = true, and silent ringer suppress audio on camera outcomes.
+        osState = osState.copy(interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL)
+        gate.refreshAsync()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(uiSoundsEnabled = false, hapticFeedbackEnabled = true)
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.SAVED,
+                fileName = "snap_3.jpg",
+                updatedAtMs = 4_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(listOf(successHaptic), recordingView.hapticFeedbacks)
+
+        recordingView.clear()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(uiSoundsEnabled = true, voiceActive = true)
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.ERROR,
+                errorMessage = "Busy",
+                updatedAtMs = 5_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(listOf(errorHaptic), recordingView.hapticFeedbacks)
+
+        recordingView.clear()
+        osState = osState.copy(ringerMode = AudioManager.RINGER_MODE_SILENT)
+        gate.refreshAsync()
+        composeRule.runOnIdle {
+            snapshot = snapshot.copy(voiceActive = false)
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.SAVED,
+                fileName = "snap_4.jpg",
+                updatedAtMs = 6_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(listOf(successHaptic), recordingView.hapticFeedbacks)
+
+        // 4. All policy inputs enabled: camera outcome emits both click audio and haptic.
+        recordingView.clear()
+        osState = osState.copy(ringerMode = AudioManager.RINGER_MODE_NORMAL)
+        gate.refreshAsync()
+        composeRule.runOnIdle {
+            cameraStatus = WearCameraStatusSnapshot(
+                state = WearCameraCaptureState.ERROR,
+                errorMessage = "Retry",
+                updatedAtMs = 7_000L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(SoundEffectConstants.CLICK), recordingView.soundEffects)
+        assertEquals(listOf(errorHaptic), recordingView.hapticFeedbacks)
+
+        gate.stopObserving()
+    }
+
+    @Test
+    fun unhostedWearFeedbackLocalsFailClosedWithoutSoundOrHaptics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recordingView = RecordingFeedbackView(context)
+        var uiAudioCallback: ((WearUiAudioCue) -> Unit)? = null
+        var semanticCallback: ((WearFeedbackCue) -> Unit)? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalView provides recordingView) {
+                uiAudioCallback = rememberWearUiAudioFeedback()
+                semanticCallback = rememberWearFeedback()
+            }
+        }
+        composeRule.waitForIdle()
+
+        WearUiAudioCue.entries.forEach { cue ->
+            uiAudioCallback?.invoke(cue)
+        }
+        WearFeedbackCue.entries.forEach { cue ->
+            semanticCallback?.invoke(cue)
+        }
+
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+    }
+
+    private class RecordingFeedbackView(context: Context) : View(context) {
+        val soundEffects = mutableListOf<Int>()
+        val hapticFeedbacks = mutableListOf<Int>()
+
+        override fun playSoundEffect(soundConstant: Int) {
+            soundEffects += soundConstant
+        }
+
+        override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+            hapticFeedbacks += feedbackConstant
+            return true
+        }
+
+        fun clear() {
+            soundEffects.clear()
+            hapticFeedbacks.clear()
+        }
     }
 }

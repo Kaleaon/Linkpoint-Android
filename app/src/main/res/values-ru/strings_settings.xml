@@ -1023,6 +1023,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Индикаторы набора</string>
     <string name="settings_chat_display_preview_label">Предпросмотр</string>
     <string name="settings_chat_display_preview_message">Добро пожаловать в Линден-Виллидж! Встречаемся у фонтана.</string>
+    <string name="settings_chat_display_preview_objects_message">Нажмите на скамейку, чтобы присесть и отдохнуть.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Сканирование радара завершено: рядом 14 резидентов.</string>
+    <string name="settings_chat_display_preview_system_message">Вы вошли в Линден-Виллидж.</string>
+    <string name="settings_chat_display_preview_system_sender">Система</string>
     <string name="settings_chat_display_section_title">Отображение чата</string>
     <string name="settings_chat_font_size_huge">Огромный</string>
     <string name="settings_chat_font_size_label">Размер шрифта чата</string>
@@ -1038,6 +1042,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Выкл. — не передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
+    <string name="settings_chat_text_colors_reset">Сбросить к цветам темы</string>
+    <string name="settings_chat_text_colors_source_friends">Друзья</string>
+    <string name="settings_chat_text_colors_source_group">Группа</string>
+    <string name="settings_chat_text_colors_source_im">Личные</string>
+    <string name="settings_chat_text_colors_source_objects">Объекты</string>
+    <string name="settings_chat_text_colors_source_others">Другие</string>
+    <string name="settings_chat_text_colors_source_own">Мои</string>
+    <string name="settings_chat_text_colors_source_owner_say">Владельцу</string>
+    <string name="settings_chat_text_colors_source_system">Система</string>
+    <string name="settings_chat_text_colors_swatch_cd">Набор цвета %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">По умолчанию темы</string>
+    <string name="settings_chat_text_colors_title">Цвета текста чата</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
     <string name="settings_chat_translation_follow_app_language_summary">Как в приложении (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
@@ -1063,6 +1079,62 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_clear_history_button">Очистить историю</string>
+    <string name="settings_clear_history_cancel">Отмена</string>
+    <string name="settings_clear_history_cat_chat_logs">Журналы чата и ЛС</string>
+    <string name="settings_clear_history_cat_linden_tx">История транзакций Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Сохранённые пароли</string>
+    <string name="settings_clear_history_cat_search_index">Системный поисковый индекс</string>
+    <string name="settings_clear_history_cat_teleports">История телепортаций</string>
+    <string name="settings_clear_history_cat_web_cookies">Файлы cookie и медиаданные</string>
+    <string name="settings_clear_history_clearing">Очистка…</string>
+    <string name="settings_clear_history_close_cd">Закрыть очистку истории</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Очистить %1$d категорию</item>
+        <item quantity="few">Очистить %1$d категории</item>
+        <item quantity="many">Очистить %1$d категорий</item>
+        <item quantity="other">Очистить %1$d категорий</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Очистить выбранное</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d аккаунт</item>
+        <item quantity="few">%1$,d аккаунта</item>
+        <item quantity="many">%1$,d аккаунтов</item>
+        <item quantity="other">%1$,d аккаунтов</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d запись</item>
+        <item quantity="few">%1$,d записи</item>
+        <item quantity="many">%1$,d записей</item>
+        <item quantity="other">%1$,d записей</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d элемент</item>
+        <item quantity="few">%1$,d элемента</item>
+        <item quantity="many">%1$,d элементов</item>
+        <item quantity="other">%1$,d элементов</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d локация</item>
+        <item quantity="few">%1$,d локации</item>
+        <item quantity="many">%1$,d локаций</item>
+        <item quantity="other">%1$,d локаций</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d сообщение</item>
+        <item quantity="few">%1$,d сообщения</item>
+        <item quantity="many">%1$,d сообщений</item>
+        <item quantity="other">%1$,d сообщений</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Активный грид (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Все гриды</string>
+    <string name="settings_clear_history_sheet_subtitle">Кэши 3D-текстур и мешей останутся нетронутыми.</string>
+    <string name="settings_clear_history_sub_active_account">Активный аккаунт</string>
+    <string name="settings_clear_history_sub_saved_passwords">Все гриды · снято по умолчанию</string>
+    <string name="settings_clear_history_sub_web_cookies">Браузер и медиа участка</string>
+    <string name="settings_clear_history_summary">Выборочно удаляйте телепорты, поисковый индекс, журналы чата, cookie или сохранённые пароли без очистки 3D-кэшей.</string>
+    <string name="settings_clear_history_summary_done">Очищено: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Очистить историю</string>
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
@@ -2233,13 +2305,28 @@
     <string name="settings_music_beat_haptics_summary_off">Выключено — музыкальный поток участка не вызывает ритмичную вибрацию</string>
     <string name="settings_music_beat_haptics_summary_on">Включено — басовые импульсы музыки участка ощущаются на телефоне или геймпаде в активном окне</string>
     <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Компактная панель: %1$d слот</item>
+        <item quantity="few">Компактная панель: %1$d слота</item>
+        <item quantity="many">Компактная панель: %1$d слотов</item>
+        <item quantity="other">Компактная панель: %1$d слота</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">Раздел %1$s скрыт из навигации</string>
     <string name="settings_nav_layout_announce_moved">Раздел %1$s перемещён на позицию %2$d</string>
     <string name="settings_nav_layout_announce_preset">Применён пресет макета навигации «%1$s»</string>
+    <string name="settings_nav_layout_announce_reset_restored">Восстановлен предыдущий макет навигации</string>
     <string name="settings_nav_layout_announce_shown">Раздел %1$s показан в навигации</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Обмен для %1$s отменён</string>
     <string name="settings_nav_layout_announce_swap_started">Выберите другой раздел для обмена с %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s и %2$s поменялись местами</string>
+    <string name="settings_nav_layout_compact_preview_title">Предпросмотр компактной панели</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d слот</item>
+        <item quantity="few">%1$d слота</item>
+        <item quantity="many">%1$d слотов</item>
+        <item quantity="other">%1$d слота</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Слоты компактной панели</string>
     <string name="settings_nav_layout_description">Изменяйте порядок, меняйте местами или скрывайте разделы навигации. 3D-мир и Ещё (Настройки) всегда остаются доступными для восстановления.</string>
     <string name="settings_nav_layout_destinations_title">Разделы</string>
     <string name="settings_nav_layout_hide_cd">Скрыть %1$s</string>
@@ -2267,6 +2354,7 @@
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
+    <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
@@ -2372,6 +2460,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Ползунки физики сброшены по умолчанию</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Ползунки физики сброшены по умолчанию</string>
     <string name="settings_outfits_appearance_physics_search_empty">Нет ползунков физики по запросу «%1$s».</string>
+    <string name="settings_outfits_appearance_physics_search_label">Поиск ползунков физики</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Поиск среди %1$d ползунка физики…</item>
         <item quantity="few">Поиск среди %1$d ползунков физики…</item>
@@ -2423,6 +2512,7 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Очистить поиск</string>
     <string name="settings_outfits_appearance_shape_search_empty">Нет ползунков формы для \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Подходящие ползунки не найдены</string>
+    <string name="settings_outfits_appearance_shape_search_label">Поиск ползунков фигуры</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Поиск среди %1$d ползунка формы…</item>
         <item quantity="few">Поиск среди %1$d ползунков формы…</item>
@@ -2890,7 +2980,8 @@
     <string name="settings_search_keywords_maturity">возрастной рейтинг общий умеренный взрослый аккаунт телепорт возраст</string>
     <string name="settings_search_keywords_navigation_layout">навигация вкладки панель порядок обмен скрыть макет пресет компактный боковая панель</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
-    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт</string>
+    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт приватность очистить историю куки логи</string>
+    <string name="settings_search_label">Поиск настроек</string>
     <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
     <string name="settings_search_reset_action">Сбросить поиск</string>
     <string name="settings_security_biometric_account_summary_off">Выкл. — сохранённые аккаунты заполняются и переключаются без биометрического подтверждения</string>
