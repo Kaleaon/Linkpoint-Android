@@ -253,17 +253,9 @@ class ViewerHostPerformanceDeckController(
             if (accountChanged) {
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
-                _state.value = _state.value.copy(
-                    isSetActive = false,
-                    setStartedAtMs = null,
-                    config = loadedConfig,
-                    lastAnnouncedTrack = null,
-                    lastAnnouncedAtMs = null,
-                    totalTipsLinden = 0,
-                    tipCount = 0,
-                    supporters = emptyList(),
-                    lastFeedback = null,
-                )
+                // Never carry prior-account stream metadata or bookmark selection into a
+                // different account's deck. Only that account's persisted config survives.
+                _state.value = PerformanceDeckUiState(config = loadedConfig)
             } else {
                 _state.value = _state.value.copy(config = loadedConfig)
             }
@@ -469,6 +461,7 @@ class ViewerHostPerformanceDeckController(
         val now = clockMs()
 
         synchronized(lock) {
+            if (activeAccountKey.isEmpty()) return
             val prev = _state.value
             val updated = prev.copy(
                 currentTrackTitle = cleanTrack,

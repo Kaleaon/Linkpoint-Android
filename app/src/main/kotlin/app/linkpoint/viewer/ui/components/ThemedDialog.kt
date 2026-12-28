@@ -366,7 +366,11 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
 
-        else -> headerFg
+        else -> ColorContrast.ensureMinContrast(
+            fg = headerFg,
+            bg = headerBgRef,
+            minRatio = textFloor,
+        )
     }
 
     val subtitleBgRef = when {
@@ -500,7 +504,11 @@ internal fun modalChromeTokens(
 
         pack.look.card == CardStyle.TONAL -> resolved.panelBorder
 
-        else -> BorderStroke(borderWidth, borderColor)
+        else -> resolved.borderStroke(
+            color = borderColor,
+            width = borderWidth,
+            containerColor = opaqueSurfaceRef,
+        )
     }
 
     val rawDragHandleColor = when {

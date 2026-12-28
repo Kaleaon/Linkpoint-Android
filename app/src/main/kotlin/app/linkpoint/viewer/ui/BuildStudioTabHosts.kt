@@ -106,7 +106,7 @@ internal fun BuildStudioAssetDisplayNameEffect(
 }
 
 @Composable
-internal fun rememberScopedLinksetMembers(
+private fun rememberScopedLinksetMembers(
     session: ViewerSession,
     liveSelectedObject: SimObject?,
 ): List<SimObject> {
