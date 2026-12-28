@@ -46,23 +46,77 @@ class ViewerHostAppSearchSyncController(
     }
 
     fun scheduleFullAccountSync() {
-        val (gridKey, residentName) = host.activeGridAndResident()
-        val accountScope = host.prefs.canonicalAccountScope(gridKey, residentName)
-        scheduleLandmarksSync(accountScope, gridKey, residentName)
-        scheduleOutfitsSync(accountScope)
-        if (host.session.state.value == ConnectionState.CONNECTED) {
-            scheduleFriendsSync(accountScope, host.session.friends.value)
+        val connectedScope = host.connectedPersistenceScope()
+        if (connectedScope != null &&
+            host.session.state.value == ConnectionState.CONNECTED &&
+            !host.session.isTearingDown &&
+            host.isPersistenceScopeActive(connectedScope)
+        ) {
+            scheduleLandmarksSync(
+                accountScope = connectedScope.accountKey,
+                gridKey = connectedScope.gridKey,
+                residentName = connectedScope.residentName,
+                persistenceScope = connectedScope,
+            )
+            scheduleOutfitsSync(connectedScope.accountKey)
+            scheduleFriendsSync(
+                accountScope = connectedScope.accountKey,
+                friends = host.session.friends.value,
+                persistenceScope = connectedScope,
+            )
+        } else {
+            val (gridKey, residentName) = host.activeGridAndResident()
+            val accountScope = host.prefs.canonicalAccountScope(gridKey, residentName)
+            scheduleLandmarksSync(
+                accountScope = accountScope,
+                gridKey = gridKey,
+                residentName = residentName,
+                persistenceScope = null,
+            )
+            scheduleOutfitsSync(accountScope)
         }
+    }
+
+    private fun resolveMatchingLivePersistenceScope(
+        accountScope: String,
+        gridKey: String,
+        requestedScope: SessionPersistenceScope?,
+    ): SessionPersistenceScope? {
+        if (host.session.state.value != ConnectionState.CONNECTED || host.session.isTearingDown) {
+            return null
+        }
+        val activeScope = host.connectedPersistenceScope() ?: return null
+        if (requestedScope != null &&
+            (!host.isPersistenceScopeActive(requestedScope) || requestedScope.epoch != activeScope.epoch)
+        ) {
+            return null
+        }
+        val accountMatches =
+            AppSearchNamespaces.sanitizeScope(activeScope.accountKey) == AppSearchNamespaces.sanitizeScope(accountScope)
+        val gridMatches =
+            host.prefs.canonicalGridCacheKey(activeScope.gridKey) == host.prefs.canonicalGridCacheKey(gridKey)
+        return if (accountMatches && gridMatches) activeScope else null
     }
 
     fun scheduleLandmarksSync(
         accountScope: String = host.activeAccountKey(),
         gridKey: String = host.activeGridAndResident().first,
         residentName: String = host.activeGridAndResident().second,
+        persistenceScope: SessionPersistenceScope? = null,
     ) {
         if (!host.systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank() || gridKey.isBlank() || residentName.isBlank()) return
-        val favoriteItems = host.session.favoriteLandmarks.value
+        if (persistenceScope != null && !host.isPersistenceScopeActive(persistenceScope)) return
+        val capturedScope = resolveMatchingLivePersistenceScope(
+            accountScope = accountScope,
+            gridKey = gridKey,
+            requestedScope = persistenceScope,
+        )
+        val favoriteItems = if (capturedScope != null) {
+            host.session.favoriteLandmarks.value
+        } else {
+            emptyList()
+        }
         val maxLandmarks = host.appSearchIndexManager.maxLandmarks
         val generation = host.appSearchIndexManager.currentCloseGeneration
         val debounceMs = landmarksSyncDebounceMs.coerceAtLeast(0L)
@@ -74,6 +128,7 @@ class ViewerHostAppSearchSyncController(
                     delay(debounceMs)
                 }
                 if (!host.systemSearchIndexingEnabled.value) return@launch
+                if (capturedScope != null && !host.isPersistenceScopeActive(capturedScope)) return@launch
                 val cachedFavorites = host.prefs.loadCachedFavoriteLandmarks(gridKey, residentName)
                 val recentTeleports = host.prefs.loadRecentTeleportLocations(gridKey)
                 val entries = OfflineCompanionHubLogic.buildIndexableLandmarks(
@@ -87,6 +142,7 @@ class ViewerHostAppSearchSyncController(
                     lastSyncedLandmarks == snapshotKey
                 }
                 if (alreadySynced) return@launch
+                if (capturedScope != null && !host.isPersistenceScopeActive(capturedScope)) return@launch
                 val synced = host.appSearchIndexManager.syncLandmarks(accountScope, entries, generation)
                 if (synced) {
                     synchronized(syncLock) {
@@ -139,9 +195,27 @@ class ViewerHostAppSearchSyncController(
     fun scheduleFriendsSync(
         accountScope: String = host.activeAccountKey(),
         friends: List<Friend> = host.session.friends.value,
+        persistenceScope: SessionPersistenceScope? = null,
     ) {
         if (!host.systemSearchIndexingEnabled.value) return
         if (accountScope.isBlank()) return
+        val capturedScope = if (persistenceScope != null) {
+            if (host.session.state.value != ConnectionState.CONNECTED || host.session.isTearingDown) return
+            if (!host.isPersistenceScopeActive(persistenceScope)) return
+            val accountMatches =
+                AppSearchNamespaces.sanitizeScope(persistenceScope.accountKey) ==
+                    AppSearchNamespaces.sanitizeScope(accountScope)
+            if (!accountMatches) return
+            persistenceScope
+        } else if (host.session.state.value == ConnectionState.CONNECTED) {
+            if (host.session.isTearingDown) return
+            host.connectedPersistenceScope()?.takeIf { active ->
+                AppSearchNamespaces.sanitizeScope(active.accountKey) ==
+                    AppSearchNamespaces.sanitizeScope(accountScope)
+            }
+        } else {
+            null
+        }
         val activeContactSets = host.contactSetState.value
         val entries = friends.mapNotNull { friend ->
             val alias = ContactSets.aliasFor(activeContactSets, friend.id)
@@ -174,6 +248,7 @@ class ViewerHostAppSearchSyncController(
                     delay(debounceMs)
                 }
                 if (!host.systemSearchIndexingEnabled.value) return@launch
+                if (capturedScope != null && !host.isPersistenceScopeActive(capturedScope)) return@launch
                 val alreadySynced = synchronized(syncLock) {
                     lastSyncedFriends == snapshotKey
                 }
