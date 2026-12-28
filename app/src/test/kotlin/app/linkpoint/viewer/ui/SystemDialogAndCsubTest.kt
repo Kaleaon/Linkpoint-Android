@@ -1745,7 +1745,7 @@ class SystemDialogAndCsubTest {
             "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
-            "OfflineBuildStudioScreen.kt",
+            "OfflineBuildStudioInspectorPane.kt",
             "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
