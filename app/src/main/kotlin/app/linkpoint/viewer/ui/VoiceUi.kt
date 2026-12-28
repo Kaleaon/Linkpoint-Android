@@ -1579,11 +1579,13 @@ fun VoiceControlsSheet(
             )
         }
         if (state == VoiceSessionState.CONNECTING || state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CLOSING) {
-            Text(
-                text = statusSubtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
+            // Mirror c1197: voice status subtitle -> ThemedInline NEUTRAL
+            // polite, incumbent labelSmall kept, no bottom action.
+            ThemedInlineStatusBanner(
+                message = statusSubtitle,
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
             )
         }
 
