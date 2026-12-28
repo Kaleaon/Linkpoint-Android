@@ -583,18 +583,23 @@ internal fun ColumnScope.LoginBrandHeader(
                         .fillMaxWidth()
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Text(
                         text = layout.localizedName(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = look.headerForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(R.string.shell_login_tab_sign_in),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

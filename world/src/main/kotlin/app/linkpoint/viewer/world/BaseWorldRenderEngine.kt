@@ -576,6 +576,21 @@ abstract class BaseWorldRenderEngine internal constructor(
     override var hudLoupeModeEnabled: Boolean = false
 
     @Volatile
+    override var boxSelectModeEnabled: Boolean = false
+
+    @Volatile
+    override var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)? = null
+
+    @Volatile
+    override var onMarqueeSelectionResult: ((List<Long>) -> Unit)? = null
+
+    @Volatile
+    internal var activeMarqueeStartX: Float = 0f
+
+    @Volatile
+    internal var activeMarqueeStartY: Float = 0f
+
+    @Volatile
     override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
 
     @Volatile

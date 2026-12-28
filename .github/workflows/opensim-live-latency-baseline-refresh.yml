@@ -2,10 +2,10 @@ name: OpenSim Live Latency Baseline Refresh
 
 on:
   schedule:
-    # Nightly at 06:00 UTC (staggered away from opensim-live.yml at 04:00 UTC,
+    # Mon/Wed/Fri at 06:00 UTC (staggered away from opensim-live.yml at 04:00 UTC,
     # pss-soak-baseline-refresh.yml at 05:00 UTC, and benchmark-baseline-refresh.yml at 07:00 UTC)
     # to generate a fresh candidate OpenSim live latency baseline artifact on main.
-    - cron: '0 6 * * *'
+    - cron: '0 6 * * 1,3,5'
   workflow_dispatch:
     inputs:
       soft_threshold_pct:
