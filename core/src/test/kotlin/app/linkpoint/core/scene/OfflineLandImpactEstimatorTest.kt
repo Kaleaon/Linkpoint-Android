@@ -168,7 +168,7 @@ class OfflineLandImpactEstimatorTest {
         assertEquals(2, linkset.primCount)
         assertEquals(e1.downloadWeight + e2.downloadWeight, linkset.downloadWeight, 1e-6)
         assertEquals(e1.physicsWeight + e2.physicsWeight, linkset.physicsWeight, 1e-6)
-        assertEquals(e1.serverWeight + e2.serverWeight, linkset.serverWeight, 1e-6)
+        assertEquals(1.0, linkset.serverWeight, 1e-6)
 
         val plan = StudioPlan(
             name = "Mixed",
@@ -346,8 +346,8 @@ class OfflineLandImpactEstimatorTest {
         assertEquals(0.5, unscripted.serverWeight, 1e-6)
         assertEquals(unscripted.serverWeight, negativeScripts.serverWeight, 1e-6)
         assertEquals(1.0, oneScript.serverWeight, 1e-6)
-        assertEquals(2.0, threeScripts.serverWeight, 1e-6)
-        assertEquals(2.0, physicalWithTwoScripts.serverWeight, 1e-6)
+        assertEquals(1.25, threeScripts.serverWeight, 1e-6)
+        assertEquals(1.0, physicalWithTwoScripts.serverWeight, 1e-6)
 
         val secondBox = box.copy(
             localId = 21L,
@@ -357,9 +357,29 @@ class OfflineLandImpactEstimatorTest {
             objects = listOf(box, secondBox),
             scriptCountsByLocalId = mapOf(20L to 4, 21L to 2),
         )
-        assertEquals(4.0, linkset.serverWeight, 1e-6)
+        assertEquals(2.5, linkset.serverWeight, 1e-6)
         assertTrue(linkset.usesMeshAccounting)
-        assertEquals(4, linkset.landImpact)
+        assertEquals(3, linkset.landImpact)
+
+        // Negative script count on one prim must clamp to zero before summing across the linkset.
+        val clampedLinkset = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(box, secondBox),
+            scriptCountsByLocalId = mapOf(20L to -5, 21L to 4),
+        )
+        assertEquals(2.0, clampedLinkset.serverWeight, 1e-6)
+
+        // Multi-prim physical linksets use 0.5 * primCount + 0.25 * totalScripts with a 1.0 active floor.
+        val fourPhysicalPrims = List(4) { idx ->
+            box.copy(localId = 30L + idx, updateFlags = 0x00000001L)
+        }
+        val physicalUnscripted = OfflineLandImpactEstimator.estimateLinkset(fourPhysicalPrims)
+        assertEquals(2.0, physicalUnscripted.serverWeight, 1e-6)
+
+        val physicalScripted = OfflineLandImpactEstimator.estimateLinkset(
+            objects = fourPhysicalPrims,
+            scriptCountsByLocalId = mapOf(30L to 2, 32L to 2),
+        )
+        assertEquals(3.0, physicalScripted.serverWeight, 1e-6)
     }
 
     @Test
@@ -405,14 +425,37 @@ class OfflineLandImpactEstimatorTest {
         assertTrue(withNoneChild.usesMeshAccounting)
         assertTrue(withNoneChild.landImpact > 2)
 
+        // Legacy sculpted prims (SculptKind.SCULPT, types 1-4) stay in legacy prim accounting on their own,
+        // while still retaining their sculpt geometry download/physics weights.
+        val sculptChild = legacyBox.copy(sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1))
         val withSculptChild = OfflineLandImpactEstimator.estimateLinkset(
             listOf(
                 legacyTorus,
-                legacyBox.copy(sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1)),
+                sculptChild,
             ),
         )
-        assertTrue(withSculptChild.usesMeshAccounting)
-        assertTrue(withSculptChild.landImpact > 2)
+        assertFalse(withSculptChild.usesMeshAccounting)
+        assertEquals(2, withSculptChild.landImpact)
+        assertTrue(withSculptChild.downloadWeight > pureLegacy.downloadWeight)
+        assertTrue(withSculptChild.physicsWeight > pureLegacy.physicsWeight)
+
+        // Linking a sculpted prim with a convex-hull (or mesh/material) prim opts the whole linkset into
+        // mesh accounting and preserves the sculpt's geometry weight.
+        val sculptWithConvexRoot = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus.copy(physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL)),
+                sculptChild,
+            ),
+        )
+        val plainWithConvexRoot = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus.copy(physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL)),
+                legacyBox,
+            ),
+        )
+        assertTrue(sculptWithConvexRoot.usesMeshAccounting)
+        assertTrue(sculptWithConvexRoot.downloadWeight > plainWithConvexRoot.downloadWeight)
+        assertTrue(sculptWithConvexRoot.physicsWeight > plainWithConvexRoot.physicsWeight)
 
         val withMeshChild = OfflineLandImpactEstimator.estimateLinkset(
             listOf(
@@ -445,6 +488,52 @@ class OfflineLandImpactEstimatorTest {
         )
         assertTrue(singleOverridePrim.usesMeshAccounting)
         assertTrue(singleOverridePrim.landImpact > 1)
+
+        // Legacy Blinn-Phong materials on TextureEntry (default or explicit face) opt the linkset into mesh
+        // accounting, while sentinel FaceAppearance.NULL_ID does not.
+        val nullFace = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = FaceAppearance.NULL_ID,
+        )
+        val legacyMaterialFace = nullFace.copy(materialId = UUID.randomUUID())
+
+        val withNullLegacyMaterial = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(textures = TextureEntry(default = nullFace, faces = mapOf(0 to nullFace))),
+            ),
+        )
+        assertFalse(withNullLegacyMaterial.usesMeshAccounting)
+        assertEquals(2, withNullLegacyMaterial.landImpact)
+
+        val withDefaultLegacyMaterial = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(textures = TextureEntry(default = legacyMaterialFace, faces = emptyMap())),
+            ),
+        )
+        assertTrue(withDefaultLegacyMaterial.usesMeshAccounting)
+        assertTrue(withDefaultLegacyMaterial.landImpact > 2)
+
+        val withExplicitFaceLegacyMaterial = OfflineLandImpactEstimator.estimateLinkset(
+            listOf(
+                legacyTorus,
+                legacyBox.copy(textures = TextureEntry(default = nullFace, faces = mapOf(1 to legacyMaterialFace))),
+            ),
+        )
+        assertTrue(withExplicitFaceLegacyMaterial.usesMeshAccounting)
+        assertTrue(withExplicitFaceLegacyMaterial.landImpact > 2)
+
+        val withLegacyMaterialOverrideCallback = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(legacyTorus, legacyBox),
+            hasLegacyMaterialOverride = { it.localId == legacyBox.localId },
+        )
+        assertTrue(withLegacyMaterialOverrideCallback.usesMeshAccounting)
+        assertTrue(withLegacyMaterialOverrideCallback.landImpact > 2)
     }
 
     @Test
@@ -586,11 +675,34 @@ class OfflineLandImpactEstimatorTest {
         assertTrue(convexEstimate.physicsWeight < legacyEstimate.physicsWeight)
 
         val sculptPrim = legacyPrim.copy(
-            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1),
         )
         val sculptEstimate = OfflineLandImpactEstimator.estimatePrim(sculptPrim)
-        assertTrue(sculptEstimate.usesMeshAccounting)
+        assertFalse(sculptEstimate.usesMeshAccounting)
+        assertEquals(1, sculptEstimate.landImpact)
         assertTrue(sculptEstimate.downloadWeight > legacyEstimate.downloadWeight)
+
+        val meshPrim = legacyPrim.copy(
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+        )
+        val meshEstimate = OfflineLandImpactEstimator.estimatePrim(meshPrim)
+        assertTrue(meshEstimate.usesMeshAccounting)
+        assertTrue(meshEstimate.downloadWeight > legacyEstimate.downloadWeight)
+
+        val legacyMatFace = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = UUID.randomUUID(),
+        )
+        val legacyMaterialPrim = legacyPrim.copy(
+            textures = TextureEntry(default = legacyMatFace, faces = emptyMap()),
+        )
+        val legacyMaterialEstimate = OfflineLandImpactEstimator.estimatePrim(legacyMaterialPrim)
+        assertTrue(legacyMaterialEstimate.usesMeshAccounting)
+        assertTrue(legacyMaterialEstimate.landImpact > 1)
 
         val mixedPlan = StudioPlan(
             name = "Mesh Plan",
@@ -775,7 +887,7 @@ class OfflineLandImpactEstimatorTest {
         assertEquals(0.5, nonScriptEstimate.serverWeight, 1e-6)
         assertEquals(1, nonScriptEstimate.landImpact)
 
-        // 3 scripts raise serverWeight to 2.0, while non-script items do not contribute.
+        // 3 scripts raise serverWeight to 1.25 (0.5 + 3 * 0.25), while non-script items do not contribute.
         val scriptedOverridePrim = nonScriptPrim.copy(
             taskInventory = listOf(scriptItem(1), notecardItem, scriptItem(2), textureItem, scriptItem(3)),
             faceMaterialOverrides = mapOf(0 to MaterialOverride(roughnessFactor = 0.4f)),
@@ -799,8 +911,77 @@ class OfflineLandImpactEstimatorTest {
         )
         assertEquals(expectedSceneEstimate, scriptedProjectEstimate)
         assertTrue(scriptedProjectEstimate.usesMeshAccounting)
-        assertEquals(2.0, scriptedProjectEstimate.serverWeight, 1e-6)
-        assertEquals(2, scriptedProjectEstimate.landImpact)
+        assertEquals(1.25, scriptedProjectEstimate.serverWeight, 1e-6)
+        assertEquals(1, scriptedProjectEstimate.landImpact)
+
+        // Primforge faceLegacyMaterials and TextureEntry.materialId opt the linkset into mesh accounting,
+        // while SculptKind.SCULPT alone stays in legacy accounting.
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val complexLegacyTorus = nonScriptPrim.copy(
+            localId = 10L,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            params = torusParams,
+            taskInventory = emptyList(),
+        )
+        val sculptPrimforge = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "SculptOnly"),
+                prims = listOf(
+                    complexLegacyTorus.copy(sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1)),
+                ),
+            ),
+        )
+        assertFalse(sculptPrimforge.usesMeshAccounting)
+        assertEquals(1, sculptPrimforge.landImpact)
+
+        val faceLegacyMatPrimforge = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "FaceLegacyMat"),
+                prims = listOf(
+                    complexLegacyTorus.copy(
+                        faceLegacyMaterials = mapOf(
+                            0 to LegacyMaterial(
+                                diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+                                specExp = 128,
+                                envIntensity = 40,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(faceLegacyMatPrimforge.usesMeshAccounting)
+        assertTrue(faceLegacyMatPrimforge.landImpact > 1)
+
+        val texEntryLegacyMatPrimforge = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = "TexEntryLegacyMat"),
+                prims = listOf(
+                    complexLegacyTorus.copy(
+                        textures = TextureEntry(
+                            default = FaceAppearance(
+                                textureId = FaceAppearance.NULL_ID,
+                                color = floatArrayOf(1f, 1f, 1f, 1f),
+                                repeatU = 1f,
+                                repeatV = 1f,
+                                glow = 0f,
+                                materialId = UUID.randomUUID(),
+                            ),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(texEntryLegacyMatPrimforge.usesMeshAccounting)
+        assertTrue(texEntryLegacyMatPrimforge.landImpact > 1)
     }
 
     @Test

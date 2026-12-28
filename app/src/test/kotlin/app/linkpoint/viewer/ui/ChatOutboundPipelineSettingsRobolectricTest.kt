@@ -21,6 +21,11 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.chatAllowMuPose
+import app.linkpoint.viewer.data.chatAutoCloseOoc
+import app.linkpoint.viewer.data.chatAutoSplitLongMessages
+import app.linkpoint.viewer.data.exportSettingsBackup
+import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -91,7 +96,7 @@ class ChatOutboundPipelineSettingsRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
-        host.openSettingsTargetKey.value = SETTINGS_CONTROLS_PANEL_KEY
+        host.openSettingsTargetKey.value = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY
         host.setChatAllowMuPose(true)
         host.setChatAutoCloseOoc(true)
         host.setChatAutoSplitLongMessages(true)

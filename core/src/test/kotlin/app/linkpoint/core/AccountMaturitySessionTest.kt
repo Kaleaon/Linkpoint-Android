@@ -11,7 +11,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -140,7 +139,7 @@ class AccountMaturitySessionTest {
             ): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(loginResultFor(sim, MaturityRating.GENERAL, MaturityRating.ADULT))
@@ -218,7 +217,7 @@ class AccountMaturitySessionTest {
             ): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(loginResultFor(sim, MaturityRating.GENERAL, MaturityRating.MODERATE))
@@ -289,7 +288,7 @@ class AccountMaturitySessionTest {
             ): HttpResponse = HttpResponse(200, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(loginResultFor(sim, null, null))

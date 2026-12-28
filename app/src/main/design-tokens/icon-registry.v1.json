@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "001dacaafbdeafeb6152995c9c4143a31b4a3187",
-  "contentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
-  "sourceContentHash": "sha256:7ff2b0812deaf40391b9ff5cf4a65222a073641087f4fa380b391fd16f82a398",
+  "sourceCommit": "b9f826306b68df16164d0a7273129b8215bfb317",
+  "contentHash": "sha256:97a6ea972f5bf83ab4de1fd3053db2a777fb97825cb32cb61142775128722e36",
+  "sourceContentHash": "sha256:97a6ea972f5bf83ab4de1fd3053db2a777fb97825cb32cb61142775128722e36",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -3116,6 +3116,1222 @@
       "androidMaterial": {
         "family": "Filled",
         "name": "Share",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.clear_input",
+      "lucide": "circle-x",
+      "lucideComponent": "CircleX",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Clear input field or dismiss active filter",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Clear",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.location_place",
+      "lucide": "map-pinned",
+      "lucideComponent": "MapPinned",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Region, parcel, or world place marker",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Place",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.stop",
+      "lucide": "square",
+      "lucideComponent": "Square",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Stop media playback, animation, or recording",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Stop",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.expand_more",
+      "lucide": "chevrons-down",
+      "lucideComponent": "ChevronsDown",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Expand collapsible section or dropdown",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ExpandMore",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.error_outline",
+      "lucide": "circle-alert",
+      "lucideComponent": "CircleAlert",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Outlined error or validation alert indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ErrorOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.expand_less",
+      "lucide": "chevrons-up",
+      "lucideComponent": "ChevronsUp",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Collapse expanded section or dropdown",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ExpandLess",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.cloud_upload",
+      "lucide": "upload-cloud",
+      "lucideComponent": "UploadCloud",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Upload asset or backup to cloud or grid",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CloudUpload",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "comms.chat_thread",
+      "lucide": "message-circle",
+      "lucideComponent": "MessageCircle",
+      "semanticRole": "communication",
+      "usage": "data",
+      "description": "Local chat or IM conversation thread",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "Chat",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.camera_snapshot",
+      "lucide": "aperture",
+      "lucideComponent": "Aperture",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Snapshot camera or photo capture control",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CameraAlt",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.open_external",
+      "lucide": "external-link",
+      "lucideComponent": "ExternalLink",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Open link or resource in external view",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "OpenInNew",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.check_circle",
+      "lucide": "circle-check",
+      "lucideComponent": "CircleCheck",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Completed, verified, or healthy status indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CheckCircle",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.clear_list",
+      "lucide": "list-x",
+      "lucideComponent": "ListX",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Clear all items from a list, queue, or log",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "DeleteSweep",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.remove_circle",
+      "lucide": "circle-minus",
+      "lucideComponent": "CircleMinus",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Remove item or revoke entry from list",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "RemoveCircleOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.qr_code",
+      "lucide": "qr-code",
+      "lucideComponent": "QrCode",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Display or share QR code",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "QrCode2",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.public_globe",
+      "lucide": "globe",
+      "lucideComponent": "Globe",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Public grid, web, or global visibility",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Public",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "avatar.animation",
+      "lucide": "clapperboard",
+      "lucideComponent": "Clapperboard",
+      "semanticRole": "avatar",
+      "usage": "data",
+      "description": "Avatar animation, gesture motion, or AO state",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Animation",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.arrow_downward",
+      "lucide": "arrow-down",
+      "lucideComponent": "ArrowDown",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Move item down or navigate downward",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ArrowDownward",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.arrow_drop_down",
+      "lucide": "chevron-down",
+      "lucideComponent": "ChevronDown",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Dropdown menu or selector disclosure triangle",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ArrowDropDown",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.bug_report",
+      "lucide": "bug",
+      "lucideComponent": "Bug",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Bug report, diagnostics, or developer issue",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "BugReport",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.restart",
+      "lucide": "rotate-ccw",
+      "lucideComponent": "RotateCcw",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Restart, reset to defaults, or re-initialize",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "RestartAlt",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.focus_camera",
+      "lucide": "focus",
+      "lucideComponent": "Focus",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Center camera focus on target object or avatar",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CenterFocusStrong",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.delete_outline",
+      "lucide": "trash-2",
+      "lucideComponent": "Trash2",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Outlined delete or remove item action",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "DeleteOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.security",
+      "lucide": "shield-check",
+      "lucideComponent": "ShieldCheck",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Security policy, trust, or safety shield",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Security",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.touch_interact",
+      "lucide": "pointer",
+      "lucideComponent": "Pointer",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Touch or interact with an in-world object",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "TouchApp",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.object_3d",
+      "lucide": "box",
+      "lucideComponent": "Box",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "3D in-world prim, mesh, or spatial object",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ViewInAr",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.voice_mic_off",
+      "lucide": "mic-off",
+      "lucideComponent": "MicOff",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Muted voice microphone state",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "MicOff",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.pay_linden",
+      "lucide": "dollar-sign",
+      "lucideComponent": "DollarSign",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Linden dollar payment, price, or pay action",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "AttachMoney",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "comms.voice_call",
+      "lucide": "phone",
+      "lucideComponent": "Phone",
+      "semanticRole": "communication",
+      "usage": "data",
+      "description": "Start or manage a voice call",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Call",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.photo_library",
+      "lucide": "images",
+      "lucideComponent": "Images",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Photo gallery, snapshot album, or texture library",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "PhotoLibrary",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "comms.voice_speaking",
+      "lucide": "speech",
+      "lucideComponent": "Speech",
+      "semanticRole": "communication",
+      "usage": "data",
+      "description": "Active voice speaker or voice chat participant",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "RecordVoiceOver",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.gamepad",
+      "lucide": "gamepad-2",
+      "lucideComponent": "Gamepad2",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Game controller or hardware input mapping",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Gamepad",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.forward",
+      "lucide": "arrow-right",
+      "lucideComponent": "ArrowRight",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Navigate forward or proceed to next step",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "ArrowForward",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "nav.arrow_upward",
+      "lucide": "arrow-up",
+      "lucideComponent": "ArrowUp",
+      "semanticRole": "navigation",
+      "usage": "data",
+      "description": "Move item up or navigate upward",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ArrowUpward",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.audio_equalizer",
+      "lucide": "audio-lines",
+      "lucideComponent": "AudioLines",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Audio waveform, sound asset, or voice level indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "GraphicEq",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.unlocked",
+      "lucide": "lock-open",
+      "lucideComponent": "LockOpen",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Unlocked state or open permissions",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "LockOpen",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.qr_scan",
+      "lucide": "scan-line",
+      "lucideComponent": "ScanLine",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Scan QR code or grid login URI",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "QrCodeScanner",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.bookmark_add",
+      "lucide": "bookmark-plus",
+      "lucideComponent": "BookmarkPlus",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Add bookmark, landmark, or saved preset",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "BookmarkAdd",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "avatar.sit_target",
+      "lucide": "armchair",
+      "lucideComponent": "Armchair",
+      "semanticRole": "avatar",
+      "usage": "data",
+      "description": "Sit on in-world object or seat target",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "EventSeat",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.moderation",
+      "lucide": "gavel",
+      "lucideComponent": "Gavel",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Estate moderation, parcel governance, or ban enforcement",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Gavel",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.pause",
+      "lucide": "pause",
+      "lucideComponent": "Pause",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Pause media playback, animation, or stream",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Pause",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "inventory.shopping_cart",
+      "lucide": "shopping-cart",
+      "lucideComponent": "ShoppingCart",
+      "semanticRole": "inventory",
+      "usage": "data",
+      "description": "Marketplace shopping cart or purchase action",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ShoppingCart",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "avatar.badge",
+      "lucide": "id-card",
+      "lucideComponent": "IdCard",
+      "semanticRole": "avatar",
+      "usage": "data",
+      "description": "Resident identity badge, role credential, or profile tag",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Badge",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.brush",
+      "lucide": "paintbrush",
+      "lucideComponent": "Paintbrush",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Paint brush, texture styling, or sketch drawing tool",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Brush",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.paste",
+      "lucide": "clipboard-paste",
+      "lucideComponent": "ClipboardPaste",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Paste item, text, or coordinates from clipboard",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "ContentPaste",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "avatar.face",
+      "lucide": "smile",
+      "lucideComponent": "Smile",
+      "semanticRole": "avatar",
+      "usage": "data",
+      "description": "Avatar face, facial expression, or head appearance controls",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Face",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.music_note",
+      "lucide": "music",
+      "lucideComponent": "Music",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Parcel music stream, audio track, or sound cue",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "MusicNote",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "inventory.note_add",
+      "lucide": "file-plus",
+      "lucideComponent": "FilePlus",
+      "semanticRole": "inventory",
+      "usage": "data",
+      "description": "Create new notecard, document, or note entry",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "NoteAdd",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.select_all",
+      "lucide": "check-square",
+      "lucideComponent": "CheckSquare",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Select all items, prims, or text in scope",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "SelectAll",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "system.automation_bot",
+      "lucide": "bot",
+      "lucideComponent": "Bot",
+      "semanticRole": "system",
+      "usage": "data",
+      "description": "Automation routine, scripted bot, or MCP agent control",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "SmartToy",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.sort",
+      "lucide": "arrow-up-down",
+      "lucideComponent": "ArrowUpDown",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Sort list, inventory, or radar entries",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "Sort",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "layout.view_list",
+      "lucide": "list",
+      "lucideComponent": "List",
+      "semanticRole": "layout",
+      "usage": "data",
+      "description": "Switch view to list layout mode",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "ViewList",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.warning_amber",
+      "lucide": "alert-triangle",
+      "lucideComponent": "AlertTriangle",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Outlined amber caution or non-fatal warning indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "WarningAmber",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.add_box",
+      "lucide": "square-plus",
+      "lucideComponent": "SquarePlus",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Add boxed item, prim, or new entry",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "AddBox",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.add_circle_outline",
+      "lucide": "circle-plus",
+      "lucideComponent": "CirclePlus",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Add item or create entry with outlined circle affordance",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "AddCircleOutline",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.add_location",
+      "lucide": "map-pin-plus",
+      "lucideComponent": "MapPinPlus",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Save current position as a landmark or itinerary waypoint",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "AddLocationAlt",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "media.camera_switch",
+      "lucide": "switch-camera",
+      "lucideComponent": "SwitchCamera",
+      "semanticRole": "media",
+      "usage": "data",
+      "description": "Switch camera angle, lens, or viewpoint mode",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Cameraswitch",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.cloud_synced",
+      "lucide": "cloud-check",
+      "lucideComponent": "CloudCheck",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Cloud backup or remote sync completed successfully",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CloudDone",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "status.health_safety",
+      "lucide": "shield-plus",
+      "lucideComponent": "ShieldPlus",
+      "semanticRole": "status",
+      "usage": "data",
+      "description": "Safety guard, health diagnostics, or comfort protection",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "HealthAndSafety",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.parcel_landscape",
+      "lucide": "mountain",
+      "lucideComponent": "Mountain",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Parcel terrain, region land, or landscape environment",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Landscape",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "layout.open_in_full",
+      "lucide": "maximize-2",
+      "lucideComponent": "Maximize2",
+      "semanticRole": "layout",
+      "usage": "data",
+      "description": "Expand pane or viewport to full screen",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "OpenInFull",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.redo",
+      "lucide": "redo-2",
+      "lucideComponent": "Redo2",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Redo previously undone edit or transform",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "Redo",
+        "autoMirrored": true
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "world.travel_explore",
+      "lucide": "compass",
+      "lucideComponent": "Compass",
+      "semanticRole": "world",
+      "usage": "data",
+      "description": "Explore grid destinations, travel journal, or world search",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "TravelExplore",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "action.upload",
+      "lucide": "upload",
+      "lucideComponent": "Upload",
+      "semanticRole": "action",
+      "usage": "data",
+      "description": "Upload local asset, mesh, or texture to grid",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "Upload",
+        "autoMirrored": false
+      },
+      "androidDrawable": null
+    },
+    {
+      "key": "avatar.people",
+      "lucide": "users",
+      "lucideComponent": "Users",
+      "semanticRole": "avatar",
+      "usage": "data",
+      "description": "Friends list, people directory, or social contacts",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "People",
         "autoMirrored": false
       },
       "androidDrawable": null
