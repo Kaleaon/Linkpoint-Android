@@ -442,6 +442,14 @@ fun GridSplashPanel(
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
+            onBackOverride = {
+                if (webController.canGoBack) {
+                    webController.goBack()
+                    true
+                } else {
+                    false
+                }
+            },
             overlayTestTag = "grid_splash_web_dialog_overlay",
             scrimTestTag = "grid_splash_web_dialog_scrim",
         ) { headerFocusRequester, dismissOverlay ->
