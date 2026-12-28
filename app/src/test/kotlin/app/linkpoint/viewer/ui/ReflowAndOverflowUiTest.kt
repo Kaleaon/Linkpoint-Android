@@ -468,7 +468,6 @@ class ReflowAndOverflowUiTest {
             "GroupDetailView.kt" to 1,
             "HopItineraryPanel.kt" to 1,
             "QuickPrefsEditMode.kt" to 1,
-            "SoundScreen.kt" to 2,
             "WorldCameraControlsSheet.kt" to 1,
         )
 

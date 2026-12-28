@@ -18,6 +18,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     maxSkinDistanceMeters: Float = SharedAvatarPoseCoordinator.DEFAULT_MAX_SKIN_DISTANCE_METERS,
     crowdFrozen: Boolean = false,
     animeshCullRadiusLookup: ((Long) -> Float?)? = null,
+    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
 ) {
     val attachRoot = scene.attachmentRoot(o)
     val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
@@ -29,7 +30,9 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
     val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
     val camDistSq = distanceSquared(pos, cameraPos)
     val beyondSkinDistance = cameraPos != null && camDistSq > maxSkinDistSq
-    val inFrustum = if (frustumCuller != null) {
+    val inMainFrustum: Boolean
+    val inSecondaryPass: Boolean
+    if (frustumCuller != null) {
         val primRadius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
         val posedRadius = animeshCullRadiusLookup?.invoke(o.localId)
         val radius = if (posedRadius != null && posedRadius.isFinite() && posedRadius > 0f) {
@@ -37,10 +40,14 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
         } else {
             primRadius
         }
-        frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
+        inMainFrustum = frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
+        inSecondaryPass = !inMainFrustum && secondaryVisibility != null &&
+            secondaryVisibility.intersectsAny(pos.x, pos.y, pos.z, radius)
     } else {
-        true
+        inMainFrustum = true
+        inSecondaryPass = false
     }
+    val isVisibleInAnyPass = inMainFrustum || inSecondaryPass
     val ownerJellyDolled = ownerAvatar != null && states[ownerAvatar.localId]?.jellyDolled == true
     val objAnim = scene.objectAnimation(o.fullId)
     val activeAnimSequences = objAnim?.animationSequences.orEmpty()
@@ -53,7 +60,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
         val player = AnimationPlayer()
         val workspace = AvatarPoseWorkspace()
         val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
-        val useWorkspaceAnim = !ownerJellyDolled && !effectiveCrowdFrozen && inFrustum && !beyondSkinDistance &&
+        val useWorkspaceAnim = !ownerJellyDolled && !effectiveCrowdFrozen && isVisibleInAnyPass && !beyondSkinDistance &&
             animFetcher != null && activeAnimSequences.isNotEmpty()
         if (useWorkspaceAnim) {
             AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
@@ -76,7 +83,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
             indexedJointPosOverrides = indexedOverrides,
             pelvisOffsetZ = pelvisOffsetZ,
             poseWorkspace = workspace,
-            wasInFrustum = inFrustum,
+            wasInFrustum = inMainFrustum,
             wasBeyondSkinDistance = beyondSkinDistance,
             wasOwnerJellyDolled = ownerJellyDolled,
             isWorldAnimesh = isWorldAnimesh,
@@ -94,12 +101,12 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
         st.phaseSeconds += dt
         val unJellyDolled = st.wasOwnerJellyDolled && !ownerJellyDolled
         st.wasOwnerJellyDolled = ownerJellyDolled
-        if (!inFrustum) {
+        if (!isVisibleInAnyPass) {
             st.wasInFrustum = false
             return
         }
-        val reenteredFrustum = !st.wasInFrustum
-        st.wasInFrustum = true
+        val reenteredFrustum = inMainFrustum && !st.wasInFrustum
+        st.wasInFrustum = inMainFrustum
         if (beyondSkinDistance) {
             st.wasBeyondSkinDistance = true
             return
@@ -116,6 +123,7 @@ internal fun SharedAvatarPoseCoordinator.processAnimesh(
             camDistSq = camDistSq,
             batterySaverEnabled = batterySaverEnabled,
             governorTier = governorTier,
+            secondaryPassOnly = !inMainFrustum,
         )
         val shouldRecompute = if (ownerJellyDolled) {
             reenteredFrustum || reenteredSkinRange || nowNanos - st.lastSkinNanos >= cadence
@@ -180,6 +188,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     gpuMorphTargetsSupported: Boolean = false,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
 ) {
     val rawWt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
     val appState = scene.avatarAppearance(o.fullId)
@@ -203,12 +212,19 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     val effectiveMeshDecodeVer = if (triangleLookup == null) SharedAvatarPoseCoordinator.NO_MESH_TRIANGLE_VERSION else meshDecodeVersion
     val effectiveBomMeshDecodeVer = if (faceCountLookup == null && isRiggedLookup == null) SharedAvatarPoseCoordinator.NO_MESH_FACE_COUNT_VERSION else meshDecodeVersion
     val effectiveTriangleLookup = triangleLookup ?: SharedAvatarPoseCoordinator.DEFAULT_TRIANGLE_LOOKUP
-    val inFrustum = if (isSelf || frustumCuller == null) {
-        true
+    val inMainFrustum: Boolean
+    val inSecondaryPass: Boolean
+    if (isSelf || frustumCuller == null) {
+        inMainFrustum = true
+        inSecondaryPass = false
     } else {
         val avatarRadius = (o.scale.z.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
-        frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)
+        inMainFrustum = frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)
+        inSecondaryPass = !inMainFrustum && secondaryVisibility != null &&
+            secondaryVisibility.intersectsAny(pos.x, pos.y, pos.z, avatarRadius)
     }
+    val isVisibleInAnyPass = inMainFrustum || inSecondaryPass
+    val secondaryPassOnly = !isSelf && !inMainFrustum && inSecondaryPass
 
     val existing = states[o.localId]
     if (existing == null) {
@@ -297,7 +313,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val vpBytes = appState?.visualParams ?: SharedAvatarPoseCoordinator.EMPTY_BYTES
         val morph = VisualParams.decode(vpBytes)
         val player = AnimationPlayer()
-        val allowCustomAnims = !report.isJellyDoll && inFrustum
+        val allowCustomAnims = !report.isJellyDoll && isVisibleInAnyPass
         val overrides = avatarJointOverrides[o.localId].orEmpty()
         val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
         val pelvisOffsetZ = avatarPelvisOffsets[o.localId] ?: 0f
@@ -339,7 +355,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             )
         val initialMorphEligible = isSelf ||
             (
-                inFrustum &&
+                inMainFrustum &&
                     !effectiveJelly &&
                     !initialBeyondSkinDistance &&
                     (gpuMorphTargetsSupported || (initialWithinMorphDistance && !morphCapDemoted))
@@ -356,7 +372,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             AvatarBodyMesh.compactedMeshFor(initialVertexMorphs)
         }
         val initialVertexMorphRev = if (initialVertexMorphs.isNeutral) 0L else 1L
-        val initialEffectivePhysicsDetail = if (inFrustum && !effectiveJelly && !initialBeyondSkinDistance) {
+        val initialEffectivePhysicsDetail = if (inMainFrustum && !effectiveJelly && !initialBeyondSkinDistance) {
             SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
                 baseDetail = avatarPhysicsDetail,
                 isSelf = isSelf,
@@ -427,7 +443,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             cachedMeshDecodeVersion = effectiveMeshDecodeVer,
             cachedBomMeshDecodeVersion = effectiveBomMeshDecodeVer,
             hasMeshAttachments = hasMeshAttachments,
-            wasInFrustum = inFrustum,
+            wasInFrustum = inMainFrustum,
             wasBeyondSkinDistance = initialBeyondSkinDistance,
             cachedIsSelf = isSelf,
             lastCollisionPlane = o.collisionPlane,
@@ -617,7 +633,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         existing.lastAvatarRot = rot
         existing.phaseSeconds += dt
 
-        if (!isSelf && !inFrustum) {
+        if (!isSelf && !isVisibleInAnyPass) {
             existing.wasInFrustum = false
             existing.vertexMorphEligible = false
             if (existing.wasPhysicsActive) {
@@ -628,8 +644,8 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             }
             return
         }
-        val reenteredFrustum = !existing.wasInFrustum
-        existing.wasInFrustum = true
+        val reenteredFrustum = inMainFrustum && !existing.wasInFrustum
+        existing.wasInFrustum = inMainFrustum
 
         val isJelly = existing.jellyDolled && !isSelf
         if (isJelly) {
@@ -658,39 +674,43 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val reenteredSkinRange = existing.wasBeyondSkinDistance
         existing.wasBeyondSkinDistance = false
 
-        val currentlyMorphed = existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
-        val withinMorphDistance = isSelf || cameraPos == null ||
-            RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
-                distanceMeters = sqrt(camDistSq),
-                isSelf = false,
-                currentlyMorphed = currentlyMorphed,
-                maxDistanceMeters = avatarMorphMaxDistanceMeters,
-            )
-        val morphAllowed = isSelf || gpuMorphTargetsSupported || (withinMorphDistance && !morphCapDemoted)
-        existing.vertexMorphEligible = morphAllowed
-        val targetMorphWeights = if (morphAllowed) {
-            existing.shapeMorph.vertexMorphs
+        if (secondaryPassOnly) {
+            existing.vertexMorphEligible = false
         } else {
-            ClassicVertexMorphWeights.NEUTRAL
-        }
-        if (targetMorphWeights != existing.cachedBodyMorphWeights) {
-            existing.cachedBodyMorphWeights = targetMorphWeights
-            existing.cachedBodyCompactedMesh = if (gpuMorphTargetsSupported || targetMorphWeights.isNeutral) {
-                AvatarBodyMesh.COMPACTED_MESH
+            val currentlyMorphed = existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
+            val withinMorphDistance = isSelf || cameraPos == null ||
+                RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
+                    distanceMeters = sqrt(camDistSq),
+                    isSelf = false,
+                    currentlyMorphed = currentlyMorphed,
+                    maxDistanceMeters = avatarMorphMaxDistanceMeters,
+                )
+            val morphAllowed = isSelf || gpuMorphTargetsSupported || (withinMorphDistance && !morphCapDemoted)
+            existing.vertexMorphEligible = morphAllowed
+            val targetMorphWeights = if (morphAllowed) {
+                existing.shapeMorph.vertexMorphs
             } else {
-                bodyMorphRebuildCount++
-                AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
+                ClassicVertexMorphWeights.NEUTRAL
             }
-            existing.vertexMorphRevision++
-        } else if (!gpuMorphTargetsSupported &&
-            !targetMorphWeights.isNeutral &&
-            existing.cachedBodyCompactedMesh === AvatarBodyMesh.COMPACTED_MESH
-        ) {
-            bodyMorphRebuildCount++
-            existing.cachedBodyCompactedMesh = AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
-            existing.vertexMorphRevision++
-        } else if (gpuMorphTargetsSupported && existing.cachedBodyCompactedMesh !== AvatarBodyMesh.COMPACTED_MESH) {
-            existing.cachedBodyCompactedMesh = AvatarBodyMesh.COMPACTED_MESH
+            if (targetMorphWeights != existing.cachedBodyMorphWeights) {
+                existing.cachedBodyMorphWeights = targetMorphWeights
+                existing.cachedBodyCompactedMesh = if (gpuMorphTargetsSupported || targetMorphWeights.isNeutral) {
+                    AvatarBodyMesh.COMPACTED_MESH
+                } else {
+                    bodyMorphRebuildCount++
+                    AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
+                }
+                existing.vertexMorphRevision++
+            } else if (!gpuMorphTargetsSupported &&
+                !targetMorphWeights.isNeutral &&
+                existing.cachedBodyCompactedMesh === AvatarBodyMesh.COMPACTED_MESH
+            ) {
+                bodyMorphRebuildCount++
+                existing.cachedBodyCompactedMesh = AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
+                existing.vertexMorphRevision++
+            } else if (gpuMorphTargetsSupported && existing.cachedBodyCompactedMesh !== AvatarBodyMesh.COMPACTED_MESH) {
+                existing.cachedBodyCompactedMesh = AvatarBodyMesh.COMPACTED_MESH
+            }
         }
 
         val hasCustomAnims = existing.animPlayer.hasTracks() ||
@@ -710,19 +730,24 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             camDistSq = camDistSq,
             batterySaverEnabled = batterySaverEnabled,
             governorTier = governorTier,
+            secondaryPassOnly = secondaryPassOnly,
         )
 
         val physicsVer = physicsSettingsCounter.get()
         val physicsSettingsDirty = physicsVer != existing.cachedPhysicsSettingsVersion
-        val effectivePhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
-            baseDetail = avatarPhysicsDetail,
-            isSelf = isSelf,
-            batterySaverEnabled = batterySaverEnabled,
-            governorTier = governorTier,
-            camDistSq = camDistSq,
-            hasCamera = cameraPos != null,
-            deviceTier = deviceTier,
-        )
+        val effectivePhysicsDetail = if (secondaryPassOnly) {
+            0f
+        } else {
+            SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = avatarPhysicsDetail,
+                isSelf = isSelf,
+                batterySaverEnabled = batterySaverEnabled,
+                governorTier = governorTier,
+                camDistSq = camDistSq,
+                hasCamera = cameraPos != null,
+                deviceTier = deviceTier,
+            )
+        }
         val physicsProfile = existing.shapeMorph.physicsProfile
         val physicsActive = effectivePhysicsDetail > 1e-4f && physicsProfile.isActive
         val physicsTransitionedOff = !physicsActive && existing.wasPhysicsActive
