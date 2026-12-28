@@ -228,6 +228,7 @@ internal fun AppearanceEditorTab(
     var pickingTextureSlot by remember { mutableStateOf<WearableTextureSlotSpec?>(null) }
     var manualTextureUuid by remember { mutableStateOf("") }
     var showTintPickerDialog by remember { mutableStateOf(false) }
+    var alphaBodyMapOpen by remember { mutableStateOf(false) }
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
     val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
@@ -692,6 +693,20 @@ internal fun AppearanceEditorTab(
             }
 
             poseStandControlItem(host, "appearance")
+            item(key = "appearance_alpha_body_map_button") {
+                ThemedButton(
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = { alphaBodyMapOpen = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("appearance_open_alpha_body_map_button"),
+                ) {
+                    Icon(LinkpointIcons.Avatar.Stand, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(LocalLinkpointLook.current.densityTokens.microSpacing))
+                    Text(stringResource(R.string.bom_layer_alpha_body_map), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             // 2. Compact Action Card (Title, Unsaved Status, Discard, Save, Save As Copy)
             item(key = "appearance_action_card") {
                 ThemedSurface(
@@ -1911,6 +1926,17 @@ internal fun AppearanceEditorTab(
             },
             onDismiss = { showTintPickerDialog = false },
             textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        )
+    }
+
+    if (alphaBodyMapOpen) {
+        AlphaBodyMapSheet(
+            host = host,
+            onDismiss = { alphaBodyMapOpen = false },
+            onSaved = { savedName ->
+                errorMessage = null
+                statusMessage = ctx.getString(R.string.alpha_body_map_saved_status, savedName)
+            },
         )
     }
 }

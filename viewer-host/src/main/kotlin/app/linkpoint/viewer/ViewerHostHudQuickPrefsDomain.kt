@@ -80,6 +80,7 @@ interface ViewerHostHudQuickPrefsDomain {
         persist: Boolean = true,
         headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     )
+    fun resetLayoutPanelFloatRect(panelId: String)
     fun commitLayoutState()
     fun focusLayoutPanel(panelId: String)
     fun closeLayoutPanel(panelId: String)
@@ -405,6 +406,12 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
                 persist = persist,
                 headerHeightDp = headerHeightDp,
             )
+        }
+    }
+
+    override fun resetLayoutPanelFloatRect(panelId: String) {
+        with(host) {
+            layoutPackController.resetPanelFloatRect(panelId)
         }
     }
 

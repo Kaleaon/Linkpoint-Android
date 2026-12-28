@@ -1,0 +1,845 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+private const val DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS = 10
+
+/**
+ * Interactive 2D anatomical body-zone map and Bakes on Mesh (BoM) alpha wearable generator sheet.
+ *
+ * Residents tap anatomical zones on Front/Back silhouettes (with optional Mirror L/R symmetry),
+ * apply quick presets (`Hide Feet`, `Hide Legs`, `Hide Torso`, `Hide Arms`, `Clear All`), toggle
+ * full-channel `EYES_ALPHA` and `HAIR_ALPHA` chips, preview the cutout live on their 3D avatar
+ * via [AppearanceBomPreviewCoordinator] without mutating server appearance or Studio local texture
+ * bindings, and upload/save/wear a minimal-channel `WearableType.ALPHA` wearable in one flow.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AlphaBodyMapSheet(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit = {},
+    initialState: AlphaBodyMapState = AlphaBodyMapState(),
+    previewDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onPushAlphaPreviewMasks: (Map<Int, J2kImage>) -> Unit = host.appearanceBomPreview::setEphemeralAlphaMaskPreviews,
+    onClearAlphaPreviewMasks: () -> Unit = host.appearanceBomPreview::clearEphemeralAlphaMaskPreviews,
+    requestUploadQuoteAction: suspend (String) -> AssetUploadQuote? = { name ->
+        runCatching { host.session.requestTextureUploadQuote(name = name) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+    },
+    uploadTextureAction: suspend (String, ByteArray) -> UploadedAssetResult = { name, bytes ->
+        host.session.uploadTexture(name = name, imageBytes = bytes)
+    },
+    saveWearableAsCopyAction: suspend (LLWearable, String) -> WornWearable = { wearable, newName ->
+        host.session.saveWearableAsCopy(
+            wearableType = WearableType.ALPHA,
+            wearable = wearable,
+            newName = newName,
+        )
+    },
+    saveWearableInPlaceAction: suspend (LLWearable, UUID) -> UUID = { wearable, itemId ->
+        host.session.saveWearableInPlace(
+            wearableType = WearableType.ALPHA,
+            wearable = wearable,
+            itemId = itemId,
+        )
+    },
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+    val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
+
+    val modifiableWornAlpha = remember(wornWearables, isConnected) {
+        wornWearables[WearableType.ALPHA]
+            .orEmpty()
+            .lastOrNull { worn ->
+                isConnected &&
+                    host.session.canModifyWearable(WearableType.ALPHA, worn.itemId) &&
+                    host.session.canSaveWearableInPlace(WearableType.ALPHA, worn.itemId)
+            }
+    }
+
+    var state by remember { mutableStateOf(initialState) }
+    var updatingPreview by remember { mutableStateOf(false) }
+    var showConfirmSaveDialog by remember { mutableStateOf(false) }
+    var wearableNameDraft by remember { mutableStateOf("") }
+    var overwriteWornAlpha by remember { mutableStateOf(false) }
+    var checkingQuote by remember { mutableStateOf(false) }
+    var quotedUnitFee by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    val defaultWearableName = stringResource(R.string.alpha_body_map_default_name)
+    val modifiedChannels = remember(state.hiddenZones, state.hiddenFullChannels) {
+        state.modifiedChannels()
+    }
+    val activePreset = remember(state.hiddenZones, state.hiddenFullChannels) {
+        state.activePresetOrNull()
+    }
+
+    // Off-main-thread rasterization & live client-side BoM alpha preview
+    LaunchedEffect(state.hiddenZones, state.hiddenFullChannels, state.featherPx) {
+        if (modifiedChannels.isEmpty()) {
+            updatingPreview = false
+            onClearAlphaPreviewMasks()
+            return@LaunchedEffect
+        }
+        updatingPreview = true
+        try {
+            val masks = withContext(previewDispatcher) {
+                AlphaMaskRasterizer.rasterizeModifiedMasksForPreview(
+                    state = state,
+                    size = AlphaMaskRasterizer.DEFAULT_PREVIEW_SIZE,
+                )
+            }
+            onPushAlphaPreviewMasks(masks)
+        } finally {
+            updatingPreview = false
+        }
+    }
+
+    // Always restore prior avatar appearance & evict temporary preview textures on dismiss
+    DisposableEffect(Unit) {
+        onDispose {
+            onClearAlphaPreviewMasks()
+        }
+    }
+
+    val channelSummaryText = remember(modifiedChannels, context) {
+        if (modifiedChannels.isEmpty()) {
+            context.getString(R.string.alpha_body_map_no_channels)
+        } else {
+            modifiedChannels.joinToString(separator = " • ") { channel ->
+                context.getString(channel.labelRes())
+            }
+        }
+    }
+
+    val isPreviewLoading = updatingPreview || modifiedChannels.any { it.teIndex in loadingPreviewSlots }
+
+    ThemedBottomSheet(
+        onDismissRequest = {
+            if (!saving) {
+                onClearAlphaPreviewMasks()
+                onDismiss()
+            }
+        },
+        paneTitleText = stringResource(R.string.alpha_body_map_title),
+        sheetState = sheetState,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding)
+                .testTag("alpha_body_map_sheet"),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            // Top bar: Close + Title + Undo / Redo
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ThemedIconButton(
+                        enabled = !saving,
+                        onClick = {
+                            onClearAlphaPreviewMasks()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("alpha_body_map_close"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.alpha_body_map_close_cd),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.alpha_body_map_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemedIconButton(
+                        enabled = state.canUndo && !saving,
+                        onClick = { state = state.undo() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("alpha_body_map_undo"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Undo,
+                            contentDescription = stringResource(R.string.alpha_body_map_undo_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        enabled = state.canRedo && !saving,
+                        onClick = { state = state.redo() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("alpha_body_map_redo"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Restart,
+                            contentDescription = stringResource(R.string.alpha_body_map_redo_cd),
+                        )
+                    }
+                }
+            }
+
+            // Preset chips row
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("alpha_body_map_presets"),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                items(AlphaQuickPreset.entries, key = { it.name }) { preset ->
+                    ThemedChip(
+                        selected = activePreset == preset && preset != AlphaQuickPreset.CLEAR_ALL,
+                        enabled = !saving,
+                        onClick = { state = state.applyPreset(preset) },
+                        label = stringResource(preset.labelRes()),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("alpha_body_map_preset_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Scrollable central region so compact/landscape viewports never clip controls
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = cs.outlineVariant,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .selectableGroup()
+                                .testTag("alpha_body_map_view_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AlphaBodyView.entries.forEach { view ->
+                                val selected = state.activeView == view
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(if (selected) cs.surfaceContainerHigh else cs.surfaceContainerLow)
+                                        .selectable(
+                                            selected = selected,
+                                            enabled = !saving,
+                                            role = Role.Tab,
+                                            onClick = { state = state.withView(view) },
+                                        )
+                                        .padding(horizontal = density.controlHorizontalPadding)
+                                        .testTag("alpha_body_map_view_${view.name.lowercase()}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(view.labelRes()),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) cs.primary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .toggleable(
+                                value = state.mirrorLR,
+                                enabled = !saving,
+                                role = Role.Switch,
+                                onValueChange = { enabled -> state = state.withMirrorLR(enabled) },
+                            )
+                            .padding(horizontal = density.controlHorizontalPadding)
+                            .testTag("alpha_body_map_mirror_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.alpha_body_map_mirror_lr),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        SkinSwitchIndicator(
+                            checked = state.mirrorLR,
+                            enabled = !saving,
+                        )
+                    }
+                }
+
+                // 2D Anatomical Body Silhouette Canvas
+                val canvasCd = stringResource(R.string.alpha_body_map_canvas_cd)
+                val visibleFill = cs.surfaceContainer
+                val visibleStroke = cs.outlineVariant
+                val hiddenFill = cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                val hiddenHatch = cs.primary.copy(alpha = 0.55f)
+                val hiddenStroke = cs.primary
+                val axisColor = cs.outlineVariant
+                val polygons = remember(state.activeView) {
+                    SecondLifeAlphaZoneMap.silhouettePolygonsFor(state.activeView)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 240.dp, max = 380.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .aspectRatio(SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
+                            .fillMaxSize()
+                            .semantics { contentDescription = canvasCd }
+                            .testTag("alpha_body_map_canvas")
+                            .pointerInput(state.activeView, saving) {
+                                detectTapGestures { offset ->
+                                    if (saving || size.width <= 0 || size.height <= 0) return@detectTapGestures
+                                    val normX = offset.x / size.width.toFloat()
+                                    val normY = offset.y / size.height.toFloat()
+                                    val hitZone = SecondLifeAlphaZoneMap.hitTestBodyMap(
+                                        view = state.activeView,
+                                        normX = normX,
+                                        normY = normY,
+                                    )
+                                    if (hitZone != null) {
+                                        state = state.toggleZone(hitZone)
+                                    }
+                                }
+                            },
+                    ) {
+                        val w = size.width
+                        val h = size.height
+
+                        // Subtle dashed center symmetry axis
+                        drawLine(
+                            color = axisColor,
+                            start = Offset(w * 0.5f, h * 0.025f),
+                            end = Offset(w * 0.5f, h * 0.975f),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())),
+                        )
+
+                        val hatchStep = 9.dp.toPx()
+                        val hatchStrokeWidth = 1.5.dp.toPx()
+
+                        for (entry in polygons) {
+                            val isHidden = entry.zone in state.hiddenZones
+                            val path = Path().apply {
+                                val pts = entry.polygon.points
+                                moveTo(pts[0].u * w, pts[0].v * h)
+                                for (i in 1 until pts.size) {
+                                    lineTo(pts[i].u * w, pts[i].v * h)
+                                }
+                                close()
+                            }
+                            if (isHidden) {
+                                drawPath(path = path, color = hiddenFill)
+                                clipPath(path) {
+                                    var x = -h
+                                    while (x < w + h) {
+                                        drawLine(
+                                            color = hiddenHatch,
+                                            start = Offset(x, 0f),
+                                            end = Offset(x + h, h),
+                                            strokeWidth = hatchStrokeWidth,
+                                        )
+                                        x += hatchStep
+                                    }
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = hiddenStroke,
+                                    style = Stroke(width = 1.75.dp.toPx()),
+                                )
+                            } else {
+                                drawPath(path = path, color = visibleFill)
+                                drawPath(
+                                    path = path,
+                                    color = visibleStroke,
+                                    style = Stroke(width = 1.25.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Full-channel toggle chips for EYES_ALPHA and HAIR_ALPHA
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    listOf(AlphaMaskChannel.EYES, AlphaMaskChannel.HAIR).forEach { channel ->
+                        ThemedChip(
+                            selected = channel in state.hiddenFullChannels,
+                            enabled = !saving,
+                            onClick = { state = state.toggleFullChannel(channel) },
+                            label = stringResource(channel.labelRes()),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("alpha_body_map_channel_${channel.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                // Compact channel status strip
+                val previewStatusText = when {
+                    isPreviewLoading -> stringResource(R.string.alpha_body_map_preview_updating)
+                    modifiedChannels.isNotEmpty() -> stringResource(R.string.alpha_body_map_preview_active)
+                    else -> stringResource(R.string.alpha_body_map_preview_idle)
+                }
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus("$channelSummaryText. $previewStatusText", mergeDescendants = true)
+                        .testTag("alpha_body_map_channel_strip"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.cardContentPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = channelSummaryText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            if (isPreviewLoading) {
+                                CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
+                            } else if (modifiedChannels.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.primary),
+                                )
+                            }
+                            Text(
+                                text = previewStatusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                if (!isConnected) {
+                    Text(
+                        text = stringResource(R.string.alpha_body_map_disconnected_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("alpha_body_map_disconnected_hint"),
+                    )
+                }
+                saveError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .linkpointAssertiveAlert(err)
+                            .testTag("alpha_body_map_error"),
+                    )
+                }
+            }
+
+            // Sticky bottom action bar: Reset + Save & Wear Alpha (N channels)
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = look.densityTokens.listSpacing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = density.rowVerticalPadding),
+            ) { buttonModifier ->
+                ThemedButton(
+                    variant = ThemedButtonVariant.OUTLINED,
+                    enabled = !saving && (state.hiddenZones.isNotEmpty() || state.hiddenFullChannels.isNotEmpty()),
+                    onClick = {
+                        saveError = null
+                        state = state.reset()
+                    },
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alpha_body_map_reset"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.alpha_body_map_reset),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                val saveLabel = if (modifiedChannels.isEmpty()) {
+                    stringResource(R.string.alpha_body_map_save_wear_empty)
+                } else {
+                    pluralStringResource(
+                        R.plurals.alpha_body_map_save_wear_channels,
+                        modifiedChannels.size,
+                        modifiedChannels.size,
+                    )
+                }
+                ThemedButton(
+                    enabled = isConnected && modifiedChannels.isNotEmpty() && !saving,
+                    onClick = {
+                        saveError = null
+                        wearableNameDraft = modifiableWornAlpha?.name?.takeIf { it.isNotBlank() } ?: defaultWearableName
+                        overwriteWornAlpha = false
+                        quotedUnitFee = null
+                        showConfirmSaveDialog = true
+                        scope.launch {
+                            checkingQuote = true
+                            try {
+                                val quote = requestUploadQuoteAction("alpha_mask_quote")
+                                quotedUnitFee = quote?.uploadPrice
+                            } finally {
+                                checkingQuote = false
+                            }
+                        }
+                    },
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alpha_body_map_save_wear"),
+                ) {
+                    if (saving) {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        Spacer(Modifier.size(look.densityTokens.listSpacing))
+                        Text(
+                            text = stringResource(R.string.alpha_body_map_uploading_status),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Text(
+                            text = saveLabel,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Upload cost confirmation & wearable persistence dialog
+    if (showConfirmSaveDialog) {
+        val unitFee = quotedUnitFee ?: DEFAULT_ESTIMATED_TEXTURE_UPLOAD_FEE_LINDENS
+        val totalFee = unitFee * modifiedChannels.size
+        ThemedDialog(
+            title = stringResource(R.string.alpha_body_map_confirm_title),
+            onDismissRequest = {
+                if (!saving) {
+                    showConfirmSaveDialog = false
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    enabled = !saving && isConnected && modifiedChannels.isNotEmpty(),
+                    onClick = {
+                        val chosenName = wearableNameDraft.trim().ifBlank { defaultWearableName }.take(63)
+                        val targetOverwrite = if (overwriteWornAlpha) modifiableWornAlpha else null
+                        showConfirmSaveDialog = false
+                        saving = true
+                        saveError = null
+                        scope.launch {
+                            try {
+                                val encodedByChannel = withContext(previewDispatcher) {
+                                    AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
+                                        state = state,
+                                        size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
+                                    )
+                                }
+                                val uploadedByTeIndex = LinkedHashMap<Int, UUID>(encodedByChannel.size)
+                                for ((channel, j2kBytes) in encodedByChannel) {
+                                    val texName = "${chosenName.take(45)}_${channel.name.lowercase()}"
+                                    val uploaded = uploadTextureAction(texName, j2kBytes)
+                                    uploadedByTeIndex[channel.teIndex] = uploaded.assetId
+                                }
+                                val ownerId = host.session.selfId ?: WearablePermissions.NULL_UUID
+                                val wearable = AlphaMaskRasterizer.buildAlphaWearable(
+                                    name = chosenName,
+                                    uploadedTextureIdsByTeIndex = uploadedByTeIndex,
+                                    ownerId = ownerId,
+                                )
+                                if (targetOverwrite != null) {
+                                    val _ = saveWearableInPlaceAction(wearable, targetOverwrite.itemId)
+                                } else {
+                                    val _ = saveWearableAsCopyAction(wearable, chosenName)
+                                }
+                                onClearAlphaPreviewMasks()
+                                onSaved(chosenName)
+                                onDismiss()
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (e: Throwable) {
+                                saveError = e.toUserFacingError(context)
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alpha_body_map_confirm_upload"),
+                ) {
+                    Text(stringResource(R.string.alpha_body_map_confirm_upload_action))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    variant = ThemedButtonVariant.TEXT,
+                    enabled = !saving,
+                    onClick = { showConfirmSaveDialog = false },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alpha_body_map_confirm_cancel"),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = wearableNameDraft,
+                    onValueChange = { wearableNameDraft = it.take(63) },
+                    label = { Text(stringResource(R.string.alpha_body_map_wearable_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("alpha_body_map_name_input"),
+                )
+                Text(
+                    text = stringResource(R.string.alpha_body_map_upload_channels_label, channelSummaryText),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("alpha_body_map_confirm_channels"),
+                )
+                if (checkingQuote) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        Text(
+                            text = stringResource(R.string.alpha_body_map_upload_cost_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = stringResource(
+                            R.string.alpha_body_map_upload_cost_summary,
+                            totalFee,
+                            channelSummaryText,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("alpha_body_map_confirm_cost"),
+                    )
+                }
+
+                if (modifiableWornAlpha != null) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        ThemedChip(
+                            selected = !overwriteWornAlpha,
+                            onClick = { overwriteWornAlpha = false },
+                            label = stringResource(R.string.alpha_body_map_save_mode_new_copy),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("alpha_body_map_mode_new_copy"),
+                        )
+                        ThemedChip(
+                            selected = overwriteWornAlpha,
+                            onClick = { overwriteWornAlpha = true },
+                            label = stringResource(
+                                R.string.alpha_body_map_save_mode_overwrite,
+                                modifiableWornAlpha.name,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("alpha_body_map_mode_overwrite"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun AlphaQuickPreset.labelRes(): Int = when (this) {
+    AlphaQuickPreset.HIDE_FEET -> R.string.alpha_body_map_preset_hide_feet
+    AlphaQuickPreset.HIDE_LEGS -> R.string.alpha_body_map_preset_hide_legs
+    AlphaQuickPreset.HIDE_TORSO -> R.string.alpha_body_map_preset_hide_torso
+    AlphaQuickPreset.HIDE_ARMS -> R.string.alpha_body_map_preset_hide_arms
+    AlphaQuickPreset.CLEAR_ALL -> R.string.alpha_body_map_preset_clear_all
+}
+
+private fun AlphaBodyView.labelRes(): Int = when (this) {
+    AlphaBodyView.FRONT -> R.string.alpha_body_map_view_front
+    AlphaBodyView.BACK -> R.string.alpha_body_map_view_back
+}
+
+private fun AlphaMaskChannel.labelRes(): Int = when (this) {
+    AlphaMaskChannel.HEAD -> R.string.alpha_body_map_channel_head
+    AlphaMaskChannel.UPPER -> R.string.alpha_body_map_channel_upper
+    AlphaMaskChannel.LOWER -> R.string.alpha_body_map_channel_lower
+    AlphaMaskChannel.EYES -> R.string.alpha_body_map_channel_eyes
+    AlphaMaskChannel.HAIR -> R.string.alpha_body_map_channel_hair
+}

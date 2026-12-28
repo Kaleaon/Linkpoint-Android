@@ -128,8 +128,8 @@ interface ViewerHostRenderDomain {
     val objectBudgetMetric: StateFlow<ParcelBudgetMetric>
     fun setObjectBudgetMetric(metric: ParcelBudgetMetric)
     fun cycleObjectBudgetMetric()
-    val parcelLandResourcesReport: StateFlow<LandResourcesReport?>
-    fun updateParcelLandResourcesReport(report: LandResourcesReport?)
+    val parcelLandResourcesReport: StateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>
+    fun updateParcelLandResourcesReport(scope: app.linkpoint.core.model.ParcelBudgetScope, report: LandResourcesReport?)
     var residentTextureBytesProvider: ((UUID) -> Long?)?
     fun residentBytesForTexture(id: UUID): Long?
     fun updateSelfAvatarComplexity(report: AvatarComplexityReport?)
@@ -566,14 +566,21 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+    private val _parcelLandResourcesReport =
+        MutableStateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>(null)
 
     /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
-    override val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+    override val parcelLandResourcesReport: StateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?> =
+        _parcelLandResourcesReport.asStateFlow()
 
-    override fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
+    override fun updateParcelLandResourcesReport(
+        scope: app.linkpoint.core.model.ParcelBudgetScope,
+        report: LandResourcesReport?,
+    ) {
         with(host) {
-            _parcelLandResourcesReport.value = report
+            if (session.currentParcelBudgetScope() == scope) {
+                _parcelLandResourcesReport.value = report?.let { scope to it }
+            }
         }
     }
 

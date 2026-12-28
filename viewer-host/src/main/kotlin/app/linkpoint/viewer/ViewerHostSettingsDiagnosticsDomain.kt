@@ -130,6 +130,13 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val automationRules: StateFlow<List<AutomationRule>>
     val automationBannerStateFlow: MutableStateFlow<AutomationBannerState?>
     val automationBannerState: StateFlow<AutomationBannerState?>
+    val parcelVenueProfileStore: app.linkpoint.viewer.data.ParcelVenueProfileStore
+    val parcelVenueProfileController: ParcelVenueProfileController
+    val parcelVenueProfileState: StateFlow<ParcelVenueUiState>
+    fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean? = null): app.linkpoint.viewer.data.ParcelVenueProfile?
+    fun setCurrentParcelVenueProfilePaused(paused: Boolean)
+    fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean)
+    fun deleteCurrentParcelVenueProfile()
     val mcpStatus: StateFlow<McpRuntimeStatus>
     val mcpRelayState: StateFlow<McpRelayConnectionState>
     val mcpPermissions: StateFlow<Map<String, McpToolPermission>>
@@ -676,6 +683,24 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     )
 
     override val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
+    override val parcelVenueProfileStore = app.linkpoint.viewer.data.ParcelVenueProfileStore(prefs)
+    override val parcelVenueProfileController = ParcelVenueProfileController(
+        store = parcelVenueProfileStore,
+        captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(host) },
+        captureRuntimeCaps = { ParcelVenueProfileController.captureViewerRuntimeCaps(host) },
+        applyProfileSnapshot = { resolved -> ParcelVenueProfileController.applyResolvedToViewer(host, resolved) },
+        restoreBaseline = { baseline, caps -> ParcelVenueProfileController.restoreBaselineToViewer(host, baseline, caps) },
+        emitBanner = { banner -> automationBannerStateFlow.value = banner },
+    )
+    override val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
+    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? =
+        parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) =
+        parcelVenueProfileController.setCurrentParcelPaused(paused)
+    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) =
+        parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+    override fun deleteCurrentParcelVenueProfile() =
+        parcelVenueProfileController.deleteCurrentParcelProfile()
 
     override val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
 
@@ -765,6 +790,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
                 .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
             automationRulesState.value = reloadedRules
+            parcelVenueProfileController.reloadForGrid(canonicalScope)
         }
     }
 
