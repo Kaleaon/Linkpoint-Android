@@ -5954,7 +5954,7 @@ class UiLocalizationCoverageTest {
         assertTrue("QuickPrefsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in quickPrefsSrc)
         assertFalse("QuickPrefsDrawer must not render raw Text(preset)", "Text(preset)" in quickPrefsSrc)
 
-        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt"))
+        val routinesSrc = readUtf8(File(uiDir, "RoutinesAndRulesScreen.kt")) + readUtf8(File(uiDir, "RoutineBuilderUi.kt"))
         assertTrue("RoutinesAndRulesScreen should use skyPresetLabelRes", "skyPresetLabelRes(opt)" in routinesSrc)
         assertTrue(
             "RoutinesAndRulesScreen should use localizedShortLabel",
