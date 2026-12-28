@@ -55,7 +55,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
@@ -454,7 +453,21 @@ class ViewerHost private constructor(
     internal fun trackInventorySnapshotWriteJob(accountScope: String, block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit): Job = runtime.trackInventorySnapshotWriteJob(accountScope, block)
 
     @JvmName("clearSessionTransientState")
-    internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated, clearOutboundChat: Boolean = true) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
+    internal fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean = userInitiated,
+    ) = clearSessionTransientState(
+        userInitiated = userInitiated,
+        clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = true,
+    )
+
+    @JvmName("clearSessionTransientState")
+    internal fun clearSessionTransientState(
+        userInitiated: Boolean,
+        clearTransientUserStores: Boolean,
+        clearOutboundChat: Boolean,
+    ) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()
     internal fun mapTileMaxDimensionPx(tier: DeviceTier): Int = runtime.mapTileMaxDimensionPx(tier)
     internal fun resolveRoleplayAvatarId(): UUID? = runtime.resolveRoleplayAvatarId()

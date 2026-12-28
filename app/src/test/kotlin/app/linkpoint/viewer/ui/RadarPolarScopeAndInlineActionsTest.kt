@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -70,6 +71,17 @@ class RadarPolarScopeAndInlineActionsTest {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setAutoPilotState(session: ViewerSession, value: AutoPilotState) {
+        val stateField = ViewerSession::class.java.getDeclaredField("teleportState")
+        stateField.isAccessible = true
+        val teleportState = stateField.get(session)
+        val flowField = teleportState.javaClass.getDeclaredField("_autoPilot")
+        flowField.isAccessible = true
+        val flow = flowField.get(teleportState) as MutableStateFlow<AutoPilotState>
         flow.value = value
     }
 
@@ -866,21 +878,24 @@ class RadarPolarScopeAndInlineActionsTest {
         // necessary to stop local autopilot, and the shared chip retains its touch target.
         val originalAutoPilot = app.host.session.autoPilot.value
         try {
-            setSessionFlow<AutoPilotState>(app.host.session, "_autoPilot", AutoPilotState.Following(targetId, "Maya Vance", 6f))
+            setAutoPilotState(app.host.session, AutoPilotState.Following(targetId, "Maya Vance", 6f))
             composeRule.waitForIdle()
             val stop = composeRule.onNodeWithTag("radar_action_follow")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
-            val _ = stop.assertTextContains(app.getString(R.string.social_people_stop))
+            val _ = stop.assertContentDescriptionContains(
+                app.getString(R.string.social_people_stop),
+                substring = true,
+            )
             composeRule.onNodeWithTag("radar_action_request").assertDoesNotExist()
             val _ = stop.performClick()
             composeRule.waitForIdle()
             assertEquals(AutoPilotState.Idle, app.host.session.autoPilot.value)
             composeRule.onNodeWithTag("radar_action_follow").assertDoesNotExist()
         } finally {
-            setSessionFlow(app.host.session, "_autoPilot", originalAutoPilot)
+            setAutoPilotState(app.host.session, originalAutoPilot)
         }
 
         // Switching to another avatar starts with overflow sheet closed.

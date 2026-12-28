@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,10 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -2075,6 +2080,260 @@ class DesktopFloatersComposeRobolectricTest {
         for (edge in FloaterResizeEdge.entries) {
             composeRule.onNodeWithTag("${edge.testTagPrefix}shaded_zero").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun titlebarIgnoresSecondaryAndTertiaryMouseButtonsWhilePrimaryAndTouchWork() {
+        closeAllCanonicalFloaters()
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+        host.floatLayoutPanel("inventory", startRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+
+        // Secondary and tertiary drags on the titlebar must not move the floater.
+        for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+            composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+                moveTo(center)
+                press(button)
+                moveBy(Offset(24f * density, 16f * density))
+                moveBy(Offset(48f * density, 32f * density))
+                release(button)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                "$button drag on titlebar must not change floatRectDp",
+                startRect,
+                host.layoutState.value.panels["inventory"]!!.floatRectDp,
+            )
+            val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        }
+
+        // Secondary and tertiary double-clicks on the titlebar must not toggle shade.
+        for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+            composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+                click(center, button)
+                advanceEventTime(50L)
+                click(center, button)
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+        }
+
+        // A secondary click between two primary clicks resets the double-click timer.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            click(center, MouseButton.Primary)
+            advanceEventTime(40L)
+            click(center, MouseButton.Secondary)
+            advanceEventTime(40L)
+            click(center, MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+
+        // Advance past double-tap timeout before testing primary drag and double-click.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            advanceEventTime(1000L)
+            moveTo(center)
+            press(MouseButton.Primary)
+            moveBy(Offset(24f * density, 16f * density))
+            moveBy(Offset(40f * density, 24f * density))
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        val afterPrimaryDrag = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue("Primary mouse drag must move xDp", afterPrimaryDrag.xDp > startRect.xDp)
+        assertTrue("Primary mouse drag must move yDp", afterPrimaryDrag.yDp > startRect.yDp)
+
+        // Primary double-click toggles shade on and off.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            advanceEventTime(1000L)
+            click(center, MouseButton.Primary)
+            advanceEventTime(50L)
+            click(center, MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performMouseInput {
+            advanceEventTime(1000L)
+            click(center, MouseButton.Primary)
+            advanceEventTime(50L)
+            click(center, MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+
+        // Touch drag on the titlebar still moves the floater.
+        composeRule.onNodeWithTag("floater_titlebar_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(24f * density, 16f * density))
+            moveBy(Offset(32f * density, 24f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterTouchDrag = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertTrue("Touch drag must move xDp", afterTouchDrag.xDp > afterPrimaryDrag.xDp)
+        assertTrue("Touch drag must move yDp", afterTouchDrag.yDp > afterPrimaryDrag.yDp)
+    }
+
+    @Test
+    fun perimeterResizeHandlesIgnoreSecondaryAndTertiaryMouseButtonsWhilePrimaryAndTouchWork() {
+        closeAllCanonicalFloaters()
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+        host.floatLayoutPanel("inventory", startRect)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        val resizeHandleTags = listOf(
+            "floater_resize_right_inventory",
+            "floater_resize_bottom_inventory",
+            "floater_resize_inventory",
+            "floater_resize_top_left_inventory",
+        )
+
+        for (tag in resizeHandleTags) {
+            for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+                composeRule.onNodeWithTag(tag).performMouseInput {
+                    moveTo(center)
+                    press(button)
+                    moveBy(Offset(24f * density, 24f * density))
+                    moveBy(Offset(48f * density, 48f * density))
+                    release(button)
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$button drag on $tag must not resize floater",
+                    startRect,
+                    host.layoutState.value.panels["inventory"]!!.floatRectDp,
+                )
+            }
+        }
+
+        // Primary mouse drag on the right edge resizes width.
+        composeRule.onNodeWithTag("floater_resize_right_inventory").performMouseInput {
+            moveTo(center)
+            press(MouseButton.Primary)
+            moveBy(Offset(24f * density, 0f))
+            moveBy(Offset(40f * density, 0f))
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+        val afterPrimaryMouse = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals("Primary right-edge mouse resize must anchor xDp", startRect.xDp, afterPrimaryMouse.xDp)
+        assertTrue("Primary right-edge mouse resize must grow widthDp", afterPrimaryMouse.widthDp > startRect.widthDp)
+
+        // Touch drag on the bottom edge still resizes height.
+        composeRule.onNodeWithTag("floater_resize_bottom_inventory").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 24f * density))
+            moveBy(Offset(0f, 40f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val afterTouch = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
+        assertEquals("Bottom-edge touch resize must anchor yDp", afterPrimaryMouse.yDp, afterTouch.yDp)
+        assertTrue("Bottom-edge touch resize must grow heightDp", afterTouch.heightDp > afterPrimaryMouse.heightDp)
+    }
+
+    @Test
+    fun rejectedNonPrimaryMousePressOnResizeHandleDoesNotLeakToViewport() {
+        var leakedDownCount = 0
+        var rectChanges = 0
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!down.isConsumed) {
+                                        leakedDownCount += 1
+                                    }
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                }
+                            },
+                    )
+                    FloaterWindowFrame(
+                        panelId = "rim_guard",
+                        title = "Rim Guard",
+                        rect = startRect,
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = { rectChanges += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = composeRule.density.density
+        for (button in listOf(MouseButton.Secondary, MouseButton.Tertiary)) {
+            composeRule.onNodeWithTag("floater_resize_right_rim_guard").performMouseInput {
+                moveTo(centerRight - Offset(1f, 0f))
+                press(button)
+                moveBy(Offset(20f * density, 0f))
+                release(button)
+            }
+            composeRule.waitForIdle()
+        }
+
+        assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
+        assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
     }
 
     private fun captureNodeBitmap(

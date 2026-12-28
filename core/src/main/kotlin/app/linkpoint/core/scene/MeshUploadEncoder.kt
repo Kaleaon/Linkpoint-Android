@@ -31,6 +31,7 @@ object MeshUploadEncoder {
     const val MAX_PRIM_FACES: Int = 8
     const val MAX_MODEL_SUBMESHES: Int = 512
     const val MAX_MODEL_TOTAL_VERTICES: Int = 500_000
+
     // Bound repeated triangle topology independently of the unique vertex budget.
     const val MAX_MODEL_TOTAL_INDICES: Int = 6_000_000
     const val PRIM_PHYSICS_SHAPE_PRIM: Int = 1
@@ -1638,87 +1639,9 @@ object MeshUploadEncoder {
         val submeshes = ArrayList<SubmeshInput>()
         var resolvedSkin: LlMesh.MeshSkin? = null
 
-        fun validateAccessorSpan(
-            view: JsonObject,
-            bin: ByteArray,
-            viewOffset: Int,
-            accOffset: Int,
-            count: Int,
-            stride: Int,
-            elementBytes: Int,
-        ) {
-            val viewLength = view["byteLength"]?.jsonPrimitive?.intOrNull ?: (bin.size - viewOffset)
-            require(viewOffset >= 0 && accOffset >= 0 && viewLength >= 0 && stride >= elementBytes) {
-                "glTF accessor has invalid offsets, view length or stride"
-            }
-            val viewEnd = viewOffset.toLong() + viewLength
-            val accessorEnd = accOffset.toLong() + (count - 1L) * stride + elementBytes
-            require(viewEnd <= bin.size && accessorEnd <= viewLength) {
-                "glTF accessor span exceeds its buffer view"
-            }
-        }
+        fun readFloats(accessorIdx: Int, components: Int): FloatArray? = MeshUploadSourceDecodeGuards.readGltfFloats(accessorIdx, components, accessors, bufferViews, buffers)
 
-        fun readFloats(accessorIdx: Int, components: Int): FloatArray? {
-            val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
-            val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
-            val bv = bufferViews.getOrNull(bvIdx)?.jsonObject ?: return null
-            val bufIdx = bv["buffer"]?.jsonPrimitive?.intOrNull ?: 0
-            val bin = buffers.getOrNull(bufIdx) ?: return null
-            val viewOffset = bv["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
-            val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
-            val byteStride = bv["byteStride"]?.jsonPrimitive?.intOrNull ?: (components * 4)
-            val count = acc["count"]?.jsonPrimitive?.int ?: return null
-            require(count in 1..MAX_SUBMESH_VERTICES) { "glTF vertex accessor count $count exceeds maximum ($MAX_SUBMESH_VERTICES)" }
-            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, byteStride, components * 4)
-            val out = FloatArray(count * components)
-            val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
-            for (i in 0 until count) {
-                val base = viewOffset + accOffset + i * byteStride
-                if (base + components * 4 > bin.size) break
-                for (c in 0 until components) {
-                    out[i * components + c] = bBuf.getFloat(base + c * 4)
-                }
-            }
-            return out
-        }
-
-        fun readIndices(accessorIdx: Int): IntArray? {
-            val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
-            val bvIdx = acc["bufferView"]?.jsonPrimitive?.intOrNull ?: return null
-            val bv = bufferViews.getOrNull(bvIdx)?.jsonObject ?: return null
-            val bufIdx = bv["buffer"]?.jsonPrimitive?.intOrNull ?: 0
-            val bin = buffers.getOrNull(bufIdx) ?: return null
-            val viewOffset = bv["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
-            val accOffset = acc["byteOffset"]?.jsonPrimitive?.intOrNull ?: 0
-            val count = acc["count"]?.jsonPrimitive?.int ?: return null
-            val compType = acc["componentType"]?.jsonPrimitive?.int ?: return null
-            val elementBytes = when (compType) {
-                5121 -> 1
-                5123 -> 2
-                5125 -> 4
-                else -> throw IllegalArgumentException("glTF index accessor has unsupported component type $compType")
-            }
-            require(count in 1..MAX_MODEL_TOTAL_INDICES) { "glTF index accessor count $count exceeds maximum ($MAX_MODEL_TOTAL_INDICES)" }
-            validateAccessorSpan(bv, bin, viewOffset, accOffset, count, elementBytes, elementBytes)
-            val out = IntArray(count)
-            val bBuf = ByteBuffer.wrap(bin).order(ByteOrder.LITTLE_ENDIAN)
-            for (i in 0 until count) {
-                when (compType) {
-                    5121 -> out[i] = bin.getOrElse(viewOffset + accOffset + i) { 0 }.toInt() and 0xFF
-
-                    5123 -> {
-                        val pos = viewOffset + accOffset + i * 2
-                        if (pos + 2 <= bin.size) out[i] = bBuf.getShort(pos).toInt() and 0xFFFF
-                    }
-
-                    5125 -> {
-                        val pos = viewOffset + accOffset + i * 4
-                        if (pos + 4 <= bin.size) out[i] = bBuf.getInt(pos)
-                    }
-                }
-            }
-            return out
-        }
+        fun readIndices(accessorIdx: Int): IntArray? = MeshUploadSourceDecodeGuards.readGltfIndices(accessorIdx, accessors, bufferViews, buffers)
 
         fun readJoints4(accessorIdx: Int): IntArray? = MeshUploadRiggingAndLocalCodec.readGltfJoints4(accessorIdx, accessors, bufferViews, buffers)
 
@@ -1740,39 +1663,33 @@ object MeshUploadEncoder {
             for ((pIdx, pElem) in primitives.withIndex()) {
                 val pObj = pElem.jsonObject
                 val attrs = pObj["attributes"]?.jsonObject ?: continue
-                val posIdx = attrs["POSITION"]?.jsonPrimitive?.intOrNull ?: continue
-                val posAccessor = accessors.getOrNull(posIdx)?.jsonObject ?: continue
-                val declaredVertices = posAccessor["count"]?.jsonPrimitive?.int ?: continue
-                require(declaredVertices in 1..MAX_SUBMESH_VERTICES) {
-                    "glTF vertex accessor count $declaredVertices exceeds maximum ($MAX_SUBMESH_VERTICES)"
-                }
-                rawBudget.recordPrimitiveEmission(declaredVertices, "glTF source")
-                val idxAccessorIndex = pObj["indices"]?.jsonPrimitive?.intOrNull
-                val declaredIndices = if (idxAccessorIndex != null) {
-                    requireNotNull(accessors.getOrNull(idxAccessorIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull) {
-                        "glTF index accessor has no valid count"
-                    }
-                } else {
-                    declaredVertices
-                }
-                require(declaredIndices > 0) { "glTF index accessor has no indices" }
-                rawBudget.recordIndices(declaredIndices, "glTF source")
-                val positions = readFloats(posIdx, 3) ?: continue
+                val validated = MeshUploadSourceDecodeGuards.validatePrimitiveBounds(attrs, pObj, accessors, rawBudget) ?: continue
+                val positions = readFloats(validated.positionAccessorIndex, 3) ?: continue
                 val vertCount = positions.size / 3
-                val indices = if (idxAccessorIndex != null) {
-                    requireNotNull(readIndices(idxAccessorIndex)) { "glTF index accessor has no valid buffer view" }
+                val indices = if (validated.indexAccessorIndex != null) {
+                    requireNotNull(readIndices(validated.indexAccessorIndex)) { "glTF index accessor has no valid buffer view" }
                 } else {
                     IntArray(vertCount) { it }
                 }
                 require(indices.all { it in 0 until vertCount }) { "glTF index accessor references a vertex outside its primitive" }
-                fun readMatchingAttribute(semantic: String, components: Int): FloatArray? {
-                    val attributeIndex = attrs[semantic]?.jsonPrimitive?.intOrNull ?: return null
-                    val attributeCount = accessors.getOrNull(attributeIndex)?.jsonObject?.get("count")?.jsonPrimitive?.intOrNull
-                    require(attributeCount == declaredVertices) { "glTF $semantic accessor count does not match POSITION" }
-                    return readFloats(attributeIndex, components)
-                }
-                val normals = readMatchingAttribute("NORMAL", 3)
-                val uvs = readMatchingAttribute("TEXCOORD_0", 2) ?: FloatArray(vertCount * 2)
+                val normals = MeshUploadSourceDecodeGuards.readMatchingAttribute(
+                    "NORMAL",
+                    3,
+                    attrs,
+                    accessors,
+                    validated.declaredVertices,
+                    bufferViews,
+                    buffers,
+                )
+                val uvs = MeshUploadSourceDecodeGuards.readMatchingAttribute(
+                    "TEXCOORD_0",
+                    2,
+                    attrs,
+                    accessors,
+                    validated.declaredVertices,
+                    bufferViews,
+                    buffers,
+                ) ?: FloatArray(vertCount * 2)
                 val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
                 val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }

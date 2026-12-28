@@ -693,14 +693,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         emitBanner = { banner -> automationBannerStateFlow.value = banner },
     )
     override val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
-    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? =
-        parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
-    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) =
-        parcelVenueProfileController.setCurrentParcelPaused(paused)
-    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) =
-        parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
-    override fun deleteCurrentParcelVenueProfile() =
-        parcelVenueProfileController.deleteCurrentParcelProfile()
+    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+    override fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     override val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
 

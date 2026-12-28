@@ -1969,7 +1969,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_send_teleport">Envoyer une téléportation</string>
     <string name="shell_notification_center_show_all">Tout afficher</string>
     <string name="shell_notification_center_submit">Soumettre</string>
-    <string name="shell_notification_center_teleport_now">Téléporter maintenant</string>
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Ouvrir l\'écran complet des avis</string>
     <string name="shell_notification_hub_empty_im">Aucun avis social ou nécessitant une action</string>

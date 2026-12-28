@@ -1969,7 +1969,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_send_teleport">Invia teletrasporto</string>
     <string name="shell_notification_center_show_all">Mostra tutto</string>
     <string name="shell_notification_center_submit">Invia</string>
-    <string name="shell_notification_center_teleport_now">Teletrasporta ora</string>
     <string name="shell_notification_center_this_link_will_open_in">Questo collegamento si aprirà nel browser del dispositivo fuori da Linkpoint. Verifica l\'host prima di continuare.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Apri schermata completa avvisi</string>
     <string name="shell_notification_hub_empty_im">Nessun avviso sociale o con azioni</string>

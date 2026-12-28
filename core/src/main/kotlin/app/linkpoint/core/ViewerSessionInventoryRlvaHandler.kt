@@ -1970,6 +1970,10 @@ internal fun ViewerSession.submitConfirmedPaymentImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return PaymentSubmissionResult.Disconnected
     }
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaPayAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return PaymentSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val payPrice = if (isResident) null else _payPrices.value[targetId]
     val validation = PaymentValidator.validate(
         amount = amount,
@@ -2435,6 +2439,10 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return BuyObjectResult.Disconnected
     }
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaBuyAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return BuyObjectResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
         is PreparedObjectPurchase.Rejected -> return result.result
         is PreparedObjectPurchase.Ready -> result
@@ -2449,6 +2457,10 @@ internal suspend fun ViewerSession.buyObjectAsyncImpl(
     // Never dispatch the purchase or log a payment against a replacement circuit/object.
     if (_state.value != ConnectionState.CONNECTED || circuit !== purchaseCircuit) {
         return BuyObjectResult.Disconnected
+    }
+    val postFolderRlvaDecision = worldInteractionRlvaGate.requireRlvaBuyAllowed()
+    if (postFolderRlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return BuyObjectResult.BlockedByRlva(postFolderRlvaDecision.typedReason)
     }
     if (prepared.resolvedObjectId != null &&
         scene.get(prepared.targetLocalId)?.fullId != prepared.resolvedObjectId
