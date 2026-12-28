@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
@@ -31,9 +32,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -54,7 +52,7 @@ class ProfileSocialActionsComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val testScope = liveIoTestScope()
     private var activeCircuit: Circuit? = null
 
     private val selfId = UUID.fromString("10000000-0000-4000-8000-000000000001")

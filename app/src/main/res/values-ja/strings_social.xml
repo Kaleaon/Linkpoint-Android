@@ -351,12 +351,17 @@
     <string name="inventory_filter_date_hours">時間</string>
     <string name="inventory_filter_date_newer_than">これより新しい</string>
     <string name="inventory_filter_date_older_than">これより古い</string>
+    <string name="inventory_filter_empty_folders_always_show">常に表示</string>
+    <string name="inventory_filter_empty_folders_hide_empty">空を非表示</string>
+    <string name="inventory_filter_empty_folders_show_empty_system">空のシステムフォルダーを表示</string>
+    <string name="inventory_filter_empty_folders_summary">閲覧中やフィルター適用時の空フォルダーの表示方法を選択します。</string>
     <string name="inventory_filter_links_hide">リンクを非表示</string>
     <string name="inventory_filter_links_only">リンクのみ</string>
     <string name="inventory_filter_links_show">リンクを表示</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_date">日付</string>
+    <string name="inventory_filter_section_empty_folders">空のフォルダー</string>
     <string name="inventory_filter_section_folder_sorting">フォルダーの並べ替え</string>
     <string name="inventory_filter_section_links">リンク</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
@@ -1492,6 +1497,7 @@
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
+    <string name="social_profile_groups_empty_title">公開グループがありません</string>
     <string name="social_profile_groups_header">パブリックグループ(%1$d)</string>
     <string name="social_profile_groups_tap_to_inspect">タップしてグループを調べる</string>
     <string name="social_profile_hidden_from_search">検索に非表示</string>
@@ -1945,7 +1951,7 @@
     <plurals name="social_voice_status_group_connected">
         <item quantity="other">グループコールコネクティッド・%1$dアクティブ</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">音声対応(小包チャンネル)</string>
+    <string name="social_voice_status_ready_spatial">ボイス準備完了（空間区画チャンネル）</string>
     <string name="social_voice_status_ready_webrtc">地域は WebRTC 音声をサポート</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="other">空間音声接続・%1$dアクティブ</item>

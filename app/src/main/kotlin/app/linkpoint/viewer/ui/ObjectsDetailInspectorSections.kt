@@ -306,17 +306,36 @@ internal fun ObjectsDetailActionRow(
         if (targetFullId != null && !selected.isAvatar) {
             ThemedButton(
                 onClick = {
-                    val outcome = ObjectInspectorActions.resetScripts(
-                        session = host.session,
-                        context = ctx,
-                        targetId = targetFullId,
-                        scripts = scripts,
-                        disconnectedMsg = disconnectedMsg,
-                    )
-                    actionCoordinator.showStatus(
-                        message = outcome.message,
-                        tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
-                    )
+                    val runReset = {
+                        val outcome = ObjectInspectorActions.resetScripts(
+                            session = host.session,
+                            context = ctx,
+                            targetId = targetFullId,
+                            scripts = scripts,
+                            disconnectedMsg = disconnectedMsg,
+                        )
+                        actionCoordinator.showStatus(
+                            message = outcome.message,
+                            tone = if (outcome.isError) DetailInspectorStatusTone.ERROR else DetailInspectorStatusTone.INFO,
+                        )
+                    }
+                    if (scripts.isEmpty()) {
+                        runReset()
+                    } else {
+                        actionCoordinator.requestConfirmation(
+                            DetailInspectorConfirmation(
+                                title = ctx.getString(R.string.world_confirm_reset_scripts_title),
+                                message = ctx.resources.getQuantityString(
+                                    R.plurals.world_confirm_reset_scripts_message,
+                                    scripts.size,
+                                    displayName,
+                                    scripts.size,
+                                ),
+                                confirmLabel = ctx.getString(R.string.world_inspector_action_reset_scripts),
+                                onConfirm = runReset,
+                            ),
+                        )
+                    }
                 },
                 enabled = isConnected,
                 variant = ThemedButtonVariant.OUTLINED,

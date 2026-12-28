@@ -57,9 +57,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 19 core and 17 optional materials without overlap`() {
+    fun `material catalog partitions 19 core and 19 optional materials without overlap`() {
         assertEquals(19, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(17, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(19, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertEquals(
@@ -84,9 +84,11 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
@@ -592,6 +594,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "prim_lit_ext",
                 "prim_lit_ext_mask",
                 "prim_lit_ext_blend",
+                "prim_lit_ext_blend_2pass",
             ),
             MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
         )

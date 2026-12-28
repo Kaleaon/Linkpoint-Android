@@ -335,10 +335,9 @@ class FrameTimingBenchmark {
                 assumeTrue("Skipping $hardwareVulkanMessage", probe.isHardwareVulkan11Supported)
             }
         }
-        // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
-        // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
-        // OpenGL ES cases, and for Filament / Filament Vulkan when hardware Vulkan mode is active,
-        // so physical runs always meet report_benchmarks.py's minSamples=5 floor.
+        // Enforce at least 5 iterations across all backends (OpenGL ES, Filament, and Filament
+        // Vulkan) so emulator and physical runs always meet report_benchmarks.py's minSamples=5
+        // floor even when instrumentation arguments request fewer iterations.
         val minIterations = resolveMinIterations(
             backend = backend,
             requireHardwareVulkan = BenchmarkConfig.resolveRequireHardwareVulkan(),
@@ -500,8 +499,9 @@ class FrameTimingBenchmark {
     }
 
     companion object {
-        private const val MIN_GLES_FRAME_ITERATIONS = 5
-        private const val MIN_HARDWARE_FRAME_ITERATIONS = 5
+        private const val MIN_FRAME_ITERATIONS = 5
+        private const val MIN_GLES_FRAME_ITERATIONS = MIN_FRAME_ITERATIONS
+        private const val MIN_HARDWARE_FRAME_ITERATIONS = MIN_FRAME_ITERATIONS
 
         internal fun resolveMinIterations(
             backend: BenchmarkBackend,
@@ -513,7 +513,7 @@ class FrameTimingBenchmark {
                 (backend == BenchmarkBackend.FILAMENT || backend == BenchmarkBackend.FILAMENT_VULKAN) ->
                 MIN_HARDWARE_FRAME_ITERATIONS
 
-            else -> 1
+            else -> MIN_FRAME_ITERATIONS
         }
 
         internal fun verifyMeshHits(

@@ -352,7 +352,7 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_SECURITY_PANEL_KEY,
         titleRes = R.string.settings_security_panel_title,
         keywordsRes = R.string.settings_search_keywords_security,
-        keywords = listOf("security", "biometric", "linden", "payment"),
+        keywords = listOf("security", "biometric", "linden", "payment", "privacy", "clear history", "cookies", "transcripts"),
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
         defaultExpanded = false,
     ),
@@ -472,8 +472,9 @@ internal fun settingsPanelSearchText(
         SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
             stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
         SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
-            stringResource(
-                R.string.settings_nav_layout_panel_subtitle,
+            pluralStringResource(
+                R.plurals.settings_nav_layout_panel_subtitle,
+                12,
                 12,
                 12,
                 stringResource(R.string.settings_nav_layout_preset_default),
@@ -505,6 +506,7 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_security_subtitle_payments_threshold, 0),
             stringResource(R.string.settings_security_subtitle_saved_accounts),
             stringResource(R.string.settings_security_subtitle_off),
+            stringResource(R.string.settings_clear_history_title),
         ).joinToString(" "),
         SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
             stringResource(R.string.firebase_account_subtitle),
@@ -571,6 +573,7 @@ internal fun SettingsScreen(
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
@@ -629,6 +632,7 @@ internal fun SettingsScreen(
             vramBudgetMb,
             maxTextureDimension,
             maxArc,
+            maxNonImpostorAvatars,
             avatarPhysicsDetail,
             antiAliasingMode,
             ssaoQuality,
@@ -648,6 +652,7 @@ internal fun SettingsScreen(
                 gpuSkinningEnabled = gpuSkinning,
                 vramBudgetMb = vramBudgetMb,
                 maxAvatarComplexity = maxArc,
+                maxNonImpostorAvatars = maxNonImpostorAvatars,
                 avatarPhysicsDetail = avatarPhysicsDetail,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,

@@ -150,6 +150,36 @@ class AsyncUiStateAndViewTest {
                 fallback = "Fallback",
             ),
         )
+
+        assertEquals(
+            LinkpointLoadingPlaceholder.CardList,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(LinkpointLoadingLayout.Block),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Spinner,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(LinkpointLoadingLayout.Inline),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Detail,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Detail,
+            ),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Tree,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Tree,
+            ),
+        )
+        assertEquals(
+            LinkpointLoadingPlaceholder.Spinner,
+            LinkpointAsyncStateDefaults.resolveLoadingPlaceholder(
+                LinkpointLoadingLayout.Block,
+                LinkpointLoadingPlaceholder.Spinner,
+            ),
+        )
     }
 
     @Test

@@ -86,6 +86,13 @@ const val UNDO_SNACKBAR_TIMEOUT_MS: Long = 5_000L
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null }
 
 /**
+ * True when composed inside a separate modal Android window (such as [ThemedDialog] or
+ * [ThemedBottomSheet]) where the root Activity's [LocalSnackbarHostState] renders behind the modal
+ * and callers must prefer an in-modal undo banner fallback.
+ */
+internal val LocalInsideModalWindow = staticCompositionLocalOf { false }
+
+/**
  * Computes an accessible auto-dismiss timeout honoring Android's accessibility timeout preferences
  * (WCAG 2.2 SC 2.2.1, Techniques G180 & G198) by querying Compose
  * [ComposeAccessibilityManager.calculateRecommendedTimeoutMillis] (backed by Android API 29+
@@ -331,54 +338,58 @@ internal fun resolveLinkpointSnackbarStyle(
     } else {
         colorScheme.inverseSurface
     }
-    val contrastBackgrounds = when (look.surfaceTreatment) {
-        SurfaceTreatment.FROSTED -> {
-            val opaqueContainer = containerColor.copy(alpha = 1f)
-            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-            val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-            val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = opaqueContainer,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedTint,
-                highlight = highlight,
-                isLight = isLightBackdrop,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-        }
+    val contrastBackgrounds = if (look.highContrast) {
+        listOf(containerColor)
+    } else {
+        when (look.surfaceTreatment) {
+            SurfaceTreatment.FROSTED -> {
+                val opaqueContainer = containerColor.copy(alpha = 1f)
+                val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+                val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = opaqueContainer,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = highlight,
+                    isLight = isLightBackdrop,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+                listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedTint,
+                    highlight = highlight,
+                    isLight = isLightBackdrop,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                )
+            }
 
-        SurfaceTreatment.GLOSS -> {
-            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
-            listOf(
-                containerColor,
-                ColorContrast.aeroGlossCompositedSurface(
-                    base = containerColor,
-                    highlight = glossHighlight,
-                ),
-            )
-        }
+            SurfaceTreatment.GLOSS -> {
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+                listOf(
+                    containerColor,
+                    ColorContrast.aeroGlossCompositedSurface(
+                        base = containerColor,
+                        highlight = glossHighlight,
+                    ),
+                )
+            }
 
-        SurfaceTreatment.AQUA_PORCELAIN -> {
-            val opaqueContainer = containerColor.copy(alpha = 1f)
-            val isLightBackdrop = ColorContrast.isLightSurface(opaqueContainer)
-            val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
-                colorScheme = colorScheme,
-                isLightBackdrop = isLightBackdrop,
-                specularHighlight = look.specularHighlight,
-            )
-            ColorContrast.aquaPorcelainCompositeEnvelope(
-                base = opaqueContainer,
-                highlight = porcelainHighlight,
-                shadow = colorScheme.scrim,
-                isLightBackdrop = isLightBackdrop,
-            )
-        }
+            SurfaceTreatment.AQUA_PORCELAIN -> {
+                val opaqueContainer = containerColor.copy(alpha = 1f)
+                val isLightBackdrop = ColorContrast.isLightSurface(opaqueContainer)
+                val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = look.specularHighlight,
+                )
+                ColorContrast.aquaPorcelainCompositeEnvelope(
+                    base = opaqueContainer,
+                    highlight = porcelainHighlight,
+                    shadow = colorScheme.scrim,
+                    isLightBackdrop = isLightBackdrop,
+                )
+            }
 
-        else -> listOf(containerColor)
+            else -> listOf(containerColor)
+        }
     }
     val baseContentColor = if (useDarkBevelChassis) {
         colorScheme.onSurface
@@ -408,7 +419,7 @@ internal fun resolveLinkpointSnackbarStyle(
             contrastBackgrounds,
             look.chromeFloor,
         )
-        look.borderStroke(color = safeColor, width = stroke.width)
+        look.borderStroke(color = safeColor, width = stroke.width, enforceContrast = false)
     }
     val border = resolveChromeSurfaceFramingSpec(
         pack = pack,

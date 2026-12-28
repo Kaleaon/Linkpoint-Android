@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
@@ -34,7 +35,6 @@ import app.linkpoint.viewer.voice.VoiceCallActionReceiver
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -215,7 +215,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
         val widgetReceiver = object : PresenceGlanceWidgetReceiver() {
             @OptIn(ExperimentalGlanceApi::class)
             override val coroutineContext: CoroutineContext =
-                Dispatchers.Default + widgetJob + CoroutineExceptionHandler { _, _ -> }
+                liveIoTestDispatcher() + widgetJob + CoroutineExceptionHandler { _, _ -> }
         }
         try {
             widgetReceiver.onReceive(app, widgetUpdate)

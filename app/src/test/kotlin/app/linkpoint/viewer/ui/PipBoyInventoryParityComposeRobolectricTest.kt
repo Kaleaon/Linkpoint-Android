@@ -48,8 +48,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry

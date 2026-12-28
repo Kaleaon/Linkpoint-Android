@@ -1,0 +1,855 @@
+package app.linkpoint.viewer.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
+import app.linkpoint.viewer.audio.UiSoundUuidValidator
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
+import kotlinx.coroutines.CancellationException
+import java.text.Collator
+import java.util.UUID
+
+internal enum class SoundScreenTab(@param:StringRes val labelRes: Int) {
+    MIXER(R.string.sound_tab_mixer),
+    UI_SOUNDS(R.string.sound_tab_ui_sounds),
+    ALERTS(R.string.sound_tab_alerts),
+}
+
+@Composable
+internal fun SoundScreenTabStrip(
+    selectedTab: SoundScreenTab,
+    onSelectTab: (SoundScreenTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointDensity.current
+    ThemedSegmentedSelector(
+        options = SoundScreenTab.entries.map { tab ->
+            ThemedSegmentedOption(
+                value = tab,
+                label = stringResource(tab.labelRes),
+                testTag = "sound_screen_tab_${tab.name.lowercase()}",
+            )
+        },
+        selectedValue = selectedTab,
+        onSelect = onSelectTab,
+        role = Role.Tab,
+        compact = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+    )
+}
+
+@StringRes
+internal fun UiSoundEffect.labelRes(): Int = when (this) {
+    UiSoundEffect.CHAT_MESSAGE -> R.string.sound_ui_event_chat_message
+    UiSoundEffect.IM_RECEIVED -> R.string.sound_ui_event_im_received
+    UiSoundEffect.GROUP_NOTICE -> R.string.sound_ui_event_group_notice
+    UiSoundEffect.OFFER_RECEIVED -> R.string.sound_ui_event_offer_received
+    UiSoundEffect.FRIEND_ONLINE -> R.string.sound_ui_event_friend_online
+    UiSoundEffect.FRIEND_OFFLINE -> R.string.sound_ui_event_friend_offline
+    UiSoundEffect.MONEY_INCREASE -> R.string.sound_ui_event_money_increase
+    UiSoundEffect.MONEY_DECREASE -> R.string.sound_ui_event_money_decrease
+    UiSoundEffect.INVENTORY_UNPACKED -> R.string.sound_ui_event_inventory_unpacked
+    UiSoundEffect.TELEPORT -> R.string.sound_ui_event_teleport
+    UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
+    UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
+    UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
+}
+
+@StringRes
+private fun UiSoundCategory.labelRes(): Int = when (this) {
+    UiSoundCategory.CHAT -> R.string.sound_ui_category_chat_title
+    UiSoundCategory.IM_AND_GROUPS -> R.string.sound_ui_category_im_groups_title
+    UiSoundCategory.INVENTORY_AND_COMMERCE -> R.string.sound_ui_category_inventory_title
+    UiSoundCategory.WORLD_EVENTS -> R.string.sound_ui_category_world_title
+    UiSoundCategory.CAMERA_AND_UI -> R.string.sound_ui_category_camera_title
+}
+
+private fun UiSoundEffect.notificationChannelOrNull(): BackgroundNotificationChannel? = app.linkpoint.viewer.audio.LocalUiSounds.notificationChannelFor(this)
+
+@Composable
+internal fun SoundUiSoundsTabContent(
+    host: ViewerHost,
+    cfg: AudioSettings,
+    notificationToneUris: Map<BackgroundNotificationChannel, String?>,
+) {
+    val density = LocalLinkpointDensity.current
+    val ctx = LocalContext.current
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var expandedEffectName by rememberSaveable { mutableStateOf<String?>(UiSoundEffect.MONEY_INCREASE.name) }
+    var pickerTargetEffect by remember { mutableStateOf<UiSoundEffect?>(null) }
+
+    val soundNameByAssetId = remember(inventory.items) {
+        buildMap<UUID, String> {
+            for (folderItems in inventory.items.values) {
+                for (item in folderItems) {
+                    if (item.assetType == InventoryActionLogic.ASSET_SOUND) {
+                        val assetId = item.assetId ?: continue
+                        if (assetId !in this) {
+                            put(assetId, item.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val normalizedQuery = searchQuery.trim()
+    val effectsToShow = UiSoundEffect.entries.filter { effect ->
+        if (normalizedQuery.isEmpty()) {
+            true
+        } else {
+            val title = ctx.getString(effect.labelRes())
+            val category = ctx.getString(effect.category.labelRes())
+            val customUuid = cfg.customSoundUuidFor(effect)
+            val customName = customUuid?.let { soundNameByAssetId[it] }.orEmpty()
+            title.contains(normalizedQuery, ignoreCase = true) ||
+                category.contains(normalizedQuery, ignoreCase = true) ||
+                (customUuid?.toString()?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                customName.contains(normalizedQuery, ignoreCase = true)
+        }
+    }
+
+    ResponsiveLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("sound_ui_sounds_list"),
+        maxWidth = 760.dp,
+        applyShellOverlayBottomPadding = true,
+    ) {
+        item(key = "money_threshold_card") {
+            MoneyThresholdCard(
+                threshold = cfg.moneyChangeSoundThreshold,
+                onChangeThreshold = { next ->
+                    host.setAudio { it.withMoneyChangeSoundThreshold(next) }
+                },
+            )
+        }
+
+        item(key = "ui_sounds_search") {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sound_ui_sounds_search"),
+                placeholder = { Text(stringResource(R.string.sound_ui_filter_placeholder)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Search,
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.testTag("sound_ui_sounds_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.sound_ui_filter_clear),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+            )
+        }
+
+        if (effectsToShow.isEmpty()) {
+            item(key = "ui_sounds_empty") {
+                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.sound_ui_filter_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(density.cardPadding),
+                    )
+                }
+            }
+        } else {
+            items(
+                items = effectsToShow,
+                key = { effect -> "ui_sound_event_${effect.name}" },
+            ) { effect ->
+                val customUuid = cfg.customSoundUuidFor(effect)
+                val customSoundName = customUuid?.let { soundNameByAssetId[it] }
+                val channel = effect.notificationChannelOrNull()
+                val channelToneUri = channel?.let { notificationToneUris[it] }
+                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !Prefs.isSilentNotificationTone(channelToneUri)
+                val isExpanded = expandedEffectName == effect.name
+
+                UiSoundEventCard(
+                    effect = effect,
+                    cfg = cfg,
+                    customUuid = customUuid,
+                    customSoundName = customSoundName,
+                    hasCustomAndroidTone = hasCustomAndroidTone,
+                    expanded = isExpanded,
+                    onToggleExpand = {
+                        expandedEffectName = if (isExpanded) null else effect.name
+                    },
+                    onToggleEnabled = { enabled ->
+                        host.setAudio { it.withEffectMuted(effect, !enabled) }
+                    },
+                    onCommitUuid = { uuid ->
+                        host.setAudio { it.withCustomSoundUuid(effect, uuid) }
+                    },
+                    onPreview = {
+                        host.stopNotificationTonePreview()
+                        host.inventorySoundPreview.stop()
+                        host.uiSounds.playPreview(effect)
+                    },
+                    onPickFromInventory = { pickerTargetEffect = effect },
+                    onReset = {
+                        host.setAudio {
+                            it.withCustomSoundUuid(effect, null)
+                                .withEffectMuted(effect, false)
+                        }
+                    },
+                    onCopyUuid = { uuidText ->
+                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(ctx.getString(effect.labelRes()), uuidText))
+                    },
+                )
+            }
+        }
+    }
+
+    val targetEffect = pickerTargetEffect
+    if (targetEffect != null) {
+        UiSoundInventoryPickerDialog(
+            host = host,
+            effect = targetEffect,
+            onSelectSound = { assetId ->
+                host.setAudio { it.withCustomSoundUuid(targetEffect, assetId) }
+                pickerTargetEffect = null
+            },
+            onDismiss = { pickerTargetEffect = null },
+        )
+    }
+}
+
+@Composable
+private fun MoneyThresholdCard(
+    threshold: Int,
+    onChangeThreshold: (Int) -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val formattedValue = stringResource(R.string.sound_ui_money_threshold_value, threshold)
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sound_ui_money_threshold_card"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.sound_ui_money_threshold_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.sound_ui_money_threshold_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                ThemedIconButton(
+                    onClick = { onChangeThreshold((threshold - 1).coerceAtLeast(0)) },
+                    enabled = threshold > 0,
+                    modifier = Modifier
+                        .defaultMinSize(48.dp, 48.dp)
+                        .testTag("sound_ui_money_threshold_decrease"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Decrease,
+                        contentDescription = stringResource(R.string.sound_ui_money_threshold_decrease),
+                    )
+                }
+                Text(
+                    text = formattedValue,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("sound_ui_money_threshold_value"),
+                )
+                ThemedIconButton(
+                    onClick = { onChangeThreshold(threshold + 1) },
+                    modifier = Modifier
+                        .defaultMinSize(48.dp, 48.dp)
+                        .testTag("sound_ui_money_threshold_increase"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = stringResource(R.string.sound_ui_money_threshold_increase),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UiSoundEventCard(
+    effect: UiSoundEffect,
+    cfg: AudioSettings,
+    customUuid: UUID?,
+    customSoundName: String?,
+    hasCustomAndroidTone: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onCommitUuid: (UUID?) -> Unit,
+    onPreview: () -> Unit,
+    onPickFromInventory: () -> Unit,
+    onReset: () -> Unit,
+    onCopyUuid: (String) -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val tagSuffix = effect.name.lowercase()
+    val perEventEnabled = effect !in cfg.mutedUiSoundEffects
+    val parentEnabled = cfg.effectiveUiOn && cfg.isCategoryEnabled(effect.category)
+    val effectivelyEnabled = parentEnabled && perEventEnabled
+
+    var uuidDraft by remember(effect, customUuid) {
+        mutableStateOf(customUuid?.toString().orEmpty())
+    }
+    val validation = remember(uuidDraft) { UiSoundUuidValidator.validateInput(uuidDraft) }
+    val errorText = when (validation) {
+        is UiSoundUuidValidationResult.InvalidFormat -> stringResource(R.string.sound_ui_uuid_error_malformed)
+
+        is UiSoundUuidValidationResult.SentinelUuid -> stringResource(R.string.sound_ui_uuid_error_sentinel)
+
+        is UiSoundUuidValidationResult.Empty,
+        is UiSoundUuidValidationResult.Valid,
+        -> null
+    }
+
+    val sourceSubtitle = when {
+        !parentEnabled -> stringResource(R.string.sound_ui_source_parent_muted)
+
+        !perEventEnabled -> stringResource(R.string.sound_ui_source_muted)
+
+        customUuid != null && !customSoundName.isNullOrBlank() ->
+            stringResource(R.string.sound_ui_source_custom_named, customSoundName)
+
+        customUuid != null -> stringResource(R.string.sound_ui_source_custom)
+
+        hasCustomAndroidTone -> stringResource(R.string.sound_ui_source_android_tone)
+
+        else -> stringResource(R.string.sound_ui_source_default_chime)
+    }
+
+    val eventTitle = stringResource(effect.labelRes())
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sound_ui_event_card_$tagSuffix"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .audioClickable(onClick = onToggleExpand)
+                    .testTag("sound_ui_event_header_$tagSuffix"),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Text(
+                        text = eventTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = sourceSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("sound_ui_event_source_$tagSuffix"),
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onPreview,
+                    enabled = effectivelyEnabled,
+                    playInteractionSound = false,
+                    modifier = Modifier
+                        .defaultMinSize(48.dp, 48.dp)
+                        .testTag("sound_ui_event_preview_$tagSuffix"),
+                ) {
+                    Icon(
+                        imageVector = if (effectivelyEnabled) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        contentDescription = stringResource(R.string.sound_ui_event_preview_cd, eventTitle),
+                    )
+                }
+                ThemedSwitch(
+                    checked = perEventEnabled,
+                    enabled = parentEnabled,
+                    onCheckedChange = onToggleEnabled,
+                    modifier = Modifier
+                        .semantics { contentDescription = eventTitle }
+                        .testTag("sound_ui_event_switch_$tagSuffix"),
+                )
+            }
+
+            if (expanded) {
+                ThemedHorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ThemedTextField(
+                        value = uuidDraft,
+                        onValueChange = { next ->
+                            uuidDraft = next
+                            when (val result = UiSoundUuidValidator.validateInput(next)) {
+                                UiSoundUuidValidationResult.Empty -> onCommitUuid(null)
+
+                                is UiSoundUuidValidationResult.Valid -> onCommitUuid(result.uuid)
+
+                                is UiSoundUuidValidationResult.InvalidFormat,
+                                is UiSoundUuidValidationResult.SentinelUuid,
+                                -> Unit
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sound_ui_event_uuid_$tagSuffix"),
+                        label = { Text(stringResource(R.string.sound_ui_uuid_field_label)) },
+                        placeholder = { Text(stringResource(R.string.sound_ui_uuid_field_placeholder)) },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        ),
+                        singleLine = true,
+                        isError = errorText != null,
+                        errorMessage = errorText,
+                    )
+                    val copyableUuid = (validation as? UiSoundUuidValidationResult.Valid)?.uuid?.toString()
+                    ThemedIconButton(
+                        onClick = { if (copyableUuid != null) onCopyUuid(copyableUuid) },
+                        enabled = copyableUuid != null,
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_ui_event_copy_$tagSuffix"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Copy,
+                            contentDescription = stringResource(R.string.sound_ui_copy_uuid_cd),
+                        )
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    ThemedButton(
+                        onClick = onPickFromInventory,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.testTag("sound_ui_event_pick_$tagSuffix"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Folder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.sound_ui_pick_from_inventory))
+                    }
+                    ThemedButton(
+                        onClick = onPreview,
+                        enabled = effectivelyEnabled,
+                        variant = ThemedButtonVariant.TONAL,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_ui_event_expanded_preview_$tagSuffix"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.sound_ui_preview_button))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            uuidDraft = ""
+                            onReset()
+                        },
+                        enabled = customUuid != null || !perEventEnabled || uuidDraft.isNotBlank(),
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier.testTag("sound_ui_event_reset_$tagSuffix"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.ResetUndo,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.sound_ui_reset_button))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UiSoundInventoryPickerDialog(
+    host: ViewerHost,
+    effect: UiSoundEffect,
+    onSelectSound: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    var query by rememberSaveable { mutableStateOf("") }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            host.inventorySoundPreview.stop()
+        }
+    }
+
+    LaunchedEffect(inventory.folders.size) {
+        val soundFolderIds = inventory.folders.values
+            .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && it.id !in inventory.loaded }
+            .map { it.id }
+        for (folderId in soundFolderIds) {
+            try {
+                host.session.fetchInventoryFolder(folderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort folder load; already-loaded sound items remain selectable.
+            }
+        }
+    }
+
+    val filteredSounds: List<InventoryItem> = remember(inventory.items, query, activeLocale) {
+        val trimmed = query.trim()
+        val collator = Collator.getInstance(activeLocale)
+        inventory.items.values.asSequence()
+            .flatten()
+            .filter { item ->
+                val assetId = item.assetId
+                item.assetType == InventoryActionLogic.ASSET_SOUND &&
+                    assetId != null &&
+                    UiSoundUuidValidator.isValidSoundUuid(assetId)
+            }
+            .filter { item ->
+                trimmed.isEmpty() ||
+                    item.name.contains(trimmed, ignoreCase = true) ||
+                    item.description.contains(trimmed, ignoreCase = true) ||
+                    item.assetId.toString().contains(trimmed, ignoreCase = true)
+            }
+            .sortedWith { a, b -> collator.compare(a.name, b.name) }
+            .toList()
+    }
+
+    ThemedDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.sound_ui_picker_title),
+        subtitle = stringResource(effect.labelRes()),
+        scrollableBody = false,
+        closeTestTag = "sound_ui_picker_close",
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_ui_picker_search"),
+                    placeholder = { Text(stringResource(R.string.sound_ui_picker_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                )
+
+                if (filteredSounds.isEmpty()) {
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        message = stringResource(R.string.sound_ui_picker_empty),
+                        scrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sound_ui_picker_empty"),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .testTag("sound_ui_picker_list"),
+                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    ) {
+                        items(
+                            items = filteredSounds,
+                            key = { item -> item.id.toString() },
+                        ) { item ->
+                            val assetId = item.assetId ?: return@items
+                            val isPreviewing = previewingSoundId == assetId
+                            ThemedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sound_ui_picker_item_$assetId"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(density.compactSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    ) {
+                                        Text(
+                                            text = item.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = assetId.toString(),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = {
+                                            if (isPreviewing) {
+                                                host.inventorySoundPreview.stop()
+                                            } else {
+                                                host.stopNotificationTonePreview()
+                                                val _ = host.inventorySoundPreview.play(assetId)
+                                            }
+                                        },
+                                        playInteractionSound = false,
+                                        modifier = Modifier
+                                            .defaultMinSize(48.dp, 48.dp)
+                                            .testTag("sound_ui_picker_preview_$assetId"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                            contentDescription = if (isPreviewing) {
+                                                stringResource(R.string.sound_ui_picker_stop_preview_cd)
+                                            } else {
+                                                stringResource(R.string.sound_ui_picker_preview_cd, item.name)
+                                            },
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            host.inventorySoundPreview.stop()
+                                            onSelectSound(assetId)
+                                        },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier.testTag("sound_ui_picker_select_$assetId"),
+                                    ) {
+                                        Text(stringResource(R.string.sound_ui_picker_select))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun SoundAlertsTabContent(host: ViewerHost) {
+    ResponsiveLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        listModifier = Modifier.testTag("sound_alerts_list"),
+        maxWidth = 760.dp,
+        applyShellOverlayBottomPadding = true,
+    ) {
+        item(key = SOUND_NOTIFICATIONS_PANEL_KEY) {
+            NotificationAlertsAndTonesPanel(host = host)
+        }
+        item(key = "spoken_readout") {
+            SpokenReadoutPanel(host = host)
+        }
+    }
+}
+
+@Composable
+internal fun SpatialAndRadarControlsSection(
+    cfg: AudioSettings,
+    spatialStatus: app.linkpoint.viewer.audio.SpatializerStatus,
+    host: ViewerHost,
+) {
+    val density = LocalLinkpointDensity.current
+    val spatialStatusSummary =
+        when {
+            !spatialStatus.supportedByOs -> stringResource(R.string.world_sound_spatial_status_unsupported)
+
+            !cfg.headTrackedSpatialAudio && spatialStatus.isHeadTrackerAvailable ->
+                stringResource(R.string.world_sound_spatial_status_disabled_earbuds_ready)
+
+            !cfg.headTrackedSpatialAudio -> stringResource(R.string.world_sound_spatial_status_disabled)
+
+            spatialStatus.isActive -> stringResource(R.string.world_sound_spatial_status_active)
+
+            spatialStatus.isAvailable && !spatialStatus.isEnabled ->
+                stringResource(R.string.world_sound_spatial_status_system_disabled)
+
+            else -> stringResource(R.string.world_sound_spatial_status_no_head_tracker)
+        }
+    app.linkpoint.viewer.ui.components.ThemedSwitchRow(
+        title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
+        summary = spatialStatusSummary,
+        checked = cfg.headTrackedSpatialAudio,
+        onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
+        modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
+    )
+    app.linkpoint.viewer.ui.components.ThemedSwitchRow(
+        title = stringResource(R.string.world_sound_environment_acoustics),
+        summary = stringResource(R.string.world_sound_environment_acoustics_summary),
+        checked = cfg.environmentAcousticsEnabled,
+        onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
+        modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
+    SoundScreenBeatHapticsControls(host.haptics)
+    SoundRadarModeSelector(
+        selectedMode = cfg.soundRadarMode,
+        onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
+        tagPrefix = "sound_radar_mode",
+        showSummary = true,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        app.linkpoint.viewer.ui.components.ThemedChip(
+            label = stringResource(R.string.world_sound_stereo_test),
+            icon = LinkpointIcons.Media.AudioEqualizer,
+            enabled = cfg.effectiveSoundOn,
+            playInteractionSound = false,
+            onClick = { host.soundController.playStereoPanTest() },
+            modifier = Modifier.testTag("sound_test_stereo"),
+        )
+    }
+}

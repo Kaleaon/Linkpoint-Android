@@ -221,6 +221,7 @@
         <item quantity="other">친구 %1$s명</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">사용 가능한 친구가 없습니다</string>
+    <string name="event_ready_kit_friends_empty_title">초대할 친구가 없습니다</string>
     <string name="event_ready_kit_friends_label">초대할 친구</string>
     <string name="event_ready_kit_friends_picker_subtitle">%1$s / %2$s명 선택됨</string>
     <string name="event_ready_kit_friends_picker_title">초대할 친구 선택</string>
@@ -429,7 +430,7 @@
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>
     <string name="more_outfits_short">의상</string>
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
-    <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
+    <string name="more_parcel_label">토지 및 구획 관리</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
     <string name="more_performance_deck_label">퍼포먼스 데크</string>
     <string name="more_performance_deck_subtitle">DJ 아나운서, 팁 통, 호스트 큐 및 공연장 스트림</string>
@@ -441,7 +442,7 @@
     <string name="more_settings_label">설정 및 외관</string>
     <string name="more_settings_subtitle">테마, 레이아웃 팩 &amp; 그래픽</string>
     <string name="more_sound_label">소리, 목소리 및 미디어</string>
-    <string name="more_sound_subtitle">오디오 믹스, 소포 스트림 및 WebRTC</string>
+    <string name="more_sound_subtitle">오디오 믹스, 구획 스트림 및 WebRTC</string>
     <string name="more_teleport_label">텔레포트</string>
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
@@ -821,7 +822,7 @@
     <string name="parcel_audio_bar_play_cd">구획 음악 재생</string>
     <string name="parcel_audio_bar_retry_cd">구획 음악 스트림 다시 시도</string>
     <string name="parcel_audio_bar_unmuted_state">음소거 해제됨</string>
-    <string name="parcel_audio_no_stream">소포 음악 스트림 구성</string>
+    <string name="parcel_audio_no_stream">구성된 구획 음악 스트림이 없습니다</string>
     <string name="parcel_audio_play">재생</string>
     <string name="parcel_audio_status_stopped">정지됨</string>
     <string name="parcel_audio_status_streaming_live">실시간 스트리밍</string>
@@ -1563,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">실시간 그리드 상태</string>
     <string name="shell_help_no_region">지역 없음</string>
     <string name="shell_help_no_support_links">이 그리드는 외부 지원 링크를 제공하지 않습니다.</string>
+    <string name="shell_help_no_support_links_title">지원 링크가 없습니다</string>
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
@@ -1864,7 +1866,6 @@
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
-    <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
     <string name="shell_root_auto_reply">자동 리플라이</string>
@@ -1887,7 +1888,6 @@
     <string name="shell_root_group_invite_only">초대 전용</string>
     <string name="shell_root_group_open_enrollment">자유 가입</string>
     <string name="shell_root_ignore">무시</string>
-    <string name="shell_root_lcars_47">LCARS-47의 장점</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">관련 기사</string>
     <string name="shell_root_log_out">계정 관리</string>

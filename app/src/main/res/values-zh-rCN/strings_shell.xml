@@ -221,6 +221,7 @@
         <item quantity="other">%1$s 位好友</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">没有可邀请的好友</string>
+    <string name="event_ready_kit_friends_empty_title">暂无可邀请的好友</string>
     <string name="event_ready_kit_friends_label">邀请好友</string>
     <string name="event_ready_kit_friends_picker_subtitle">已选择 %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">选择要邀请的好友</string>
@@ -441,7 +442,7 @@
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
-    <string name="more_sound_subtitle">音频组合、 包裹流和 WebRTC</string>
+    <string name="more_sound_subtitle">混音、地块音频流与 WebRTC</string>
     <string name="more_teleport_label">远程传送</string>
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
@@ -821,7 +822,7 @@
     <string name="parcel_audio_bar_play_cd">播放地块音乐</string>
     <string name="parcel_audio_bar_retry_cd">重试地块音乐流</string>
     <string name="parcel_audio_bar_unmuted_state">未静音</string>
-    <string name="parcel_audio_no_stream">未配置了 包裹音乐流</string>
+    <string name="parcel_audio_no_stream">未配置地块音乐流</string>
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_status_stopped">已停止</string>
     <string name="parcel_audio_status_streaming_live">正在直播</string>
@@ -1563,6 +1564,7 @@
     <string name="shell_help_live_grid_status_title">实时网格状态</string>
     <string name="shell_help_no_region">无区域</string>
     <string name="shell_help_no_support_links">此网格未发布外部支持链接。</string>
+    <string name="shell_help_no_support_links_title">暂无支持链接</string>
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
@@ -1864,7 +1866,6 @@
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
-    <string name="shell_root_47_ok">47 - </string>
     <string name="shell_root_account_menu">账户菜单( %1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部链接请求向这个区域发送一个本地的电讯信号和坐标。 请确认是否立即发送 。</string>
     <string name="shell_root_auto_reply">自动还原</string>
@@ -1887,7 +1888,6 @@
     <string name="shell_root_group_invite_only">仅限邀请</string>
     <string name="shell_root_group_open_enrollment">自由加入</string>
     <string name="shell_root_ignore">忽略</string>
-    <string name="shell_root_lcars_47">LCARS-47号卫星</string>
     <string name="shell_root_linkpoint">- %1$s号</string>
     <string name="shell_root_location_hidden">隐藏位置</string>
     <string name="shell_root_log_out">注销</string>

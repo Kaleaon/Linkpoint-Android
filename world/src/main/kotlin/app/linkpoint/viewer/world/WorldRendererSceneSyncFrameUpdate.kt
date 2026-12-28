@@ -88,6 +88,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         } else {
             session.bodyYawRadians
         }
+        cameraRig.updateSeatedHeading(if (seatTransform != null) avatarHeadingRad else null)
         cameraRig.stepFollowCam(
             dtSeconds = dt,
             avatarPos = avatarPos,
@@ -777,7 +778,11 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             meshDecodeVersion = meshes.decodeCompletionVersion,
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
-            crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
+            crowdBudget = SharedCrowdBudgetPolicy.resolve(
+                tierPolicy = RenderTierPolicy.forTier(deviceTier),
+                budget = currentBudget,
+                userMaxNonImpostorAvatars = maxNonImpostorAvatars,
+            ),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,

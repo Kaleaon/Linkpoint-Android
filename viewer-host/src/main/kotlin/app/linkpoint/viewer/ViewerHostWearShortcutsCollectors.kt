@@ -6,14 +6,19 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun ViewerHost.wireWearAndShortcutCollectors() {
+    registerWearCompanionSnapshotProviders()
     // Push throttled SessionPresenceSnapshot updates from ViewerService to the Glance widget
     // and Quick Settings tiles whenever region, online friends, unread IMs, voice, or away state changes.
     scope.launch {
@@ -83,118 +88,163 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         )
     }.distinctUntilChanged()
     scope.launch {
-        var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
-        kotlinx.coroutines.flow.combine(
-            session.state,
-            session.chat,
-            session.unreadImCounts,
-            wearPrivacyPolicyFlow,
-        ) { state, chat, unreadCounts, privacyPolicy ->
-            val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
-            lastPrivacyPolicy = privacyPolicy
-            val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
-                connectionState = state,
-                chatEntries = chat,
-                unreadImCounts = unreadCounts,
-                knownNameLookup = { id -> session.knownName(id) },
-                privacyPolicy = privacyPolicy,
-            )
-            snapshot to privacyChanged
+        session.state.collect { state ->
+            if (state == ConnectionState.CONNECTED) {
+                val _ = WearPresencePublisher.ensureWatchConnectedOrProbe(app)
+            }
+        }
+    }
+    scope.launch {
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.chat,
+                    session.unreadImCounts,
+                    wearPrivacyPolicyFlow,
+                ) { state, chat, unreadCounts, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
+                        connectionState = state,
+                        chatEntries = chat,
+                        unreadImCounts = unreadCounts,
+                        knownNameLookup = { id -> session.knownName(id) },
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
         }.collect { (snapshot, forceImmediate) ->
             val _ = WearCompanionPublisher.publishUnreadIms(
                 context = app,
                 snapshot = snapshot,
                 forceImmediate = forceImmediate,
+                alreadyNormalized = true,
             )
         }
     }
     scope.launch {
-        var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
-        kotlinx.coroutines.flow.combine(
-            session.state,
-            session.nearby,
-            wearPrivacyPolicyFlow,
-        ) { state, nearby, privacyPolicy ->
-            val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
-            lastPrivacyPolicy = privacyPolicy
-            val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
-                connectionState = state,
-                nearby = nearby,
-                knownNameLookup = { id -> session.knownName(id) },
-                privacyPolicy = privacyPolicy,
-            )
-            snapshot to privacyChanged
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.nearby,
+                    wearPrivacyPolicyFlow,
+                ) { state, nearby, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
+                        connectionState = state,
+                        nearby = nearby,
+                        knownNameLookup = { id -> session.knownName(id) },
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
         }.collect { (snapshot, forceImmediate) ->
             val _ = WearCompanionPublisher.publishNearbyRadar(
                 context = app,
                 snapshot = snapshot,
                 forceImmediate = forceImmediate,
+                alreadyNormalized = true,
             )
         }
     }
     scope.launch {
-        var lastLanguageTag: String? = null
-        kotlinx.coroutines.flow.combine(
-            session.state,
-            allRoutines,
-            quickRoutineStatus,
-            appLanguageTag,
-        ) { state, routines, status, languageTag ->
-            val localeChanged = lastLanguageTag != null && lastLanguageTag != languageTag
-            lastLanguageTag = languageTag
-            val localizedContext = resolveLocalizedContext(
-                languageTag = languageTag,
-                forceTarget = localeChanged,
-            )
-            val snapshot = WearCompanionSnapshotMapper.mapRoutines(
-                connectionState = state,
-                routines = routines,
-                status = status,
-                context = localizedContext,
-            )
-            snapshot to localeChanged
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastLanguageTag: String? = null
+                combine(
+                    session.state,
+                    allRoutines,
+                    quickRoutineStatus,
+                    appLanguageTag,
+                ) { state, routines, status, languageTag ->
+                    val localeChanged = lastLanguageTag != null && lastLanguageTag != languageTag
+                    lastLanguageTag = languageTag
+                    val localizedContext = resolveLocalizedContext(
+                        languageTag = languageTag,
+                        forceTarget = localeChanged,
+                    )
+                    val snapshot = WearCompanionSnapshotMapper.mapRoutines(
+                        connectionState = state,
+                        routines = routines,
+                        status = status,
+                        context = localizedContext,
+                    )
+                    snapshot to localeChanged
+                }
+            }
         }.collect { (snapshot, forceImmediate) ->
             val _ = WearCompanionPublisher.publishRoutinesState(
                 context = app,
                 snapshot = snapshot,
                 forceImmediate = forceImmediate,
+                alreadyNormalized = true,
             )
         }
     }
     scope.launch {
-        var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
-        kotlinx.coroutines.flow.combine(
-            session.state,
-            session.offers,
-            wearPrivacyPolicyFlow,
-        ) { state, offers, privacyPolicy ->
-            val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
-            lastPrivacyPolicy = privacyPolicy
-            val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
-                connectionState = state,
-                offers = offers,
-                privacyPolicy = privacyPolicy,
-            )
-            snapshot to privacyChanged
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.offers,
+                    wearPrivacyPolicyFlow,
+                ) { state, offers, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
+                        connectionState = state,
+                        offers = offers,
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
         }.collect { (snapshot, forceImmediate) ->
             val _ = WearCompanionPublisher.publishPendingOffers(
                 context = app,
                 snapshot = snapshot,
                 forceImmediate = forceImmediate,
+                alreadyNormalized = true,
             )
         }
     }
     scope.launch {
-        kotlinx.coroutines.flow.combine(
-            session.state,
-            session.outfitsInventorySnapshot,
-        ) { state, outfits ->
-            WearCompanionSnapshotMapper.mapSavedOutfits(
-                connectionState = state,
-                snapshot = outfits,
-            )
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                combine(
+                    session.state,
+                    session.outfitsInventorySnapshot,
+                ) { state, outfits ->
+                    WearCompanionSnapshotMapper.mapSavedOutfits(
+                        connectionState = state,
+                        snapshot = outfits,
+                    )
+                }
+            }
         }.collect { snapshot ->
-            val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
+            val _ = WearCompanionPublisher.publishSavedOutfits(
+                context = app,
+                snapshot = snapshot,
+                alreadyNormalized = true,
+            )
         }
     }
     // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -236,3 +286,54 @@ internal data class PresenceControlsState(
     val voiceMuted: Boolean,
     val presenceStatus: PresenceStatus,
 )
+
+/**
+ * Registers pull-on-demand snapshot providers on [WearCompanionPublisher] so `publishAllLatest`
+ * (used by `RequestSync`, watch reconnect, and positive connected-node probes) always computes
+ * fresh, Privacy Shield and RLVa compliant payloads even while background Wear collectors were
+ * suspended during watch disconnect.
+ */
+fun ViewerHost.registerWearCompanionSnapshotProviders() {
+    WearCompanionPublisher.unreadImsProvider = { _ ->
+        WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = session.state.value,
+            chatEntries = session.chat.value,
+            unreadImCounts = session.unreadImCounts.value,
+            knownNameLookup = { id -> session.knownName(id) },
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.nearbyRadarProvider = { _ ->
+        WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = session.state.value,
+            nearby = session.nearby.value,
+            knownNameLookup = { id -> session.knownName(id) },
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.routinesProvider = { _ ->
+        val localizedContext = resolveLocalizedContext(
+            languageTag = appLanguageTag.value,
+            forceTarget = false,
+        )
+        WearCompanionSnapshotMapper.mapRoutines(
+            connectionState = session.state.value,
+            routines = allRoutines.value,
+            status = quickRoutineStatus.value,
+            context = localizedContext,
+        )
+    }
+    WearCompanionPublisher.pendingOffersProvider = { _ ->
+        WearCompanionSnapshotMapper.mapPendingOffers(
+            connectionState = session.state.value,
+            offers = session.offers.value,
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.savedOutfitsProvider = { _ ->
+        WearCompanionSnapshotMapper.mapSavedOutfits(
+            connectionState = session.state.value,
+            snapshot = session.outfitsInventorySnapshot.value,
+        )
+    }
+}

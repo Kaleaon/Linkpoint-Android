@@ -11,6 +11,10 @@ import unittest
 SCRIPT = Path(__file__).with_name("device_baseline_ratchet.py")
 KEYS = ("emulatorMacrobenchmarkFailOnNew", "physicalMacrobenchmarkFailOnNew")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import device_baseline_ratchet  # noqa: E402
+import report_benchmarks  # noqa: E402
+
 
 class DeviceBaselineRatchetTest(unittest.TestCase):
     def test_ratchet_and_calibrated_baseline(self):
@@ -25,6 +29,11 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                     (False, {"benchmarks": {"renderer.rendererFrameDurationMs.P50": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererRenderDurationMs.P95": {}}}, "1"),
                     (False, {"benchmarks": {"renderer.rendererGpuSubmitSwapDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererSceneSyncDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererAvatarSkinDurationMs.P95": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererGpuTextureUploadDurationMs.P99": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererTextureDecodeDurationMs.P50": {}}}, "1"),
+                    (False, {"benchmarks": {"renderer.rendererMeshDecodeDurationMs.P95": {}}}, "1"),
                 ):
                     cfg.write_text(json.dumps({k: enabled if k == key else False for k in KEYS}))
                     baseline.write_text(json.dumps(metadata))
@@ -33,6 +42,12 @@ class DeviceBaselineRatchetTest(unittest.TestCase):
                         capture_output=True, text=True, check=True,
                     )
                     self.assertEqual(result.stdout.strip(), expected)
+
+    def test_renderer_trace_metric_tokens_match_report_benchmarks(self):
+        expected_tokens = tuple(
+            f".{metric}." for metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS
+        )
+        self.assertEqual(device_baseline_ratchet.RENDERER_TRACE_METRIC_TOKENS, expected_tokens)
 
     def test_per_lane_ratchet_independence(self):
         with tempfile.TemporaryDirectory() as d:

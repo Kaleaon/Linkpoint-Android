@@ -261,6 +261,7 @@
         <item quantity="other">%1$s صديق</item>
     </plurals>
     <string name="event_ready_kit_friends_empty">لا يوجد أصدقاء متاحون</string>
+    <string name="event_ready_kit_friends_empty_title">لا يوجد أصدقاء لدعوتهم</string>
     <string name="event_ready_kit_friends_label">الأصدقاء للدعوة</string>
     <string name="event_ready_kit_friends_picker_subtitle">تم تحديد %1$s / %2$s</string>
     <string name="event_ready_kit_friends_picker_title">اختر الأصدقاء للدعوة</string>
@@ -1863,6 +1864,7 @@
     <string name="shell_help_live_grid_status_title">حالة الشبكة المباشرة</string>
     <string name="shell_help_no_region">لا توجد منطقة</string>
     <string name="shell_help_no_support_links">لا تنشر هذه الشبكة روابط دعم خارجية.</string>
+    <string name="shell_help_no_support_links_title">لا توجد روابط دعم</string>
     <string name="shell_help_open_diagnostics">فتح التشخيص وتقارير الأخطاء</string>
     <string name="shell_help_support_links_title">روابط الدعم والشبكة</string>
     <string name="shell_help_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
@@ -2204,7 +2206,6 @@
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">قائمة حساب (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">وقد طلبت وصلة خارجية نقلا عن بُعد إلى هذه المنطقة ونسقت ذلك، مؤكدة على النقل عن بعد الآن.</string>
     <string name="shell_root_auto_reply">رد تلقائي</string>
@@ -2232,7 +2233,6 @@
     <string name="shell_root_group_invite_only">بدعوة فقط</string>
     <string name="shell_root_group_open_enrollment">انضمام مفتوح</string>
     <string name="shell_root_ignore">تجاهل</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT ; %1$s</string>
     <string name="shell_root_location_hidden">مكان الاحتجاز</string>
     <string name="shell_root_log_out">تسجيل الخروج</string>

@@ -18,12 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,24 +39,33 @@ import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.linkContactAlt
+import app.linkpoint.viewer.restoreContactAltGroup
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.unlinkContactAlt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
@@ -262,6 +274,17 @@ internal data class AltLinkCandidate(
     val displayName: String,
 )
 
+private enum class IdentityUndoTarget {
+    ALT_UNLINK,
+    NOTE_CLEAR,
+}
+
+private data class IdentityInlineUndoState(
+    val target: IdentityUndoTarget,
+    val message: String,
+    val onUndo: () -> Unit,
+)
+
 /**
  * Reusable Linked Alts + Offline Private Note section for Friend Detail, Recent People Detail,
  * and Resident Profile sheets.
@@ -276,6 +299,11 @@ internal fun ResidentIdentityLinksAndNotesSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = LocalSnackbarHostState.current
+    val insideModalWindow = LocalInsideModalWindow.current
+    val undoActionLabel = stringResource(R.string.action_undo)
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -299,10 +327,45 @@ internal fun ResidentIdentityLinksAndNotesSection(
     }
 
     var showLinkAltPicker by remember(residentId) { mutableStateOf(false) }
+    var inlineUndoBanner by remember(residentId) { mutableStateOf<IdentityInlineUndoState?>(null) }
+    var undoSnackbarJob by remember(residentId) { mutableStateOf<Job?>(null) }
     var noteDraft by remember(residentId, resolved.ownPrivateNote) {
         mutableStateOf(resolved.ownPrivateNote.orEmpty())
     }
     val noteChanged = ContactSets.sanitizeNote(noteDraft) != resolved.ownPrivateNote.orEmpty()
+
+    fun dispatchUndo(
+        target: IdentityUndoTarget,
+        message: String,
+        onUndo: () -> Unit,
+    ) {
+        val hostSnack = snackbarHostState
+        if (hostSnack != null && !insideModalWindow) {
+            inlineUndoBanner = null
+            undoSnackbarJob?.cancel()
+            undoSnackbarJob = scope.launch {
+                try {
+                    val _ = showUndoSnackbar(
+                        hostState = hostSnack,
+                        message = message,
+                        undoLabel = undoActionLabel,
+                        onUndo = onUndo,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                }
+            }
+        } else {
+            inlineUndoBanner = IdentityInlineUndoState(
+                target = target,
+                message = message,
+                onUndo = {
+                    inlineUndoBanner = null
+                    onUndo()
+                },
+            )
+        }
+    }
 
     if (showLinkAltPicker) {
         val excludedIds = remember(residentId, resolved.linkedAlts, host.session.selfId) {
@@ -335,6 +398,7 @@ internal fun ResidentIdentityLinksAndNotesSection(
             candidates = candidates,
             onSelectAlt = { altId ->
                 showLinkAltPicker = false
+                inlineUndoBanner = null
                 host.linkContactAlt(residentId = residentId, altId = altId)
             },
             onDismiss = { showLinkAltPicker = false },
@@ -386,10 +450,30 @@ internal fun ResidentIdentityLinksAndNotesSection(
                     icon = LinkpointIcons.Action.Unlink,
                     accent = cs.error,
                     accessibilityLabel = stringResource(R.string.social_identity_unlink_alt_cd, residentDisplayName),
-                    onClick = { host.unlinkContactAlt(residentId) },
+                    onClick = {
+                        val priorGroup = resolved.altGroup ?: return@ThemedChip
+                        host.unlinkContactAlt(residentId)
+                        dispatchUndo(
+                            target = IdentityUndoTarget.ALT_UNLINK,
+                            message = ctx.getString(R.string.social_identity_unlinked_alt_notice, residentDisplayName),
+                            onUndo = {
+                                host.restoreContactAltGroup(
+                                    priorGroup = priorGroup,
+                                    unlinkedResidentId = residentId,
+                                )
+                            },
+                        )
+                    },
                     modifier = Modifier.testTagForPersonId("identity_unlink_alt", residentId),
                 )
             }
+        }
+        inlineUndoBanner?.takeIf { it.target == IdentityUndoTarget.ALT_UNLINK }?.let { banner ->
+            IdentityInlineUndoBanner(
+                message = banner.message,
+                undoLabel = undoActionLabel,
+                onUndo = banner.onUndo,
+            )
         }
 
         ThemedHorizontalDivider()
@@ -439,7 +523,10 @@ internal fun ResidentIdentityLinksAndNotesSection(
         ) {
             ThemedButton(
                 enabled = noteChanged,
-                onClick = { host.setContactNote(residentId, noteDraft) },
+                onClick = {
+                    inlineUndoBanner = null
+                    host.setContactNote(residentId, noteDraft)
+                },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("identity_private_note_save_button"),
@@ -449,8 +536,17 @@ internal fun ResidentIdentityLinksAndNotesSection(
             if (!resolved.ownPrivateNote.isNullOrBlank()) {
                 ThemedButton(
                     onClick = {
+                        val previousNote = resolved.ownPrivateNote ?: return@ThemedButton
                         noteDraft = ""
                         host.setContactNote(residentId, null)
+                        dispatchUndo(
+                            target = IdentityUndoTarget.NOTE_CLEAR,
+                            message = ctx.getString(R.string.social_identity_private_note_cleared_notice),
+                            onUndo = {
+                                noteDraft = previousNote
+                                host.setContactNote(residentId, previousNote)
+                            },
+                        )
                     },
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
@@ -461,7 +557,42 @@ internal fun ResidentIdentityLinksAndNotesSection(
                 }
             }
         }
+        inlineUndoBanner?.takeIf { it.target == IdentityUndoTarget.NOTE_CLEAR }?.let { banner ->
+            IdentityInlineUndoBanner(
+                message = banner.message,
+                undoLabel = undoActionLabel,
+                onUndo = banner.onUndo,
+            )
+        }
     }
+}
+
+@Composable
+private fun IdentityInlineUndoBanner(
+    message: String,
+    undoLabel: String,
+    onUndo: () -> Unit,
+) {
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.PRIMARY,
+        icon = LinkpointIcons.Status.Info,
+        liveRegionMode = LiveRegionMode.Polite,
+        trailingAction = {
+            ThemedButton(
+                onClick = onUndo,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("identity_undo_action"),
+            ) {
+                Text(undoLabel)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("identity_undo_banner"),
+    )
 }
 
 @Composable

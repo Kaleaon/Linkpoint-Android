@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.TitleCard
+import app.linkpoint.core.wear.WearPresenceSnapshot
 
 /**
  * Distinct semantic UI interaction cues supported by the Wear OS companion app.
@@ -50,20 +52,24 @@ enum class WearFeedbackCue {
 /**
  * Lightweight Wear OS UI interaction audio feedback provider.
  *
- * Defaults to `null` so [rememberWearUiAudioFeedback] falls back to Android system sound effects
- * via [LocalView] without pulling `:core` or `:media-audio` into `:wear`. [WearMainActivity]
- * provides a policy-gated dispatcher, and tests may override this local to assert invocations.
+ * Defaults to `null` so [rememberWearUiAudioFeedback] fails closed as a no-op when unhosted,
+ * preventing composables from bypassing [WearAudioPolicyGate]. [ProvideWearAudioFeedback] supplies
+ * the policy-gated dispatcher in production, and tests may override this local to assert invocations.
  */
 val LocalWearUiAudioFeedback = staticCompositionLocalOf<((WearUiAudioCue) -> Unit)?> { null }
 
 /**
  * Lightweight Wear OS semantic audio-haptic feedback provider.
  *
- * Defaults to `null` so [rememberWearFeedback] dispatches Android system sound and haptic cues
- * via [LocalView] without pulling `:core` or native audio engines into `:wear`. Tests may
- * override this local to assert emitted [WearFeedbackCue] values.
+ * Defaults to `null` so [rememberWearFeedback] fails closed as a no-op when unhosted, preventing
+ * composables from bypassing [WearAudioPolicyGate]. [ProvideWearAudioFeedback] supplies the
+ * policy-gated dispatcher in production, and tests may override this local to assert emitted
+ * [WearFeedbackCue] values.
  */
 val LocalWearFeedback = staticCompositionLocalOf<((WearFeedbackCue) -> Unit)?> { null }
+
+private val NoOpWearUiAudioFeedback: (WearUiAudioCue) -> Unit = {}
+private val NoOpWearFeedback: (WearFeedbackCue) -> Unit = {}
 
 /**
  * Plays the Android system sound effect corresponding to [cue] on [view].
@@ -93,32 +99,65 @@ fun performWearUiHapticFallback(view: View, cue: WearUiAudioCue) {
 }
 
 /**
- * Returns the active Wear UI feedback callback, caching the fallback lambda on [LocalView]
- * so recompositions do not allocate new closures.
+ * Provides both [LocalWearUiAudioFeedback] and [LocalWearFeedback] backed by [audioPolicyGate]
+ * so all Wear OS UI audio and semantic audio-haptic cues obey user mute toggles, active voice
+ * state, haptic preferences, and Android OS DND/ringer policy.
  */
 @Composable
-fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit {
-    val override = LocalWearUiAudioFeedback.current
-    if (override != null) return override
+fun ProvideWearAudioFeedback(
+    audioPolicyGate: WearAudioPolicyGate,
+    snapshot: WearPresenceSnapshot,
+    localUiAudioMuted: Boolean,
+    content: @Composable () -> Unit,
+) {
     val view = LocalView.current
-    return remember(view) {
-        { cue -> performWearUiAudioCue(view, cue) }
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    val latestLocalUiAudioMuted by rememberUpdatedState(localUiAudioMuted)
+
+    val uiAudioFeedback = remember(view, audioPolicyGate) {
+        { cue: WearUiAudioCue ->
+            val decision = audioPolicyGate.evaluateFeedback(
+                snapshot = latestSnapshot,
+                localUiAudioMuted = latestLocalUiAudioMuted,
+            )
+            if (decision.allowAudio) {
+                performWearUiAudioCue(view, cue)
+            } else if (decision.allowHapticFallback) {
+                performWearUiHapticFallback(view, cue)
+            }
+        }
     }
+
+    val semanticFeedback = remember(view, audioPolicyGate) {
+        { cue: WearFeedbackCue ->
+            val decision = audioPolicyGate.evaluateFeedback(
+                snapshot = latestSnapshot,
+                localUiAudioMuted = latestLocalUiAudioMuted,
+            )
+            performWearFeedback(view, cue, decision)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalWearUiAudioFeedback provides uiAudioFeedback,
+        LocalWearFeedback provides semanticFeedback,
+        content = content,
+    )
 }
 
 /**
- * Returns the active Wear semantic feedback callback, falling back to system sound and haptic
- * feedback via [LocalView].
+ * Returns the active Wear UI feedback callback, failing closed to a no-op when no
+ * [LocalWearUiAudioFeedback] provider is present in the composition.
  */
 @Composable
-fun rememberWearFeedback(): (WearFeedbackCue) -> Unit {
-    val override = LocalWearFeedback.current
-    if (override != null) return override
-    val view = LocalView.current
-    return remember(view) {
-        { cue -> performDefaultWearFeedback(view, cue) }
-    }
-}
+fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit = LocalWearUiAudioFeedback.current ?: NoOpWearUiAudioFeedback
+
+/**
+ * Returns the active Wear semantic feedback callback, failing closed to a no-op when no
+ * [LocalWearFeedback] provider is present in the composition.
+ */
+@Composable
+fun rememberWearFeedback(): (WearFeedbackCue) -> Unit = LocalWearFeedback.current ?: NoOpWearFeedback
 
 internal fun resolveWearHapticConstant(
     cue: WearFeedbackCue,
@@ -141,21 +180,26 @@ internal fun resolveWearHapticConstant(
         }
 }
 
-internal fun performDefaultWearFeedback(
+internal fun performWearFeedback(
     view: View,
     cue: WearFeedbackCue,
+    decision: WearAudioDecision,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    try {
-        view.playSoundEffect(SoundEffectConstants.CLICK)
-    } catch (_: Throwable) {
-        // Ignore audio errors on headless or restricted environments.
+    if (decision.allowAudio) {
+        try {
+            view.playSoundEffect(SoundEffectConstants.CLICK)
+        } catch (_: Throwable) {
+            // Ignore audio errors on headless or restricted environments.
+        }
     }
-    val hapticConstant = resolveWearHapticConstant(cue, sdkInt)
-    try {
-        val _ = view.performHapticFeedback(hapticConstant)
-    } catch (_: Throwable) {
-        // Ignore haptic errors on devices without a vibrator.
+    if (decision.allowHaptics) {
+        val hapticConstant = resolveWearHapticConstant(cue, sdkInt)
+        try {
+            val _ = view.performHapticFeedback(hapticConstant)
+        } catch (_: Throwable) {
+            // Ignore haptic errors on devices without a vibrator.
+        }
     }
 }
 

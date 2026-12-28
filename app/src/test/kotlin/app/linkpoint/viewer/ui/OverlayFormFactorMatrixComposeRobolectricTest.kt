@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -260,6 +261,34 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 imeBottomDp = 280f,
             ),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun overlayMatrixHostProvidesCompactHeightWindowLayoutClassInLandscape() {
+        var observed: WindowLayoutClass? = null
+        composeRule.setContent {
+            OverlayMatrixHost(
+                surfaceId = "window_layout_class_probe",
+                config = OverlayMatrixConfig(
+                    name = OverlayFormFactorMatrixSpec.CONFIG_LANDSCAPE_640X360DP,
+                    viewportWidthDp = 640f,
+                    viewportHeightDp = 360f,
+                ),
+            ) {
+                observed = LocalWindowLayoutClass.current
+            }
+        }
+        composeRule.waitForIdle()
+        val layoutClass = requireNotNull(observed) {
+            "Expected OverlayMatrixHost to provide LocalWindowLayoutClass"
+        }
+        assertTrue(
+            "Expected LocalWindowLayoutClass.current.isCompactHeight to be true for 640x360dp landscape, got $layoutClass",
+            layoutClass.isCompactHeight,
+        )
+        assertEquals(640f, layoutClass.widthDp, 0.01f)
+        assertEquals(360f, layoutClass.heightDp, 0.01f)
     }
 
     @Test

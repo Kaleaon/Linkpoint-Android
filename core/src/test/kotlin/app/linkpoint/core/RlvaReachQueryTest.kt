@@ -7,8 +7,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -21,7 +19,7 @@ import java.util.UUID
 class RlvaReachQueryTest {
 
     private fun newSessionWithSelfAvatar(avatarPos: Vec3 = Vec3(128f, 128f, 25f)): Pair<ViewerSession, CoroutineScope> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = createTestViewerSession(
             http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
             scope = scope,

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -168,7 +167,6 @@ private fun rlvaRestrictionDescription(behaviour: String): String = when (behavi
  * auditable command diagnostics, and a persistent safe-word emergency release footer.
  * RLVa is strictly OFF by default in Settings.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RlvaAuditSheet(
     host: ViewerHost,
@@ -340,7 +338,6 @@ fun RlvaAuditSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaActiveLocksTabItems(
     host: ViewerHost,
     restrictions: List<RlvaRestriction>,
@@ -563,7 +560,6 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rlvaTrustPoliciesTabItems(
     trustPolicy: RlvaTrustPolicy,
     onSelectPreset: (RlvaTrustPreset) -> Unit,
@@ -790,6 +786,7 @@ fun RlvaLockedModalPlaceholder(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointAssertiveAlert(announcement = message),
             )
         }
         ThemedChip(

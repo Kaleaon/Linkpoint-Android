@@ -1153,6 +1153,8 @@ internal fun GroupRosterPanel(
     pendingMuteOverrides: Map<UUID, Pair<Boolean, Boolean>> = emptyMap(),
     moderationError: String? = null,
     onDismissError: (() -> Unit)? = null,
+    moderationStatus: String? = null,
+    onDismissStatus: (() -> Unit)? = null,
     onToggleGroupMute: ((UUID, Boolean, Boolean) -> Unit)? = null,
     canEject: Boolean = false,
     pendingEjectIds: Set<UUID> = emptySet(),
@@ -1277,6 +1279,36 @@ internal fun GroupRosterPanel(
                         }
                     },
                     modifier = Modifier.testTag("group_roster_error_banner"),
+                )
+            }
+
+            // Mirror c1170 / iOS s2101: eject outcome is dynamic —
+            // failure stays on the assertive error banner above,
+            // success lands here as a neutral polite status with
+            // no bottom action and explicit bodySmall (footnote
+            // analog); tag matches the iOS identifier.
+            if (!moderationStatus.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = moderationStatus,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    trailingAction = onDismissStatus?.let { dismiss ->
+                        {
+                            ThemedIconButton(
+                                onClick = dismiss,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("group_roster_status_dismiss"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_status_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("group_roster_eject_status_banner"),
                 )
             }
 

@@ -563,6 +563,7 @@
     <string name="land_watchdog_dismiss_cd">Ignora avviso quota terreno</string>
     <string name="land_watchdog_edit_lease_title">Modifica contratto di affitto</string>
     <string name="land_watchdog_empty_state">Nessun affitto monitorato. Paga una cassa d\'affitto, ricevi un IM di scadenza o tocca Aggiungi affitto.</string>
+    <string name="land_watchdog_empty_title">Nessun affitto monitorato</string>
     <string name="land_watchdog_error_expiry_format">Usa YYYY-MM-DD HH:MM per la scadenza.</string>
     <string name="land_watchdog_error_name_required">Inserisci il nome della cassa d\'affitto o della parcella.</string>
     <string name="land_watchdog_field_box_name">Nome cassa d\'affitto</string>
@@ -1031,13 +1032,12 @@
     <string name="texture_console_state_stream">FLUSSO</string>
     <string name="texture_console_subtitle_format">%1$s residenti · %2$s in coda</string>
     <string name="texture_console_title">Console texture</string>
-    <string name="texture_console_truncated_notice">Visualizzazione delle prime %1$d di %2$d texture</string>
-    <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accettato da %1$s (%2$d elemento); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="many">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="other">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
+    <plurals name="texture_console_truncated_notice">
+        <item quantity="one">Visualizzazione delle prime %1$d di %2$d texture</item>
+        <item quantity="many">Visualizzazione delle prime %1$d di %2$d texture</item>
+        <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
     </plurals>
+    <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
@@ -1071,11 +1071,6 @@
         <item quantity="one">Creazione cartella e copia di %1$d elemento…</item>
         <item quantity="many">Creazione cartella e copia di %1$d elementi…</item>
         <item quantity="other">Creazione cartella e copia di %1$d elementi…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Consegnato da %1$s (%2$d elemento).</item>
-        <item quantity="many">Consegnato da %1$s (%2$d elementi).</item>
-        <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
     <string name="unpack_fallback_item">Elemento estratto</string>
@@ -1926,7 +1921,11 @@
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivio di progetto studio .pfs non valido o illeggibile.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON del piano di studio .pfs non valido.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Una voce di texture locale non dispone di un UUID localTextureId valido.</string>
-    <string name="world_build_rez_studio_plan_parse_prim_limit_exceeded">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</string>
+    <plurals name="world_build_rez_studio_plan_parse_prim_limit_exceeded">
+        <item quantity="one">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+        <item quantity="many">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+        <item quantity="other">Il piano studio contiene %1$d prim, superando il limite massimo consentito di %2$d prim.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
         <item quantity="one">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
         <item quantity="many">L\'indice del prim radice %1$d è fuori intervallo per %2$d prim.</item>
@@ -2067,7 +2066,11 @@
         <item quantity="other">%1$d prim modificabili</item>
     </plurals>
     <string name="world_build_studio_bulk_content_perms_permissions">Permessi</string>
-    <string name="world_build_studio_bulk_content_perms_progress">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</string>
+    <plurals name="world_build_studio_bulk_content_perms_progress">
+        <item quantity="one">Aggiornamento di %1$d di %2$d elemento corrispondente · %3$d saltati</item>
+        <item quantity="many">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</item>
+        <item quantity="other">Aggiornamento di %1$d di %2$d elementi corrispondenti · %3$d saltati</item>
+    </plurals>
     <string name="world_build_studio_bulk_content_perms_scope_label">Ambito</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Intero linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Prim selezionato</string>
@@ -3199,6 +3202,10 @@
     <string name="world_gestures_deactivate_cd">Disattiva %1$s</string>
     <string name="world_gestures_disabled_banner">I gesti sono disattivati. I comandi in chat e la riproduzione sono in pausa mentre i tuoi gesti attivi restano salvati.</string>
     <string name="world_gestures_done_selecting">Fine</string>
+    <string name="world_gestures_empty_active_title">Nessun gesto attivo</string>
+    <string name="world_gestures_empty_inventory_search_title">Nessuna corrispondenza nell\'inventario</string>
+    <string name="world_gestures_empty_inventory_title">Nessun gesto nell\'inventario</string>
+    <string name="world_gestures_empty_search_title">Nessun gesto corrispondente</string>
     <string name="world_gestures_enable_action">Attiva gesti</string>
     <string name="world_gestures_enabled_label">Gesti attivati</string>
     <string name="world_gestures_fallback_name">Gesto %1$s</string>
@@ -3471,6 +3478,7 @@
     <string name="world_inspect_attachments_creator_profile">Profilo creatore</string>
     <string name="world_inspect_attachments_derender_cd">Nascondi %1$s</string>
     <string name="world_inspect_attachments_derender_temp">Nascondi temporaneamente</string>
+    <string name="world_inspect_attachments_empty_title">Nessun allegato indossato</string>
     <plurals name="world_inspect_attachments_header_summary">
         <item quantity="one">%1$s · %2$s ARC · %3$d allegato</item>
         <item quantity="many">%1$s · %2$s ARC · %3$d allegati</item>
@@ -3481,6 +3489,7 @@
     <string name="world_inspect_attachments_mesh_badge">Maglia</string>
     <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangoli</string>
     <string name="world_inspect_attachments_no_matches">Nessun allegato corrispondente.</string>
+    <string name="world_inspect_attachments_no_matches_title">Nessun allegato corrispondente</string>
     <string name="world_inspect_attachments_owner_profile">Profilo proprietario</string>
     <string name="world_inspect_attachments_search_placeholder">Cerca allegati o creatori</string>
     <string name="world_inspect_attachments_sort_attach_point">Punto di attacco</string>
@@ -3943,7 +3952,10 @@
     <string name="world_map_landmark_saved_pinned">Segnaposto salvato e fissato nei Preferiti</string>
     <string name="world_map_landmarks_all">Tutti</string>
     <string name="world_map_landmarks_empty">Nessun segnalibro caricato. Salva il punto attuale o apri i Segnalibri dell\'Inventario.</string>
+    <string name="world_map_landmarks_empty_favorites">Ancora nessun segnaposto preferito.</string>
     <string name="world_map_landmarks_empty_filtered">Nessun segnalibro corrisponde a \"%1$s\".</string>
+    <string name="world_map_landmarks_empty_filtered_title">Nessun segnaposto corrispondente</string>
+    <string name="world_map_landmarks_empty_title">Ancora nessun segnaposto</string>
     <string name="world_map_landmarks_favorites">Preferiti</string>
     <string name="world_map_landmarks_filter">Filtra segnalibri…</string>
     <string name="world_map_landmarks_locate">Localizza</string>

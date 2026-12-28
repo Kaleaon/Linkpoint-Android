@@ -38,6 +38,10 @@ class UiErrorMappingGuardrailTest {
             "SnapshotPreviewSheet.kt",
             "GroupAdminPanels.kt",
             "CameraTextureCaptureDialog.kt",
+            "BomLayerManagerTab.kt",
+            "ProfileExtrasDialog.kt",
+            "ProfileExtrasSupport.kt",
+            "ProfileScreen.kt",
         )
         val stillAllowlisted = migratedFiles.intersect(UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST.keys)
         assertTrue(

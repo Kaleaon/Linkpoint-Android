@@ -48,6 +48,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -421,11 +424,19 @@ internal fun LandWatchdogPanelContent(
         }
 
         if (leases.isEmpty()) {
-            Text(
-                text = stringResource(R.string.land_watchdog_empty_state),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("land_watchdog_empty_state"),
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                surface = StateBlockSurface.CARD,
+                icon = LinkpointIcons.World.ParcelHome,
+                title = stringResource(R.string.land_watchdog_empty_title),
+                message = stringResource(R.string.land_watchdog_empty_state),
+                actionLabel = stringResource(R.string.land_watchdog_add_lease),
+                onAction = onAddLeaseClick,
+                scrollable = false,
+                primaryActionTestTag = "land_watchdog_empty_add_lease",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("land_watchdog_empty_state"),
             )
         } else {
             Column(

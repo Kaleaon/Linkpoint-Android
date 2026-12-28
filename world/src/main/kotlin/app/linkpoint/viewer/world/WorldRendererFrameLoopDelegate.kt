@@ -15,7 +15,6 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
-import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -500,7 +499,7 @@ internal class WorldRendererFrameLoopDelegate(
                     telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
                     isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
@@ -579,7 +578,9 @@ internal class WorldRendererFrameLoopDelegate(
                 if (prepared.executeProjectorShadow) {
                     // Ping-pong depth atlas targets render into the inactive back buffer while lit
                     // materials sample the front depth texture, eliminating the pre-render unbind.
-                    val atlasResult = projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    val atlasResult = withOpaqueDepthOnlyOverride {
+                        projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
+                    }
                     materials.bindProjectorShadowMap(
                         shadowTexture = projectorShadowPass.depthTexture,
                         lightSpaceMatrix = atlasResult.lightSpaceMatrix0,
@@ -1739,13 +1740,12 @@ internal class WorldRendererFrameLoopDelegate(
                     // Camera Passthrough is active on hardware that supports translucent blending.
                     val flags = desiredWindowSwapChainFlags()
                     val _ = swapChainCoordinator.onSurfaceCreated {
-                        if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                            null
-                        } else {
-                            engine.createSwapChain(holder.surface, flags).also {
-                                appliedWindowSwapChainFlags = flags
-                            }
-                        }
+                        createSwapChainGuarded(
+                            isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                            isSurfaceValid = holder.surface?.isValid == true,
+                            create = { engine.createSwapChain(holder.surface, flags) },
+                            onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                        )?.also { appliedWindowSwapChainFlags = flags }
                     }
                 }
                 surfaceFrameRateApplier.reset()
@@ -1784,13 +1784,12 @@ internal class WorldRendererFrameLoopDelegate(
             if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
                 val flags = desiredWindowSwapChainFlags()
                 val _ = swapChainCoordinator.onSurfaceCreated {
-                    if (destroyed || attachedSurface?.holder !== holder || !holder.surface.isValid) {
-                        null
-                    } else {
-                        engine.createSwapChain(holder.surface, flags).also {
-                            appliedWindowSwapChainFlags = flags
-                        }
-                    }
+                    createSwapChainGuarded(
+                        isDestroyed = destroyed || attachedSurface?.holder !== holder,
+                        isSurfaceValid = holder.surface?.isValid == true,
+                        create = { engine.createSwapChain(holder.surface, flags) },
+                        onFailure = { t -> android.util.Log.w("WorldRenderer", "Failed to create window Filament SwapChain", t) },
+                    )?.also { appliedWindowSwapChainFlags = flags }
                 }
             }
             view.viewport = Viewport(0, 0, width, height)
@@ -2368,7 +2367,7 @@ internal class WorldRendererFrameLoopDelegate(
                     telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
                 )
                 recordRenderedFrameTelemetry(
                     frameResult = frameResult,
