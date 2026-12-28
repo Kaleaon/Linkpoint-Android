@@ -1672,6 +1672,9 @@ fun VoiceControlsSheet(
         }
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        VoiceMicrophoneInputCard(host = host)
+
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.social_voice_audio_processing_title))
 
         ThemedSwitchRow(
