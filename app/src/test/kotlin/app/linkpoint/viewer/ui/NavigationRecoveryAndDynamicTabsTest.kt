@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,91 +10,76 @@ import org.junit.Test
 class NavigationRecoveryAndDynamicTabsTest {
 
     @Test
-    fun normalizeNavigationConfig_restoresPinnedRecoveryDestinationsWhenOmittedOrHidden() {
-        val normalized = normalizeNavigationConfig(
-            order = listOf(NavDestination.CHAT, NavDestination.INVENTORY, NavDestination.MAP),
-            hidden = setOf(NavDestination.WORLD, NavDestination.MORE, NavDestination.INVENTORY),
-        )
+    fun navigationLayoutSettings_restoresPinnedRecoveryDestinationsWhenOmittedOrHidden() {
+        val normalized = NavigationLayoutSettings(
+            destinationOrder = listOf("chat", "inventory", "map"),
+            hiddenDestinationKeys = setOf("world", "more", "inventory"),
+        ).normalized()
+        val projection = normalized.toProjection()
 
-        assertFalse(NavDestination.WORLD in normalized.hidden)
-        assertFalse(NavDestination.MORE in normalized.hidden)
-        assertTrue(NavDestination.INVENTORY in normalized.hidden)
-        assertTrue(NavDestination.WORLD in normalized.visibleCompactItems)
-        assertTrue(NavDestination.MORE in normalized.visibleCompactItems)
-        assertFalse(NavDestination.INVENTORY in normalized.visibleCompactItems)
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), normalized.order.toSet())
-        assertEquals(NavDestination.ALL_ITEMS.size, normalized.order.size)
+        assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(normalized.isHidden(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(normalized.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(NavDestination.WORLD in projection.compactItems)
+        assertTrue(NavDestination.MORE in projection.compactItems)
+        assertFalse(NavDestination.INVENTORY in projection.compactItems)
+        assertEquals(NavDestination.ALL_ITEMS.size, normalized.destinationOrder.size)
     }
 
     @Test
-    fun decodeNavigationConfig_repairsPersistedHiddenRecoveryRoutes() {
-        val decoded = decodeNavigationConfig(
-            encodedOrder = listOf("MAP", "WORLD", "CHAT", "MORE"),
-            encodedHidden = setOf("WORLD", "MORE", "MAP"),
-        )
+    fun navigationLayoutSettings_repairsPersistedHiddenRecoveryRoutes() {
+        val decoded = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.decodeKeyList("MAP,WORLD,CHAT,MORE"),
+            hiddenDestinationKeys = NavigationLayoutSettings.decodeKeyList("WORLD,MORE,MAP").toSet(),
+        ).normalized()
+        val projection = decoded.toProjection()
 
-        assertFalse(NavDestination.WORLD in decoded.hidden)
-        assertFalse(NavDestination.MORE in decoded.hidden)
-        assertTrue(NavDestination.MAP in decoded.hidden)
-        assertTrue(NavDestination.WORLD in decoded.visibleCompactItems)
-        assertTrue(NavDestination.MORE in decoded.visibleCompactItems)
-        assertEquals(NavDestination.WORLD, decoded.visibleCompactItems.first())
+        assertFalse(decoded.isHidden(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(decoded.isHidden(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(decoded.isHidden(NavigationLayoutSettings.KEY_MAP))
+        assertTrue(NavDestination.WORLD in projection.compactItems)
+        assertTrue(NavDestination.MORE in projection.compactItems)
+        assertEquals(NavDestination.WORLD, projection.compactItems.first())
     }
 
     @Test
-    fun toggleNavDestinationVisibility_refusesToHidePinnedRecoveryDestinationsButAllowsOtherTabs() {
-        val baseline = NavigationBarConfig()
+    fun toggleHidden_refusesToHidePinnedRecoveryDestinationsButAllowsOtherTabs() {
+        val baseline = NavigationLayoutSettings.DEFAULT
 
-        val afterWorldHide = toggleNavDestinationVisibility(baseline, NavDestination.WORLD)
-        assertFalse(NavDestination.WORLD in afterWorldHide.hidden)
+        val afterWorldHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_WORLD)
+        assertFalse(afterWorldHide.isHidden(NavigationLayoutSettings.KEY_WORLD))
 
-        val afterMoreHide = toggleNavDestinationVisibility(baseline, NavDestination.MORE)
-        assertFalse(NavDestination.MORE in afterMoreHide.hidden)
+        val afterMoreHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_MORE)
+        assertFalse(afterMoreHide.isHidden(NavigationLayoutSettings.KEY_MORE))
 
-        val afterInventoryHide = toggleNavDestinationVisibility(baseline, NavDestination.INVENTORY)
-        assertTrue(NavDestination.INVENTORY in afterInventoryHide.hidden)
-        assertFalse(NavDestination.INVENTORY in afterInventoryHide.visibleCompactItems)
+        val afterInventoryHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
+        assertTrue(afterInventoryHide.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertFalse(NavDestination.INVENTORY in afterInventoryHide.toProjection().compactItems)
 
-        val afterInventoryRestore = toggleNavDestinationVisibility(afterInventoryHide, NavDestination.INVENTORY)
-        assertFalse(NavDestination.INVENTORY in afterInventoryRestore.hidden)
-        assertTrue(NavDestination.INVENTORY in afterInventoryRestore.visibleCompactItems)
+        val afterInventoryRestore = afterInventoryHide.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
+        assertFalse(afterInventoryRestore.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(NavDestination.INVENTORY in afterInventoryRestore.toProjection().compactItems)
     }
 
     @Test
-    fun moveNavDestination_allowsReorderingPinnedRecoveryDestinations() {
-        val baseline = NavigationBarConfig()
-        val worldIndex = baseline.order.indexOf(NavDestination.WORLD)
-        val reordered = moveNavDestination(
-            config = baseline,
-            fromIndex = worldIndex,
-            toIndex = 0,
-        )
-        assertEquals(NavDestination.WORLD, reordered.order.first())
-        assertEquals(NavDestination.WORLD, reordered.visibleCompactItems.first())
+    fun swapAndMoveUp_allowReorderingPinnedRecoveryDestinations() {
+        val baseline = NavigationLayoutSettings.DEFAULT
+        val worldFirst = baseline.swap(NavigationLayoutSettings.KEY_WORLD, NavigationLayoutSettings.KEY_CHAT)
+        assertEquals(NavigationLayoutSettings.KEY_WORLD, worldFirst.destinationOrder.first())
+        assertEquals(NavDestination.WORLD, worldFirst.toProjection().compactItems.first())
 
-        val moreIndex = reordered.order.indexOf(NavDestination.MORE)
-        val moreMoved = moveNavDestination(
-            config = reordered,
-            fromIndex = moreIndex,
-            toIndex = 1,
-        )
-        assertEquals(NavDestination.MORE, moreMoved.order[1])
-        assertEquals(listOf(NavDestination.WORLD, NavDestination.MORE), moreMoved.visibleCompactItems.take(2))
+        val moreSecond = worldFirst.swap(NavigationLayoutSettings.KEY_MORE, NavigationLayoutSettings.KEY_FRIENDS)
+        assertEquals(NavigationLayoutSettings.KEY_MORE, moreSecond.destinationOrder[1])
+        assertEquals(listOf(NavDestination.WORLD, NavDestination.MORE), moreSecond.toProjection().compactItems.take(2))
     }
 
     @Test
-    fun customizationRows_markPinnedRecoveryDestinationsNonToggleable() {
-        val rows = NavigationBarConfig().toCustomizationRows()
-        val worldRow = rows.first { it.destination == NavDestination.WORLD }
-        val moreRow = rows.first { it.destination == NavDestination.MORE }
-        val inventoryRow = rows.first { it.destination == NavDestination.INVENTORY }
-
-        assertTrue(worldRow.isVisible)
-        assertFalse(worldRow.canToggleVisibility)
-        assertTrue(moreRow.isVisible)
-        assertFalse(moreRow.canToggleVisibility)
-        assertTrue(inventoryRow.isVisible)
-        assertTrue(inventoryRow.canToggleVisibility)
+    fun canHide_marksPinnedRecoveryDestinationsNonToggleable() {
+        val baseline = NavigationLayoutSettings.DEFAULT
+        assertFalse(baseline.canHide(NavigationLayoutSettings.KEY_WORLD))
+        assertFalse(baseline.canHide(NavigationLayoutSettings.KEY_MORE))
+        assertTrue(baseline.canHide(NavigationLayoutSettings.KEY_INVENTORY))
+        assertTrue(baseline.canHide(NavigationLayoutSettings.KEY_GROUPS))
     }
 
     @Test
