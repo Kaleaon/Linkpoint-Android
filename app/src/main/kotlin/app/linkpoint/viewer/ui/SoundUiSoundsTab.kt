@@ -47,6 +47,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
