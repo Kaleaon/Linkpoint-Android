@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PairingPayload
@@ -51,6 +52,7 @@ class ViewerUriRouterTest {
         var groupInvite: PairingPayload.GroupInvite? = null
         var paymentRequest: PairingPayload.PaymentRequest? = null
         var disconnectedPassOrPayment: PairingPayload? = null
+        var importedSpatialPins: Pair<ViewerUriAction.SpatialPinPack, String?>? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -172,6 +174,13 @@ class ViewerUriRouterTest {
 
         override fun onDisconnectedPassOrPayment(payload: PairingPayload) {
             disconnectedPassOrPayment = payload
+        }
+
+        override fun onImportSpatialPins(
+            action: ViewerUriAction.SpatialPinPack,
+            sourceLabel: String?,
+        ) {
+            importedSpatialPins = action to sourceLabel
         }
 
         override fun onRecordBreadcrumb(
@@ -537,10 +546,10 @@ class ViewerUriRouterTest {
             )
         }
 
-        val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
+        val worldChatBar = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))
 
-        val groupNoticeCard = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
+        val groupNoticeCard = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(groupNoticeCard.contains("LinkifiedMessageText("))
     }
 
@@ -577,5 +586,62 @@ class ViewerUriRouterTest {
             )
             assertNull(target.paymentRequest)
         }
+    }
+
+    @Test
+    fun spatialPinAndPinPackSlurlsRouteBothConnectedAndOfflineWithSourceLabel() {
+        val singlePin = app.linkpoint.core.scene.SpatialPin(
+            gridScope = "agni",
+            regionName = "Nautilus City",
+            x = 142f,
+            y = 112f,
+            z = 26f,
+            title = "Sunset Photo Spot",
+            note = "Golden hour lens",
+            category = app.linkpoint.core.scene.SpatialPinCategory.PHOTO_SPOT,
+            color = app.linkpoint.core.scene.SpatialPinColor.CYAN,
+        )
+        val singleSlurl = app.linkpoint.core.tools.SlurlParser.buildSpatialPinSlurl(singlePin)
+
+        for (connected in listOf(true, false)) {
+            val target = FakeRouteTarget(isConnected = connected)
+            val router = ViewerUriRouter(target)
+            assertTrue(router.route(singleSlurl, sourceLabel = "Nearby Chat"))
+            val routed = target.importedSpatialPins
+            assertTrue(routed != null)
+            assertEquals("Nearby Chat", routed!!.second)
+            assertEquals(1, routed.first.pins.size)
+            assertEquals("Sunset Photo Spot", routed.first.pins.single().title)
+        }
+    }
+
+    @Test
+    fun spatialPinImportCannotBeRetargetedToAnotherAccountGridOrAuthority() {
+        val grid = Grid(key = "private", label = "Private", loginUrl = "https://example.org:8002/login")
+        val pin = app.linkpoint.core.scene.SharedSpatialPinEntry(
+            regionName = "Sandbox",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            title = "Note",
+            gridHost = "example.org:8002",
+        )
+        val request = PendingSpatialPinImport(
+            pins = listOf(pin),
+            accountScope = "alice",
+            gridScope = "private",
+        )
+        assertTrue(request.canImportInto("alice", "private", grid))
+        assertFalse(request.canImportInto("bob", "private", grid))
+        assertFalse(request.canImportInto(null, "private", grid))
+        assertFalse(request.canImportInto("alice", "another", grid))
+        assertFalse(
+            request.copy(pins = listOf(pin.copy(gridHost = "example.org:9000"))).canImportInto("alice", "private", grid),
+        )
+        assertFalse(
+            request.copy(pins = listOf(pin.copy(gridHost = "other.example.org"))).canImportInto("alice", "private", grid),
+        )
+        assertTrue(request.copy(pins = listOf(pin.copy(gridHost = null))).canImportInto("alice", "private", grid))
+        assertFalse(request == PendingSpatialPinImport(listOf(pin), accountScope = "alice", gridScope = "private"))
     }
 }

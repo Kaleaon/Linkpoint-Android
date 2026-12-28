@@ -1,0 +1,262 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.sim.LocalScenePrim
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class StudioBuildSyncManifestTest {
+    private val testJson = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun computeProjectPrimHashInvalidatesOnDescriptionPbrOverrideLegacyMaterialAndMediaEdits() {
+        val pos = Vec3(10f, 20f, 30f)
+        val basePrim = LocalScenePrim(
+            localId = 1L,
+            name = "Panel",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            inspectInfo = ObjectPropertiesInfo(
+                objectId = UUID(0L, 1L),
+                name = "Panel",
+                description = "Initial",
+            ),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(metallicFactor = 0.2f, roughnessFactor = 0.8f),
+            ),
+            faceLegacyMaterials = mapOf(
+                0 to LegacyMaterial(specExp = 51, envIntensity = 10),
+            ),
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/a", autoPlay = true),
+            ),
+        )
+
+        val baseHash = computeProjectPrimHash(basePrim, pos)
+
+        val descEdited = basePrim.copy(
+            inspectInfo = basePrim.inspectInfo?.copy(description = "Changed"),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(descEdited, pos))
+
+        val overrideEdited = basePrim.copy(
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(metallicFactor = 0.9f, roughnessFactor = 0.8f),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(overrideEdited, pos))
+
+        val legacyEdited = basePrim.copy(
+            faceLegacyMaterials = mapOf(
+                0 to LegacyMaterial(specExp = 120, envIntensity = 10),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(legacyEdited, pos))
+
+        val mediaEdited = basePrim.copy(
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/b", autoPlay = true),
+            ),
+        )
+        assertNotEquals(baseHash, computeProjectPrimHash(mediaEdited, pos))
+
+        // Trailing null media entries normalize identically.
+        val trailingNullMedia = basePrim.copy(
+            mediaEntries = listOf(
+                MediaEntry(homeUrl = "https://example.invalid/a", autoPlay = true),
+                null,
+                null,
+            ),
+        )
+        assertEquals(baseHash, computeProjectPrimHash(trailingNullMedia, pos))
+    }
+
+    @Test
+    fun computeProjectPrimHashResolvesPromotedTexturesInOverridesAndLegacyMaterials() {
+        val localTex = UUID.fromString("4c504c54-4c54-4000-8000-000000000042")
+        val promotedTex = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000042")
+        val pos = Vec3(1f, 2f, 3f)
+
+        val localPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Textured",
+            x = 1f,
+            y = 2f,
+            z = 3f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(localTex))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = localTex, specMap = localTex)),
+        )
+        val promotedPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Textured",
+            x = 1f,
+            y = 2f,
+            z = 3f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(textures = listOf(promotedTex))),
+            faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = promotedTex, specMap = promotedTex)),
+        )
+
+        assertEquals(
+            computeProjectPrimHash(localPrim, pos, promotedTextures = mapOf(localTex to promotedTex)),
+            computeProjectPrimHash(promotedPrim, pos),
+        )
+    }
+
+    @Test
+    fun computeLiveObjectHashDetectsDescriptionOverrideLegacyMaterialAndMediaDrift() {
+        val scene = SceneStore()
+        val fullId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val baseObj = SimObject(
+            localId = 10L,
+            fullId = fullId,
+            position = Vec3(10f, 20f, 30f),
+        )
+        val baseProps = ObjectPropertiesInfo(objectId = fullId, name = "Live", description = "v1")
+        val baseHash = computeLiveObjectHash(baseObj, scene, baseProps)
+
+        // Description drift.
+        val changedProps = baseProps.copy(description = "v2")
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, changedProps))
+
+        // Media drift.
+        val mediaObj = baseObj.copy(
+            mediaEntries = listOf(MediaEntry(homeUrl = "https://example.invalid/live")),
+        )
+        assertNotEquals(baseHash, computeLiveObjectHash(mediaObj, scene, baseProps))
+
+        // PBR override drift.
+        scene.setLocalFaceOverride(10L, 0, MaterialOverride(metallicFactor = 0.75f))
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+        scene.setLocalFaceOverride(10L, 0, null)
+        assertEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+
+        // Legacy material drift.
+        scene.setLocalLegacyMaterial(10L, 0, LegacyMaterial(specExp = 150))
+        assertNotEquals(baseHash, computeLiveObjectHash(baseObj, scene, baseProps))
+    }
+
+    @Test
+    fun appendPhysicsNormalizesNullAndDefaultIdentically() {
+        val pos = Vec3(10f, 20f, 30f)
+        val nullPhysicsPrim = LocalScenePrim(
+            localId = 1L,
+            name = "Block",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicsData = null,
+        )
+        val defaultPhysicsPrim = nullPhysicsPrim.copy(physicsData = ObjectPhysicsData.DEFAULT)
+        val customPhysicsPrim = nullPhysicsPrim.copy(
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+
+        assertEquals(
+            computeProjectPrimHash(nullPhysicsPrim, pos),
+            computeProjectPrimHash(defaultPhysicsPrim, pos),
+        )
+        assertNotEquals(
+            computeProjectPrimHash(nullPhysicsPrim, pos),
+            computeProjectPrimHash(customPhysicsPrim, pos),
+        )
+
+        val scene = SceneStore()
+        val fullId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+        val liveNull = SimObject(localId = 11L, fullId = fullId, position = pos, physicsData = null)
+        val liveDefault = liveNull.copy(physicsData = ObjectPhysicsData.DEFAULT)
+        assertEquals(
+            computeLiveObjectHash(liveNull, scene, null),
+            computeLiveObjectHash(liveDefault, scene, null),
+        )
+    }
+
+    @Test
+    fun syncHashesTrackMaskedPhysicalMaterialAndRetainV2Compatibility() {
+        val pos = Vec3(10f, 20f, 30f)
+        val primWood = LocalScenePrim(
+            localId = 1L,
+            name = "Block",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = PhysicalMaterial.WOOD,
+        )
+        val primMetal = primWood.copy(physicalMaterial = PhysicalMaterial.METAL)
+        val primMetalHighBits = primWood.copy(physicalMaterial = 0xE0 or PhysicalMaterial.METAL)
+        assertNotEquals(computeProjectPrimHash(primWood, pos), computeProjectPrimHash(primMetal, pos))
+        assertEquals(computeProjectPrimHash(primMetal, pos), computeProjectPrimHash(primMetalHighBits, pos))
+
+        val scene = SceneStore()
+        val liveWood = SimObject(localId = 20L, fullId = UUID(0L, 20L), position = pos, physicalMaterial = PhysicalMaterial.WOOD)
+        val liveGlass = liveWood.copy(physicalMaterial = PhysicalMaterial.GLASS)
+        val liveGlassHighBits = liveWood.copy(physicalMaterial = 0xC0 or PhysicalMaterial.GLASS)
+        assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHash(liveGlass, scene))
+        assertEquals(computeLiveObjectHash(liveGlass, scene), computeLiveObjectHash(liveGlassHighBits, scene))
+
+        // Legacy v2 hash excludes physicalMaterial so pre-v3 manifests reconcile cleanly.
+        assertEquals(computeLiveObjectHashV2(liveWood, scene), computeLiveObjectHashV2(liveGlass, scene))
+        assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHashV2(liveWood, scene))
+
+        // Current v4 hash tracks both name and description, while legacy v3 hash excludes name.
+        val propsA = ObjectPropertiesInfo(objectId = liveWood.fullId!!, name = "Alpha", description = "Desc")
+        val propsB = propsA.copy(name = "Beta")
+        assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHash(liveWood, scene, propsB))
+        assertEquals(computeLiveObjectHashV3(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsB))
+        assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsA))
+    }
+
+    @Test
+    fun provenanceTokenVerificationAndLegacyManifestDeserialization() {
+        // Legacy on-disk manifest JSON without provenanceToken deserializes cleanly with "".
+        val legacyJson = """
+            {
+              "schemaVersion": 2,
+              "accountScope": "acct-1",
+              "projectId": "proj-legacy",
+              "projectName": "Legacy Build",
+              "regionId": "region-1"
+            }
+        """.trimIndent()
+        val legacyManifest = testJson.decodeFromString<StudioBuildSyncManifest>(legacyJson)
+        assertEquals("", legacyManifest.provenanceToken)
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.UntrustedExternal))
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken("")))
+        assertFalse(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken("any")))
+        assertTrue(legacyManifest.matchesProvenance(StudioBuildManifestProvenance.UserConfirmedBinding))
+
+        // Generated tokens are 64-char hex, unique, and match only via VerifiedToken or UserConfirmedBinding.
+        val tokenA = StudioBuildSyncManifest.generateProvenanceToken()
+        val tokenB = StudioBuildSyncManifest.generateProvenanceToken()
+        assertEquals(64, tokenA.length)
+        assertTrue(tokenA.all { it in '0'..'9' || it in 'a'..'f' })
+        assertNotEquals(tokenA, tokenB)
+
+        val tokenizedManifest = legacyManifest.copy(provenanceToken = tokenA)
+        assertFalse(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.UntrustedExternal))
+        assertFalse(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenB)))
+        assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenA)))
+        assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.UserConfirmedBinding))
+    }
+}

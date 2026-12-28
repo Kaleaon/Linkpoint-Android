@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -16,6 +18,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -36,11 +42,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -75,6 +83,7 @@ import app.linkpoint.viewer.ui.SystemDialogSheetHost
 import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldModalToolSheet
 import app.linkpoint.viewer.ui.safeAreaChromePadding
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -312,12 +321,12 @@ class HingeSafeModalFrameComposeRobolectricTest {
             DevicePostureKind.BOOK,
         )
 
-        // BOOK + CREATIVE_STUDIO
+        // BOOK + CREATIVE_STUDIO (600..839dp renders as CENTERED_MODAL clamped to safe pane)
         composeRule.runOnUiThread { archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO }
         composeRule.waitForIdle()
         assertDisjointFromHinge(
             "ThemedBottomSheet CREATIVE_STUDIO BOOK",
-            composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot(),
+            composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot(),
             density,
             bookHinge,
             DevicePostureKind.BOOK,
@@ -493,10 +502,10 @@ class HingeSafeModalFrameComposeRobolectricTest {
         val notecardBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("NotecardReaderBottomSheet 600dp BOOK", notecardBounds, density, bookHinge, DevicePostureKind.BOOK)
 
-        // AppearanceBottomSheet (CREATIVE_STUDIO)
+        // AppearanceBottomSheet (CREATIVE_STUDIO -> CENTERED_MODAL at 600dp)
         composeRule.runOnUiThread { mode = 1 }
         composeRule.waitForIdle()
-        val appearanceBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
+        val appearanceBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("AppearanceBottomSheet 600dp BOOK", appearanceBounds, density, bookHinge, DevicePostureKind.BOOK)
 
         // WorldModalToolSheet (WORLD_HUD_DRAWER -> TRAILING_SIDE_SHEET at 600dp)
@@ -2264,5 +2273,368 @@ class HingeSafeModalFrameComposeRobolectricTest {
             with(density) { childBounds.bottom.toPx() },
             1.5f,
         )
+    }
+
+    private class DynamicWindowInfo(
+        override val containerSize: IntSize,
+    ) : WindowInfo {
+        override val isWindowFocused: Boolean = true
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetPreservesStateDraftAndScrollAcrossLivePostureTransitions() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+        var observedScrollOffset = -1
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Persona Editor",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        scrollableBody = false,
+                        playTransitionSound = false,
+                    ) {
+                        var count by remember { mutableIntStateOf(0) }
+                        var draft by remember { mutableStateOf("") }
+                        val listScrollState = rememberScrollState()
+                        val scope = rememberCoroutineScope()
+                        observedScrollOffset = listScrollState.value
+
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("sheet_increment_state"),
+                        ) {
+                            Text("SheetCount=$count")
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val _ = scope.launch { listScrollState.scrollTo(120) }
+                            },
+                            modifier = Modifier.testTag("sheet_scroll_down"),
+                        ) {
+                            Text("ScrollDown")
+                        }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sheet_posture_draft_input"),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .verticalScroll(listScrollState)
+                                .testTag("sheet_posture_scroll_list"),
+                        ) {
+                            repeat(20) { index ->
+                                Text(
+                                    text = "Persona Field $index",
+                                    modifier = Modifier.height(36.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // FLAT (Material 3 ModalBottomSheet): mutate non-saveable remember counter, draft, and scroll offset
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sheet_increment_state").performClick()
+        val _ = composeRule.onNodeWithTag("sheet_scroll_down").performClick()
+        composeRule.onNodeWithTag("sheet_posture_draft_input").performTextInput("Unsaved persona")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Initial scroll offset should be 120", 120, observedScrollOffset)
+
+        // FLAT -> BOOK LTR (ModalBottomSheet -> hinge-safe ThemedModalDialog)
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive FLAT -> BOOK LTR", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet BOOK LTR",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK LTR -> BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive BOOK LTR -> BOOK RTL", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet BOOK RTL",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            bookHinge,
+            DevicePostureKind.BOOK,
+            LayoutDirection.Rtl,
+        )
+
+        // BOOK RTL -> TABLETOP
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive BOOK -> TABLETOP", 120, observedScrollOffset)
+        assertDisjointFromHinge(
+            "ThemedBottomSheet TABLETOP",
+            composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot(),
+            density,
+            tabletopHinge,
+            DevicePostureKind.TABLETOP,
+        )
+
+        // TABLETOP -> FLAT (hinge-safe ThemedModalDialog -> Material 3 ModalBottomSheet)
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("SheetCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_posture_draft_input").assertTextContains("Unsaved persona")
+        assertEquals("Scroll offset must survive TABLETOP -> FLAT", 120, observedScrollOffset)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetPreservesStateDraftAndScrollAcrossWidthAndCompactHeightBreakpoints() {
+        var windowSizeDp by mutableStateOf(500.dp to 800.dp)
+        var observedScrollOffset = -1
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val containerSizePx = with(density) {
+                IntSize(
+                    width = windowSizeDp.first.roundToPx(),
+                    height = windowSizeDp.second.roundToPx(),
+                )
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowInfo provides DynamicWindowInfo(containerSizePx),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Adaptive Reader",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                        scrollableBody = false,
+                        playTransitionSound = false,
+                    ) {
+                        var count by remember { mutableIntStateOf(0) }
+                        var query by remember { mutableStateOf("") }
+                        val bodyScrollState = rememberScrollState()
+                        val scope = rememberCoroutineScope()
+                        observedScrollOffset = bodyScrollState.value
+
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("breakpoint_increment_state"),
+                        ) {
+                            Text("BreakpointCount=$count")
+                        }
+                        ThemedButton(
+                            onClick = {
+                                val _ = scope.launch { bodyScrollState.scrollTo(96) }
+                            },
+                            modifier = Modifier.testTag("breakpoint_scroll_down"),
+                        ) {
+                            Text("ScrollList")
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("breakpoint_query_input"),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                                .verticalScroll(bodyScrollState),
+                        ) {
+                            repeat(16) { index ->
+                                Text(
+                                    text = "Result $index",
+                                    modifier = Modifier.height(32.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // < 600dp -> BOTTOM_SHEET (ModalBottomSheet)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_increment_state").performClick()
+        val _ = composeRule.onNodeWithTag("breakpoint_scroll_down").performClick()
+        composeRule.onNodeWithTag("breakpoint_query_input").performTextInput("teleport")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals(96, observedScrollOffset)
+
+        // 600..1023dp -> TRAILING_SIDE_SHEET (ThemedModalDialog)
+        composeRule.runOnUiThread { windowSizeDp = 720.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive <600dp -> 600..1023dp", 96, observedScrollOffset)
+
+        // >= 1024dp -> CENTERED_MODAL (unified ThemedModalDialog)
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive 600..1023dp -> >=1024dp", 96, observedScrollOffset)
+
+        // Compact height (< 480dp) -> BOTTOM_SHEET (ModalBottomSheet)
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive >=1024dp -> compact-height", 96, observedScrollOffset)
+
+        // Back to >= 1024dp normal height -> CENTERED_MODAL
+        composeRule.runOnUiThread { windowSizeDp = 1120.dp to 800.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("BreakpointCount=1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("breakpoint_query_input").assertTextContains("teleport")
+        assertEquals("Scroll offset must survive compact-height -> >=1024dp", 96, observedScrollOffset)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun themedBottomSheetCreativeStudioWithoutTitlePreservesStateAndScrollWhenReadingMeasureToggles() {
+        val measurePack = LayoutPacks.ALL.first { it.look.measure != null }
+        val bookHinge = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 1200)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var observedTwoColumn: Boolean? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = measurePack,
+                ) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        paneTitleText = "Creative Studio Preview",
+                        scrollableBody = true,
+                        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                        playTransitionSound = false,
+                    ) {
+                        observedTwoColumn = LocalAdaptiveSheetSpec.current.twoColumn
+                        var count by remember { mutableIntStateOf(0) }
+                        ThemedButton(
+                            onClick = { count++ },
+                            modifier = Modifier.testTag("creative_increment_state"),
+                        ) {
+                            Text("CreativeCount=$count")
+                        }
+                        repeat(30) { index ->
+                            Text(
+                                text = "Preview Control $index",
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("creative_item_$index"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // FLAT at 840dp: CREATIVE_STUDIO has twoColumn = true -> applyReadingMeasure = false (maxMeasure == null)
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=true in FLAT 840dp", true, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
+
+        // Scroll ThemedBottomSheet's own hoisted bodyScrollState down to item 25
+        val _ = composeRule.onNodeWithTag("creative_item_25").performScrollTo()
+        composeRule.waitForIdle()
+        val item25TopBefore = composeRule.onNodeWithTag("creative_item_25").getUnclippedBoundsInRoot().top
+        val item0TopBefore = composeRule.onNodeWithTag("creative_item_0").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Expected item 0 to be scrolled above viewport before toggle (item0Top=$item0TopBefore, item25Top=$item25TopBefore)",
+            item0TopBefore < 0.dp,
+        )
+
+        // BOOK posture narrows safe pane to 350dp (< 600dp): twoColumn flips false -> applyReadingMeasure flips true (maxMeasure = 520dp)
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=false in BOOK narrow pane", false, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_item_25").assertIsDisplayed()
+        val item0TopInBook = composeRule.onNodeWithTag("creative_item_0").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Hoisted bodyScrollState must not reset when applyReadingMeasure toggles true (item0Top=$item0TopInBook)",
+            item0TopInBook < 0.dp,
+        )
+
+        // Scroll back to top and verify non-saveable remember counter survived
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
+
+        // Scroll down again and return to FLAT (twoColumn flips true -> applyReadingMeasure flips false)
+        val _ = composeRule.onNodeWithTag("creative_item_25").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        assertEquals("Expected twoColumn=true back in FLAT", true, observedTwoColumn)
+        val _ = composeRule.onNodeWithTag("creative_item_25").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("creative_increment_state").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
     }
 }

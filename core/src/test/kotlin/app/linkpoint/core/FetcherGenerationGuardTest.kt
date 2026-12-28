@@ -9,9 +9,6 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -93,7 +90,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             fetcher = SoundFetcher(
                 http = http,
@@ -108,7 +105,7 @@ class FetcherGenerationGuardTest {
             )
 
             // Case 1: clear() while HTTP request is in flight.
-            val fetchA = async(Dispatchers.IO) {
+            val fetchA = async(liveIoTestDispatcher()) {
                 runCatching { fetcher.fetch(id) }
             }
             withTimeout(5_000) { httpEntered.await() }
@@ -164,13 +161,13 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = SoundFetcher(http = http, scope = scope, capability = { activeCap.get() })
             val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
-                launch(Dispatchers.Default) {
+                launch(liveIoTestDispatcher()) {
                     var iter = 0
                     while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
@@ -189,7 +186,7 @@ class FetcherGenerationGuardTest {
                     }
                 }
             }
-            val clearer = launch(Dispatchers.IO) {
+            val clearer = launch(liveIoTestDispatcher()) {
                 repeat(40) {
                     fetcher.clear()
                     yield()
@@ -255,7 +252,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             cache = CapabilityAssetCache(
                 http = http,
@@ -328,7 +325,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -342,7 +339,7 @@ class FetcherGenerationGuardTest {
 
             val stop = AtomicBoolean(false)
             val workers = List(4) { workerIdx ->
-                launch(Dispatchers.Default) {
+                launch(liveIoTestDispatcher()) {
                     var iter = 0
                     while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
@@ -359,7 +356,7 @@ class FetcherGenerationGuardTest {
                     }
                 }
             }
-            val clearer = launch(Dispatchers.IO) {
+            val clearer = launch(liveIoTestDispatcher()) {
                 repeat(50) {
                     cache.clear()
                     yield()
@@ -424,7 +421,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(
                 http = http,
@@ -500,7 +497,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(
                 http = http,
@@ -566,13 +563,13 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = TextureFetcher(http = http, scope = scope, capability = { activeCap.get() })
             val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
-                launch(Dispatchers.Default) {
+                launch(liveIoTestDispatcher()) {
                     var iter = 0
                     while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
@@ -594,7 +591,7 @@ class FetcherGenerationGuardTest {
                     }
                 }
             }
-            val clearer = launch(Dispatchers.IO) {
+            val clearer = launch(liveIoTestDispatcher()) {
                 repeat(40) {
                     fetcher.clear()
                     yield()
@@ -663,7 +660,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher(http = http, scope = scope, capability = { activeCap.get() })
 
@@ -759,7 +756,7 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher(http = http, scope = scope, capability = { activeCap.get() })
 
@@ -826,13 +823,13 @@ class FetcherGenerationGuardTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val fetcher = MeshFetcher(http = http, scope = scope, capability = { activeCap.get() })
             val stop = AtomicBoolean(false)
 
             val workers = List(4) { workerIdx ->
-                launch(Dispatchers.Default) {
+                launch(liveIoTestDispatcher()) {
                     var iter = 0
                     while (!stop.get() && isActive && iter < MAX_STRESS_WORKER_ITERATIONS) {
                         val id = ids[(workerIdx + iter) % ids.size]
@@ -865,7 +862,7 @@ class FetcherGenerationGuardTest {
                     }
                 }
             }
-            val clearer = launch(Dispatchers.IO) {
+            val clearer = launch(liveIoTestDispatcher()) {
                 repeat(40) {
                     fetcher.clear()
                     yield()

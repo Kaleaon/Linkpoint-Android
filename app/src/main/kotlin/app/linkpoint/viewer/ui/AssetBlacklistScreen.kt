@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -321,7 +319,7 @@ internal fun AssetBlacklistScreen(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = density.sectionSpacing + density.textButtonHorizontalPadding),
                     )
                 }
             } else {
@@ -386,7 +384,7 @@ internal fun AssetBlacklistScreen(
                                         Icon(
                                             imageVector =
                                             if (isPreviewing) {
-                                                Icons.Filled.Stop
+                                                LinkpointIcons.Media.Stop
                                             } else {
                                                 LinkpointIcons.Media.Play
                                             },

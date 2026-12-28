@@ -96,6 +96,10 @@ internal interface InventoryItemActionGateway {
 
     fun pruneClipboardOnItemDeleted(itemId: UUID)
 
+    fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
+        pruneClipboardOnItemDeleted(itemId)
+    }
+
     fun undoExecutor(): InventoryUndoExecutor
 }
 
@@ -143,9 +147,14 @@ internal class ViewerHostInventoryItemActionGateway(
     }
 
     override fun pruneClipboardOnItemDeleted(itemId: UUID) {
+        pruneClipboardOnItemDeleted(itemId, preDeleteState = null)
+    }
+
+    override fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
         host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnItemsDeleted(
             host.inventoryClipboard.value,
             listOf(itemId),
+            state = preDeleteState,
         )
     }
 
@@ -285,9 +294,10 @@ internal class InventoryItemActionController(
         if (!eligibility.canTrash) {
             return InventoryItemTrashResult.Blocked(blockedTrashReason(liveItem, eligibility))
         }
+        val preDeleteState = gateway.currentInventory()
         val priorParentId = liveItem.parentId
         gateway.trashItem(item.id)
-        gateway.pruneClipboardOnItemDeleted(item.id)
+        gateway.pruneClipboardOnItemDeleted(item.id, preDeleteState)
         val command = InventoryUndoCommand.Trash(
             entries = listOf(
                 InventoryUndoCommand.TrashedEntry(
@@ -308,13 +318,17 @@ internal class InventoryItemActionController(
 
     /**
      * Executes the top inverse command on [undoCoordinator] when connected, idle, and not locked
-     * by RLVa `@showinv=n`.
+     * by RLVa `@showinv=n`. When [expectedCommand] is provided, only applies the undo if it is
+     * still the top command on the undo stack.
      */
-    suspend fun undoLastMutation(isBusy: Boolean = false): InventoryUndoOutcome {
+    suspend fun undoLastMutation(
+        isBusy: Boolean = false,
+        expectedCommand: InventoryUndoCommand? = null,
+    ): InventoryUndoOutcome {
         if (isBusy || !gateway.isConnected() || gateway.isInventoryLockedByRlva()) {
             return InventoryUndoOutcome.NothingToApply
         }
-        return undoCoordinator.undo(gateway.undoExecutor())
+        return undoCoordinator.undo(gateway.undoExecutor(), expectedCommand = expectedCommand)
     }
 
     private fun blockedWearReason(

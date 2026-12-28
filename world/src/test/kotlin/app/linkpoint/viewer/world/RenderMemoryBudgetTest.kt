@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -31,7 +32,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -50,29 +50,15 @@ class RenderMemoryBudgetTest {
     private val gib = 1024L * 1024L * 1024L
     private val mib = 1024L * 1024L
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app/$relPath"), File("../app/$relPath"), File("world/$relPath"))
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate source file $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSources(
+        *(
+            if (moduleDir == "world" && packageName == "app.linkpoint.viewer.world.gles") {
+                arrayOf("world" to "app.linkpoint.viewer.world.gles", "world" to "app.linkpoint.viewer.world")
+            } else {
+                arrayOf(moduleDir to packageName)
+            }
+            ),
+    )
 
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
 
@@ -364,6 +350,8 @@ class RenderMemoryBudgetTest {
             assertTrue(budget.meshRawCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
             assertTrue(budget.meshDecodedCacheEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
             assertTrue(budget.meshDecodedCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            assertTrue(budget.meshPhysicsCacheEntries >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
+            assertTrue(budget.meshPhysicsCacheBytes >= MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
             assertTrue(budget.materialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             assertTrue(budget.sculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
         }
@@ -394,7 +382,15 @@ class RenderMemoryBudgetTest {
 
                 assertEquals(expectedEffVramMb, effectiveMb)
                 assertTrue(
-                    "Cumulative 15 JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
+                    "meshPhysicsCacheBytes must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheBytes in (512L * 1024L) until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES,
+                )
+                assertTrue(
+                    "meshPhysicsCacheEntries must scale below default on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap",
+                    profile.meshPhysicsCacheEntries in 8 until MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES,
+                )
+                assertTrue(
+                    "Cumulative JVM heap caches (${profile.totalJvmHeapCacheBytes / mib} MiB) must stay <= 55% " +
                         "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
                     profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
                 )
@@ -684,13 +680,13 @@ class RenderMemoryBudgetTest {
 
     @Test
     fun `WorldRenderer GlesWorldRenderer Materials and ViewerHost wire unified RenderMemoryBudget hooks`() {
-        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val glesRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val materials = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        val gpuTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/GpuTextures.kt")
-        val glesTextures = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesTextureCache.kt")
-        val probe = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/RenderBackendProbe.kt")
-        val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val worldRenderer = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesRenderer = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val materials = loadPackage("world", "app.linkpoint.viewer.world")
+        val gpuTextures = loadPackage("world", "app.linkpoint.viewer.world")
+        val glesTextures = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val probe = loadPackage("world", "app.linkpoint.viewer.world")
+        val host = loadPackage("viewer-host", "app.linkpoint.viewer")
 
         assertTrue("RenderBackendProbe detects physical RAM", probe.contains("fun detectDeviceMemoryProfile(context: Context)"))
         assertTrue("RenderBackendProbe reads MemoryInfo.totalMem", probe.contains("memInfo.totalMem"))
@@ -701,7 +697,7 @@ class RenderMemoryBudgetTest {
         assertTrue("WorldRenderer applies GPU texture budget on render thread", worldRenderer.contains("gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
         assertTrue("WorldRenderer resizes Filament materials on render thread", worldRenderer.contains("materials.resizeCaches("))
 
-        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("private val pendingBudget = PendingBudgetSignal()"))
+        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("internal val pendingBudget = PendingBudgetSignal()"))
         assertTrue("GlesWorldRenderer drains pending budget on GL thread", glesRenderer.contains("drainPendingBudget()"))
         assertTrue("GlesWorldRenderer applies GL texture budget on GL thread", glesRenderer.contains("textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
 

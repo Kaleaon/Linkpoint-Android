@@ -87,6 +87,7 @@ class SoundController(
     private val voiceRadarCaptionsProvider: () -> Map<UUID, SoundRadarVoiceCaption> = { emptyMap() },
     private val allowVoiceRadarNamesProvider: () -> Boolean = { true },
     private val allowVoiceRadarCaptionsProvider: () -> Boolean = { true },
+    private val formatFallbackSpeakerLabel: (UUID) -> String = { "Avatar ${it.toString().take(8)}" },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -407,6 +408,7 @@ class SoundController(
                             speakerCaptions = speakerCaptions,
                             allowSpeakerNames = allowVoiceRadarNamesProvider(),
                             allowVoiceCaptions = allowRadarCaptions,
+                            formatFallbackSpeakerLabel = formatFallbackSpeakerLabel,
                         )
                         if (!_logPaused.value) {
                             _soundHistory.value = scene.soundHistory
@@ -1104,7 +1106,10 @@ class SoundController(
             activeJob: AtomicReference<Job?>,
             activeFocusCleanup: AtomicReference<(() -> Unit)?>? = null,
         ) {
-            if (policyGate != null && (!policyGate.policyState.value.isCacheWarm || !policyGate.allowsTonePreview())) {
+            if (
+                policyGate != null &&
+                (!policyGate.policyState.value.isCacheWarm || !policyGate.allowsTonePreview(refreshIfCold = false))
+            ) {
                 cancelStereoPanTest(activeJob, activeFocusCleanup)
             }
         }

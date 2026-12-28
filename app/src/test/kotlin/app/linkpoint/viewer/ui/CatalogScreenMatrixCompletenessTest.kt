@@ -11,12 +11,17 @@ import java.io.File
 
 /**
  * CI completeness gate validating 1-to-1 parity across:
- * 1. All 4 sections of `canonical-screen-catalog.json` (`screens`, `androidUnmodeledScreens`,
- *    `overlayArchetypes`, and `androidOverlays`).
- * 2. All 23 canonical screens in [CatalogScreenRegistry.ENTRIES] and all 21 Android-only screens
+ * 1. All 4 sections of `screen-catalog.json` (provenance-verified mirror of
+ *    `linkpoint-design/docs/screen-catalog.json`: `screens`, `androidUnmodeledScreens`,
+ *    `overlayArchetypes`, and `androidOverlays`) paired with Android-only test metadata in
+ *    `android-screen-catalog-bindings.json`.
+ * 2. All 23 canonical screens in [CatalogScreenRegistry.ENTRIES] and all 23 Android-only screens
  *    in [CatalogScreenRegistry.EXTENDED_ENTRIES].
- * 3. Every [MoreScreen] enum route via reflection (`MoreScreen.entries`).
- * 4. Every `*Screen*.kt` file in `app/src/main/kotlin/app/linkpoint/viewer/ui/` against an
+ * 3. All 4 overlay archetypes in [OverlayArchetype.entries] and all 22 kebab-case overlays in
+ *    [OverlayRegistry.CATALOG_ENTRIES], including strict `androidSource == File(entry.sourceFile).name`
+ *    and on-disk existence assertions.
+ * 4. Every [MoreScreen] enum route via reflection (`MoreScreen.entries`).
+ * 5. Every `*Screen*.kt` file in `app/src/main/kotlin/app/linkpoint/viewer/ui/` against an
  *    explicit non-screen helper allowlist.
  */
 class CatalogScreenMatrixCompletenessTest {
@@ -24,8 +29,9 @@ class CatalogScreenMatrixCompletenessTest {
     @Serializable
     private data class CanonicalScreenCatalogFixture(
         val schemaVersion: Int,
-        val source: String,
-        val canonicalScreenCount: Int,
+        val sourceCommit: String,
+        val contentHash: String,
+        val sourceContentHash: String,
         val screens: List<CanonicalScreenFixtureEntry>,
         val androidUnmodeledScreens: List<AndroidUnmodeledScreenFixtureEntry>,
         val overlayArchetypes: List<OverlayArchetypeFixtureEntry>,
@@ -35,46 +41,79 @@ class CatalogScreenMatrixCompletenessTest {
     @Serializable
     private data class CanonicalScreenFixtureEntry(
         val id: String,
-        val name: String,
+        val label: String,
         val tier: String,
     )
 
     @Serializable
     private data class AndroidUnmodeledScreenFixtureEntry(
         val id: String,
-        val name: String,
+        val label: String,
+        val sourceKind: String,
+        val androidRoute: String? = null,
+        val androidSource: String,
         val tier: String,
-        val routeType: String,
-        val moreScreenEnum: String? = null,
-        val sourceFile: String,
-        val composable: String,
     )
 
     @Serializable
     private data class OverlayArchetypeFixtureEntry(
         val id: String,
         val name: String,
-        val presentation: String,
     )
 
     @Serializable
     private data class AndroidOverlayFixtureEntry(
         val id: String,
-        val name: String,
+        val label: String,
+        val androidSource: String,
         val archetype: String,
-        val sourceFile: String,
     )
 
-    private val json = Json { ignoreUnknownKeys = false }
+    @Serializable
+    private data class AndroidScreenCatalogBindingsFixture(
+        val schemaVersion: Int,
+        val canonicalScreens: List<CanonicalScreenBindingEntry>,
+        val androidUnmodeledScreens: List<AndroidUnmodeledScreenBindingEntry>,
+    )
+
+    @Serializable
+    private data class CanonicalScreenBindingEntry(
+        val catalogId: String,
+        val registryId: String,
+    )
+
+    @Serializable
+    private data class AndroidUnmodeledScreenBindingEntry(
+        val catalogId: String,
+        val registryId: String,
+        val routeType: String,
+        val moreScreenEnum: String? = null,
+        val sourceFile: String,
+        val composable: String,
+        val displayNameOverride: String? = null,
+    )
+
+    private val catalogJson = Json { ignoreUnknownKeys = true }
+    private val bindingsJson = Json { ignoreUnknownKeys = false }
 
     private fun loadCanonicalCatalog(): CanonicalScreenCatalogFixture {
         val stream = requireNotNull(
-            javaClass.classLoader?.getResourceAsStream("canonical-screen-catalog.json"),
+            javaClass.classLoader?.getResourceAsStream(CATALOG_RESOURCE_PATH),
         ) {
-            "Missing test resource canonical-screen-catalog.json"
+            "Missing test resource $CATALOG_RESOURCE_PATH"
         }
         val raw = stream.use { it.readBytes().decodeToString() }
-        return json.decodeFromString(CanonicalScreenCatalogFixture.serializer(), raw)
+        return catalogJson.decodeFromString(CanonicalScreenCatalogFixture.serializer(), raw)
+    }
+
+    private fun loadAndroidBindings(): AndroidScreenCatalogBindingsFixture {
+        val stream = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream(BINDINGS_RESOURCE_PATH),
+        ) {
+            "Missing test resource $BINDINGS_RESOURCE_PATH"
+        }
+        val raw = stream.use { it.readBytes().decodeToString() }
+        return bindingsJson.decodeFromString(AndroidScreenCatalogBindingsFixture.serializer(), raw)
     }
 
     private fun resolveUiSourceDirectory(): File {
@@ -91,22 +130,22 @@ class CatalogScreenMatrixCompletenessTest {
 
     private fun validateMoreScreenParity(
         enumNames: Set<String>,
-        catalog: CanonicalScreenCatalogFixture,
+        bindings: AndroidScreenCatalogBindingsFixture,
         registeredAllIds: Set<String>,
     ): List<String> {
         val issues = mutableListOf<String>()
-        val unmodeledByEnum = catalog.androidUnmodeledScreens
+        val unmodeledByEnum = bindings.androidUnmodeledScreens
             .filter { it.moreScreenEnum != null }
             .associateBy { it.moreScreenEnum!! }
 
-        val canonicalIds = catalog.screens.mapTo(mutableSetOf()) { it.id }
+        val canonicalIds = bindings.canonicalScreens.mapTo(mutableSetOf()) { it.registryId }
 
         for (enumName in enumNames.sorted()) {
             val canonicalId = CANONICAL_MORE_SCREEN_TO_CATALOG_ID[enumName]
             val unmodeledEntry = unmodeledByEnum[enumName]
             when {
                 canonicalId != null && unmodeledEntry != null -> {
-                    issues += "MoreScreen.$enumName is mapped in both canonical ($canonicalId) and androidUnmodeledScreens (${unmodeledEntry.id})"
+                    issues += "MoreScreen.$enumName is mapped in both canonical ($canonicalId) and androidUnmodeledScreens (${unmodeledEntry.registryId})"
                 }
 
                 canonicalId != null -> {
@@ -119,8 +158,8 @@ class CatalogScreenMatrixCompletenessTest {
                 }
 
                 unmodeledEntry != null -> {
-                    if (unmodeledEntry.id !in registeredAllIds) {
-                        issues += "MoreScreen.$enumName maps to androidUnmodeledScreens id '${unmodeledEntry.id}' missing from CatalogScreenRegistry"
+                    if (unmodeledEntry.registryId !in registeredAllIds) {
+                        issues += "MoreScreen.$enumName maps to androidUnmodeledScreens id '${unmodeledEntry.registryId}' missing from CatalogScreenRegistry"
                     }
                 }
 
@@ -144,21 +183,21 @@ class CatalogScreenMatrixCompletenessTest {
 
     private fun validateUiScreenFileParity(
         screenFileNames: Set<String>,
-        catalog: CanonicalScreenCatalogFixture,
+        bindings: AndroidScreenCatalogBindingsFixture,
         registeredAllIds: Set<String>,
     ): List<String> {
         val issues = mutableListOf<String>()
-        val unmodeledByFile = catalog.androidUnmodeledScreens
+        val unmodeledByFile = bindings.androidUnmodeledScreens
             .groupBy { it.sourceFile }
 
-        val canonicalIds = catalog.screens.mapTo(mutableSetOf()) { it.id }
+        val canonicalIds = bindings.canonicalScreens.mapTo(mutableSetOf()) { it.registryId }
 
         for (fileName in screenFileNames.sorted()) {
             if (fileName in NON_SCREEN_FILE_ALLOWLIST) continue
             val canonicalMappedIds = CANONICAL_SCREEN_FILE_TO_CATALOG_IDS[fileName].orEmpty()
             val unmodeledEntries = unmodeledByFile[fileName].orEmpty()
             if (canonicalMappedIds.isEmpty() && unmodeledEntries.isEmpty()) {
-                issues += "Unmapped UI screen file '$fileName': register it in canonical-screen-catalog.json and CatalogScreenRegistry or add to NON_SCREEN_FILE_ALLOWLIST"
+                issues += "Unmapped UI screen file '$fileName': register it in screen-catalog.json, android-screen-catalog-bindings.json, and CatalogScreenRegistry or add to NON_SCREEN_FILE_ALLOWLIST"
                 continue
             }
             for (id in canonicalMappedIds) {
@@ -167,8 +206,8 @@ class CatalogScreenMatrixCompletenessTest {
                 }
             }
             for (entry in unmodeledEntries) {
-                if (entry.id !in registeredAllIds) {
-                    issues += "Android-only screen file '$fileName' maps to unregistered id '${entry.id}'"
+                if (entry.registryId !in registeredAllIds) {
+                    issues += "Android-only screen file '$fileName' maps to unregistered id '${entry.registryId}'"
                 }
             }
         }
@@ -186,21 +225,28 @@ class CatalogScreenMatrixCompletenessTest {
     }
 
     @Test
-    fun matrixRegistryMatchesAll23CanonicalAnd21AndroidOnlyCatalogScreens() {
+    fun matrixRegistryMatchesAll23CanonicalAnd23AndroidOnlyCatalogScreens() {
         val catalog = loadCanonicalCatalog()
-        assertEquals(
-            "Expected canonical-screen-catalog.json to declare 23 canonical screens",
-            23,
-            catalog.canonicalScreenCount,
+        val bindings = loadAndroidBindings()
+        assertEquals("Expected screen-catalog.json schemaVersion == 1", 1, catalog.schemaVersion)
+        assertEquals("Expected android-screen-catalog-bindings.json schemaVersion == 1", 1, bindings.schemaVersion)
+        assertTrue(
+            "Expected screen-catalog.json sourceCommit to be a 40-char hex Git SHA",
+            GIT_SHA_REGEX.matches(catalog.sourceCommit),
         )
         assertEquals(
-            "Expected screens array size to match canonicalScreenCount",
-            catalog.canonicalScreenCount,
+            "Expected screen-catalog.json contentHash and sourceContentHash to match",
+            catalog.contentHash,
+            catalog.sourceContentHash,
+        )
+        assertEquals(
+            "Expected screen-catalog.json to declare 23 canonical screens",
+            23,
             catalog.screens.size,
         )
         assertEquals(
-            "Expected 22 Android-only screens in androidUnmodeledScreens",
-            22,
+            "Expected 23 Android-only screens in androidUnmodeledScreens",
+            23,
             catalog.androidUnmodeledScreens.size,
         )
         assertEquals(
@@ -214,33 +260,60 @@ class CatalogScreenMatrixCompletenessTest {
             catalog.androidOverlays.size,
         )
 
-        val canonicalIds = catalog.screens.map { it.id }
+        val canonicalCatalogIds = catalog.screens.map { it.id }
         assertEquals(
-            "Duplicate canonical screen IDs found in canonical-screen-catalog.json",
-            canonicalIds.size,
-            canonicalIds.toSet().size,
+            "Duplicate canonical screen IDs found in screen-catalog.json",
+            canonicalCatalogIds.size,
+            canonicalCatalogIds.toSet().size,
         )
-        val unmodeledIds = catalog.androidUnmodeledScreens.map { it.id }
+        val unmodeledCatalogIds = catalog.androidUnmodeledScreens.map { it.id }
         assertEquals(
-            "Duplicate Android-only screen IDs found in canonical-screen-catalog.json",
-            unmodeledIds.size,
-            unmodeledIds.toSet().size,
+            "Duplicate Android-only screen IDs found in screen-catalog.json",
+            unmodeledCatalogIds.size,
+            unmodeledCatalogIds.toSet().size,
         )
-        val overlappingIds = canonicalIds.toSet().intersect(unmodeledIds.toSet())
+        val overlappingCatalogIds = canonicalCatalogIds.toSet().intersect(unmodeledCatalogIds.toSet())
         assertTrue(
-            "Screen IDs must not appear in both screens[] and androidUnmodeledScreens[]: $overlappingIds",
-            overlappingIds.isEmpty(),
+            "Screen IDs must not appear in both screens[] and androidUnmodeledScreens[]: $overlappingCatalogIds",
+            overlappingCatalogIds.isEmpty(),
+        )
+
+        val canonicalBindingByCatalogId = bindings.canonicalScreens.associateBy { it.catalogId }
+        assertEquals(
+            "Canonical screen bindings must match screen-catalog.json screens[] 1-to-1",
+            canonicalCatalogIds.toSet(),
+            canonicalBindingByCatalogId.keys,
+        )
+        val unmodeledBindingByCatalogId = bindings.androidUnmodeledScreens.associateBy { it.catalogId }
+        assertEquals(
+            "Android-only screen bindings must match screen-catalog.json androidUnmodeledScreens[] 1-to-1",
+            unmodeledCatalogIds.toSet(),
+            unmodeledBindingByCatalogId.keys,
+        )
+
+        val canonicalRegistryIds = bindings.canonicalScreens.map { it.registryId }
+        val unmodeledRegistryIds = bindings.androidUnmodeledScreens.map { it.registryId }
+        val overlappingRegistryIds = canonicalRegistryIds.toSet().intersect(unmodeledRegistryIds.toSet())
+        assertTrue(
+            "Registry IDs must not overlap between canonical and Android-only bindings: $overlappingRegistryIds",
+            overlappingRegistryIds.isEmpty(),
         )
 
         val archetypeIds = catalog.overlayArchetypes.map { it.id }
         assertEquals(
-            "Duplicate overlay archetype IDs found in canonical-screen-catalog.json",
+            "Duplicate overlay archetype IDs found in screen-catalog.json",
             archetypeIds.size,
             archetypeIds.toSet().size,
         )
+        assertEquals(
+            "OverlayArchetype.entries must match screen-catalog.json overlayArchetypes",
+            archetypeIds.toSet(),
+            OverlayArchetype.entries.map { it.catalogId }.toSet(),
+        )
+
         val overlayIds = catalog.androidOverlays.map { it.id }
         assertEquals(
-            "Duplicate Android overlay IDs found in canonical-screen-catalog.json",
+            "Duplicate Android overlay IDs found in screen-catalog.json",
             overlayIds.size,
             overlayIds.toSet().size,
         )
@@ -252,14 +325,42 @@ class CatalogScreenMatrixCompletenessTest {
             unknownOverlayArchetypes.isEmpty(),
         )
 
+        val registeredOverlayIds = OverlayRegistry.CATALOG_ENTRIES.map { it.catalogId }
+        assertEquals(
+            "OverlayRegistry.CATALOG_ENTRIES must match screen-catalog.json androidOverlays 1-to-1",
+            overlayIds.toSet(),
+            registeredOverlayIds.toSet(),
+        )
+        val uiDir = resolveUiSourceDirectory()
+        for (overlay in catalog.androidOverlays) {
+            val overlayEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID[overlay.id]) {
+                "Missing OverlayRegistry entry for '${overlay.id}'"
+            }
+            assertEquals(
+                "Overlay archetype mismatch for '${overlay.id}'",
+                overlay.archetype,
+                overlayEntry.archetype.catalogId,
+            )
+            assertEquals(
+                "Overlay androidSource mismatch for '${overlay.id}'",
+                overlay.androidSource,
+                File(overlayEntry.sourceFile).name,
+            )
+            val relativePath = overlayEntry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
+            assertTrue(
+                "Overlay '${overlay.id}' sourceFile '${overlayEntry.sourceFile}' must exist on disk",
+                File(uiDir, relativePath).isFile,
+            )
+        }
+
         val registeredCanonicalIds = CatalogScreenRegistry.ENTRIES.map { it.id }
         assertEquals(
             "Duplicate screen IDs found in CatalogScreenRegistry.ENTRIES",
             registeredCanonicalIds.size,
             registeredCanonicalIds.toSet().size,
         )
-        val missingCanonicalIds = canonicalIds.toSet() - registeredCanonicalIds.toSet()
-        val extraCanonicalIds = registeredCanonicalIds.toSet() - canonicalIds.toSet()
+        val missingCanonicalIds = canonicalRegistryIds.toSet() - registeredCanonicalIds.toSet()
+        val extraCanonicalIds = registeredCanonicalIds.toSet() - canonicalRegistryIds.toSet()
         assertTrue(
             "Missing canonical screen IDs in CatalogScreenRegistry.ENTRIES: $missingCanonicalIds",
             missingCanonicalIds.isEmpty(),
@@ -275,8 +376,8 @@ class CatalogScreenMatrixCompletenessTest {
             registeredExtendedIds.size,
             registeredExtendedIds.toSet().size,
         )
-        val missingExtendedIds = unmodeledIds.toSet() - registeredExtendedIds.toSet()
-        val extraExtendedIds = registeredExtendedIds.toSet() - unmodeledIds.toSet()
+        val missingExtendedIds = unmodeledRegistryIds.toSet() - registeredExtendedIds.toSet()
+        val extraExtendedIds = registeredExtendedIds.toSet() - unmodeledRegistryIds.toSet()
         assertTrue(
             "Missing Android-only screen IDs in CatalogScreenRegistry.EXTENDED_ENTRIES: $missingExtendedIds",
             missingExtendedIds.isEmpty(),
@@ -287,21 +388,27 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         assertEquals(
-            "Expected ALL_ENTRIES to equal 23 canonical + 21 extended = 44 screens",
-            44,
+            "Expected CATALOG_ENTRIES to equal 23 canonical + 23 extended = 46 screens",
+            46,
+            CatalogScreenRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected ALL_ENTRIES to equal 23 canonical + 23 extended + 2 supplemental route states = 48 screens",
+            48,
             CatalogScreenRegistry.ALL_ENTRIES.size,
         )
 
         for (catalogScreen in catalog.screens) {
-            val entry = CatalogScreenRegistry.BY_ID[catalogScreen.id]
-            assertNotNull("Missing canonical registry entry for '${catalogScreen.id}'", entry)
+            val binding = requireNotNull(canonicalBindingByCatalogId[catalogScreen.id])
+            val entry = CatalogScreenRegistry.BY_ID[binding.registryId]
+            assertNotNull("Missing canonical registry entry for '${binding.registryId}'", entry)
             assertEquals(
-                "Display name mismatch for '${catalogScreen.id}'",
-                catalogScreen.name,
+                "Display name mismatch for '${binding.registryId}'",
+                catalogScreen.label,
                 entry!!.displayName,
             )
             assertEquals(
-                "Tier mismatch for '${catalogScreen.id}'",
+                "Tier mismatch for '${binding.registryId}'",
                 catalogScreen.tier,
                 entry.tier,
             )
@@ -316,21 +423,23 @@ class CatalogScreenMatrixCompletenessTest {
         }
 
         for (androidScreen in catalog.androidUnmodeledScreens) {
-            val entry = CatalogScreenRegistry.EXTENDED_BY_ID[androidScreen.id]
-            assertNotNull("Missing extended registry entry for '${androidScreen.id}'", entry)
+            val binding = requireNotNull(unmodeledBindingByCatalogId[androidScreen.id])
+            val entry = CatalogScreenRegistry.EXTENDED_BY_ID[binding.registryId]
+            assertNotNull("Missing extended registry entry for '${binding.registryId}'", entry)
+            val expectedDisplayName = binding.displayNameOverride ?: androidScreen.label
             assertEquals(
-                "Display name mismatch for '${androidScreen.id}'",
-                androidScreen.name,
+                "Display name mismatch for '${binding.registryId}'",
+                expectedDisplayName,
                 entry!!.displayName,
             )
             assertEquals(
-                "Tier mismatch for '${androidScreen.id}'",
-                androidScreen.tier,
+                "Tier mismatch for '${binding.registryId}'",
+                "android_only",
                 entry.tier,
             )
             assertEquals(
-                "Composable mismatch for '${androidScreen.id}'",
-                androidScreen.composable,
+                "Composable mismatch for '${binding.registryId}'",
+                binding.composable,
                 entry.composableName,
             )
             assertFalse(
@@ -342,11 +451,11 @@ class CatalogScreenMatrixCompletenessTest {
 
     @Test
     fun reflectionOverMoreScreenEntriesMatchesCatalogAndRegistryOneToOne() {
-        val catalog = loadCanonicalCatalog()
+        val bindings = loadAndroidBindings()
         val liveEnumNames = MoreScreen.entries.mapTo(linkedSetOf()) { it.name }
         val issues = validateMoreScreenParity(
             enumNames = liveEnumNames,
-            catalog = catalog,
+            bindings = bindings,
             registeredAllIds = CatalogScreenRegistry.ALL_BY_ID.keys,
         )
         assertTrue(
@@ -357,7 +466,7 @@ class CatalogScreenMatrixCompletenessTest {
 
     @Test
     fun uiScreenFilesMatchCatalogAndRegistryAgainstExplicitNonScreenAllowlist() {
-        val catalog = loadCanonicalCatalog()
+        val bindings = loadAndroidBindings()
         val uiDir = resolveUiSourceDirectory()
         val screenFileNames = uiDir
             .listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
@@ -367,7 +476,7 @@ class CatalogScreenMatrixCompletenessTest {
 
         val issues = validateUiScreenFileParity(
             screenFileNames = screenFileNames,
-            catalog = catalog,
+            bindings = bindings,
             registeredAllIds = CatalogScreenRegistry.ALL_BY_ID.keys,
         )
         assertTrue(
@@ -378,10 +487,10 @@ class CatalogScreenMatrixCompletenessTest {
 
     @Test
     fun parityGuardsRejectUnmappedMoreScreenEnumAndStandaloneScreenFile() {
-        val catalog = loadCanonicalCatalog()
+        val bindings = loadAndroidBindings()
         val enumIssues = validateMoreScreenParity(
             enumNames = MoreScreen.entries.mapTo(linkedSetOf()) { it.name } + "UNREGISTERED_DUMMY_ROUTE",
-            catalog = catalog,
+            bindings = bindings,
             registeredAllIds = CatalogScreenRegistry.ALL_BY_ID.keys,
         )
         assertTrue(
@@ -396,7 +505,7 @@ class CatalogScreenMatrixCompletenessTest {
             .orEmpty()
         val fileIssues = validateUiScreenFileParity(
             screenFileNames = liveScreenFiles + "UnregisteredDummyScreen.kt",
-            catalog = catalog,
+            bindings = bindings,
             registeredAllIds = CatalogScreenRegistry.ALL_BY_ID.keys,
         )
         assertTrue(
@@ -424,6 +533,9 @@ class CatalogScreenMatrixCompletenessTest {
     }
 
     private companion object {
+        const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
+        const val BINDINGS_RESOURCE_PATH = "android-screen-catalog-bindings.json"
+        val GIT_SHA_REGEX = Regex("^[0-9a-f]{40}$")
         val CANONICAL_MORE_SCREEN_TO_CATALOG_ID: Map<String, String> = mapOf(
             "INVENTORY" to "inventory",
             "OUTFITS" to "outfits",
@@ -463,13 +575,16 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
+            "ChatScreenTopBanners.kt",
             "LoginScreenLogic.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
+            "WorldScreenHudClusterLayout.kt",
             "WorldScreenHudTestHostAndSnapshot.kt",
             "WorldScreenStateHost.kt",
+            "WorldScreenStateSyncEffects.kt",
         )
     }
 }

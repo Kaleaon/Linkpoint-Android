@@ -5,6 +5,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -135,6 +136,9 @@ interface WorldRenderEngine :
     var avatarPhysicsDetail: Float
         get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
         set(_) {}
+    var maxNonImpostorAvatars: Int
+        get() = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
+        set(_) {}
     var dynamicResolutionEnabled: Boolean
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
@@ -191,6 +195,15 @@ interface WorldRenderEngine :
     var buildModeSelectionActive: Boolean
         get() = false
         set(_) {}
+    var boxSelectModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)?
+        get() = null
+        set(_) {}
+    var onMarqueeSelectionResult: ((List<Long>) -> Unit)?
+        get() = null
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}
@@ -205,6 +218,9 @@ interface WorldRenderEngine :
         set(_) {}
     var sharedMediaEnabled: Boolean
     var onWorldDoubleTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
+    var onWorldTerrainTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
@@ -223,11 +239,34 @@ interface WorldRenderEngine :
         get() = emptySet()
         set(_) {}
     var showHoverTextLabels: Boolean
+    var showWorldHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
+    var showHudHoverTextLabels: Boolean
+        get() = showHoverTextLabels
+        set(value) {
+            showHoverTextLabels = value
+        }
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
+        get() = app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig.DEFAULT
+        set(_) = Unit
+    fun revealAvatarNameplate(avatarId: UUID, nowMs: Long = System.currentTimeMillis()) = Unit
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit
+    var showObjectBudgetXRay: Boolean
+        get() = false
+        set(_) = Unit
+    var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = emptyMap()
+        set(_) = Unit
+
+    /** Thread-safe resident GPU bytes for texture [id], or `null` when not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = null
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}
@@ -254,6 +293,12 @@ interface WorldRenderEngine :
     var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
         get() = emptyMap()
         set(_) {}
+    var showSpatialPinLabels: Boolean
+        get() = true
+        set(_) {}
+    var spatialPins: List<app.linkpoint.core.scene.SpatialPin>
+        get() = emptyList()
+        set(_) {}
     var showPropertyLines: Boolean
         get() = false
         set(_) {}
@@ -278,6 +323,8 @@ interface WorldRenderEngine :
     fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = Unit
 
     fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = null
+
+    fun triggerTerrainReticleAction(sampleOverride: Boolean? = null): Boolean = false
 
     /**
      * True exactly while the renderer is reducing the client-only studio
@@ -446,6 +493,19 @@ interface WorldRenderEngine :
      */
     fun setViewportTouchSuppressed(suppressed: Boolean) = Unit
 
+    /**
+     * Cancel any in-flight hover pick, clear [hoveredWorldTarget], and reset the attached
+     * [WorldSurfaceView] cursor state on the main thread.
+     */
+    fun clearViewportHover() = Unit
+
+    /**
+     * Suppress or re-enable 3D viewport mouse hover picking and cursor updates (for example,
+     * while an overlay is open, in PiP, inactive, or in 2D HUD layout edit mode). Enabling
+     * suppression also clears any active hover target and resets the cursor icon.
+     */
+    fun setViewportHoverSuppressed(suppressed: Boolean) = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false
@@ -516,7 +576,21 @@ interface WorldRenderEngine :
     /** Schedule GPU eviction of specific texture UUIDs on the owning render/GL thread. */
     fun evictTextures(ids: Collection<UUID>) = Unit
 
+    /**
+     * Thread-safe, bounded per-texture diagnostics snapshot combining GPU residency and active
+     * streamer metadata for the live Texture Console without acquiring render-thread locks.
+     */
+    fun textureConsoleSnapshot(
+        maxEntries: Int = TextureConsoleSnapshot.DEFAULT_MAX_ENTRIES,
+    ): TextureConsoleSnapshot = TextureConsoleSnapshot.EMPTY
+
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
+
+    /** Schedule GPU eviction of specific mesh UUIDs (static & rigged) on the owning render/GL thread. */
+    fun evictMeshes(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Mesh UUIDs on the owning render/GL thread. */
+    fun evictLocalMeshes() = Unit
     fun destroy()
 }

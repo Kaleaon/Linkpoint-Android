@@ -38,18 +38,30 @@ import verify_thermal_stability_report
 
 VALID_SCOPES: tuple[str, ...] = (
     "jvm",
+    "macrobenchmark",
     "emulator-macrobenchmark",
+    "pss-soak",
+    "thermal-stability",
     "emulator",
     "profile",
     "emulator-and-profile",
+    "physical-macrobenchmark",
+    "physical-instrumentation",
+    "physical-profile",
     "physical",
+    "physical-and-profile",
+    "opensim-live-latency",
+    "opensim-workload",
     "opensim",
     "all",
 )
 
 SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "jvm": ("jvm_benchmark",),
+    "macrobenchmark": ("macrobenchmark",),
     "emulator-macrobenchmark": ("macrobenchmark",),
+    "pss-soak": ("pss_soak",),
+    "thermal-stability": ("thermal_stability",),
     "emulator": ("macrobenchmark", "pss_soak", "thermal_stability"),
     "profile": ("baseline_profile", "startup_profile"),
     "emulator-and-profile": (
@@ -59,11 +71,26 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "baseline_profile",
         "startup_profile",
     ),
+    "physical-macrobenchmark": ("physical_macrobenchmark",),
+    "physical-instrumentation": (
+        "physical_pss_soak",
+        "physical_thermal_stability",
+    ),
+    "physical-profile": ("baseline_profile", "startup_profile"),
     "physical": (
         "physical_macrobenchmark",
         "physical_pss_soak",
         "physical_thermal_stability",
     ),
+    "physical-and-profile": (
+        "physical_macrobenchmark",
+        "physical_pss_soak",
+        "physical_thermal_stability",
+        "baseline_profile",
+        "startup_profile",
+    ),
+    "opensim-live-latency": ("opensim_live_latency",),
+    "opensim-workload": ("opensim_workload",),
     "opensim": ("opensim_live_latency", "opensim_workload"),
     "all": (
         "jvm_benchmark",
@@ -117,7 +144,7 @@ REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
     "physical_pss_soak": ".github/workflows/physical-device-lab.yml",
     "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
     "opensim_live_latency": ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-    "opensim_workload": ".github/workflows/benchmark-baseline-refresh.yml",
+    "opensim_workload": ".github/workflows/opensim-workload-baseline-refresh.yml",
 }
 
 _ART_RULE_RE = re.compile(r"^[HSP]*L")
@@ -378,6 +405,7 @@ def validate_art_profile_candidate(
     artifact_key: str,
     min_rules: int,
     require_method_rules: bool,
+    workflow: str = "Baseline Profile Refresh",
 ) -> ValidatedArtifact:
     try:
         raw_text = candidate_path.read_text(encoding="utf-8")
@@ -426,7 +454,7 @@ def validate_art_profile_candidate(
         source_path=candidate_path,
         target_rel_path=TARGET_REL_PATHS[artifact_key],
         rendered_text=normalized,
-        workflow="Baseline Profile Refresh",
+        workflow=workflow,
         run_id="—",
         commit_sha="—",
         detail=f"{len(art_rules)} ART rule(s), {len(method_rules)} concrete method rule(s), 0 wildcards",
@@ -487,6 +515,26 @@ def validate_opensim_workload_candidate(
             require_max_spread=True,
             require_renderer_trace_baselines=False,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
+        present_suites = {
+            str(entry.get("suite") or "").strip()
+            for entry in validated["benchmarks"].values()
+            if isinstance(entry, dict)
+        }
+        missing_suites = [suite for suite in expected_suites if suite not in present_suites]
+        if missing_suites:
+            raise ValueError(
+                f"OpenSim workload candidate {str(candidate_path)!r} is missing canonical workload "
+                f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
+            )
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
         if workflow_path.is_file():
             alignment_source = (
@@ -534,6 +582,24 @@ def _replace_ratchet_token(
     return False
 
 
+def _activate_json_ratchet(
+    file_path: Path,
+    key: str,
+) -> bool:
+    if not file_path.is_file():
+        return False
+    data = load_json_strict(str(file_path))
+    if not isinstance(data, dict):
+        raise PromotionValidationError(
+            f"Ratchet config {file_path} must be a JSON object."
+        )
+    if data.get(key) is True:
+        return False
+    data[key] = True
+    file_path.write_text(_format_json_document(data), encoding="utf-8")
+    return True
+
+
 def apply_ci_ratchets(
     repo_root: Path,
     promoted_keys: set[str],
@@ -541,8 +607,7 @@ def apply_ci_ratchets(
     """Activate one-way strict CI ratchets for promoted artifact scopes."""
     activated: list[str] = []
     guardrails_path = repo_root / "tools" / "ci" / "check_repo_guardrails.sh"
-    reusable_verify_path = repo_root / ".github" / "workflows" / "reusable-verify.yml"
-    physical_lab_path = repo_root / ".github" / "workflows" / "physical-device-lab.yml"
+    ratchet_config_path = repo_root / "tools" / "ci" / "device_baseline_ratchet.json"
 
     if "jvm_benchmark" in promoted_keys:
         if _replace_ratchet_token(
@@ -559,12 +624,13 @@ def apply_ci_ratchets(
             'EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1")
-        if _replace_ratchet_token(
-            reusable_verify_path,
-            r"^(\s*EMULATOR_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
-            r"\g<1>'1'",
+        if _activate_json_ratchet(
+            ratchet_config_path,
+            "emulatorMacrobenchmarkFailOnNew",
         ):
-            activated.append("reusable-verify.yml: EMULATOR_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+            activated.append(
+                "device_baseline_ratchet.json: emulatorMacrobenchmarkFailOnNew=true (--fail-on-new)"
+            )
 
     if "pss_soak" in promoted_keys:
         if _replace_ratchet_token(
@@ -597,12 +663,13 @@ def apply_ci_ratchets(
             'PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: PHYSICAL_MACROBENCHMARK_STRICT=1")
-        if _replace_ratchet_token(
-            physical_lab_path,
-            r"^(\s*PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:\s*)'0'$",
-            r"\g<1>'1'",
+        if _activate_json_ratchet(
+            ratchet_config_path,
+            "physicalMacrobenchmarkFailOnNew",
         ):
-            activated.append("physical-device-lab.yml: PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)")
+            activated.append(
+                "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)"
+            )
 
     if "physical_pss_soak" in promoted_keys:
         if _replace_ratchet_token(
@@ -715,21 +782,33 @@ def promote_baselines(
                 )
             )
         elif key == "baseline_profile":
+            profile_workflow = (
+                "Physical Device Lab (Vulkan & OpenGL ES)"
+                if scope in ("physical-profile", "physical-and-profile")
+                else "Baseline Profile Refresh"
+            )
             validated.append(
                 validate_art_profile_candidate(
                     candidate_path,
                     artifact_key="baseline_profile",
                     min_rules=MIN_BASELINE_PROFILE_RULES,
                     require_method_rules=True,
+                    workflow=profile_workflow,
                 )
             )
         elif key == "startup_profile":
+            profile_workflow = (
+                "Physical Device Lab (Vulkan & OpenGL ES)"
+                if scope in ("physical-profile", "physical-and-profile")
+                else "Baseline Profile Refresh"
+            )
             validated.append(
                 validate_art_profile_candidate(
                     candidate_path,
                     artifact_key="startup_profile",
                     min_rules=MIN_STARTUP_PROFILE_RULES,
                     require_method_rules=False,
+                    workflow=profile_workflow,
                 )
             )
         elif key == "opensim_live_latency":

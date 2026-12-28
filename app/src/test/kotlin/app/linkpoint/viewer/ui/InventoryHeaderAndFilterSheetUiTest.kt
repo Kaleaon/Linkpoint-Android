@@ -34,9 +34,12 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.PendingInventoryRevealRequest
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.inventoryLayoutMode
+import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.setLastLogoffEpochSec
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -573,6 +576,7 @@ class InventoryHeaderAndFilterSheetUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW.prefValue
         val emptyFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
         val state = InventoryState(
             rootId = rootId,
@@ -943,5 +947,306 @@ class InventoryHeaderAndFilterSheetUiTest {
             "Expected Zebra Custom ($zebraTopNewest) above Alpha Custom ($alphaTopNewest) in newest-first folder sort",
             zebraTopNewest < alphaTopNewest,
         )
+    }
+
+    @Test
+    fun filterSheetLinkVisibilityChipsFilterAllAndRecentTabsAndResetCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val outfitLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            parentId = folderId,
+            name = "Summer Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "Wardrobe link",
+            assetId = clothingItem.id,
+            ownerMask = InventoryItem.PERM_COPY,
+            creationDate = nowSec - 60,
+        )
+        val regularItem = clothingItem.copy(creationDate = nowSec - 120)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(regularItem, outfitLink),
+            ),
+            loaded = setOf(rootId, folderId, trashId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open filter sheet on ALL tab -> Links section renders with 48.dp+ chips and Show Links selected by default.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Links").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_filter_link_hide_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_filter_link_only_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Select Links Only on ALL -> badge becomes 1 and only the link appears.
+        composeRule.onNodeWithTag("inventory_filter_link_only_links")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_only_links").assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket Link")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Summer Jacket Link").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket").assertDoesNotExist()
+
+        // Reset via filter sheet -> badge clears and Show Links is selected again.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+
+        // Switch to RECENT tab -> hides links by default with no badge.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "recent")
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket Link").assertDoesNotExist()
+
+        // Open filter sheet on RECENT -> Hide Links is selected by default; switch to Show Links -> link appears and badge shows 1.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_hide_links").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket Link")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Summer Jacket Link").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
+
+    @Test
+    fun filterSheetEmptyFolderVisibilityChipsPersistPruneLiveBadgeAndResetToAlwaysShow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW.prefValue
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000210")
+        val emptyCustomId = UUID.fromString("00000000-0000-4000-8000-000000000211")
+        val unloadedCustomId = UUID.fromString("00000000-0000-4000-8000-000000000212")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+                unloadedCustomId to InventoryFolder(unloadedCustomId, rootId, "Pending Crawl", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(clothingItem),
+            ),
+            loaded = setOf(rootId, emptySystemId, emptyCustomId, folderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default ALWAYS_SHOW displays all folders and shows no active filter badge.
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        // Open filter sheet and verify Empty folders heading, helper copy, and 3 chips (>= 48dp).
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Empty folders").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Choose how empty folders appear while browsing or filtering.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_show_empty_system")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsSelected()
+
+        // Select Hide empty -> persists in Prefs, prunes Textures and Empty Custom, and shows filter badge.
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_hide_empty")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.HIDE_EMPTY.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        // Tapping Clear in the inventory header restores ALWAYS_SHOW, updates Prefs, and clears the badge.
+        composeRule.onNodeWithTag("inventory_filters_clear").performClick()
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+
+        // Select Show empty system + Clothing filter, then tap Reset in filter sheet -> restores ALWAYS_SHOW and clears Prefs.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_show_empty_system")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_clothing")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(EmptyFolderVisibility.ALWAYS_SHOW.prefValue, host.prefs.inventoryEmptyFolderVisibility)
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_filters_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
+        composeRule.onNodeWithText("Pending Crawl").assertIsDisplayed()
+    }
+
+    @Test
+    fun zeroResultFilteredSearchShowsFilteredEmptyStateAndClearFiltersAcrossEmptyFolderVisibility() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryEmptyFolderVisibility = EmptyFolderVisibility.SHOW_EMPTY_SYSTEM.prefValue
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        val emptySystemId = UUID.fromString("00000000-0000-4000-8000-000000000220")
+        val emptyCustomId = UUID.fromString("00000000-0000-4000-8000-000000000221")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                emptySystemId to InventoryFolder(emptySystemId, rootId, "Textures", 0, 1),
+                emptyCustomId to InventoryFolder(emptyCustomId, rootId, "Empty Custom", -1, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(clothingItem),
+            ),
+            loaded = setOf(rootId, emptySystemId, emptyCustomId, folderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val emptyFilteredText = app.getString(R.string.inventory_empty_filtered)
+        val clearFiltersText = app.getString(R.string.inventory_clear_filters)
+
+        // Apply a zero-match filter (Animations) under default SHOW_EMPTY_SYSTEM.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_animations")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText(emptyFilteredText).assertIsDisplayed()
+        composeRule.onNodeWithText(clearFiltersText).assertIsDisplayed()
+
+        // Switch Empty folders to ALWAYS_SHOW while the zero-match filter stays active: empty state remains visible.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_empty_folders_always_show")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertDoesNotExist()
+        composeRule.onNodeWithText("Empty Custom").assertDoesNotExist()
+        composeRule.onNodeWithText(emptyFilteredText).assertIsDisplayed()
+        composeRule.onNodeWithText(clearFiltersText).assertIsDisplayed()
+
+        // Tapping Clear filters restores unfiltered browsing with ALWAYS_SHOW folders visible.
+        composeRule.onNodeWithText(clearFiltersText).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Textures").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty Custom").assertIsDisplayed()
+        composeRule.onNodeWithText("My Favorite Outfits").assertIsDisplayed()
     }
 }

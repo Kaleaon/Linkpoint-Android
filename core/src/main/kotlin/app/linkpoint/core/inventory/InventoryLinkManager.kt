@@ -207,41 +207,42 @@ object InventoryLinkScanner {
         isCrawlComplete: Boolean,
     ): List<BrokenLinkEntry> {
         val myOutfitsId = state.personalSystemFolderId(FOLDER_TYPE_MY_OUTFITS)
+        if (scope == BrokenLinkScope.MY_OUTFITS && myOutfitsId == null) {
+            return emptyList()
+        }
         val broken = ArrayList<BrokenLinkEntry>()
         val seenLinkIds = HashSet<UUID>()
         val breadcrumbCache = HashMap<UUID, String>()
 
-        for ((folderId, folderItems) in state.items) {
-            if (state.isLibraryFolder(folderId)) continue
-            for (item in folderItems) {
-                if (!item.isLink) continue
-                if (state.isItemInTrash(item)) continue
-                val parentId = item.parentId
-                if (state.isLibraryItem(item) || state.isLibraryFolder(parentId)) continue
-
-                val inMyOutfits = myOutfitsId != null && state.isInSubtree(parentId, myOutfitsId)
-                if (scope == BrokenLinkScope.MY_OUTFITS && !inMyOutfits) continue
-
-                val reason = classifyBrokenLink(state, item, isCrawlComplete) ?: continue
-                if (!seenLinkIds.add(item.id)) continue
-
-                val parentFolderName = state.folders[parentId]?.name?.ifBlank { "Folder" }
-                    ?: state.folders[folderId]?.name?.ifBlank { "Folder" }
-                    ?: "Inventory"
-                val breadcrumb = breadcrumbCache.getOrPut(parentId) { folderBreadcrumb(state, parentId) }
-                val inCof = state.isItemInCurrentOutfit(item)
-
-                broken += BrokenLinkEntry(
-                    linkItem = item,
-                    missingTargetId = item.assetId,
-                    isFolderLink = item.assetType == ASSET_LINK_FOLDER,
-                    parentFolderId = parentId,
-                    parentFolderName = parentFolderName,
-                    folderBreadcrumb = breadcrumb,
-                    isInCurrentOutfit = inCof,
-                    isInLibrary = false,
-                    isInMyOutfits = inMyOutfits,
-                    reason = reason,
+        if (scope == BrokenLinkScope.MY_OUTFITS) {
+            val myOutfitsSubtreeIds = collectPersonalSubtreeFolderIds(state, myOutfitsId!!)
+            for (folderId in myOutfitsSubtreeIds) {
+                val folderItems = state.items[folderId] ?: continue
+                scanFolderBrokenLinks(
+                    state = state,
+                    folderId = folderId,
+                    folderItems = folderItems,
+                    isCrawlComplete = isCrawlComplete,
+                    myOutfitsId = myOutfitsId,
+                    myOutfitsSubtreeIds = myOutfitsSubtreeIds,
+                    seenLinkIds = seenLinkIds,
+                    breadcrumbCache = breadcrumbCache,
+                    out = broken,
+                )
+            }
+        } else {
+            for ((folderId, folderItems) in state.items) {
+                if (state.isLibraryFolder(folderId)) continue
+                scanFolderBrokenLinks(
+                    state = state,
+                    folderId = folderId,
+                    folderItems = folderItems,
+                    isCrawlComplete = isCrawlComplete,
+                    myOutfitsId = myOutfitsId,
+                    myOutfitsSubtreeIds = null,
+                    seenLinkIds = seenLinkIds,
+                    breadcrumbCache = breadcrumbCache,
+                    out = broken,
                 )
             }
         }
@@ -255,6 +256,78 @@ object InventoryLinkScanner {
             ),
         )
         return broken
+    }
+
+    private fun collectPersonalSubtreeFolderIds(
+        state: InventoryState,
+        rootFolderId: UUID,
+    ): Set<UUID> {
+        if (state.isLibraryFolder(rootFolderId) || state.isFolderInTrash(rootFolderId)) {
+            return emptySet()
+        }
+        val subtreeIds = LinkedHashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        val _ = subtreeIds.add(rootFolderId)
+        queue.addLast(rootFolderId)
+        while (queue.isNotEmpty()) {
+            val currentId = queue.removeFirst()
+            for (child in state.children(currentId)) {
+                val childId = child.id
+                if (state.isLibraryFolder(childId) || state.isFolderInTrash(childId)) continue
+                if (subtreeIds.add(childId)) {
+                    queue.addLast(childId)
+                }
+            }
+        }
+        return subtreeIds
+    }
+
+    private fun scanFolderBrokenLinks(
+        state: InventoryState,
+        folderId: UUID,
+        folderItems: List<InventoryItem>,
+        isCrawlComplete: Boolean,
+        myOutfitsId: UUID?,
+        myOutfitsSubtreeIds: Set<UUID>?,
+        seenLinkIds: HashSet<UUID>,
+        breadcrumbCache: HashMap<UUID, String>,
+        out: MutableList<BrokenLinkEntry>,
+    ) {
+        for (item in folderItems) {
+            if (!item.isLink) continue
+            if (state.isItemInTrash(item)) continue
+            val parentId = item.parentId
+            if (state.isLibraryItem(item) || state.isLibraryFolder(parentId)) continue
+
+            val inMyOutfits = when {
+                myOutfitsSubtreeIds != null -> parentId in myOutfitsSubtreeIds
+                myOutfitsId != null -> state.isInSubtree(parentId, myOutfitsId)
+                else -> false
+            }
+            if (myOutfitsSubtreeIds != null && !inMyOutfits) continue
+
+            val reason = classifyBrokenLink(state, item, isCrawlComplete) ?: continue
+            if (!seenLinkIds.add(item.id)) continue
+
+            val parentFolderName = state.folders[parentId]?.name?.ifBlank { "Folder" }
+                ?: state.folders[folderId]?.name?.ifBlank { "Folder" }
+                ?: "Inventory"
+            val breadcrumb = breadcrumbCache.getOrPut(parentId) { folderBreadcrumb(state, parentId) }
+            val inCof = state.isItemInCurrentOutfit(item)
+
+            out += BrokenLinkEntry(
+                linkItem = item,
+                missingTargetId = item.assetId,
+                isFolderLink = item.assetType == ASSET_LINK_FOLDER,
+                parentFolderId = parentId,
+                parentFolderName = parentFolderName,
+                folderBreadcrumb = breadcrumb,
+                isInCurrentOutfit = inCof,
+                isInLibrary = false,
+                isInMyOutfits = inMyOutfits,
+                reason = reason,
+            )
+        }
     }
 
     /**
