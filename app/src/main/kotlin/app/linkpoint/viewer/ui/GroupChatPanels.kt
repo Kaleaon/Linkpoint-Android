@@ -292,6 +292,7 @@ internal fun LiveGroupRosterPanel(
     var pendingEjectIds by remember(groupId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var confirmEjectTarget by remember(groupId) { mutableStateOf<Pair<UUID, String>?>(null) }
     var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
+    var ejectStatus by remember(groupId) { mutableStateOf<String?>(null) }
 
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
@@ -346,8 +347,11 @@ internal fun LiveGroupRosterPanel(
             pendingMuteOverrides = pendingMuteOverrides,
             moderationError = moderationError,
             onDismissError = { moderationError = null },
+            moderationStatus = ejectStatus,
+            onDismissStatus = { ejectStatus = null },
             onToggleGroupMute = { targetId, nextTextMuted, nextVoiceMuted ->
                 moderationError = null
+                ejectStatus = null
                 pendingMuteOverrides = pendingMuteOverrides + (targetId to (nextTextMuted to nextVoiceMuted))
                 scope.launch {
                     val result = host.session.setGroupParticipantMute(
@@ -388,6 +392,7 @@ internal fun LiveGroupRosterPanel(
                     onClick = {
                         confirmEjectTarget = null
                         moderationError = null
+                        ejectStatus = null
                         pendingEjectIds = pendingEjectIds + targetId
                         scope.launch {
                             try {
@@ -396,6 +401,11 @@ internal fun LiveGroupRosterPanel(
                                 }.getOrDefault(false)
                                 if (!ok) {
                                     moderationError = ejectFailedCopy
+                                } else {
+                                    ejectStatus = context.getString(
+                                        R.string.group_eject_succeeded,
+                                        LocaleFormatters.isolateBidi(targetName),
+                                    )
                                 }
                             } finally {
                                 pendingEjectIds = pendingEjectIds - targetId
