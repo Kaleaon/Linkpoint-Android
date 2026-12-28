@@ -205,18 +205,19 @@ object SecondLifeAlphaZoneMap {
     )
 
     /**
-     * Closed normalized UV polygons per [AlphaBodyZone] aligned to [SecondLifeUvTemplates]:
+     * Closed normalized UV polygons per [AlphaBodyZone] aligned to [SecondLifeUvTemplates] in
+     * canonical top-down Second Life UV coordinates (`p.v = 1.0 - v_gl`):
      * - `HEAD_ALPHA`: full head/scalp UV island (`0.04..0.96, 0.04..0.96`).
      * - `UPPER_ALPHA`:
-     *   - Front torso island: `u = 0.04..0.48, v = 0.08..0.56`
-     *   - Back torso island: `u = 0.52..0.96, v = 0.08..0.56`
-     *   - Arm island: `u = 0.04..0.60, v = 0.60..0.94` (upper half = Left arm, lower half = Right arm;
-     *     `u = 0.04..0.28` upper arm, `0.28..0.48` forearm, `0.48..0.60` wrist/cuff)
-     *   - Hand island: `u = 0.64..0.96, v = 0.60..0.94` (left half = Left hand, right half = Right hand)
+     *   - Arm island: `u = 0.04..0.60, v = 0.01..0.42` (canonical overlapping left/right SL arm
+     *     island: `u = 0.04..0.30` upper arm, `0.28..0.60` forearm/wrist)
+     *   - Hand island: `u = 0.64..0.96, v = 0.01..0.42` (canonical overlapping left/right SL hand island)
+     *   - Front torso island: `u = 0.04..0.48, v = 0.45..0.96`
+     *   - Back torso island: `u = 0.52..0.96, v = 0.45..0.96`
      * - `LOWER_ALPHA`:
      *   - Front pelvis/legs island: `u = 0.04..0.48, v = 0.06..0.80`
      *   - Back pelvis/legs island: `u = 0.52..0.96, v = 0.06..0.80`
-     *   - Foot islands: Left `0.06..0.46, 0.80..0.97`, Right `0.54..0.94, 0.80..0.97`
+     *   - Foot islands: Left `0.07..0.45, 0.81..0.995`, Right `0.55..0.93, 0.81..0.995`
      */
     private val UV_POLYGONS_BY_ZONE: Map<AlphaBodyZone, List<UvPolygon>> = mapOf(
         // HEAD_ALPHA
@@ -226,48 +227,48 @@ object SecondLifeAlphaZoneMap {
         // UPPER_ALPHA
         AlphaBodyZone.NECK to listOf(
             // Front neckline
-            uvPoly(0.16f, 0.08f, 0.36f, 0.08f, 0.36f, 0.18f, 0.16f, 0.18f),
+            uvPoly(0.16f, 0.45f, 0.36f, 0.45f, 0.36f, 0.55f, 0.16f, 0.55f),
             // Back neckline
-            uvPoly(0.64f, 0.08f, 0.84f, 0.08f, 0.84f, 0.16f, 0.64f, 0.16f),
+            uvPoly(0.64f, 0.45f, 0.84f, 0.45f, 0.84f, 0.53f, 0.64f, 0.53f),
         ),
         AlphaBodyZone.SHOULDER_L to listOf(
             // Front left shoulder cap
-            uvPoly(0.05f, 0.08f, 0.17f, 0.08f, 0.17f, 0.22f, 0.05f, 0.22f),
+            uvPoly(0.05f, 0.45f, 0.17f, 0.45f, 0.17f, 0.59f, 0.05f, 0.59f),
             // Back left shoulder cap
-            uvPoly(0.83f, 0.08f, 0.95f, 0.08f, 0.95f, 0.22f, 0.83f, 0.22f),
+            uvPoly(0.83f, 0.45f, 0.95f, 0.45f, 0.95f, 0.59f, 0.83f, 0.59f),
         ),
         AlphaBodyZone.SHOULDER_R to listOf(
             // Front right shoulder cap
-            uvPoly(0.35f, 0.08f, 0.47f, 0.08f, 0.47f, 0.22f, 0.35f, 0.22f),
+            uvPoly(0.35f, 0.45f, 0.47f, 0.45f, 0.47f, 0.59f, 0.35f, 0.59f),
             // Back right shoulder cap
-            uvPoly(0.53f, 0.08f, 0.65f, 0.08f, 0.65f, 0.22f, 0.53f, 0.22f),
+            uvPoly(0.53f, 0.45f, 0.65f, 0.45f, 0.65f, 0.59f, 0.53f, 0.59f),
         ),
         AlphaBodyZone.CHEST to listOf(
-            uvPoly(0.06f, 0.18f, 0.46f, 0.18f, 0.47f, 0.36f, 0.05f, 0.36f),
+            uvPoly(0.06f, 0.55f, 0.46f, 0.55f, 0.47f, 0.73f, 0.05f, 0.73f),
         ),
         AlphaBodyZone.ABDOMEN to listOf(
-            uvPoly(0.05f, 0.35f, 0.47f, 0.35f, 0.48f, 0.55f, 0.04f, 0.55f),
+            uvPoly(0.05f, 0.72f, 0.47f, 0.72f, 0.48f, 0.96f, 0.04f, 0.96f),
         ),
         AlphaBodyZone.BACK to listOf(
-            uvPoly(0.53f, 0.16f, 0.95f, 0.16f, 0.96f, 0.55f, 0.52f, 0.55f),
+            uvPoly(0.53f, 0.53f, 0.95f, 0.53f, 0.96f, 0.96f, 0.52f, 0.96f),
         ),
         AlphaBodyZone.UPPER_ARM_L to listOf(
-            uvPoly(0.05f, 0.61f, 0.29f, 0.61f, 0.29f, 0.77f, 0.05f, 0.77f),
+            uvPoly(0.04f, 0.01f, 0.30f, 0.01f, 0.30f, 0.42f, 0.04f, 0.42f),
         ),
         AlphaBodyZone.UPPER_ARM_R to listOf(
-            uvPoly(0.05f, 0.77f, 0.29f, 0.77f, 0.29f, 0.93f, 0.05f, 0.93f),
+            uvPoly(0.04f, 0.01f, 0.30f, 0.01f, 0.30f, 0.42f, 0.04f, 0.42f),
         ),
         AlphaBodyZone.FOREARM_L to listOf(
-            uvPoly(0.28f, 0.61f, 0.59f, 0.61f, 0.59f, 0.77f, 0.28f, 0.77f),
+            uvPoly(0.28f, 0.01f, 0.60f, 0.01f, 0.60f, 0.42f, 0.28f, 0.42f),
         ),
         AlphaBodyZone.FOREARM_R to listOf(
-            uvPoly(0.28f, 0.77f, 0.59f, 0.77f, 0.59f, 0.93f, 0.28f, 0.93f),
+            uvPoly(0.28f, 0.01f, 0.60f, 0.01f, 0.60f, 0.42f, 0.28f, 0.42f),
         ),
         AlphaBodyZone.HAND_L to listOf(
-            uvPoly(0.65f, 0.61f, 0.80f, 0.61f, 0.80f, 0.93f, 0.65f, 0.93f),
+            uvPoly(0.64f, 0.01f, 0.96f, 0.01f, 0.96f, 0.42f, 0.64f, 0.42f),
         ),
         AlphaBodyZone.HAND_R to listOf(
-            uvPoly(0.80f, 0.61f, 0.95f, 0.61f, 0.95f, 0.93f, 0.80f, 0.93f),
+            uvPoly(0.64f, 0.01f, 0.96f, 0.01f, 0.96f, 0.42f, 0.64f, 0.42f),
         ),
         // LOWER_ALPHA
         AlphaBodyZone.PELVIS to listOf(
@@ -300,11 +301,12 @@ object SecondLifeAlphaZoneMap {
             // Back right calf
             uvPoly(0.53f, 0.52f, 0.74f, 0.52f, 0.74f, 0.79f, 0.53f, 0.79f),
         ),
+        // Extend to 0.995 so toe texels at p.v = 0.99 (v_gl = 0.01) are masked across all power-of-two sizes.
         AlphaBodyZone.FOOT_L to listOf(
-            uvPoly(0.07f, 0.81f, 0.45f, 0.81f, 0.45f, 0.96f, 0.07f, 0.96f),
+            uvPoly(0.07f, 0.81f, 0.45f, 0.81f, 0.45f, 0.995f, 0.07f, 0.995f),
         ),
         AlphaBodyZone.FOOT_R to listOf(
-            uvPoly(0.55f, 0.81f, 0.93f, 0.81f, 0.93f, 0.96f, 0.55f, 0.96f),
+            uvPoly(0.55f, 0.81f, 0.93f, 0.81f, 0.93f, 0.995f, 0.55f, 0.995f),
         ),
     )
 
