@@ -288,7 +288,7 @@ fun TextureConsoleSheet(
     val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
     val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
     val fontScale = currentEffectiveFontScale()
-    val compactHeaderReserve = if (fontScale >= 1.5f) 320.dp else 160.dp
+    val compactHeaderReserve = if (fontScale >= 1.5f) 360.dp else 300.dp
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,

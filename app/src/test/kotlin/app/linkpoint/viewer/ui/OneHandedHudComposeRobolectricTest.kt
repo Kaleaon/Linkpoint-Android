@@ -835,37 +835,97 @@ class OneHandedHudComposeRobolectricTest {
             }
         }
 
-        composeRule.runOnUiThread {
-            state.surfaceViewRef = WorldSurfaceView(app)
-            state.hideHudBeforeSnapshotCapture = true
-            state.hudLowerOffsetActive = true
-        }
-        composeRule.waitForIdle()
-        assertTrue("Precondition: hudLowerOffsetActive should be enabled", state.hudLowerOffsetActive)
+        val originalShowHud = state.host.showHudInSnapshot.value
+        try {
+            composeRule.runOnUiThread {
+                state.surfaceViewRef = WorldSurfaceView(app)
+                state.host.setShowHudInSnapshot(false)
+                state.hudLowerOffsetActive = true
+            }
+            composeRule.waitForIdle()
+            assertTrue("Precondition: hudLowerOffsetActive should be enabled", state.hudLowerOffsetActive)
 
-        composeRule.runOnUiThread {
-            state.retakeSnapshotPreview()
-        }
-        composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                state.retakeSnapshotPreview()
+            }
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
 
-        assertEquals("Snapshot capture must temporarily suppress worn HUDs", 1, renderer.suppressCalls)
-        assertEquals("Snapshot capture must restore temporary HUD suppression", 1, renderer.restoreCalls)
-        assertEquals("Displayed HUD must be restored after snapshot capture", 42L, state.displayedHud)
-        assertFalse("isSuppressingHudForSnapshot must reset to false after capture", state.isSuppressingHudForSnapshot)
-        assertTrue(
-            "hudLowerOffsetActive must be preserved across temporary snapshot HUD suppression",
-            state.hudLowerOffsetActive,
-        )
+            assertEquals("Snapshot capture must temporarily suppress worn HUDs", 1, renderer.suppressCalls)
+            assertEquals("Snapshot capture must restore temporary HUD suppression", 1, renderer.restoreCalls)
+            assertEquals("Displayed HUD must be restored after snapshot capture", 42L, state.displayedHud)
+            assertFalse("isSuppressingHudForSnapshot must reset to false after capture", state.isSuppressingHudForSnapshot)
+            assertTrue(
+                "hudLowerOffsetActive must be preserved across temporary snapshot HUD suppression",
+                state.hudLowerOffsetActive,
+            )
 
-        // Detaching/hiding the HUD outside snapshot capture must still reset hudLowerOffsetActive.
-        composeRule.runOnUiThread {
-            state.displayedHud = null
+            // Detaching/hiding the HUD outside snapshot capture must still reset hudLowerOffsetActive.
+            composeRule.runOnUiThread {
+                state.displayedHud = null
+            }
+            composeRule.waitForIdle()
+        } finally {
+            state.host.setShowHudInSnapshot(originalShowHud)
         }
-        composeRule.waitForIdle()
         assertFalse(
             "hudLowerOffsetActive must reset when displayedHud becomes null outside snapshot suppression",
             state.hudLowerOffsetActive,
         )
+    }
+
+    @Test
+    fun snapshotAnd360CaptureRespectPersistedShowHudToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = SnapshotHudTrackingRenderEngine(initialHudId = 42L)
+        val wornHud = HudOption(localId = 42L, label = "Mesh Body HUD", pointId = 31, pointName = "HUD Center 2")
+        lateinit var state: WorldScreenState
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                state = rememberOneHandedTestWorldScreenState(
+                    app = app,
+                    renderer = renderer,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                    displayedHud = wornHud.localId,
+                    wornHuds = listOf(wornHud),
+                )
+            }
+        }
+
+        val originalShowHud = state.host.showHudInSnapshot.value
+        val originalShowUi = state.host.showUiInSnapshot.value
+        try {
+            composeRule.runOnUiThread {
+                state.surfaceViewRef = WorldSurfaceView(app)
+                state.host.setShowHudInSnapshot(true)
+                state.host.setShowUiInSnapshot(false)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.runOnUiThread {
+                state.retakeSnapshotPreview()
+            }
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
+            assertEquals("showHudInSnapshot=true must keep worn HUDs visible", 0, renderer.suppressCalls)
+            assertEquals("showHudInSnapshot=true must not restore unsuppressed HUDs", 0, renderer.restoreCalls)
+
+            composeRule.runOnUiThread {
+                state.host.setShowHudInSnapshot(false)
+                state.host.setShowUiInSnapshot(true)
+                state.trigger360Panorama()
+            }
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
+            assertEquals("360 panorama must suppress worn HUDs when showHudInSnapshot=false", 1, renderer.suppressCalls)
+            assertEquals("360 panorama must restore worn HUDs after capture", 1, renderer.restoreCalls)
+            assertFalse("isHidingCaptureOverlaysForSnapshot must stay false for 360 panorama", state.isHidingCaptureOverlaysForSnapshot)
+            assertFalse("isSuppressingHudForSnapshot must reset to false after 360 panorama", state.isSuppressingHudForSnapshot)
+            assertEquals("Displayed HUD must remain restored after 360 panorama", 42L, state.displayedHud)
+        } finally {
+            state.host.setShowHudInSnapshot(originalShowHud)
+            state.host.setShowUiInSnapshot(originalShowUi)
+        }
     }
 }

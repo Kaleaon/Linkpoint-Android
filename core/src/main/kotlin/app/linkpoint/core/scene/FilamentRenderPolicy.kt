@@ -2296,23 +2296,21 @@ object FilamentRenderPolicy {
         cascadeReduction: Int = 0,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
-        if (shadowDetail <= 0) return 0
+        if (shadowDetail <= 0 || batterySaver || gpuOverloaded) return 0
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (tierPolicy.maxSunShadowCascades <= 0) return 0
+        val safeReduction = cascadeReduction.coerceAtLeast(0)
+        if (safeReduction >= 2) return 0
+        if (deviceTier == DeviceTier.CONSTRAINED && safeReduction >= 1 && shadowDetail <= 1) return 0
         val baseCascades = when (shadowDetail) {
             1 -> 2
             2 -> 3
             else -> 4
         }
-        val reduced = when {
-            gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
-            batterySaver -> baseCascades.coerceAtMost(2)
-            else -> baseCascades
-        }
-        val safeReduction = cascadeReduction.coerceAtLeast(0)
         val resolved = if (safeReduction > 0) {
-            minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
+            (baseCascades - safeReduction).coerceAtLeast(1)
         } else {
-            reduced
+            baseCascades
         }
         return resolved.coerceAtMost(tierPolicy.maxSunShadowCascades)
     }

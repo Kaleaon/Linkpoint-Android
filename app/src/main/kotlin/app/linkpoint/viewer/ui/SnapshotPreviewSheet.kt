@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -274,14 +275,18 @@ fun SnapshotPreviewSheet(
     rawBitmap: Bitmap?,
     selectedFormat: SnapshotFormat,
     selectedResolution: SnapshotResolution,
-    hideHudBeforeCapture: Boolean,
+    hideHudBeforeCapture: Boolean = false,
     retaking: Boolean,
     onSelectFormat: (SnapshotFormat) -> Unit,
     onSelectResolution: (SnapshotResolution) -> Unit,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    onHideHudBeforeCaptureChange: (Boolean) -> Unit = {},
     onRetake: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    showHudInSnapshot: Boolean = false,
+    onShowHudInSnapshotChange: (Boolean) -> Unit = {},
+    showUiInSnapshot: Boolean = false,
+    onShowUiInSnapshotChange: (Boolean) -> Unit = {},
     customSnapshotSize: CustomSnapshotSize = CustomSnapshotSize(),
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit = {},
     is360Panorama: Boolean = false,
@@ -926,8 +931,10 @@ fun SnapshotPreviewSheet(
                     )
 
                     SnapshotPreviewOptionsSection(
-                        hideHudBeforeCapture = hideHudBeforeCapture,
-                        onHideHudBeforeCaptureChange = onHideHudBeforeCaptureChange,
+                        showHudInSnapshot = showHudInSnapshot,
+                        onShowHudInSnapshotChange = onShowHudInSnapshotChange,
+                        showUiInSnapshot = showUiInSnapshot,
+                        onShowUiInSnapshotChange = onShowUiInSnapshotChange,
                         freezeFrameEnabled = freezeFrameEnabled,
                         onFreezeFrameEnabledChange = onFreezeFrameEnabledChange,
                         is360Panorama = is360Panorama,
@@ -1807,8 +1814,10 @@ private fun SnapshotPreviewHeader(
 
 @Composable
 private fun SnapshotPreviewOptionsSection(
-    hideHudBeforeCapture: Boolean,
-    onHideHudBeforeCaptureChange: (Boolean) -> Unit,
+    showHudInSnapshot: Boolean,
+    onShowHudInSnapshotChange: (Boolean) -> Unit,
+    showUiInSnapshot: Boolean,
+    onShowUiInSnapshotChange: (Boolean) -> Unit,
     freezeFrameEnabled: Boolean,
     onFreezeFrameEnabledChange: (Boolean) -> Unit,
     is360Panorama: Boolean,
@@ -1823,17 +1832,24 @@ private fun SnapshotPreviewOptionsSection(
     savingToDevice: Boolean,
     sharingSnapshot: Boolean,
 ) {
-    // Hide HUD before capture toggle
+    ThemedSectionTitle(title = stringResource(R.string.snapshot_preview_capture_layers_title))
     ThemedSwitchRow(
-        title = stringResource(R.string.snapshot_preview_hide_hud_label),
-        checked = hideHudBeforeCapture,
-        onCheckedChange = onHideHudBeforeCaptureChange,
-        modifier = Modifier.testTag("snapshot_preview_hide_hud_toggle"),
-        summary = stringResource(R.string.snapshot_preview_hide_hud_summary),
+        title = stringResource(R.string.snapshot_preview_show_hud_label),
+        checked = showHudInSnapshot,
+        onCheckedChange = onShowHudInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_hud_toggle"),
+        summary = stringResource(R.string.snapshot_preview_show_hud_summary),
         enabled = !retaking && !isUploadingOrQuoting,
     )
-
-    // Freeze Frame toggle (Firestorm / SL Viewer Freeze Frame parity)
+    val showUiSummaryRes = if (is360Panorama) R.string.snapshot_preview_show_ui_360_summary else R.string.snapshot_preview_show_ui_summary
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_show_ui_label),
+        checked = !is360Panorama && showUiInSnapshot,
+        onCheckedChange = onShowUiInSnapshotChange,
+        modifier = Modifier.testTag("snapshot_preview_show_ui_toggle"),
+        summary = stringResource(showUiSummaryRes),
+        enabled = !is360Panorama && !retaking && !isUploadingOrQuoting,
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.snapshot_preview_freeze_frame_label),
         checked = freezeFrameEnabled,
@@ -2146,6 +2162,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
         )
     }
 }
+
 @Composable
 private fun SnapshotPreviewImageCard(
     displayBmp: Bitmap?,

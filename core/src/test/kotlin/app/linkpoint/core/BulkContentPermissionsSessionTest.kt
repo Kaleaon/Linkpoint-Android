@@ -12,6 +12,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -449,5 +451,470 @@ class BulkContentPermissionsSessionTest {
                 sc.cancel()
             }
         }
+    }
+
+    @Test
+    fun bulkUpdateDiscoversUncachedLinksetInventoriesInBoundedParallelPreservingOrderAndMonotonicProgress() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootLocalId = 500L
+                val rootId = UUID.randomUUID()
+                val rootPrim = SimObject(localId = rootLocalId, fullId = rootId, parentId = 0L)
+                session.scene.putObject(rootPrim)
+                session.objectPropertiesBacking[rootId] = ObjectInspectInfo(
+                    objectId = rootId,
+                    name = "RootPrim",
+                    ownerId = sim.agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                )
+
+                val itemsByLocalId = LinkedHashMap<Long, Pair<UUID, TaskInventoryItem>>()
+                itemsByLocalId[rootLocalId] = rootId to sampleItem(
+                    rootId,
+                    "Script_0.lsl",
+                    BulkContentAssetType.SCRIPT.assetTypeCode,
+                    sim.agent,
+                )
+
+                // 7 additional uncached modifiable child prims (8 modifiable prims total)
+                for (i in 1..7) {
+                    val localId = rootLocalId + i
+                    val objId = UUID.randomUUID()
+                    session.scene.putObject(SimObject(localId = localId, fullId = objId, parentId = rootLocalId))
+                    session.objectPropertiesBacking[objId] = ObjectInspectInfo(
+                        objectId = objId,
+                        name = "ModChild_$i",
+                        ownerId = sim.agent,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    )
+                    itemsByLocalId[localId] = objId to sampleItem(
+                        objId,
+                        "Script_$i.lsl",
+                        BulkContentAssetType.SCRIPT.assetTypeCode,
+                        sim.agent,
+                    )
+                }
+
+                // 1 non-modifiable child prim and 1 child prim with null fullId (must be pre-filtered)
+                val readOnlyLocalId = 590L
+                val readOnlyId = UUID.randomUUID()
+                session.scene.putObject(SimObject(localId = readOnlyLocalId, fullId = readOnlyId, parentId = rootLocalId))
+                session.objectPropertiesBacking[readOnlyId] = ObjectInspectInfo(
+                    objectId = readOnlyId,
+                    name = "LockedChild",
+                    ownerId = sim.agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                )
+                val nullFullIdLocalId = 591L
+                session.scene.putObject(SimObject(localId = nullFullIdLocalId, fullId = null, parentId = rootLocalId))
+
+                val expectedOrder = session.scene.linksetMembers(rootPrim)
+                    .map { it.localId }
+                    .filter { it in itemsByLocalId }
+                assertEquals(8, expectedOrder.size)
+
+                val progressSnapshots = Collections.synchronizedList(ArrayList<BulkContentPermissionsProgress>())
+                val deferred = sc.async {
+                    session.bulkUpdateTaskInventoryPermissions(
+                        selectedLocalId = rootLocalId,
+                        includeLinkset = true,
+                        assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                        desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                        shareWithGroup = false,
+                        allowEveryoneCopy = false,
+                        packetDelayMs = 0L,
+                        inventoryFetchTimeoutMs = 5_000L,
+                        onProgress = { progressSnapshots += it },
+                    )
+                }
+
+                // Wait for the first bounded-parallel wave before delivering any replies.
+                // Fails if discovery reverts to serial execution (where only 1 request would be sent).
+                val firstWave = sim.awaitState(what = "4 concurrent RequestTaskInventory packets in flight") { f ->
+                    val distinct = f.packets
+                        .filter { it.first == Msg.RequestTaskInventory }
+                        .map { parseRequestTaskInventoryLocalId(it.second) }
+                        .distinct()
+                    if (distinct.size >= DEFAULT_ASSET_BATCH_CONCURRENCY) distinct else null
+                }
+                assertTrue(
+                    "Expected > 1 concurrent RequestTaskInventory in flight before replies arrive, got ${firstWave.size}",
+                    firstWave.size > 1,
+                )
+                assertEquals(DEFAULT_ASSET_BATCH_CONCURRENCY, firstWave.size)
+                assertFalse("Pre-filtered non-modifiable prim must not be fetched", readOnlyLocalId in firstWave)
+                assertFalse("Pre-filtered null-fullId prim must not be fetched", nullFullIdLocalId in firstWave)
+
+                // Deliver first wave replies in REVERSE order to verify deterministic output ordering.
+                for (localId in firstWave.reversed()) {
+                    val (objId, item) = itemsByLocalId.getValue(localId)
+                    session.putTaskInventoryState(objId, TaskInventoryLoadState.Loaded(listOf(item)))
+                }
+
+                // Wait for the second wave (all 8 modifiable prims requested) and deliver in reverse order.
+                val allRequested = sim.awaitState(what = "all 8 RequestTaskInventory packets") { f ->
+                    val distinct = f.packets
+                        .filter { it.first == Msg.RequestTaskInventory }
+                        .map { parseRequestTaskInventoryLocalId(it.second) }
+                        .distinct()
+                    if (distinct.size >= 8) distinct else null
+                }
+                val secondWave = allRequested.filterNot { it in firstWave }
+                assertEquals(4, secondWave.size)
+                for (localId in secondWave.reversed()) {
+                    val (objId, item) = itemsByLocalId.getValue(localId)
+                    session.putTaskInventoryState(objId, TaskInventoryLoadState.Loaded(listOf(item)))
+                }
+
+                val result = deferred.await()
+                assertEquals(8, result.traversedPrims)
+                assertEquals(2, result.skippedPrims)
+                assertEquals(8, result.updatedItems)
+                assertEquals(0, result.skippedItems)
+                assertEquals(0, result.failedItems)
+                assertFalse(result.cancelled)
+
+                // Verify UpdateTaskInventory packets dispatched in exact deterministic targetPrims order.
+                val updates = sim.awaitState(what = "8 UpdateTaskInventory packets") { f ->
+                    val u = f.packets.filter { it.first == Msg.UpdateTaskInventory }
+                    if (u.size >= 8) u else null
+                }.map { parseUpdateTaskInventory(it.second) }
+                assertEquals(expectedOrder, updates.map { it.localId })
+                assertEquals(
+                    expectedOrder.map { itemsByLocalId.getValue(it).second.itemId },
+                    updates.map { it.itemId },
+                )
+
+                // Verify monotonic processedPrims up to totalPrims during discovery before switching phases.
+                val snapshots = synchronized(progressSnapshots) { progressSnapshots.toList() }
+                assertTrue(snapshots.isNotEmpty())
+                var sawMutationPhase = false
+                var lastDiscoveryProcessed = 0
+                var maxDiscoveryProcessed = 0
+                for (snap in snapshots) {
+                    assertEquals(10, snap.totalPrims)
+                    if (snap.fetchingInventories) {
+                        assertFalse("Discovery progress must not appear after mutation phase starts", sawMutationPhase)
+                        assertTrue(
+                            "Discovery processedPrims must be monotonically non-decreasing ($lastDiscoveryProcessed -> ${snap.processedPrims})",
+                            snap.processedPrims >= lastDiscoveryProcessed,
+                        )
+                        lastDiscoveryProcessed = snap.processedPrims
+                        if (snap.processedPrims > maxDiscoveryProcessed) {
+                            maxDiscoveryProcessed = snap.processedPrims
+                        }
+                    } else {
+                        sawMutationPhase = true
+                    }
+                }
+                assertTrue("Expected mutation phase progress snapshot", sawMutationPhase)
+                assertEquals(10, maxDiscoveryProcessed)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdateIsolatesPerPrimTimeoutDuringParallelDiscovery() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootLocalId = 600L
+                val timedOutLocalId = 602L
+                val itemsByLocalId = LinkedHashMap<Long, Pair<UUID, TaskInventoryItem>>()
+                for (i in 0..5) {
+                    val localId = rootLocalId + i
+                    val objId = UUID.randomUUID()
+                    val parentId = if (i == 0) 0L else rootLocalId
+                    session.scene.putObject(SimObject(localId = localId, fullId = objId, parentId = parentId))
+                    session.objectPropertiesBacking[objId] = ObjectInspectInfo(
+                        objectId = objId,
+                        name = "Prim_$i",
+                        ownerId = sim.agent,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    )
+                    itemsByLocalId[localId] = objId to sampleItem(
+                        objId,
+                        "Note_$i",
+                        BulkContentAssetType.NOTECARD.assetTypeCode,
+                        sim.agent,
+                    )
+                }
+
+                val deferred = sc.async {
+                    session.bulkUpdateTaskInventoryPermissions(
+                        selectedLocalId = rootLocalId,
+                        includeLinkset = true,
+                        assetTypes = setOf(BulkContentAssetType.NOTECARD.assetTypeCode),
+                        desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                        shareWithGroup = false,
+                        allowEveryoneCopy = false,
+                        packetDelayMs = 0L,
+                        inventoryFetchTimeoutMs = 200L,
+                    )
+                }
+
+                // Wait for the initial wave, reply to every prim except timedOutLocalId,
+                // then wait for all 6 prims to be requested and reply to the remaining siblings.
+                val firstWave = sim.awaitState(what = "initial RequestTaskInventory wave") { f ->
+                    val distinct = f.packets
+                        .filter { it.first == Msg.RequestTaskInventory }
+                        .map { parseRequestTaskInventoryLocalId(it.second) }
+                        .distinct()
+                    if (distinct.size >= DEFAULT_ASSET_BATCH_CONCURRENCY) distinct else null
+                }
+                val replied = HashSet<Long>()
+                for (localId in firstWave) {
+                    if (localId == timedOutLocalId) continue
+                    val _ = replied.add(localId)
+                    val (objId, item) = itemsByLocalId.getValue(localId)
+                    session.putTaskInventoryState(objId, TaskInventoryLoadState.Loaded(listOf(item)))
+                }
+
+                val allRequested = sim.awaitState(what = "all 6 RequestTaskInventory packets") { f ->
+                    val distinct = f.packets
+                        .filter { it.first == Msg.RequestTaskInventory }
+                        .map { parseRequestTaskInventoryLocalId(it.second) }
+                        .distinct()
+                    if (distinct.size >= 6) distinct else null
+                }
+                for (localId in allRequested) {
+                    if (localId == timedOutLocalId || !replied.add(localId)) continue
+                    val (objId, item) = itemsByLocalId.getValue(localId)
+                    session.putTaskInventoryState(objId, TaskInventoryLoadState.Loaded(listOf(item)))
+                }
+
+                // Advance virtual time past inventoryFetchTimeoutMs so timedOutLocalId times out cleanly.
+                scheduler.advanceTimeBy(250L)
+                scheduler.runCurrent()
+
+                val result = deferred.await()
+
+                assertEquals(5, result.traversedPrims)
+                assertEquals(1, result.skippedPrims)
+                assertEquals(5, result.updatedItems)
+                assertEquals(0, result.failedItems)
+                assertFalse(result.cancelled)
+
+                val updates = sim.awaitState(what = "5 UpdateTaskInventory packets") { f ->
+                    val u = f.packets.filter { it.first == Msg.UpdateTaskInventory }
+                    if (u.size >= 5) u else null
+                }.map { parseUpdateTaskInventory(it.second) }
+                assertFalse("Timed-out prim must not produce updates", timedOutLocalId in updates.map { it.localId })
+                assertEquals(5, updates.size)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdateCancellationDuringParallelDiscoveryRethrowsAndPreservesCachedInventories() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                sim.packets.clear()
+
+                val rootLocalId = 700L
+                val cachedRootId = UUID.randomUUID()
+                session.scene.putObject(SimObject(localId = rootLocalId, fullId = cachedRootId, parentId = 0L))
+                session.objectPropertiesBacking[cachedRootId] = ObjectInspectInfo(
+                    objectId = cachedRootId,
+                    name = "CachedRoot",
+                    ownerId = sim.agent,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                )
+                val cachedItems = listOf(
+                    sampleItem(cachedRootId, "Cached.lsl", BulkContentAssetType.SCRIPT.assetTypeCode, sim.agent),
+                )
+                session.taskInventoriesBacking[cachedRootId] = cachedItems
+                session.putTaskInventoryState(cachedRootId, TaskInventoryLoadState.Loaded(cachedItems))
+
+                for (i in 1..6) {
+                    val localId = rootLocalId + i
+                    val objId = UUID.randomUUID()
+                    session.scene.putObject(SimObject(localId = localId, fullId = objId, parentId = rootLocalId))
+                    session.objectPropertiesBacking[objId] = ObjectInspectInfo(
+                        objectId = objId,
+                        name = "Uncached_$i",
+                        ownerId = sim.agent,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    )
+                }
+
+                var caughtCancellation = false
+                val batchJob = sc.launch {
+                    try {
+                        val _ = session.bulkUpdateTaskInventoryPermissions(
+                            selectedLocalId = rootLocalId,
+                            includeLinkset = true,
+                            assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                            desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                            shareWithGroup = false,
+                            allowEveryoneCopy = false,
+                            packetDelayMs = 0L,
+                            inventoryFetchTimeoutMs = 5_000L,
+                        )
+                    } catch (e: CancellationException) {
+                        caughtCancellation = true
+                        throw e
+                    }
+                }
+
+                val _ = sim.awaitState(what = "concurrent RequestTaskInventory packets before cancel") { f ->
+                    val distinct = f.packets
+                        .filter { it.first == Msg.RequestTaskInventory }
+                        .map { parseRequestTaskInventoryLocalId(it.second) }
+                        .distinct()
+                    if (distinct.size >= 2) distinct else null
+                }
+
+                batchJob.cancel()
+                batchJob.join()
+
+                assertTrue("CancellationException must propagate during parallel discovery", caughtCancellation)
+                assertEquals(cachedItems, session.taskInventoriesBacking[cachedRootId])
+                assertEquals(TaskInventoryLoadState.Loaded(cachedItems), session.taskInventoryStates.value[cachedRootId])
+                assertEquals(0, sim.packets.count { it.first == Msg.UpdateTaskInventory })
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun bulkUpdateParallelDiscoveryBenchmarkImprovesLatencyOverSerial() = runBlocking {
+        data class DiscoveryBenchmarkMeasurement(
+            val simulatedLatencyMs: Long,
+            val roundTripWaves: Int,
+        )
+
+        suspend fun measureSimulatedDiscovery(concurrency: Int): DiscoveryBenchmarkMeasurement {
+            val primCount = 12
+            val simulatedRttMs = 40L
+            return FakeSim().use { sim ->
+                val scheduler = TestCoroutineScheduler()
+                val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+                val session = createTestViewerSession(http = stubHttp(), scope = sc)
+                try {
+                    session.connect(login(sim))
+                    val _ = session.region.awaitState(what = "region connected") { it != null }
+                    sim.packets.clear()
+
+                    val rootLocalId = 800L
+                    val itemsByLocalId = LinkedHashMap<Long, Pair<UUID, TaskInventoryItem>>(primCount)
+                    for (i in 0 until primCount) {
+                        val localId = rootLocalId + i
+                        val objId = UUID.randomUUID()
+                        val parentId = if (i == 0) 0L else rootLocalId
+                        session.scene.putObject(SimObject(localId = localId, fullId = objId, parentId = parentId))
+                        session.objectPropertiesBacking[objId] = ObjectInspectInfo(
+                            objectId = objId,
+                            name = "BenchPrim_$i",
+                            ownerId = sim.agent,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        )
+                        itemsByLocalId[localId] = objId to sampleItem(
+                            objId,
+                            "Bench_$i.lsl",
+                            BulkContentAssetType.SCRIPT.assetTypeCode,
+                            sim.agent,
+                        )
+                    }
+
+                    val startVirtualMs = scheduler.currentTime
+                    val deferred = sc.async {
+                        session.bulkUpdateTaskInventoryPermissions(
+                            selectedLocalId = rootLocalId,
+                            includeLinkset = true,
+                            assetTypes = setOf(BulkContentAssetType.SCRIPT.assetTypeCode),
+                            desiredNextOwnerMask = ObjectPermissionsLogic.PERM_COPY,
+                            shareWithGroup = false,
+                            allowEveryoneCopy = false,
+                            packetDelayMs = 0L,
+                            inventoryFetchTimeoutMs = 5_000L,
+                            inventoryFetchConcurrency = concurrency,
+                        )
+                    }
+
+                    val delivered = HashSet<Long>()
+                    var waves = 0
+                    while (delivered.size < primCount) {
+                        val expectedWaveSize = minOf(concurrency, primCount - delivered.size)
+                        val wave = sim.awaitState(
+                            what = "wave ${waves + 1} ($expectedWaveSize RequestTaskInventory packets)",
+                        ) { f ->
+                            val newlyRequested = f.packets
+                                .filter { it.first == Msg.RequestTaskInventory }
+                                .map { parseRequestTaskInventoryLocalId(it.second) }
+                                .distinct()
+                                .filterNot { it in delivered }
+                            if (newlyRequested.size >= expectedWaveSize) newlyRequested else null
+                        }
+                        scheduler.advanceTimeBy(simulatedRttMs)
+                        scheduler.runCurrent()
+                        for (localId in wave) {
+                            val _ = delivered.add(localId)
+                            val (objId, item) = itemsByLocalId.getValue(localId)
+                            session.putTaskInventoryState(objId, TaskInventoryLoadState.Loaded(listOf(item)))
+                        }
+                        waves++
+                    }
+
+                    val result = deferred.await()
+                    val simulatedLatencyMs = scheduler.currentTime - startVirtualMs
+                    assertEquals(primCount, result.traversedPrims)
+                    assertEquals(0, result.skippedPrims)
+                    assertEquals(primCount, result.updatedItems)
+                    DiscoveryBenchmarkMeasurement(
+                        simulatedLatencyMs = simulatedLatencyMs,
+                        roundTripWaves = waves,
+                    )
+                } finally {
+                    session.logout()
+                    sc.cancel()
+                }
+            }
+        }
+
+        val serial = measureSimulatedDiscovery(concurrency = 1)
+        val parallel = measureSimulatedDiscovery(concurrency = DEFAULT_ASSET_BATCH_CONCURRENCY)
+        val waveRatio = serial.simulatedLatencyMs.toDouble() / parallel.simulatedLatencyMs.coerceAtLeast(1L).toDouble()
+        println(
+            "BENCHMARK bulkUpdateParallelDiscovery (12 prims, 40ms simulated RTT): " +
+                "serial=${serial.simulatedLatencyMs}ms (${serial.roundTripWaves} waves) " +
+                "parallel=${parallel.simulatedLatencyMs}ms (${parallel.roundTripWaves} waves) " +
+                "ratio=${"%.2f".format(waveRatio)}x",
+        )
+        assertEquals(12, serial.roundTripWaves)
+        assertEquals(3, parallel.roundTripWaves)
+        assertEquals(480L, serial.simulatedLatencyMs)
+        assertEquals(120L, parallel.simulatedLatencyMs)
+        assertTrue(
+            "Expected bounded-parallel discovery (concurrency=$DEFAULT_ASSET_BATCH_CONCURRENCY, ${parallel.simulatedLatencyMs}ms) " +
+                "to reduce simulated discovery latency 4x vs serial (${serial.simulatedLatencyMs}ms)",
+            parallel.simulatedLatencyMs * DEFAULT_ASSET_BATCH_CONCURRENCY <= serial.simulatedLatencyMs,
+        )
     }
 }

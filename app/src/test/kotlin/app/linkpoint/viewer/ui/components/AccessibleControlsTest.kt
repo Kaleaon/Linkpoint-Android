@@ -80,6 +80,8 @@ class AccessibleControlsTest {
             File("viewer-data/$relativePath"),
             File("../viewer-host/$relativePath"),
             File("viewer-host/$relativePath"),
+            File("../viewer-theme/$relativePath"),
+            File("viewer-theme/$relativePath"),
             File("../viewer-ui-state/$relativePath"),
             File("viewer-ui-state/$relativePath"),
         )
@@ -1629,14 +1631,25 @@ class AccessibleControlsTest {
 
     @Test
     fun themedHudChipSourceGuardrailBlocksDynamicActiveWithoutSemantics() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        val appUiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        val viewerThemeUiDir = listOf(
+            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui directory from ${File(".").absolutePath}")
+        val uiDirs = listOf(appUiDir, viewerThemeUiDir)
+        for (uiDir in uiDirs) {
+            assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        }
         val ktFiles =
-            uiDir
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            uiDirs
+                .flatMap { uiDir ->
+                    uiDir
+                        .walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" }
+                        .toList()
+                }
                 .sortedBy { it.path }
-                .toList()
         val callPattern = Regex("""\bThemedHudChip\s*\(""")
         val activePattern = Regex("""\bactive\s*=\s*([^,\n)]+)""")
         val stateParamPattern = Regex("""\b(selected|checked|stateDescription)\s*=""")
