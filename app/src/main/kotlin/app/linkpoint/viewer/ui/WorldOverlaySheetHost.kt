@@ -1627,17 +1627,13 @@ internal fun WorldDockedViewportHostFrame(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WorldScreenState.WorldModalToolSheetHost(
-    boxScope: BoxScope,
-    metrics: WorldHudLayoutMetrics,
-) {
+internal fun WorldScreenState.WorldModalToolSheetHost(boxScope: BoxScope, metrics: WorldHudLayoutMetrics) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsStateWithLifecycle()
     with(boxScope) {
         with(metrics) {
-            val activeToolbarPickerEdge = toolbarButtonsPickerEdge
-            if (activeToolbarPickerEdge != null) {
+            toolbarButtonsPickerEdge?.let { activeToolbarPickerEdge ->
                 HudToolbarToyboxSheet(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
