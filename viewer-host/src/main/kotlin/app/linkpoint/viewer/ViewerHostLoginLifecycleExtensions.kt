@@ -41,6 +41,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -272,9 +273,12 @@ internal fun ViewerHost.loginImpl(
                 effectivePassword = target.password
             }
             val targetCompanionScope = SavedAccountProfile.normalizedIdentity(grid.key, name)
-            if (companionSessionManager.isMonitoring(targetCompanionScope)) {
-                companionSessionManager.disconnectCompanion(targetCompanionScope)
-            }
+            val targetCanonicalScope = companionCanonicalAccountScope(grid, name)
+            // Cancel and await every matching canonical or legacy companion session before primary login.
+            companionSessionManager.disconnectCompanionForPrimaryAccount(
+                canonicalScope = targetCanonicalScope,
+                accountScope = targetCompanionScope,
+            )
             val handoff = _pendingHandoffSession.value
             if (!isLocalGrid &&
                 !isAutoReconnect &&
@@ -383,10 +387,13 @@ internal fun ViewerHost.loginImpl(
             )
             if (clearTransientForRelog) {
                 parcelAudio.resetMeteredAudioOverride()
+                clearInMemoryGroupNoticeDigest()
             }
             invalidateSessionPersistenceScope()
+            spatialPinLoginResidentId = nextSelfId
             activeSessionGridKey = grid.key
             activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
+            spatialPinAccountEpoch.update { it + 1L }
             switchActiveGridCache(
                 grid = grid,
                 clearUntilRelogGroupSnoozes = clearTransientForRelog,
@@ -498,9 +505,17 @@ internal fun ViewerHost.loginImpl(
     }
 }
 
+/**
+ * Clears session-scoped transient UI/runtime state.
+ *
+ * When [clearOutboundChat] is `false` (used by terminal-disconnect teardown after the
+ * conditional queue drain already ran), chat enqueued by a newer reconnect is preserved.
+ * Explicit [userInitiated] logout always clears the outbound chat queue.
+ */
 internal fun ViewerHost.clearSessionTransientStateImpl(
     userInitiated: Boolean,
     clearTransientUserStores: Boolean = userInitiated,
+    clearOutboundChat: Boolean = true,
 ) {
     if (userInitiated) {
         userInitiatedLogout = true
@@ -523,7 +538,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         clearAuditLog = true,
     )
     mcpApprovalNotifications.cancelForSessionReset()
-    outboundChatQueue.clear()
+    if (userInitiated || clearOutboundChat) outboundChatQueue.clear()
     activeBeacon.value = null
     focusCameraTarget.value = null
     clearDiagnosticOverlays()

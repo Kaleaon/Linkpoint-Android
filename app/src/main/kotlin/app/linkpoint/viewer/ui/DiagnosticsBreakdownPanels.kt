@@ -24,6 +24,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlin.math.roundToInt
@@ -59,20 +60,31 @@ internal fun DiagnosticsTelemetryBreakdownSection(
             splitSelection = splitSelection,
             inSplitCockpitPane = inSplitCockpitPane,
         )
-        if (useTwoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("diagnostics_breakdown_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                verticalAlignment = Alignment.Top,
-            ) {
+        MovableTwoPaneContainer(
+            useTwoPane = useTwoColumn,
+            layoutKey = useTwoColumn,
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .testTag("diagnostics_breakdown_two_column"),
+            stackedModifier = Modifier
+                .fillMaxWidth()
+                .testTag("diagnostics_breakdown_single_column"),
+            primaryTwoPaneModifier = { Modifier.weight(1f) },
+            secondaryTwoPaneModifier = { Modifier.weight(1f) },
+            primaryStackedModifier = { Modifier.fillMaxWidth() },
+            secondaryStackedModifier = { Modifier.fillMaxWidth() },
+            horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            verticalAlignment = Alignment.Top,
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            primaryContent = { paneModifier ->
                 SimulatorPhysicsBreakdownCard(
                     simTelemetry = simTelemetry,
                     region = region,
                     isLive = isLive,
-                    modifier = Modifier.weight(1f),
+                    modifier = paneModifier,
                 )
+            },
+            secondaryContent = { paneModifier ->
                 NetworkProtocolBreakdownCard(
                     networkTelemetry = networkTelemetry,
                     region = region,
@@ -80,33 +92,10 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     isLive = isLive,
                     simTelemetry = simTelemetry,
                     assetTelemetry = assetTelemetry,
-                    modifier = Modifier.weight(1f),
+                    modifier = paneModifier,
                 )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("diagnostics_breakdown_single_column"),
-                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-            ) {
-                SimulatorPhysicsBreakdownCard(
-                    simTelemetry = simTelemetry,
-                    region = region,
-                    isLive = isLive,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                NetworkProtocolBreakdownCard(
-                    networkTelemetry = networkTelemetry,
-                    region = region,
-                    circuitRemote = circuitRemote,
-                    isLive = isLive,
-                    simTelemetry = simTelemetry,
-                    assetTelemetry = assetTelemetry,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+            },
+        )
     }
 }
 

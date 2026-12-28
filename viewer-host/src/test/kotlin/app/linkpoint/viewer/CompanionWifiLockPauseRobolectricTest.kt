@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -22,7 +23,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -311,6 +311,8 @@ class CompanionWifiLockPauseRobolectricTest {
     @Test
     fun `companion transition from unpaused to paused notifies ViewerHost and releases Wi-Fi lock immediately`() = runBlocking {
         val host = createHost("companion_transition")
+        val wifiLockSignal = TestSignal()
+        host.powerAndWifiLocks.onWifiLockStateChanged = { wifiLockSignal.signal() }
         setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         setSessionFlow(host.session, "_agentPaused", false)
 
@@ -320,10 +322,8 @@ class CompanionWifiLockPauseRobolectricTest {
             initialPaused = false,
         )
 
-        withTimeout(2_000L) {
-            while (!host.powerAndWifiLocks.isWifiLockHeld) {
-                kotlinx.coroutines.delay(10L)
-            }
+        wifiLockSignal.awaitCondition(timeoutMs = 2_000L, what = "Wi-Fi lock acquired for active companion") {
+            host.powerAndWifiLocks.isWifiLockHeld
         }
         assertTrue(host.powerAndWifiLocks.isWifiLockHeld)
         assertFalse(host.isEffectiveAgentPaused())
@@ -331,10 +331,8 @@ class CompanionWifiLockPauseRobolectricTest {
         // Companion transitions from unpaused to paused -> ViewerHost must release Wi-Fi lock immediately.
         setSessionFlow(companionSession, "_agentPaused", true)
 
-        withTimeout(2_000L) {
-            while (host.powerAndWifiLocks.isWifiLockHeld) {
-                kotlinx.coroutines.delay(10L)
-            }
+        wifiLockSignal.awaitCondition(timeoutMs = 2_000L, what = "Wi-Fi lock released when companion pauses") {
+            !host.powerAndWifiLocks.isWifiLockHeld
         }
         assertFalse(host.powerAndWifiLocks.isWifiLockHeld)
         assertTrue(host.isEffectiveAgentPaused())

@@ -17,8 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,6 +46,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -117,7 +116,7 @@ internal object NotecardReaderLogic {
 
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
         0 -> LinkpointIcons.Inventory.Texture
-        1 -> Icons.Filled.MusicNote
+        1 -> LinkpointIcons.Media.MusicNote
         2 -> Icons.Filled.ContactPage
         3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
@@ -176,6 +175,7 @@ internal fun NotecardReaderBottomSheet(
     onPreviewTexture: ((NotecardEmbeddedItem) -> Unit)? = null,
     onPreviewSound: ((NotecardEmbeddedItem) -> Unit)? = null,
     onOpenNotecard: ((NotecardEmbeddedItem) -> Unit)? = null,
+    translationController: ChatTranslationController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -387,13 +387,25 @@ internal fun NotecardReaderBottomSheet(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            SelectionContainer {
-                                Text(
-                                    text = displayBody.ifEmpty { stringResource(R.string.notecard_empty_body) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (displayBody.isEmpty()) cs.onSurfaceVariant else cs.onSurface,
-                                    modifier = Modifier.testTag("notecard_reader_body_text"),
+                            if (displayBody.isNotEmpty() && translationController != null) {
+                                TranslatableTextBlock(
+                                    contentKey = "notecard:$notecardKey",
+                                    rawText = displayBody,
+                                    controller = translationController,
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    textColor = cs.onSurface,
+                                    textModifier = Modifier.testTag("notecard_reader_body_text"),
+                                    selectable = true,
                                 )
+                            } else {
+                                SelectionContainer {
+                                    Text(
+                                        text = displayBody.ifEmpty { stringResource(R.string.notecard_empty_body) },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (displayBody.isEmpty()) cs.onSurfaceVariant else cs.onSurface,
+                                        modifier = Modifier.testTag("notecard_reader_body_text"),
+                                    )
+                                }
                             }
 
                             if (embeddedItems.isNotEmpty()) {
@@ -641,7 +653,7 @@ internal fun NotecardReaderBottomSheet(
                                 for (dest in embeddedSlurls) {
                                     ThemedChip(
                                         label = stringResource(R.string.world_notecard_tp_chip, dest.toDisplayLabel()),
-                                        icon = Icons.Filled.TravelExplore,
+                                        icon = LinkpointIcons.World.TravelExplore,
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },
                                     )

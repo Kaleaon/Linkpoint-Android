@@ -229,7 +229,9 @@ class WorldScreenPhototoolsScopingComposeTest {
         composeRule.waitForIdle()
         assertEquals(initialRootCount, rootRecompositions)
 
-        // Enable DoF (AUTO mode) -> subscribes inside PhototoolsDofControls only.
+        // Expand Depth of Field accordion and enable DoF (AUTO mode) -> subscribes inside PhototoolsDofControls only.
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_dof").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_dof_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(DofFocusMode.AUTO, host.cinematicLook.value.dofFocusMode)
@@ -325,8 +327,10 @@ class WorldScreenPhototoolsScopingComposeTest {
             rootRecompositions,
         )
 
-        // Switch to VIDEO mode: timer and replay status update live without recomposing root.
+        // Switch to VIDEO mode and expand Video & Replay accordion: timer and replay status update live without recomposing root.
         val _ = composeRule.onNodeWithTag("phototools_mode_video").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
         val rootInVideoMode = rootRecompositions

@@ -54,8 +54,8 @@ interface HudSharedMediaSurface {
 
     fun loadUrl(url: String)
 
-    /** Applies mute state to the underlying media surface (no-op by default for headless fakes). */
-    fun setMuted(muted: Boolean) {}
+    /** Keeps the texture-only surface silent; no audio-focus ownership is available offscreen. */
+    fun ensureMuted() {}
 
     /**
      * Captures the current surface contents as top-left-origin row-major RGBA8 bytes
@@ -83,13 +83,11 @@ class AndroidOffscreenWebViewSurface(
     private val onInterceptNavigation: (String) -> Boolean = DEFAULT_INTERCEPT_NAVIGATION,
     private val onRenderProcessGone: () -> Unit = {},
     private val webViewFactory: (Context) -> WebView = MediaAudioHostBridge::createGuardedWebView,
-    initialMuted: Boolean = true,
 ) : HudSharedMediaSurface {
     private var _width: Int = initialWidth.coerceAtLeast(1)
     private var _height: Int = initialHeight.coerceAtLeast(1)
     private var _loadedUrl: String? = null
     private var _destroyed: Boolean = false
-    private var _muted: Boolean = initialMuted
 
     private var webView: WebView? = null
     var reusableBitmap: Bitmap? = null
@@ -109,13 +107,13 @@ class AndroidOffscreenWebViewSurface(
         get() = _destroyed
 
     val isMuted: Boolean
-        get() = _muted
+        get() = true
 
     init {
         val created = webViewFactory(context).apply {
             val _ = webViewStorage?.attachWebView(this, gridCacheKey)
             MediaAudioHostBridge.configureSharedMediaWebView(this)
-            MediaAudioHostBridge.applySharedMediaWebViewMute(this, muted = _muted)
+            MediaAudioHostBridge.applySharedMediaWebViewMute(this, muted = true)
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             isFocusable = false
@@ -134,7 +132,7 @@ class AndroidOffscreenWebViewSurface(
                     }
                 }
             webViewClient = MediaAudioHostBridge.createSharedMediaWebViewClient(
-                isMutedProvider = { _muted },
+                isMutedProvider = { true },
                 onRenderProcessGoneCallback = { crashedView ->
                     if (crashedView === webView) {
                         destroy()
@@ -153,14 +151,6 @@ class AndroidOffscreenWebViewSurface(
         hostContainer?.addView(created, initialParams)
         val _ = runCatching { created.onResume() }
         layoutWebView(created, _width, _height)
-    }
-
-    override fun setMuted(muted: Boolean) {
-        if (_destroyed || _muted == muted) return
-        _muted = muted
-        webView?.let { wv ->
-            MediaAudioHostBridge.applySharedMediaWebViewMute(wv, muted = muted)
-        }
     }
 
     override fun resize(width: Int, height: Int) {
@@ -316,11 +306,15 @@ class HudSharedMediaWebViewProducer(
     distanceHysteresisMeters: Float = DEFAULT_DISTANCE_HYSTERESIS_METERS,
     lowPriorityCaptureIntervalMs: Long = DEFAULT_LOW_PRIORITY_CAPTURE_INTERVAL_MS,
     private val mediaEnabledProvider: () -> Boolean = { true },
-    private val isMutedProvider: () -> Boolean = { true },
 ) {
+    private class SlotGeneration {
+        @Volatile var active: Boolean = false
+    }
+
     private data class ActiveSlot(
         val key: HudSharedMediaFaceKey,
         val surface: HudSharedMediaSurface,
+        val generation: SlotGeneration,
         var lastCaptureMs: Long? = null,
     )
 
@@ -389,6 +383,7 @@ class HudSharedMediaWebViewProducer(
             val (key, slot) = iterator.next()
             if (key !in activeKeys || slot.surface.isDestroyed) {
                 iterator.remove()
+                slot.generation.active = false
                 slot.surface.destroy()
             }
         }
@@ -411,6 +406,7 @@ class HudSharedMediaWebViewProducer(
             val (key, slot) = evictIter.next()
             if (key !in selectedKeys) {
                 evictIter.remove()
+                slot.generation.active = false
                 slot.surface.destroy()
             }
         }
@@ -418,7 +414,6 @@ class HudSharedMediaWebViewProducer(
         var submittedCount = 0
         var submittedBytesThisTick = 0L
         val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
-        val globallyMuted = isMutedProvider()
         for (candidate in selected) {
             val (targetWidth, targetHeight) = resolveCappedDimensions(
                 impl = candidate.impl,
@@ -427,10 +422,9 @@ class HudSharedMediaWebViewProducer(
             )
             val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
 
-            // Unfocused offscreen faces stay muted to prevent unsolicited multi-source audio;
-            // focused faces follow the viewer's mute state.
-            val effectiveMuted = globallyMuted || !candidate.impl.focused
-            slot.surface.setMuted(effectiveMuted)
+            // Focus here controls texture priority, not Android audio-focus ownership.
+            // Only the user-visible Shared Media overlay may acquire audio focus and play audio.
+            slot.surface.ensureMuted()
 
             if (slot.surface.width != targetWidth || slot.surface.height != targetHeight) {
                 slot.surface.resize(targetWidth, targetHeight)
@@ -483,6 +477,9 @@ class HudSharedMediaWebViewProducer(
         if (slots.isEmpty()) return
         val toDestroy = slots.values.toList()
         slots.clear()
+        for (slot in toDestroy) {
+            slot.generation.active = false
+        }
         for (slot in toDestroy) {
             slot.surface.destroy()
         }
@@ -544,8 +541,9 @@ class HudSharedMediaWebViewProducer(
             if (!isWebPlayable(impl, url)) {
                 continue
             }
-            val mediaEntry = obj.mediaEntries.getOrNull(impl.faceIndex)
-            if (mediaEntry != null && !ObjectMediaPlayback.passesWhitelist(mediaEntry, url)) {
+            // The scene can remove a face before its cached playback state is reconciled.
+            val mediaEntry = obj.mediaEntries.getOrNull(impl.faceIndex) ?: continue
+            if (!ObjectMediaPlayback.passesWhitelist(mediaEntry, url)) {
                 continue
             }
             when (domainFilterCheck?.invoke(url)) {
@@ -608,7 +606,7 @@ class HudSharedMediaWebViewProducer(
 
     private fun passesFaceWhitelist(key: HudSharedMediaFaceKey, candidateUrl: String): Boolean {
         val obj = session.scene.findByFullId(key.objectId) ?: return false
-        val entry = obj.mediaEntries.getOrNull(key.faceIndex) ?: return true
+        val entry = obj.mediaEntries.getOrNull(key.faceIndex) ?: return false
         return ObjectMediaPlayback.passesWhitelist(entry, candidateUrl)
     }
 
@@ -623,25 +621,31 @@ class HudSharedMediaWebViewProducer(
         }
         if (existing != null) {
             val _ = slots.remove(key)
+            existing.generation.active = false
             existing.surface.destroy()
         }
+        val generation = SlotGeneration()
         val onInterceptNavigation: (String) -> Boolean = { candidateUrl ->
-            !passesFaceWhitelist(key, candidateUrl)
+            !generation.active || !mediaEnabledProvider() ||
+                !passesFaceWhitelist(key, candidateUrl)
         }
         val createdSurface = runCatching {
             faceSurfaceFactory?.invoke(key, width, height, onInterceptNavigation) {
-                evictFace(key)
+                evictFace(key, generation)
             } ?: surfaceFactory(width, height) {
-                evictFace(key)
+                evictFace(key, generation)
             }
         }.getOrNull() ?: return null
-        val slot = ActiveSlot(key = key, surface = createdSurface)
+        val slot = ActiveSlot(key = key, surface = createdSurface, generation = generation)
         slots[key] = slot
+        generation.active = true
         return slot
     }
 
-    private fun evictFace(key: HudSharedMediaFaceKey) {
+    private fun evictFace(key: HudSharedMediaFaceKey, generation: SlotGeneration) {
+        if (slots[key]?.generation !== generation) return
         val removed = slots.remove(key) ?: return
+        removed.generation.active = false
         removed.surface.destroy()
     }
 
@@ -733,7 +737,6 @@ class HudSharedMediaWebViewProducer(
             distanceHysteresisMeters: Float = DEFAULT_DISTANCE_HYSTERESIS_METERS,
             lowPriorityCaptureIntervalMs: Long = DEFAULT_LOW_PRIORITY_CAPTURE_INTERVAL_MS,
             mediaEnabledProvider: () -> Boolean = { true },
-            isMutedProvider: () -> Boolean = { true },
         ): HudSharedMediaWebViewProducer = HudSharedMediaWebViewProducer(
             session = session,
             deviceTierProvider = deviceTierProvider,
@@ -764,7 +767,6 @@ class HudSharedMediaWebViewProducer(
             distanceHysteresisMeters = distanceHysteresisMeters,
             lowPriorityCaptureIntervalMs = lowPriorityCaptureIntervalMs,
             mediaEnabledProvider = mediaEnabledProvider,
-            isMutedProvider = isMutedProvider,
         )
     }
 }

@@ -1017,6 +1017,10 @@ internal suspend fun ViewerSession.requestObjectPhysicsDataBatchImpl(objectIds: 
 internal suspend fun ViewerSession.requestObjectCostResultImpl(objectId: UUID): CapabilityResourceResult<ObjectCostData> {
     val capUrl = _capabilities.value["GetObjectCost"]?.takeIf { it.isNotBlank() }
         ?: return CapabilityResourceResult.CapabilityUnavailable
+    val requestIdentity = snapshotSessionIdentity()
+    val requestCircuit = circuit
+    fun requestStillCurrent(): Boolean = snapshotSessionIdentity() == requestIdentity &&
+        circuit === requestCircuit && _capabilities.value["GetObjectCost"] == capUrl
     val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
     val resp = try {
         val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
@@ -1042,9 +1046,13 @@ internal suspend fun ViewerSession.requestObjectCostResultImpl(objectId: UUID): 
     val parsed = runCatching {
         ObjectCostData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
     }.getOrNull() ?: return CapabilityResourceResult.Error("Unrecognized object cost response")
+    if (!requestStillCurrent()) return CapabilityResourceResult.Error("Object cost request is no longer current")
     scene.findByFullId(objectId)?.let { existing ->
-        scene.updateObjectLocal(existing.localId) { it.copy(costData = parsed) }
+        scene.updateObjectLocal(existing.localId) {
+            if (it.fullId == objectId && requestStillCurrent()) it.copy(costData = parsed) else it
+        }
     }
+    if (!requestStillCurrent()) return CapabilityResourceResult.Error("Object cost request is no longer current")
     return CapabilityResourceResult.Available(parsed)
 }
 
@@ -1622,45 +1630,59 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
 ) {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
+    val expectedCircuit = circuit!!
+    val reqAgentId = agentId
+    val reqSessionId = sessionId
+    val current = TaskPermissionUpdatePolicy.currentItem(
+        actualObjectId = scene.get(localId)?.fullId,
+        expectedObjectId = objectId,
+        inventoryState = taskInventoryStates.value[objectId],
+        requestedItem = item,
+    ) ?: throw IllegalArgumentException("Object or task inventory changed; refresh contents before editing permissions.")
     requireCanModifyTaskObject(localId, objectId)
     val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
-    if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+    if (!TaskPermissionUpdatePolicy.canEdit(properties, current, selfId, _activeGroupId.value)) {
         val message = "You do not have modify permission for this item."
         _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
         throw IllegalArgumentException(message)
     }
-    val sanitizedNextOwnerMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-        ownerMask = item.ownerMask,
-        desiredNextOwnerMask = desiredNextOwnerMask,
-        assetType = item.assetType,
-    )
+    val sanitizedNextOwnerMask = TaskPermissionUpdatePolicy.exactNextOwnerMask(current, desiredNextOwnerMask)
+        ?: throw IllegalArgumentException("The requested permission preset cannot be applied to this item.")
     val sanitizedGroupMask = desiredGroupMask?.let {
-        ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerMask = item.ownerMask, desiredGroupMask = it)
-    } ?: item.groupMask
+        ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerMask = current.ownerMask, desiredGroupMask = it)
+    } ?: current.groupMask
     val sanitizedEveryoneMask = desiredEveryoneMask?.let {
-        ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerMask = item.ownerMask, desiredEveryoneMask = it)
-    } ?: item.everyoneMask
-    val expectedCircuit = circuit!!
-    val reqAgentId = agentId
-    val reqSessionId = sessionId
-    expectedCircuit.send(
-        Messages.updateTaskInventory(
-            agentId = reqAgentId,
-            sessionId = reqSessionId,
-            localId = localId,
-            item = item,
-            nextOwnerMask = sanitizedNextOwnerMask,
-            groupMask = sanitizedGroupMask,
-            everyoneMask = sanitizedEveryoneMask,
-        ),
+        ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerMask = current.ownerMask, desiredEveryoneMask = it)
+    } ?: current.everyoneMask
+    // Recheck identity after preparation. Never send a cached item through a new circuit
+    // or a local ID that now denotes a different object.
+    val packet = Messages.updateTaskInventory(
+        agentId = reqAgentId,
+        sessionId = reqSessionId,
+        localId = localId,
+        item = current,
+        nextOwnerMask = sanitizedNextOwnerMask,
+        groupMask = sanitizedGroupMask,
+        everyoneMask = sanitizedEveryoneMask,
     )
+    require(
+        _state.value == ConnectionState.CONNECTED &&
+            circuit === expectedCircuit && reqAgentId == agentId && reqSessionId == sessionId &&
+            TaskPermissionUpdatePolicy.currentItem(
+                actualObjectId = scene.get(localId)?.fullId,
+                expectedObjectId = objectId,
+                inventoryState = taskInventoryStates.value[objectId],
+                requestedItem = current,
+            ) != null,
+    ) { "Object or task inventory changed; refresh contents before editing permissions." }
+    expectedCircuit.send(packet)
     scheduleTaskInventoryRefresh(
         localId = localId,
         expectedCircuit = expectedCircuit,
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Updated permissions for \"${item.name}\" in object #$localId")
+    system("Requested permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
 }
 
 internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
@@ -1750,6 +1772,7 @@ internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolea
  * via the region's `ViewerAsset` capability (with disk cache support).
  */
 internal suspend fun ViewerSession.fetchAssetTextImpl(assetId: UUID, assetType: Int): String {
+    if (assetType == 10) requireRlvaCanViewScript()
     if (isSentinelTextAssetId(assetId)) {
         throw java.io.IOException("This asset has no readable asset ID.")
     }
@@ -1892,6 +1915,8 @@ internal suspend fun ViewerSession.fetchTaskAssetBytesImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ByteArray {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     // The null UUID and the blank/invisible/BoM texture sentinels can
     // never name a task prim or a task-inventory item: refuse before
     // sending a TransferRequest the simulator can only reject (or, for
@@ -1984,6 +2009,8 @@ internal suspend fun ViewerSession.fetchTaskAssetTextImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): String = run {
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     String(
         fetchTaskAssetBytes(
             taskId = taskId,
@@ -2010,6 +2037,7 @@ internal suspend fun ViewerSession.fetchTaskNotecardImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ParsedNotecard {
+    requireRlvaCanViewNote()
     // A sentinel asset id is masked, not readable: fall back to the
     // task transfer instead of failing the ViewerAsset fetch.
     val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }

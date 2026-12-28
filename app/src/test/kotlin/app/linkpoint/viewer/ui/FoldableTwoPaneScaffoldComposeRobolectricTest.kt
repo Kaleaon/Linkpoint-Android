@@ -650,6 +650,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Box(Modifier.fillMaxSize())
                     }
@@ -1924,6 +1925,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                             paneMode = PersistentSidePaneMode.BOTH,
                             onCyclePaneMode = {},
                             onSelectPaneMode = {},
+                            sidePaneVisible = true,
                         ) {
                             DisposableEffect(Unit) {
                                 onDispose { primaryDisposals++ }
@@ -2157,6 +2159,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                             paneMode = paneMode,
                             onCyclePaneMode = {},
                             onSelectPaneMode = { paneMode = it },
+                            sidePaneVisible = true,
                             hasExplicitPaneMode = true,
                         ) {
                             Box(Modifier.fillMaxSize().testTag("tabletop_lower_clearance_primary"))
@@ -2194,18 +2197,20 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         destination = NavDestination.CHAT
         pumpFrames()
         val detailPaneBounds = composeRule.onNodeWithTag("non_world_detail_pane").getUnclippedBoundsInRoot()
-        val replyInputBounds = composeRule.onNodeWithTag("detail_chat_reply_input").getUnclippedBoundsInRoot()
+        val chatInspectorBounds = composeRule.onNodeWithTag("detail_inspector_chat").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("detail_chat_context_card").assertExists()
+        composeRule.onNodeWithTag("detail_chat_reply_input").assertDoesNotExist()
         assertTrue(
             "Expected detail pane bottom (${detailPaneBounds.bottom}) <= $maxContentBottomDp",
             detailPaneBounds.bottom <= maxContentBottomDp + 1.dp,
         )
         assertTrue(
-            "Expected chat reply input bottom (${replyInputBounds.bottom}) <= $maxContentBottomDp",
-            replyInputBounds.bottom <= maxContentBottomDp + 1.dp,
+            "Expected chat inspector bottom (${chatInspectorBounds.bottom}) <= $maxContentBottomDp",
+            chatInspectorBounds.bottom <= maxContentBottomDp + 1.dp,
         )
         assertTrue(
-            "Expected chat reply input not double-padded (bottom=${replyInputBounds.bottom})",
-            replyInputBounds.bottom >= maxContentBottomDp - 48.dp,
+            "Expected chat inspector not double-padded (bottom=${chatInspectorBounds.bottom})",
+            chatInspectorBounds.bottom >= maxContentBottomDp - 48.dp,
         )
     }
 
@@ -2237,6 +2242,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Box(Modifier.fillMaxSize().testTag("tabletop_scroll_primary"))
                     }
@@ -2880,6 +2886,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                     ) {
                         Box(Modifier.fillMaxSize().testTag("tabletop_compact_primary"))
                     }

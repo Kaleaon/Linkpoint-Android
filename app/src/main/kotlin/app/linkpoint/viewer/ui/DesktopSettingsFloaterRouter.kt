@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -14,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 
@@ -38,7 +41,8 @@ internal enum class DesktopSettingsSubscreen(
  * first-class desktop floaters (`diagnostics`, `offline_grid`, `grid_console`). Because
  * [DesktopFloatersHost] scopes `SaveableStateProvider("settings")` to the open lifetime of the
  * floater and removes saved state on close, the back stack survives minimize/shade and resets
- * cleanly to root whenever the Preferences floater is closed.
+ * cleanly to root whenever the Preferences floater is closed or a settings deep link arrives
+ * via [ViewerHost.openSettingsTargetKey].
  */
 @Composable
 internal fun DesktopSettingsFloaterRouter(
@@ -49,33 +53,54 @@ internal fun DesktopSettingsFloaterRouter(
     ) {
         mutableStateOf(emptyList())
     }
+    val pendingTargetKey by host.openSettingsTargetKey.collectAsStateWithLifecycle()
     val backStack = backStackNames.mapNotNull { name ->
         DesktopSettingsSubscreen.entries.firstOrNull { it.name == name }
     }
     val activeSubscreen = backStack.lastOrNull()
 
+    LaunchedEffect(pendingTargetKey) {
+        if (pendingTargetKey != null && backStackNames.isNotEmpty()) {
+            backStackNames = emptyList()
+        }
+    }
+
     fun pushSubscreen(target: DesktopSettingsSubscreen) {
-        if (backStack.lastOrNull() != target) {
-            backStackNames = backStack.map { it.name } + target.name
+        if (backStackNames.lastOrNull() != target.name) {
+            backStackNames = backStackNames + target.name
         }
     }
 
     fun popSubscreen() {
-        if (backStack.isNotEmpty()) {
-            backStackNames = backStack.dropLast(1).map { it.name }
+        if (backStackNames.isNotEmpty()) {
+            backStackNames = backStackNames.dropLast(1)
         }
     }
 
     if (activeSubscreen == null) {
-        SettingsScreen(
-            host = host,
-            onOpenControls = { pushSubscreen(DesktopSettingsSubscreen.CONTROLS) },
-            onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
-            onOpenDeveloperSettings = { pushSubscreen(DesktopSettingsSubscreen.DEVELOPER_SETTINGS) },
-            onOpenSoundNotifications = { pushSubscreen(DesktopSettingsSubscreen.SOUND) },
-            onOpenSoundMixer = { pushSubscreen(DesktopSettingsSubscreen.SOUND) },
-            onOpenAvatarRenderSettings = { pushSubscreen(DesktopSettingsSubscreen.AVATAR_RENDER_SETTINGS) },
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            SubViewBarHost(
+                host = host,
+                screenKey = ScreenSubViewRegistry.SCREEN_SETTINGS,
+                hideOnLcars = false,
+            )
+            ThemedHorizontalDivider()
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                SettingsScreen(
+                    host = host,
+                    onOpenControls = { pushSubscreen(DesktopSettingsSubscreen.CONTROLS) },
+                    onOpenBugReports = { host.floatLayoutPanel("diagnostics") },
+                    onOpenDeveloperSettings = { pushSubscreen(DesktopSettingsSubscreen.DEVELOPER_SETTINGS) },
+                    onOpenSoundNotifications = { pushSubscreen(DesktopSettingsSubscreen.SOUND) },
+                    onOpenSoundMixer = { pushSubscreen(DesktopSettingsSubscreen.SOUND) },
+                    onOpenAvatarRenderSettings = { pushSubscreen(DesktopSettingsSubscreen.AVATAR_RENDER_SETTINGS) },
+                )
+            }
+        }
     } else {
         Column(
             modifier = Modifier

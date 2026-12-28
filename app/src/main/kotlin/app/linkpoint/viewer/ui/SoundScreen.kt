@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,8 +82,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
-import app.linkpoint.viewer.audio.SpokenReadoutChannel
-import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -110,6 +106,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -209,12 +207,24 @@ fun SoundScreen(host: ViewerHost) {
 
     val soundListState = rememberLazyListState()
     var selectedTab by rememberSaveable { mutableStateOf(SoundScreenTab.MIXER) }
+    var parcelMusicExpanded by rememberSaveable { mutableStateOf(false) }
+    var local3dExpanded by rememberSaveable { mutableStateOf(false) }
+    var localUiSoundsExpanded by rememberSaveable { mutableStateOf(false) }
+    var notificationsExpanded by rememberSaveable { mutableStateOf(false) }
+    var spokenReadoutExpanded by rememberSaveable { mutableStateOf(false) }
+    var parcelMediaExpanded by rememberSaveable { mutableStateOf(false) }
+    var diskCachesExpanded by rememberSaveable { mutableStateOf(false) }
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSoundTargetKey) {
         val targetKey = pendingSoundTargetKey ?: return@LaunchedEffect
         val targetIndex = resolveSoundTargetIndex(targetKey)
         if (targetIndex >= 0) {
             selectedTab = SoundScreenTab.MIXER
+            when (targetKey) {
+                SOUND_NOTIFICATIONS_PANEL_KEY -> notificationsExpanded = true
+                SOUND_UI_SOUNDS_PANEL_KEY -> localUiSoundsExpanded = true
+                SOUND_LOCAL_3D_PANEL_KEY -> local3dExpanded = true
+            }
             soundListState.animateScrollToItem(targetIndex)
         }
         host.openSoundTargetKey.value = null
@@ -326,6 +336,10 @@ fun SoundScreen(host: ViewerHost) {
                             onRequestBookmarkAdd = { suggested, url -> pendingBookmarkAdd = suggested to url },
                             onRequestBookmarkRename = { bookmark -> pendingBookmarkRename = bookmark },
                             onRequestClearTracks = { pendingClearTracks = true },
+                            collapsible = true,
+                            expanded = parcelMusicExpanded,
+                            onToggleExpanded = { parcelMusicExpanded = !parcelMusicExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_parcel_music",
                         )
                     }
 
@@ -337,6 +351,10 @@ fun SoundScreen(host: ViewerHost) {
                             } else {
                                 stringResource(R.string.settings_cellular_data_saver_mode_off)
                             },
+                            collapsible = true,
+                            expanded = local3dExpanded,
+                            onToggleExpanded = { local3dExpanded = !local3dExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_local_3d",
                         ) {
                             ThemedSwitchRow(
                                 title = stringResource(R.string.settings_sound_3d_ambient),
@@ -469,6 +487,10 @@ fun SoundScreen(host: ViewerHost) {
                             } else {
                                 stringResource(R.string.sound_ui_panel_subtitle_off)
                             },
+                            collapsible = true,
+                            expanded = localUiSoundsExpanded,
+                            onToggleExpanded = { localUiSoundsExpanded = !localUiSoundsExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_local_ui_sounds",
                         ) {
                             ThemedSwitchRow(
                                 title = stringResource(R.string.sound_ui_chimes_title),
@@ -665,11 +687,23 @@ fun SoundScreen(host: ViewerHost) {
                     }
 
                     item(key = SOUND_NOTIFICATIONS_PANEL_KEY) {
-                        NotificationAlertsAndTonesPanel(host = host)
+                        NotificationAlertsAndTonesPanel(
+                            host = host,
+                            collapsible = true,
+                            expanded = notificationsExpanded,
+                            onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_notifications",
+                        )
                     }
 
                     item(key = "spoken_readout") {
-                        SpokenReadoutPanel(host = host)
+                        SpokenReadoutPanel(
+                            host = host,
+                            collapsible = true,
+                            expanded = spokenReadoutExpanded,
+                            onToggleExpanded = { spokenReadoutExpanded = !spokenReadoutExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_spoken_readout",
+                        )
                     }
 
                     item(key = "parcel_media") {
@@ -684,6 +718,10 @@ fun SoundScreen(host: ViewerHost) {
                             } else {
                                 statusText(audio.mediaStatus, audio.mediaMessage, cfg.effectiveMediaOn)
                             },
+                            collapsible = true,
+                            expanded = parcelMediaExpanded,
+                            onToggleExpanded = { parcelMediaExpanded = !parcelMediaExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_parcel_media",
                         ) {
                             ThemedSwitchRow(
                                 title = stringResource(R.string.settings_sound_parcel_media),
@@ -936,6 +974,10 @@ fun SoundScreen(host: ViewerHost) {
                         AudioStreamingCachePanel(
                             host = host,
                             onRequestClearBucket = { pendingClearBucket = it },
+                            collapsible = true,
+                            expanded = diskCachesExpanded,
+                            onToggleExpanded = { diskCachesExpanded = !diskCachesExpanded },
+                            collapseToggleTestTag = "sound_panel_toggle_disk_caches",
                         )
                     }
                 }
@@ -1015,6 +1057,10 @@ private fun ParcelMusicStreamPanel(
     onRequestBookmarkAdd: (String, String) -> Unit,
     onRequestBookmarkRename: (StreamBookmark) -> Unit,
     onRequestClearTracks: () -> Unit,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val activeUrl = audio.activeMusicUrl
     val meta = audio.musicMeta
@@ -1026,6 +1072,10 @@ private fun ParcelMusicStreamPanel(
             meta.bitrateKbps?.let { append(" · $it kbps") }
         },
         accentColor = MaterialTheme.colorScheme.secondary,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         headerActions = {
             CastRouteButton(
                 castState = castState,
@@ -1041,13 +1091,13 @@ private fun ParcelMusicStreamPanel(
                     castState.activeSource == CastMediaSource.PARCEL_MEDIA_AUDIO
                 )
         ) {
-            ActiveCastRouteStrip(
+            ParcelAudioCastRouteStrip(
                 castState = castState,
-                onTogglePlayPause = { host.castCoordinator.togglePlayPauseRemote() },
-                onStop = { host.castCoordinator.stopRemote() },
+                onPlay = host.parcelAudio::playFromMediaControls,
+                onPause = host.parcelAudio::pauseFromMediaControls,
+                onStop = host.parcelAudio::stopFromMediaControls,
                 onVolumeChange = { host.castCoordinator.setRemoteVolume(it) },
                 onDisconnect = { host.castCoordinator.disconnect() },
-                testTagPrefix = "sound_music_cast_strip",
             )
         }
         Row(
@@ -1118,7 +1168,7 @@ private fun ParcelMusicStreamPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    Icons.Filled.MusicNote,
+                    LinkpointIcons.Media.MusicNote,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                 )
@@ -1441,27 +1491,53 @@ private fun StreamBookmarksSection(
                             contentDescription = stringResource(R.string.world_sound_bookmark_play_cd, bookmark.label),
                         )
                     }
-                    ThemedIconButton(
-                        onClick = { onRename(bookmark) },
-                        modifier = Modifier
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("sound_bookmark_rename_${bookmark.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Edit,
-                            contentDescription = stringResource(R.string.world_sound_bookmark_rename_cd, bookmark.label),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { onDelete(bookmark) },
-                        modifier = Modifier
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("sound_bookmark_delete_${bookmark.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(R.string.world_sound_bookmark_delete_cd, bookmark.label),
-                        )
+                    var menuExpanded by remember(bookmark.id) { mutableStateOf(false) }
+                    Box {
+                        ThemedIconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .defaultMinSize(48.dp, 48.dp)
+                                .testTag("sound_bookmark_more_${bookmark.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(R.string.world_sound_bookmark_more_cd, bookmark.label),
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.testTag("sound_bookmark_menu_${bookmark.id}"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_places_action_rename)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Edit,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRename(bookmark)
+                                },
+                                modifier = Modifier.testTag("sound_bookmark_rename_${bookmark.id}"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_places_action_delete)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Trash,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete(bookmark)
+                                },
+                                modifier = Modifier.testTag("sound_bookmark_delete_${bookmark.id}"),
+                            )
+                        }
                     }
                 }
             }
@@ -1566,27 +1642,53 @@ private fun RecentTracksSection(
                             contentDescription = stringResource(R.string.world_sound_track_copy_cd, entry.title),
                         )
                     }
-                    ThemedIconButton(
-                        onClick = { onShare(entry) },
-                        modifier = Modifier
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("sound_recent_track_share_${entry.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Share,
-                            contentDescription = stringResource(R.string.world_sound_track_share_cd, entry.title),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { onSearch(entry) },
-                        modifier = Modifier
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("sound_recent_track_search_${entry.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = stringResource(R.string.world_sound_track_search_cd, entry.title),
-                        )
+                    var menuExpanded by remember(entry.id) { mutableStateOf(false) }
+                    Box {
+                        ThemedIconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .defaultMinSize(48.dp, 48.dp)
+                                .testTag("sound_recent_track_more_${entry.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = stringResource(R.string.world_sound_track_more_cd, entry.title),
+                            )
+                        }
+                        ThemedDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.testTag("sound_recent_track_menu_${entry.id}"),
+                        ) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_sound_track_share)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Share,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShare(entry)
+                                },
+                                modifier = Modifier.testTag("sound_recent_track_share_${entry.id}"),
+                            )
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.world_sound_track_search)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Search,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onSearch(entry)
+                                },
+                                modifier = Modifier.testTag("sound_recent_track_search_${entry.id}"),
+                            )
+                        }
                     }
                 }
             }
@@ -2544,6 +2646,10 @@ internal fun SoundExplorerSection(
 private fun AudioStreamingCachePanel(
     host: ViewerHost,
     onRequestClearBucket: (CacheBucket) -> Unit,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val overview by host.cacheOverview.collectAsStateWithLifecycle()
     val soundStats = overview.buckets.firstOrNull { it.bucket == CacheBucket.SOUNDS }
@@ -2555,6 +2661,10 @@ private fun AudioStreamingCachePanel(
             R.string.world_sound_disk_caches_panel_subtitle,
             AssetCacheManager.formatBytes(overview.totalLimitBytes),
         ),
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
     ) {
         Text(
             stringResource(
@@ -2587,129 +2697,6 @@ private fun AudioStreamingCachePanel(
                     ).testTag("sound_clear_streaming_cache"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.world_sound_clear_streams)) }
-        }
-    }
-}
-
-@Composable
-internal fun SpokenReadoutPanel(host: ViewerHost) {
-    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-    val cfg by host.audioSettings.collectAsStateWithLifecycle()
-    val spokenReadoutState by host.spokenReadout.state.collectAsStateWithLifecycle()
-    val readoutSubtitle = when {
-        !cfg.spokenReadoutEnabled -> stringResource(R.string.sound_spoken_readout_subtitle_off)
-
-        spokenReadoutState.isMuted -> stringResource(R.string.sound_spoken_readout_subtitle_muted)
-
-        else -> stringResource(
-            R.string.sound_spoken_readout_subtitle_active,
-            (cfg.spokenReadoutVolume * 100).roundToInt(),
-        )
-    }
-    ThemedToolPanel(
-        title = stringResource(R.string.sound_spoken_readout_panel_title),
-        subtitle = readoutSubtitle,
-        accentColor = MaterialTheme.colorScheme.tertiary,
-    ) {
-        ThemedSwitchRow(
-            title = stringResource(R.string.sound_spoken_readout_enable_title),
-            summary = stringResource(R.string.sound_spoken_readout_enable_summary),
-            checked = cfg.spokenReadoutEnabled,
-            onCheckedChange = { enabled -> host.setAudio { it.copy(spokenReadoutEnabled = enabled) } },
-            modifier = Modifier.testTag("sound_spoken_readout_switch"),
-        )
-        if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.UNAVAILABLE) {
-            ThemedInlineStatusBanner(
-                message = stringResource(R.string.sound_spoken_readout_tts_unavailable_notice),
-                tone = StatusBadgeTone.WARNING,
-                icon = LinkpointIcons.Status.Info,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = Modifier.testTag("sound_spoken_readout_tts_unavailable_banner"),
-            )
-        } else if (spokenReadoutState.engineStatus == SpokenReadoutEngineStatus.LANGUAGE_MISSING ||
-            spokenReadoutState.lastMissingLocaleTag != null
-        ) {
-            val missingTag = spokenReadoutState.lastMissingLocaleTag ?: activeLocale.toLanguageTag()
-            ThemedInlineStatusBanner(
-                message = stringResource(R.string.sound_spoken_readout_tts_language_missing_notice, missingTag),
-                tone = StatusBadgeTone.WARNING,
-                icon = LinkpointIcons.Status.Info,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = Modifier.testTag("sound_spoken_readout_tts_language_missing_banner"),
-            )
-        }
-        ThemedLabeledSlider(
-            label = stringResource(R.string.sound_spoken_readout_volume_label),
-            value = cfg.spokenReadoutVolume,
-            onValueChange = { v -> host.setAudio { it.copy(spokenReadoutVolume = v) } },
-            enabled = cfg.effectiveSpokenReadoutOn,
-            unit = SliderValueUnit.PERCENT,
-            sliderModifier = Modifier.testTag("sound_spoken_readout_volume_slider"),
-        )
-        val rateTemplate = stringResource(R.string.settings_controls_unit_multiplier)
-        ThemedLabeledSlider(
-            label = stringResource(R.string.sound_spoken_readout_rate_label),
-            value = cfg.spokenReadoutRate,
-            onValueChange = { v -> host.setAudio { it.copy(spokenReadoutRate = v) } },
-            valueRange = 0.5f..2.0f,
-            enabled = cfg.effectiveSpokenReadoutOn,
-            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = rateTemplate, locale = activeLocale) },
-            sliderModifier = Modifier.testTag("sound_spoken_readout_rate_slider"),
-        )
-        ThemedSwitchRow(
-            title = stringResource(R.string.sound_spoken_readout_headset_only_title),
-            summary = stringResource(R.string.sound_spoken_readout_headset_only_summary),
-            checked = cfg.spokenReadoutHeadsetOnly,
-            enabled = cfg.spokenReadoutEnabled,
-            onCheckedChange = { headsetOnly -> host.setAudio { it.copy(spokenReadoutHeadsetOnly = headsetOnly) } },
-            modifier = Modifier.testTag("sound_spoken_readout_headset_only"),
-        )
-        ThemedSectionTitle(stringResource(R.string.sound_spoken_readout_channels_title))
-        ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-            val channels = listOf(
-                Triple(SpokenReadoutChannel.LOCAL_CHAT, R.string.sound_spoken_readout_channel_local_chat, "local_chat"),
-                Triple(SpokenReadoutChannel.PRIVATE_IM, R.string.sound_spoken_readout_channel_private_im, "private_im"),
-                Triple(SpokenReadoutChannel.GROUP_CHAT, R.string.sound_spoken_readout_channel_group_chat, "group_chat"),
-                Triple(SpokenReadoutChannel.RADAR_ALERTS, R.string.sound_spoken_readout_channel_radar_alerts, "radar_alerts"),
-                Triple(SpokenReadoutChannel.SCRIPT_DIALOGS, R.string.sound_spoken_readout_channel_script_dialogs, "script_dialogs"),
-            )
-            for ((channel, labelRes, tagSuffix) in channels) {
-                val selected = cfg.isSpokenReadoutChannelEnabled(channel)
-                ThemedChip(
-                    selected = selected && cfg.spokenReadoutEnabled,
-                    enabled = cfg.spokenReadoutEnabled,
-                    onClick = {
-                        host.setAudio { it.withSpokenReadoutChannelEnabled(channel, !selected) }
-                    },
-                    label = { Text(stringResource(labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("sound_spoken_readout_channel_$tagSuffix"),
-                )
-            }
-        }
-        if (cfg.spokenReadoutEnabled) {
-            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                ThemedChip(
-                    label = stringResource(R.string.sound_spoken_readout_skip_chip),
-                    onClick = { host.spokenReadout.skipCurrent() },
-                    enabled = spokenReadoutState.isSpeaking || spokenReadoutState.queueDepth > 0,
-                    modifier = Modifier.testTag("sound_spoken_readout_skip"),
-                )
-                ThemedChip(
-                    label = stringResource(
-                        if (spokenReadoutState.isMuted) {
-                            R.string.sound_spoken_readout_unmute_chip
-                        } else {
-                            R.string.sound_spoken_readout_mute_chip
-                        },
-                    ),
-                    onClick = {
-                        val _ = host.spokenReadout.toggleMuted()
-                    },
-                    modifier = Modifier.testTag("sound_spoken_readout_mute"),
-                )
-            }
         }
     }
 }

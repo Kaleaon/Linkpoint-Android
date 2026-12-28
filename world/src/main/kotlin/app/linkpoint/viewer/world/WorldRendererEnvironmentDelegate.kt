@@ -329,13 +329,15 @@ internal class WorldRendererEnvironmentDelegate(
             syncQualityPostOptions()
             // Sync directional sun light direction, color, and EEP v2 intensity.
             appliedSunIntensity = applyDirectionalSunLight(
-                lm,
-                sunEntity,
-                sample.sky,
-                SUN_INTENSITY,
-                appliedLightningBoost,
-                appliedSunIntensity,
-                lighting,
+                lm = lm,
+                sunEntity = sunEntity,
+                sky = sample.sky,
+                baseSunIntensity = SUN_INTENSITY,
+                lightningBoost = appliedLightningBoost,
+                previousIntensity = appliedSunIntensity,
+                lighting = lighting,
+                visualComfort = effectiveVisualComfortSettings(),
+                dtSeconds = 1f,
             )
             if (!reflections.installed) {
                 reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
@@ -1030,6 +1032,7 @@ internal class WorldRendererEnvironmentDelegate(
                 toneMapper = grade.toneMapper,
                 bloomAnamorphism = grade.bloomAnamorphism,
                 bloomLensFlare = grade.bloomLensFlare,
+                visualComfort = effectiveVisualComfortSettings(),
             )
             val telemetry = displayPowerMonitor.telemetry.value
             val powerState = telemetry.powerState

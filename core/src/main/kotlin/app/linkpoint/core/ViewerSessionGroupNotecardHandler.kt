@@ -22,14 +22,11 @@ import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
 
 /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
 internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String, List<SlurlDestination>> {
-    if (isSentinelTextAssetId(assetId)) {
-        throw java.io.IOException("This notecard has no readable asset ID.")
-    }
+    requireRlvaCanViewNote()
+    if (isSentinelTextAssetId(assetId)) throw java.io.IOException("This notecard has no readable asset ID.")
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-    val bytes = if (cached != null) {
-        cached
-    } else {
+    val bytes = cached ?: run {
         requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise ViewerAsset")
@@ -37,9 +34,7 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
         val url = viewerAssetUrl(cap, "notecard_id", assetId)
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
         if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
-        withContext(Dispatchers.IO) {
-            assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
-        }
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
         r.body
     }
     val text = ToolsNotecardParser.parseText(bytes)
@@ -50,6 +45,16 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
 /** Activate a group title/tag (`groupId = null` activates "none"). */
 internal fun ViewerSession.activateGroupImpl(groupId: UUID?) {
     requireConnected()
+    if (!rlva.canSetGroup()) {
+        val reason = "Changing active group is restricted by RLVa"
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                reason,
+                typedReason = SessionNoticeReason.Generic(reason),
+            ),
+        )
+        return
+    }
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     _activeGroupId.value = groupId
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
@@ -104,9 +109,12 @@ internal fun ViewerSession.requestGroupNoticesImpl(groupId: UUID) {
  */
 internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean {
     cancelGroupNoticeDigestRefresh()
-    if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-        return false
-    }
+    val refreshCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
+    val identity = snapshotSessionIdentity() ?: return false
+    val generation = groupNoticeDigestConnectionGeneration.get()
+    fun isOriginalConnection(): Boolean = _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
+        groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
     val eligibleGroups = _groups.value.filter { it.acceptNotices }
     if (eligibleGroups.isEmpty()) {
         _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
@@ -132,18 +140,17 @@ internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_B
         try {
             for ((index, group) in eligibleGroups.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                    break
-                }
+                if (!isOriginalConnection()) break
                 if (index > 0 && pacingMs > 0L) {
                     delay(pacingMs)
                 }
                 currentCoroutineContext().ensureActive()
-                val activeCircuit = circuit
-                if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) {
+                if (!isOriginalConnection() ||
+                    _groups.value.none { it.id == group.id && it.acceptNotices }
+                ) {
                     break
                 }
-                activeCircuit.send(Messages.groupNoticesListRequest(agentId, sessionId, group.id))
+                refreshCircuit.send(Messages.groupNoticesListRequest(identity.agentId, identity.sessionId, group.id))
                 completed = index + 1
                 if (groupNoticeDigestJob.get() === launchedJob) {
                     _groupNoticeDigestRefresh.update { cur ->
@@ -155,9 +162,7 @@ internal fun ViewerSession.refreshGroupNoticeDigestImpl(throttleMs: Long = UDP_B
                     }
                 }
             }
-            finishedAll = completed == eligibleGroups.size &&
-                _state.value == ConnectionState.CONNECTED &&
-                circuit != null
+            finishedAll = completed == eligibleGroups.size && isOriginalConnection()
         } catch (ce: CancellationException) {
             throw ce
         } finally {
@@ -1521,6 +1526,8 @@ internal fun ViewerSession.scheduleRegionTransitionAttachmentReconcile(epoch: Lo
 
 internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) {
     if (!outcome.completed) return
+    val completedEpoch = outcome.completedEpoch ?: return
+    if (!attachmentStateReconciler.isCurrentCompletedTransition(completedEpoch)) return
     regionTransitionReconcileJob.getAndSet(null)?.cancel()
     if (outcome.rlvaReleaseIds.isNotEmpty()) {
         for (id in outcome.rlvaReleaseIds) {
@@ -1531,7 +1538,10 @@ internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentSt
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
     }
-    flushDeferredCofRemovals(outcome.cofRemovalItemIds)
+    // Keep deferred COF links intact. A transition result is not an authorization to
+    // delete later: queued mutation, COF fetch, AIS retries and UDP fallback can cross
+    // a reattach or session handoff. Only explicit/current-region detach paths may
+    // mutate COF until an end-to-end guarded deletion lease is available.
 }
 
 internal fun ViewerSession.flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
@@ -1646,6 +1656,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
 
             is SceneStore.AttachmentLifecycleEvent.Detached -> {
                 if (event.isTemporary) {
+                    if (_state.value != ConnectionState.CONNECTED || teleportOrHandoffInFlight()) continue
                     val stillWornBySelf = event.fullId?.let { fullId ->
                         scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
                     } == true
@@ -1667,7 +1678,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     rlvaChanged = true
                     continue
                 }
-                if (!canProcessLifecycle) {
+                if (!canProcessLifecycle || !canProcessSimulatorAttachmentLifecycle()) {
                     attachmentStateReconciler.enqueuePausedSimulatorDetached(event)
                     continue
                 }

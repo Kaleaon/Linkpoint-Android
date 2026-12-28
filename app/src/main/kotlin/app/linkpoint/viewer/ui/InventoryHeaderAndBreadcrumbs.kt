@@ -7,10 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -460,7 +457,7 @@ private fun InventoryHeaderToolbarActions(
         ) {
             Icon(
                 imageVector = if (isGridMode) {
-                    Icons.AutoMirrored.Filled.ViewList
+                    LinkpointIcons.Layout.ViewList
                 } else {
                     LinkpointIcons.Nav.TilesGrid
                 },
@@ -565,7 +562,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 notecardEditorMode = NotecardEditMode.Create(actionFolderId)
@@ -591,6 +588,15 @@ private fun InventoryHeaderToolbarActions(
                                 showProtectedFoldersSheet = true
                             },
                             modifier = Modifier.testTag("inventory_menu_protected_folders"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                            leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                            onClick = {
+                                folderActionsMenuExpanded = false
+                                showInventoryHygieneSheet = true
+                            },
+                            modifier = Modifier.testTag("inventory_menu_hygiene"),
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
@@ -768,7 +774,7 @@ private fun InventoryMultiSelectToolbar(
             },
             primaryAction = AdaptiveActionItem(
                 label = selectAllLabel,
-                icon = Icons.Filled.SelectAll,
+                icon = LinkpointIcons.Action.SelectAll,
                 enabled = selectAllEnabled,
                 onClick = { selectionState = selectionState.selectAll(selectableVisibleIds) },
                 testTag = "inventory_multi_select_select_all",
@@ -781,7 +787,7 @@ private fun InventoryMultiSelectToolbar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_multi_select_select_all"),
                     ) {
-                        Icon(Icons.Filled.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = selectAllLabel,
@@ -800,7 +806,7 @@ private fun InventoryMultiSelectToolbar(
                         .testTag("inventory_multi_select_select_all"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SelectAll,
+                        imageVector = LinkpointIcons.Action.SelectAll,
                         contentDescription = selectAllLabel,
                     )
                 }
@@ -1427,6 +1433,17 @@ private fun CompactStickyToolbarActions(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_menu_protected_folders"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
+                        leadingIcon = { Icon(LinkpointIcons.Action.ClearCache, contentDescription = null) },
+                        onClick = {
+                            folderActionsMenuExpanded = false
+                            showInventoryHygieneSheet = true
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_menu_hygiene"),
                     )
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },

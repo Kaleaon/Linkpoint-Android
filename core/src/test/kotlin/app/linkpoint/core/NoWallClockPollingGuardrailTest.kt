@@ -61,6 +61,58 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noWearContractUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("wear-contract")
+        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
+        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("wear-contract", testRoot, pollingBaseline)
+
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :wear-contract unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("wear-contract", testRoot, dispatcherBaseline)
+
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :wear-contract unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noBuildLogicUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("build-logic")
+        val pollingBaseline = WallClockPollingScanner.resolveBaselineFile()
+        val pollingErrors = WallClockPollingScanner.verifyModuleAgainstBaseline("build-logic", testRoot, pollingBaseline)
+
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :build-logic unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("build-logic", testRoot, dispatcherBaseline)
+
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :build-logic unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
     fun rejectsLocalEventuallyAndWaitUntilHelpers() {
         val sample =
             """

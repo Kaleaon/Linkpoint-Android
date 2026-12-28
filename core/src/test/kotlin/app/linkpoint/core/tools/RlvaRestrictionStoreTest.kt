@@ -64,7 +64,7 @@ class RlvaRestrictionStoreTest {
     }
 
     @Test
-    fun exceptionCapableBehavioursRouteParameterizedAddRemToExceptionsAndIsolateTargetedN() {
+    fun exceptionCapableBehavioursRouteAllFourAliasesToExceptionsWithCrossAliasRelease() {
         val store = RlvaRestrictionStore()
         val objectId = UUID.randomUUID()
         val targetUuid = UUID.randomUUID().toString()
@@ -72,13 +72,16 @@ class RlvaRestrictionStoreTest {
 
         val expectedBehaviours = setOf(
             "accepttp",
+            "accepttprequest",
             "tplure",
+            "tprequest",
             "sendchannel",
             "sendchannel_except",
             "recvchat",
             "recvemote",
             "sendim",
             "recvim",
+            "startim",
             "share",
             "touchhud",
             "touchworld",
@@ -86,59 +89,161 @@ class RlvaRestrictionStoreTest {
             "touchattach",
             "touchattachother",
             "edit",
+            "editworld",
+            "editattach",
         )
         assertEquals(expectedBehaviours, RlvaRestrictionStore.EXCEPTION_CAPABLE_BEHAVIOURS)
 
         for (behaviour in expectedBehaviours) {
             val option = if (behaviour.startsWith("sendchannel")) "42" else targetUuid
+
+            // Add with =add, clear with =y.
             store.apply(objectId, behaviour, option, "add")
             assertTrue("Expected exception for $behaviour:$option=add", store.hasException(behaviour, option))
             assertFalse("Expected $behaviour:$option=add not in restrictions", store.hasRestrictionExact(behaviour, option))
-
-            // Targeted =n stays isolated in restrictionsByObject.
-            store.apply(objectId, behaviour, option, "n")
-            assertTrue("Expected targeted restriction for $behaviour:$option=n", store.hasRestrictionExact(behaviour, option))
-
-            val entries = store.activeEntries(emptyMap(), emptyMap(), nullUuid)
+            val addEntries = store.activeEntries(emptyMap(), emptyMap(), nullUuid)
                 .filter { it.behaviour == behaviour && it.option == option }
-            assertEquals(2, entries.size)
-            assertTrue(entries.any { it.isException })
-            assertTrue(entries.any { !it.isException })
+            assertEquals(1, addEntries.size)
+            assertTrue(addEntries.single().isException)
 
-            // =rem removes only the exception, leaving targeted =n intact.
-            store.apply(objectId, behaviour, option, "rem")
-            assertFalse("Expected =rem to clear exception for $behaviour:$option", store.hasException(behaviour, option))
-            assertTrue("Expected targeted =n to remain after =rem for $behaviour:$option", store.hasRestrictionExact(behaviour, option))
-
-            // =y removes the targeted =n restriction.
             store.apply(objectId, behaviour, option, "y")
-            assertFalse("Expected =y to clear targeted =n for $behaviour:$option", store.hasRestrictionExact(behaviour, option))
+            assertFalse("Expected =y to clear =add exception for $behaviour:$option", store.hasException(behaviour, option))
+            assertEquals("Expected zero entries after =add/=y for $behaviour:$option", 0, store.totalEntryCount)
+
+            // Add with =n, clear with =rem.
+            store.apply(objectId, behaviour, option, "n")
+            assertTrue("Expected exception for $behaviour:$option=n", store.hasException(behaviour, option))
+            assertFalse("Expected $behaviour:$option=n not in restrictions", store.hasRestrictionExact(behaviour, option))
+            val nEntries = store.activeEntries(emptyMap(), emptyMap(), nullUuid)
+                .filter { it.behaviour == behaviour && it.option == option }
+            assertEquals(1, nEntries.size)
+            assertTrue(nEntries.single().isException)
+
+            store.apply(objectId, behaviour, option, "rem")
+            assertFalse("Expected =rem to clear =n exception for $behaviour:$option", store.hasException(behaviour, option))
+            assertEquals("Expected zero entries after =n/=rem for $behaviour:$option", 0, store.totalEntryCount)
         }
         assertEquals(0, store.totalEntryCount)
     }
 
     @Test
-    fun editAndSendImExceptionsStillWorkEndToEndWhileTargetedNBlocksTarget() {
+    fun parameterizedNExceptionsHonorAllEngineGatesWhileTouchThisAndEditObjStillBlock() {
         val rlva = RlvaEngine(enabled = true)
         val collarId = UUID.randomUUID()
         val alice = UUID.randomUUID()
         val bob = UUID.randomUUID()
-        val allowedObj = UUID.randomUUID()
-        val otherObj = UUID.randomUUID()
+        val charlie = UUID.randomUUID()
+        val allowedHud = UUID.randomUUID()
+        val hudChild = UUID.randomUUID()
+        val blockedHud = UUID.randomUUID()
+        val allowedWorld = UUID.randomUUID()
+        val otherWorld = UUID.randomUUID()
+        val allowedSelfAttach = UUID.randomUUID()
+        val allowedAnyAttach = UUID.randomUUID()
+        val allowedOtherAttach = UUID.randomUUID()
+        val otherAttach = UUID.randomUUID()
+        val allowedEditObj = UUID.randomUUID()
+        val otherEditObj = UUID.randomUUID()
 
         val _ = rlva.processCommand(
             collarId,
             "Collar",
-            "@sendim=n,sendim:$alice=add,sendim:$bob=n,edit=n,edit:$allowedObj=add",
+            listOf(
+                "sendim=n",
+                "sendim:$alice=add",
+                "sendim:$bob=n",
+                "recvim=n",
+                "recvim:$bob=n",
+                "recvchat=n",
+                "recvchat:$bob=n",
+                "recvemote=n",
+                "recvemote:$bob=n",
+                "tplure=n",
+                "tplure:$bob=n",
+                "share=n",
+                "share:$bob=n",
+                "accepttp:$bob=n",
+                "sendchannel=n",
+                "sendchannel:42=n",
+                "sendchannel_except:88=n",
+                "touchhud=n",
+                "touchhud:$allowedHud=n",
+                "touchworld=n",
+                "touchworld:$allowedWorld=n",
+                "touchattachself=n",
+                "touchattachself:$allowedSelfAttach=n",
+                "touchattach=n",
+                "touchattach:$allowedAnyAttach=n",
+                "touchattachother=n",
+                "touchattachother:$allowedOtherAttach=n",
+                "edit=n",
+                "edit:$allowedEditObj=n",
+            ).joinToString(prefix = "@", separator = ","),
         )
 
+        // canPerformExceptable gates (6 behaviors) honor both =add and =n exceptions.
         assertTrue(rlva.hasException("sendim", alice.toString()))
         assertTrue(rlva.canSendIm(alice))
-        assertFalse(rlva.hasException("sendim", bob.toString()))
+        assertTrue(rlva.hasException("sendim", bob.toString()))
+        assertTrue(rlva.canSendIm(bob))
+        assertFalse(rlva.canSendIm(charlie))
+
+        assertTrue(rlva.canReceiveIm(bob))
+        assertFalse(rlva.canReceiveIm(charlie))
+        assertTrue(rlva.canReceiveChat(bob))
+        assertFalse(rlva.canReceiveChat(charlie))
+        assertTrue(rlva.canReceiveEmote(bob))
+        assertFalse(rlva.canReceiveEmote(charlie))
+        assertTrue(rlva.canAcceptTeleportLure(bob))
+        assertFalse(rlva.canAcceptTeleportLure(charlie))
+        assertTrue(rlva.canShare(bob))
+        assertFalse(rlva.canShare(charlie))
+        assertTrue(rlva.canShareWithAnyResident())
+
+        // accepttp and sendchannel / sendchannel_except honor parameterized =n exceptions.
+        assertTrue(rlva.shouldAutoAcceptTeleportLure(bob))
+        assertFalse(rlva.shouldAutoAcceptTeleportLure(charlie))
+        assertTrue(rlva.canSendChannel(42))
+        assertTrue(rlva.canSendChannel(88))
+        assertFalse(rlva.canSendChannel(99))
+
+        // touchhud (both overloads) and touch/edit gates honor parameterized =n exceptions.
+        assertTrue(rlva.canTouchHud(allowedHud))
+        assertTrue(rlva.canTouchHud(hudChild, allowedHud))
+        assertFalse(rlva.canTouchHud(blockedHud))
+        assertFalse(rlva.canTouchHud(hudChild, blockedHud))
+        assertTrue(rlva.canTouchWorld(allowedWorld))
+        assertFalse(rlva.canTouchWorld(otherWorld))
+        assertTrue(rlva.canTouchAttachSelf(allowedSelfAttach))
+        assertTrue(rlva.canTouchAttachSelf(allowedAnyAttach))
+        assertFalse(rlva.canTouchAttachSelf(otherAttach))
+        assertTrue(rlva.canTouchAttachOther(allowedOtherAttach))
+        assertTrue(rlva.canTouchAttachOther(allowedAnyAttach))
+        assertFalse(rlva.canTouchAttachOther(otherAttach))
+        assertTrue(rlva.hasException("edit", allowedEditObj.toString()))
+        assertTrue(rlva.canEditObject(allowedEditObj))
+        assertFalse(rlva.canEditObject(otherEditObj))
+
+        // Cross-alias release (=y for =add, =rem for =n) revokes exceptions cleanly.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@sendim:$alice=y,sendim:$bob=rem,accepttp:$bob=rem,sendchannel:42=rem,touchhud:$allowedHud=rem,edit:$allowedEditObj=rem",
+        )
+        assertFalse(rlva.canSendIm(alice))
         assertFalse(rlva.canSendIm(bob))
-        assertTrue(rlva.hasException("edit", allowedObj.toString()))
-        assertTrue(rlva.canEditObject(allowedObj))
-        assertFalse(rlva.canEditObject(otherObj))
+        assertFalse(rlva.shouldAutoAcceptTeleportLure(bob))
+        assertFalse(rlva.canSendChannel(42))
+        assertFalse(rlva.canTouchHud(allowedHud))
+        assertFalse(rlva.canEditObject(allowedEditObj))
+
+        // Non-exception per-object blocks (@touchthis:<uuid>=n, @editobj:<uuid>=n) remain enforced.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collarId, "Collar", "@touchthis:$allowedWorld=n,editobj:$allowedEditObj=n")
+        assertFalse(rlva.canTouchWorld(allowedWorld))
+        assertTrue(rlva.canTouchWorld(otherWorld))
+        assertFalse(rlva.canEditObject(allowedEditObj))
+        assertTrue(rlva.canEditObject(otherEditObj))
     }
 
     @Test

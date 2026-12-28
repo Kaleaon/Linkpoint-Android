@@ -218,6 +218,13 @@ class StudioBuildSyncManifestTest {
         // Legacy v2 hash excludes physicalMaterial so pre-v3 manifests reconcile cleanly.
         assertEquals(computeLiveObjectHashV2(liveWood, scene), computeLiveObjectHashV2(liveGlass, scene))
         assertNotEquals(computeLiveObjectHash(liveWood, scene), computeLiveObjectHashV2(liveWood, scene))
+
+        // Current v4 hash tracks both name and description, while legacy v3 hash excludes name.
+        val propsA = ObjectPropertiesInfo(objectId = liveWood.fullId!!, name = "Alpha", description = "Desc")
+        val propsB = propsA.copy(name = "Beta")
+        assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHash(liveWood, scene, propsB))
+        assertEquals(computeLiveObjectHashV3(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsB))
+        assertNotEquals(computeLiveObjectHash(liveWood, scene, propsA), computeLiveObjectHashV3(liveWood, scene, propsA))
     }
 
     @Test

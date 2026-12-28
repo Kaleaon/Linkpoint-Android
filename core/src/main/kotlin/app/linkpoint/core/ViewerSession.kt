@@ -94,6 +94,7 @@ class ViewerSession private constructor(
     internal val parcelMediaAutoPlayEnabled: () -> Boolean,
     internal val tentativeAutoPlay: () -> Boolean,
     internal val mirrorScriptDebugToLocalChat: () -> Boolean,
+    internal val mirrorObjectChatToLocalChat: () -> Boolean,
     internal val gesturesEnabled: () -> Boolean,
     internal val defaultCreationPermissions: () -> DefaultCreationPermissions,
     internal val muteCacheStore: MuteCacheStore,
@@ -187,6 +188,7 @@ class ViewerSession private constructor(
         parcelMediaAutoPlayEnabled: () -> Boolean = { true },
         tentativeAutoPlay: () -> Boolean = { true },
         mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+        mirrorObjectChatToLocalChat: () -> Boolean = { true },
         gesturesEnabled: () -> Boolean = { true },
         defaultCreationPermissions: () -> DefaultCreationPermissions = { DefaultCreationPermissions.DEFAULT },
         muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
@@ -263,6 +265,7 @@ class ViewerSession private constructor(
         parcelMediaAutoPlayEnabled = parcelMediaAutoPlayEnabled,
         tentativeAutoPlay = tentativeAutoPlay,
         mirrorScriptDebugToLocalChat = mirrorScriptDebugToLocalChat,
+        mirrorObjectChatToLocalChat = mirrorObjectChatToLocalChat,
         gesturesEnabled = gesturesEnabled,
         defaultCreationPermissions = defaultCreationPermissions,
         muteCacheStore = muteCacheStore,
@@ -729,6 +732,52 @@ class ViewerSession private constructor(
     typealias AppearanceSlotInvalidation = app.linkpoint.core.AppearanceSlotInvalidation
 
     @Volatile override var allowNoCopyRezRestoreToWorld: Boolean = false
+
+    internal val simTelemetryLock = Any()
+
+    /** No guessed parcel membership: require a complete standard-region bitmap and current agent position. */
+    fun currentParcelBudgetScope(): ParcelBudgetScope? {
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val resident = selfId ?: return null
+        val regionInfo = _region.value ?: return null
+        if (regionInfo.regionSizeX != 256f || regionInfo.regionSizeY != 256f) return null
+        val info = _parcel.value ?: return null
+        if (info.localId < 0) return null
+        val footprint = info.budgetFootprint ?: return null
+        val position = _agentPosition.value ?: return null
+        if (!footprint.contains(position)) return null
+        return ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+    }
+
+    /** Group/estate authority for individual return categories is not established by canManageParcel. */
+    fun canReturnParcelBudgetObjects(scope: ParcelBudgetScope): Boolean {
+        val info = _parcel.value ?: return false
+        return currentParcelBudgetScope() == scope && info.ownerId == scope.agentId &&
+            !info.isGroupOwned && !info.ownerIsGroup
+    }
+
+    /** Revalidate the immutable confirmation target; do not use the generic missing-object fallback. */
+    fun returnParcelBudgetObject(scope: ParcelBudgetScope, localId: Long, fullId: UUID): Boolean {
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        val obj = scene.get(localId) ?: return false
+        if (obj.fullId != fullId || !scope.containsRoot(obj) || scene.attachmentRoot(obj) != null) return false
+        if (!canReturnParcelBudgetObjects(scope)) return false
+        return returnObjectCheckedImpl(localId, scope, fullId)
+    }
+
+    /** Opaque generation for UI cache publication; never exposes session credentials. */
+    fun groupNoticeDigestConnectionToken(): Long? = groupNoticeDigestConnectionGeneration.get().takeIf { state.value == ConnectionState.CONNECTED && !isTearingDown && circuit != null }
+
+    /** A short-lived, simulator- and resident-bound handle for a confirmed bulk task transfer. */
+    interface TaskInventoryTransferFence {
+        fun isCurrent(): Boolean
+        fun copyToFolder(folderId: UUID, itemId: UUID): Boolean
+    }
+
+    fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): TaskInventoryTransferFence? = captureTaskInventoryTransferFenceImpl(localId, objectId)
+
+    /** Explicit viewer-owned gesture/Play in World animation; opt in to one-shot expiry. */
+    fun sendOneShotAnimation(animationId: UUID) = sendAnimationsImpl(listOf(animationId to true), autoStopOneShots = true)
 
     /**
      * Provider for the active Firestorm-compatible LSL preprocessor configuration.

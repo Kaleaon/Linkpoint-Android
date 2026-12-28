@@ -246,7 +246,7 @@ class LocalMeshRegistry(
      *
      * Preserves [LocalMeshEntry.id], [LocalMeshEntry.createdAtMs], and all active object bindings
      * while incrementing [LocalMeshEntry.contentVersion]. Returns `null` if [localMeshId] is not
-     * registered.
+     * registered. An oversized replacement throws before changing the prior entry or any bindings.
      */
     fun updateInPlace(
         localMeshId: UUID,
@@ -274,6 +274,9 @@ class LocalMeshRegistry(
             val existing = entries[localMeshId] ?: return null
             if (expectedContentVersion != null && existing.contentVersion != expectedContentVersion) return null
             require(sourceFileName == null || sourceBytes != null) { "A new source identity requires source bytes" }
+            if ((sourceBytes ?: existing.sourceBytes).size.toLong() > _maxTotalBytes) {
+                throw LocalMeshBudgetExceededException(_maxTotalBytes, "Local mesh source exceeds resident mesh budget")
+            }
             val updated = LocalMeshEntry(
                 id = existing.id,
                 displayName = existing.displayName,

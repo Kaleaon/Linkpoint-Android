@@ -21,13 +21,12 @@ class NavigationAndSplitCockpitTest {
     }
 
     @Test
-    fun navDestination_hasCanonicalThirteenItemsAndSixCompactItems() {
-        assertEquals(13, NavDestination.ALL_ITEMS.size)
+    fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
+        assertEquals(12, NavDestination.ALL_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.GROUPS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
@@ -42,6 +41,23 @@ class NavigationAndSplitCockpitTest {
             NavDestination.ALL_ITEMS,
         )
 
+        assertEquals(6, NavDestination.PRIMARY_ITEMS.size)
+        assertEquals(
+            listOf(
+                NavDestination.CHAT,
+                NavDestination.FRIENDS,
+                NavDestination.MAP,
+                NavDestination.WORLD,
+                NavDestination.INVENTORY,
+                NavDestination.MORE,
+            ),
+            NavDestination.PRIMARY_ITEMS,
+        )
+        assertEquals(NavDestination.PRIMARY_ITEMS, NavigationLayoutProjection.DEFAULT.wideItems)
+        assertEquals(NavDestination.INVENTORY.labelRes, NavDestination.INVENTORY.railLabelRes)
+        assertEquals(NavDestination.TRANSACTIONS.labelRes, NavDestination.TRANSACTIONS.railLabelRes)
+        assertEquals(NavDestination.MUTE_LIST.labelRes, NavDestination.MUTE_LIST.railLabelRes)
+
         assertEquals(6, NavDestination.COMPACT_ITEMS.size)
         assertEquals(
             listOf(
@@ -54,14 +70,15 @@ class NavigationAndSplitCockpitTest {
             ),
             NavDestination.COMPACT_ITEMS,
         )
+        assertFalse(NavDestination.RADAR.isCompactPrimary)
+        assertTrue(NavDestination.INVENTORY.isCompactPrimary)
         assertFalse(NavDestination.GROUPS.isCompactPrimary)
 
-        assertEquals(5, NavDestination.COMPACT_PIVOT_ITEMS.size)
+        assertEquals(4, NavDestination.COMPACT_PIVOT_ITEMS.size)
         assertEquals(
             listOf(
                 NavDestination.WORLD,
                 NavDestination.CHAT,
-                NavDestination.RADAR,
                 NavDestination.FRIENDS,
                 NavDestination.INVENTORY,
             ),
@@ -126,8 +143,8 @@ class NavigationAndSplitCockpitTest {
         val swappedFriends = NavDestination.resolveCompactItems(NavDestination.FRIENDS)
         assertEquals(NavDestination.MORE, NavDestination.RADAR.compactSelection(swappedFriends))
 
-        assertEquals(NavDestination.ALL_ITEMS.toSet(), LCARS_DESTINATION_CODES.keys)
-        assertEquals(NavDestination.ALL_ITEMS.size, LCARS_DESTINATION_CODES.values.toSet().size)
+        assertTrue(LCARS_DESTINATION_CODES.keys.containsAll(NavDestination.ALL_ITEMS))
+        assertEquals(NavDestination.entries.size, LCARS_DESTINATION_CODES.values.toSet().size)
         LCARS_DESTINATION_CODES.values.forEach { code -> assertTrue(code.isNotBlank()) }
     }
 
@@ -309,10 +326,10 @@ class NavigationAndSplitCockpitTest {
     fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
         val projection = NavigationLayoutProjection.DEFAULT
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
-        assertEquals(NavDestination.ALL_ITEMS, projection.wideItems)
+        assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
         assertEquals(
-            NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            NavDestination.PRIMARY_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
             projection.overflowItems,
         )
         NavDestination.ALL_ITEMS.forEach { dest ->
@@ -401,7 +418,7 @@ class NavigationAndSplitCockpitTest {
 
         val moreSrc = uiSource("MoreScreens.kt")
         assertTrue(moreSrc.contains("MoreScreen.TRANSACTIONS"))
-        assertTrue(moreSrc.contains("MoreScreen.TELEPORT"))
+        assertTrue(moreSrc.contains("MoreScreen.PLACES"))
         assertTrue(moreSrc.contains("MoreScreen.OFFLINE_GRID"))
         assertTrue(moreSrc.contains("MoreScreen.GRID_CONSOLE"))
 

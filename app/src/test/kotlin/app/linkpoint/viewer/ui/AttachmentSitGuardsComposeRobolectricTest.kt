@@ -200,6 +200,7 @@ class AttachmentSitGuardsComposeRobolectricTest {
                             paneMode = PersistentSidePaneMode.BOTH,
                             onCyclePaneMode = {},
                             onSelectPaneMode = {},
+                            sidePaneVisible = true,
                             selectionState = selectionState,
                         ) {
                             Text("Objects Primary")
