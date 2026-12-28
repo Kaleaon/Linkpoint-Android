@@ -48,6 +48,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
+import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -756,6 +757,11 @@ fun ObjectBuySheet(
                                     )
                                 ) {
                                     is BuyObjectResult.Sent -> {
+                                        val _ = host.shoppingWishlistController.onVendorPurchased(
+                                            vendorObjectId = targetId.toString(),
+                                            objectName = objectTitle,
+                                            salePrice = price,
+                                        )
                                         onPurchased(
                                             resources.getString(
                                                 R.string.commerce_object_buy_purchased,
@@ -777,6 +783,10 @@ fun ObjectBuySheet(
 
                                     is BuyObjectResult.InvalidSale -> {
                                         feedbackError = result.formatLocalized(context)
+                                    }
+
+                                    is BuyObjectResult.BlockedByRlva -> {
+                                        feedbackError = result.typedReason.formatLocalized(context)
                                     }
 
                                     BuyObjectResult.Disconnected -> {

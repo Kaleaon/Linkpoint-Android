@@ -121,6 +121,7 @@ class ObjectsDetailInspectorRobolectricTest {
                                 paneMode = PersistentSidePaneMode.BOTH,
                                 onCyclePaneMode = {},
                                 onSelectPaneMode = {},
+                                sidePaneVisible = true,
                                 selectionState = selectionState,
                             ) {
                                 Text("Objects Primary")
@@ -233,6 +234,7 @@ class ObjectsDetailInspectorRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                         selectionState = selectionState,
                     ) {
                         Text("Objects Primary")
@@ -355,6 +357,7 @@ class ObjectsDetailInspectorRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                         selectionState = selectionState,
                     ) {
                         Text("Objects Primary")
@@ -456,6 +459,7 @@ class ObjectsDetailInspectorRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
+                        sidePaneVisible = true,
                         selectionState = selectionState,
                     ) {
                         Text("Objects Primary")

@@ -19,11 +19,10 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_FRIENDS,
             NavigationLayoutSettings.KEY_GROUPS,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_WORLD,
+            NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_OUTFITS,
-            NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_INVENTORY,
             NavigationLayoutSettings.KEY_PARCEL,
             NavigationLayoutSettings.KEY_OBJECTS,
@@ -43,7 +42,6 @@ enum class NavigationLayoutPreset(
             NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_OUTFITS,
             NavigationLayoutSettings.KEY_FRIENDS,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_TRANSACTIONS,
             NavigationLayoutSettings.KEY_MUTE_LIST,
@@ -54,11 +52,10 @@ enum class NavigationLayoutPreset(
         destinationOrder = listOf(
             NavigationLayoutSettings.KEY_WORLD,
             NavigationLayoutSettings.KEY_MAP,
-            NavigationLayoutSettings.KEY_RADAR,
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_INVENTORY,
-            NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_FRIENDS,
+            NavigationLayoutSettings.KEY_MORE,
             NavigationLayoutSettings.KEY_GROUPS,
             NavigationLayoutSettings.KEY_PARCEL,
             NavigationLayoutSettings.KEY_OUTFITS,
@@ -151,21 +148,24 @@ data class NavigationLayoutSettings(
     /**
      * Returns the compact bottom-bar destination slice of size up to [compactPrimarySlots],
      * guaranteeing that protected recovery destinations ([KEY_WORLD] and [KEY_MORE]) remain
-     * reachable even when moved later in [destinationOrder].
+     * reachable while preserving their relative [destinationOrder] even when moved later in
+     * [destinationOrder].
      */
     fun compactDestinationOrder(): List<String> {
         val n = normalized()
         val visible = n.visibleDestinationOrder()
         if (visible.size <= n.compactPrimarySlots) return visible
         val selected = visible.take(n.compactPrimarySlots).toMutableList()
-        for (protectedKey in PROTECTED_RECOVERY_ORDER) {
-            if (protectedKey in selected) continue
-            val replaceIndex = selected.indexOfLast { it !in PROTECTED_DESTINATION_KEYS }
-            if (replaceIndex >= 0) {
-                selected[replaceIndex] = protectedKey
+        val missingProtected = PROTECTED_RECOVERY_ORDER.filter { it !in selected }
+        if (missingProtected.isEmpty()) return selected
+        repeat(missingProtected.size) {
+            val dropIndex = selected.indexOfLast { it !in PROTECTED_DESTINATION_KEYS }
+            if (dropIndex >= 0) {
+                val _ = selected.removeAt(dropIndex)
             }
         }
-        return selected
+        val selectedSet = (selected + missingProtected).toHashSet()
+        return visible.filter { it in selectedSet }
     }
 
     /** Moves [key] one slot earlier in [destinationOrder], returning a normalized copy. */
@@ -266,14 +266,13 @@ data class NavigationLayoutSettings(
         const val MAX_COMPACT_PRIMARY_SLOTS = 6
 
         /**
-         * Canonical 13-destination order aligned with `NavDestination.ALL_ITEMS` and
-         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, radar, map, world, more]`) in
+         * Canonical 12-destination order aligned with `NavDestination.ALL_ITEMS` and
+         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, map, world, inventory, more]`) in
          * `viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
          */
         val CANONICAL_DESTINATION_ORDER: List<String> = listOf(
             KEY_CHAT,
             KEY_FRIENDS,
-            KEY_RADAR,
             KEY_MAP,
             KEY_WORLD,
             KEY_INVENTORY,
@@ -290,8 +289,8 @@ data class NavigationLayoutSettings(
         val COMPACT_SWAPPABLE_SLOT_KEYS: Set<String> = setOf(
             KEY_CHAT,
             KEY_FRIENDS,
-            KEY_RADAR,
             KEY_MAP,
+            KEY_INVENTORY,
         )
 
         /**

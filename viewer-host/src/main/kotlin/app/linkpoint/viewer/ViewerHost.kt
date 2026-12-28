@@ -141,6 +141,7 @@ import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
@@ -233,6 +234,7 @@ import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -380,9 +382,6 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
-const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
-    "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -1454,6 +1453,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        mirrorObjectChatToLocalChat = { prefs.scriptDebugMirrorObjectChat },
         gesturesEnabled = { prefs.gesturesEnabled },
         defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,
@@ -2402,6 +2402,7 @@ class ViewerHost(
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     val spatialPinAccountEpoch = MutableStateFlow(0L)
+
     @Volatile internal var spatialPinLoginResidentId: UUID? = null
 
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
@@ -3945,13 +3946,19 @@ class ViewerHost(
         _objectBudgetMetric.value = entries[nextIndex]
     }
 
-    private val _parcelLandResourcesReport = MutableStateFlow<LandResourcesReport?>(null)
+    private val _parcelLandResourcesReport =
+        MutableStateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>(null)
 
     /** Latest fetched LandResourcesReport shared between Parcel Budget Inspector and 3D X-Ray badges. */
-    val parcelLandResourcesReport: StateFlow<LandResourcesReport?> = _parcelLandResourcesReport.asStateFlow()
+    val parcelLandResourcesReport = _parcelLandResourcesReport.asStateFlow()
 
-    fun updateParcelLandResourcesReport(report: LandResourcesReport?) {
-        _parcelLandResourcesReport.value = report
+    fun updateParcelLandResourcesReport(
+        scope: app.linkpoint.core.model.ParcelBudgetScope,
+        report: LandResourcesReport?,
+    ) {
+        if (session.currentParcelBudgetScope() == scope) {
+            _parcelLandResourcesReport.value = report?.let { scope to it }
+        }
     }
 
     private val _parcelBudgetFocusLocalId = MutableStateFlow<Long?>(null)
@@ -5056,6 +5063,10 @@ class ViewerHost(
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
 
+    /** Persisted 3D visual comfort shield preset and individual shield switches. */
+    val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
+    val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
 
@@ -5259,8 +5270,8 @@ class ViewerHost(
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
 
-    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state. */
-    val phototoolsSkyState = MutableStateFlow(PhototoolsSkyState())
+    /** Hoisted Phototools & Quick-Prefs sky preset and sun orientation state (persisted across restarts). */
+    val phototoolsSkyState = MutableStateFlow(prefs.loadPhototoolsSkyState())
 
     /** Filament cinematic color grading, look filters, Depth of Field, and Studio Backdrops. */
     val cinematicLook = MutableStateFlow(prefs.loadCinematicLook())
@@ -5268,6 +5279,39 @@ class ViewerHost(
     /** Ephemeral live A/B comparison state (press-and-hold bypass, split-wipe, pinned reference A). Never persisted. */
     val cinematicLookComparison = MutableStateFlow(CinematicLookComparisonState.DEFAULT)
     val savedLookPresets = MutableStateFlow(prefs.loadSavedLookPresets())
+
+    /** Unified Phototools scene presets linking EEP sky/weather, PostFX look, render quality, and optional camera pose. */
+    val unifiedVisualPresets = MutableStateFlow(prefs.loadUnifiedVisualPresets())
+    val activeUnifiedPresetId = MutableStateFlow<String?>(null)
+    val lastUnifiedPresetApplyResult = MutableStateFlow<UnifiedPresetApplyResult?>(null)
+
+    fun saveUnifiedVisualPreset(
+        name: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.saveUnifiedVisualPreset(name, includeDomains, cameraRig)
+
+    fun overwriteUnifiedVisualPreset(
+        id: String,
+        includeDomains: Set<UnifiedPresetDomain>,
+        cameraRig: CameraRig? = null,
+    ): UnifiedVisualPreset? = auroraWeatherController.overwriteUnifiedVisualPreset(id, includeDomains, cameraRig)
+
+    fun renameUnifiedVisualPreset(
+        id: String,
+        newName: String,
+    ): Boolean = auroraWeatherController.renameUnifiedVisualPreset(id, newName)
+
+    fun deleteUnifiedVisualPreset(id: String) = auroraWeatherController.deleteUnifiedVisualPreset(id)
+
+    suspend fun applyUnifiedVisualPreset(
+        preset: UnifiedVisualPreset,
+        domains: Set<UnifiedPresetDomain> = preset.includedDomains,
+        cameraRig: CameraRig? = null,
+        onCameraChanged: () -> Unit = {},
+    ): UnifiedPresetApplyResult = auroraWeatherController.applyUnifiedVisualPreset(preset, domains, cameraRig, onCameraChanged)
+
+    fun clearUnifiedPresetNotice() = auroraWeatherController.clearUnifiedPresetNotice()
 
     /** Black Dragon–inspired local Avatar Poser state and saved user presets. */
     val avatarPoseState = MutableStateFlow(AvatarPoseState.INACTIVE)
@@ -5320,6 +5364,16 @@ class ViewerHost(
     val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
     val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
     val automationBannerState: StateFlow<AutomationBannerState?> = automationBannerStateFlow.asStateFlow()
+    val parcelVenueProfileStore = ParcelVenueProfileStore(prefs)
+    val parcelVenueProfileController = ParcelVenueProfileController(
+        store = parcelVenueProfileStore,
+        captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(this) },
+        captureRuntimeCaps = { ParcelVenueProfileController.captureViewerRuntimeCaps(this) },
+        applyProfileSnapshot = { resolved -> ParcelVenueProfileController.applyResolvedToViewer(this, resolved) },
+        restoreBaseline = { baseline, caps -> ParcelVenueProfileController.restoreBaselineToViewer(this, baseline, caps) },
+        emitBanner = { banner -> automationBannerStateFlow.value = banner },
+    )
+    val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
     val automationRuleEngine = AutomationRuleEngine(
         runner = quickRoutineRunner,
         policy = mcpPolicy,
@@ -5939,7 +5993,16 @@ class ViewerHost(
         val reloadedRules = (prefs.loadAutomationRules(canonicalScope) ?: DefaultAutomationRules.STARTER_RULES)
             .map { rule -> if (rule.gridScope.isBlank()) rule.copy(gridScope = canonicalScope) else rule }
         automationRulesState.value = reloadedRules
+        parcelVenueProfileController.reloadForGrid(canonicalScope)
     }
+
+    fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean? = null) = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+
+    fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+
+    fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+
+    fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     internal fun reloadGridScopedPrefs(
         targetKey: String,
@@ -6648,17 +6711,21 @@ class ViewerHost(
     private fun clearSessionTransientState(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientStateImpl(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     internal fun clearSessionTransientStateBridge(
         userInitiated: Boolean,
         clearTransientUserStores: Boolean = userInitiated,
+        clearOutboundChat: Boolean = true,
     ) = clearSessionTransientState(
         userInitiated = userInitiated,
         clearTransientUserStores = clearTransientUserStores,
+        clearOutboundChat = clearOutboundChat,
     )
 
     @Volatile
@@ -7465,6 +7532,10 @@ class ViewerHost(
         )
     }
 
+    fun resetLayoutPanelFloatRect(panelId: String) {
+        layoutPackController.resetPanelFloatRect(panelId)
+    }
+
     /** Flushes any pending transient layout edits (such as floater drag/resize) to [Prefs]. */
     fun commitLayoutState() {
         layoutPackController.commitLayoutState()
@@ -8258,9 +8329,7 @@ class ViewerHost(
     }
 
     /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
-    fun setGriefPanicShieldActive(active: Boolean) {
-        griefPanicShieldController.setActive(active)
-    }
+    fun setGriefPanicShieldActive(active: Boolean) = griefPanicShieldController.setActive(active)
 
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
@@ -8316,84 +8385,15 @@ class ViewerHost(
         gridX: Int? = null,
         gridY: Int? = null,
         origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
-    ) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val cachedResolved = session.resolvedLandmarks.value.values.firstOrNull { it.assetId == assetId }
-        val resolvedRegionName = regionName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: cachedResolved?.regionName?.trim()?.takeIf { it.isNotEmpty() }
-        val resolvedGridX = gridX ?: cachedResolved?.gridX
-        val resolvedGridY = gridY ?: cachedResolved?.gridY
-        val resolvedX = x ?: cachedResolved?.localX?.toInt()
-        val resolvedY = y ?: cachedResolved?.localY?.toInt()
-        val resolvedZ = z ?: cachedResolved?.localZ?.toInt()
-        preTeleportReadinessCoordinator.requestTeleport(
-            PreTeleportRequest(
-                displayTitle = landmarkName.trim().takeIf { it.isNotEmpty() } ?: (resolvedRegionName ?: "Landmark"),
-                regionName = resolvedRegionName,
-                x = resolvedX,
-                y = resolvedY,
-                z = resolvedZ,
-                gridX = resolvedGridX,
-                gridY = resolvedGridY,
-                origin = origin,
-                resolveTargetMetadata = if (resolvedRegionName == null && (resolvedGridX == null || resolvedGridY == null)) {
-                    {
-                        val parsed = session.fetchLandmarkAsset(assetId)
-                        if (parsed != null) {
-                            val gx = parsed.gridX.takeIf { parsed.regionHandle != 0L }
-                            val gy = parsed.gridY.takeIf { parsed.regionHandle != 0L }
-                            PreTeleportResolvedTarget(
-                                regionName = if (gx != null && gy != null) {
-                                    session.mapBlocks.value[gx to gy]?.name?.takeIf { it.isNotBlank() }
-                                } else {
-                                    null
-                                },
-                                x = parsed.localX.toInt(),
-                                y = parsed.localY.toInt(),
-                                z = parsed.localZ.toInt(),
-                                gridX = gx,
-                                gridY = gy,
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                } else {
-                    null
-                },
-                executeTeleport = {
-                    session.teleportToLandmark(assetId, landmarkName)
-                },
-            ),
-        )
-    }
+    ) = requestPreTeleportLandmarkImpl(
+        assetId, landmarkName, regionName, x, y, z, gridX, gridY, origin,
+    )
 
     /** Route a teleport-history entry through the shared pre-teleport crowd readiness coordinator. */
     fun requestPreTeleportHistory(
         entry: TeleportHistoryEntry,
         origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
-    ) {
-        if (session.state.value != ConnectionState.CONNECTED) return
-        val gx = entry.gridX.takeIf { entry.regionHandle != 0L }
-        val gy = entry.gridY.takeIf { entry.regionHandle != 0L }
-        preTeleportReadinessCoordinator.requestTeleport(
-            PreTeleportRequest(
-                displayTitle = entry.regionName,
-                regionName = entry.regionName,
-                x = entry.x.toInt(),
-                y = entry.y.toInt(),
-                z = entry.z.toInt(),
-                gridX = gx,
-                gridY = gy,
-                origin = origin,
-                executeTeleport = {
-                    if (!session.teleportToHistoryEntry(entry)) {
-                        session.teleport(entry.regionName, entry.x, entry.y, entry.z)
-                    }
-                },
-            ),
-        )
-    }
+    ) = requestPreTeleportHistoryImpl(entry, origin)
 
     fun confirmPreTeleportSafeArrival(enableCrowdDiet: Boolean = false) {
         preTeleportReadinessCoordinator.confirmSafeArrival(enableCrowdDiet = enableCrowdDiet)
@@ -10173,10 +10173,7 @@ class ViewerHost(
         quickTouchEnabled.value = enabled
     }
 
-    fun setReduceMotionEnabled(enabled: Boolean) {
-        prefs.reduceMotionEnabled = enabled
-        reduceMotionEnabled.value = enabled
-    }
+    fun setReduceMotionEnabled(enabled: Boolean) = applyReduceMotionEnabled(enabled)
 
     fun setDeveloperModeEnabled(enabled: Boolean) {
         prefs.developerModeEnabled = enabled
@@ -10937,11 +10934,9 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
-        exportChatLogsToStreamImpl(output, request)
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int = exportChatLogsToStreamImpl(output, request)
 
-    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
-        clearChatLogsImpl(accountScope)
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) = clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 

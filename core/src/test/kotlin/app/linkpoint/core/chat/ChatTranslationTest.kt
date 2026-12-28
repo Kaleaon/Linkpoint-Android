@@ -43,6 +43,29 @@ class ChatTranslationTest {
     }
 
     @Test
+    fun exclusionPolicyAllowsSlashPrefixedReaderContentWhenSlashExclusionDisabled() {
+        assertTrue(TranslationExclusionPolicy.shouldExclude("/ Bienvenidos al evento"))
+        assertFalse(
+            TranslationExclusionPolicy.shouldExclude(
+                text = "/ Bienvenidos al evento",
+                excludeSlashCommands = false,
+            ),
+        )
+        assertTrue(
+            TranslationExclusionPolicy.shouldExclude(
+                text = "/// 12345",
+                excludeSlashCommands = false,
+            ),
+        )
+        assertTrue(
+            TranslationExclusionPolicy.shouldExclude(
+                text = "secondlife://Ahern/128/128/25",
+                excludeSlashCommands = false,
+            ),
+        )
+    }
+
+    @Test
     fun protectAndRestoreUrisPreservesSlurlsAndWebUrlsVerbatim() {
         val original = "Ven a secondlife://New%20Babbage/128/128/25 o mira https://example.com/event?id=42!"
         val protected = TranslationExclusionPolicy.protectUris(original)

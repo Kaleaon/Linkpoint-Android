@@ -113,6 +113,32 @@
     <string name="chat_link_open_link">Apri collegamento</string>
     <string name="chat_link_open_specific_link">Apri collegamento: %1$s</string>
     <string name="chat_logs_channels_more_cd">Altri canali di registro (%1$d)</string>
+    <string name="contact_sheet_action_confirm_upload_sl">Conferma caricamento (L$%1$d)</string>
+    <string name="contact_sheet_action_save_all_frames">Salva tutti i %1$d fotogrammi</string>
+    <string name="contact_sheet_action_save_sheet">Salva provino</string>
+    <string name="contact_sheet_action_saving_frames">Salvataggio fotogrammi…</string>
+    <string name="contact_sheet_action_saving_sheet">Salvataggio…</string>
+    <string name="contact_sheet_action_upload_sl">Carica su SL</string>
+    <string name="contact_sheet_close_cd">Chiudi provino fotografico</string>
+    <string name="contact_sheet_empty_slot">Vuoto</string>
+    <string name="contact_sheet_grid_2x2">Griglia 2x2</string>
+    <string name="contact_sheet_grid_3x2">Vetrina 3x2</string>
+    <string name="contact_sheet_grid_4x2">Griglia 4x2 360°</string>
+    <string name="contact_sheet_retake_angle">Ripeti angolazione</string>
+    <string name="contact_sheet_retaking_angle">Ripetizione…</string>
+    <string name="contact_sheet_status_save_failed">Impossibile salvare il provino fotografico.</string>
+    <string name="contact_sheet_status_saved_frames">%1$d fotogrammi salvati in Pictures/Linkpoint</string>
+    <string name="contact_sheet_status_saved_sheet">Provino salvato: %1$s</string>
+    <string name="contact_sheet_status_upload_unavailable">Connettiti a una grid con supporto al caricamento per caricare nell\'album foto SL.</string>
+    <string name="contact_sheet_status_uploaded_sl">Provino fotografico caricato nell\'album foto SL.</string>
+    <string name="contact_sheet_subtitle">%1$s · %2$s</string>
+    <string name="contact_sheet_swap_angle">Scambia</string>
+    <string name="contact_sheet_swap_pick_prompt">Tocca un altro riquadro per scambiarlo con %1$s</string>
+    <string name="contact_sheet_switch_angle_labels">Etichette angolazione</string>
+    <string name="contact_sheet_switch_postcard_footer">Piè di pagina cartolina</string>
+    <string name="contact_sheet_switch_transparent_cutout">Ritaglio trasparente</string>
+    <string name="contact_sheet_switch_transparent_cutout_hint">Richiede sfondo verde croma</string>
+    <string name="contact_sheet_title">Provino fotografico</string>
     <string name="contacts_open_link_failed">Nessuna app disponibile per aprire questo link.</string>
     <string name="core_appearance_bake_in_progress">Baking aspetto in corso…</string>
     <string name="core_appearance_bake_requesting">Richiesta baking aspetto sulla griglia…</string>
@@ -402,6 +428,7 @@
     <string name="core_notice_rlva_attach_objects_restricted">Il collegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_point_restricted">Il collegamento a %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_attach_shared_folder_restricted">Il collegamento della cartella condivisa %1$s è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_buy_restricted">L\'acquisto di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_locked_restricted">Questo allegato è bloccato dalle restrizioni RLVa e non può essere scollegato.</string>
     <string name="core_notice_rlva_detach_point_restricted">Lo scollegamento da %1$s è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_detach_restricted">Lo scollegamento di oggetti è bloccato dalle restrizioni RLVa.</string>
@@ -412,7 +439,9 @@
     <string name="core_notice_rlva_gesture_restricted">La riproduzione delle gesture è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_im_restricted">Restrizione RLVa attiva: i messaggi istantanei sono bloccati</string>
+    <string name="core_notice_rlva_interact_restricted">L\'interazione con il mondo è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_outfit_restricted">Il cambio di outfit è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_pay_restricted">Il pagamento di oggetti o residenti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrizione RLVa attiva: la chat pubblica è bloccata</string>
     <string name="core_notice_rlva_remove_wearable_restricted">La rimozione di %1$s è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Il riordino dei livelli di %1$s è bloccato dalle restrizioni RLVa.</string>
@@ -433,6 +462,8 @@
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
     <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_viewnote_restricted">La visualizzazione o la modifica delle note è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_viewscript_restricted">La visualizzazione o la modifica degli script è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossibile salvare la nuova forma.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossibile salvare l\'outfit %1$s: tutto il %2$d collegamento non riuscito.</item>
@@ -1375,6 +1406,154 @@
     <string name="inventory_folder_meta_folder">Cartella · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Libreria (sola lettura) · %1$s</string>
     <string name="inventory_folder_meta_system">Cartella di sistema · %1$s</string>
+    <string name="inventory_hygiene_action_failed">Alcune operazioni non sono riuscite. Riprova dopo la sincronizzazione.</string>
+    <string name="inventory_hygiene_badge_folder_protected">Cartella protetta</string>
+    <string name="inventory_hygiene_badge_keep">Mantieni</string>
+    <string name="inventory_hygiene_badge_no_copy_protected">Non copiabile · Protetto</string>
+    <string name="inventory_hygiene_badge_worn_protected">Indossato · Protetto</string>
+    <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
+    <string name="inventory_hygiene_bloat_empty">Nessuna cartella personale popolata da classificare.</string>
+    <string name="inventory_hygiene_bloat_rank">#%1$d</string>
+    <string name="inventory_hygiene_broken_cycle">Collegamento circolare</string>
+    <plurals name="inventory_hygiene_broken_deleted_notice">
+        <item quantity="one">Rimosso %1$d collegamento interrotto.</item>
+        <item quantity="many">Rimossi %1$d collegamenti interrotti.</item>
+        <item quantity="other">Rimossi %1$d collegamenti interrotti.</item>
+    </plurals>
+    <string name="inventory_hygiene_broken_empty">Nessun collegamento interrotto trovato.</string>
+    <string name="inventory_hygiene_broken_links_caption">I collegamenti interrotti vengono rimossi direttamente</string>
+    <string name="inventory_hygiene_broken_null_target">ID destinazione mancante</string>
+    <string name="inventory_hygiene_broken_target_missing">Destinazione mancante</string>
+    <string name="inventory_hygiene_clean_badge">Pulito</string>
+    <string name="inventory_hygiene_confirm_action">Conferma</string>
+    <plurals name="inventory_hygiene_confirm_broken_body">
+        <item quantity="one">Eliminare definitivamente %1$d collegamento interrotto?</item>
+        <item quantity="many">Eliminare definitivamente %1$d collegamenti interrotti?</item>
+        <item quantity="other">Eliminare definitivamente %1$d collegamenti interrotti?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_demos_body">
+        <item quantity="one">Spostare %1$d elemento demo nel Cestino?</item>
+        <item quantity="many">Spostare %1$d elementi demo nel Cestino?</item>
+        <item quantity="other">Spostare %1$d elementi demo nel Cestino?</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_duplicates_body">
+        <item quantity="one">Spostare %1$d copia duplicata nel Cestino? Puoi ripristinarla o annullare.</item>
+        <item quantity="many">Spostare %1$d copie duplicate nel Cestino? Puoi ripristinarle o annullare.</item>
+        <item quantity="other">Spostare %1$d copie duplicate nel Cestino? Puoi ripristinarle o annullare.</item>
+    </plurals>
+    <plurals name="inventory_hygiene_confirm_empty_body">
+        <item quantity="one">Spostare %1$d cartella vuota nel Cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle vuote nel Cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle vuote nel Cestino?</item>
+    </plurals>
+    <string name="inventory_hygiene_confirm_title">Conferma pulizia</string>
+    <plurals name="inventory_hygiene_copy_count">
+        <item quantity="one">%1$d copia</item>
+        <item quantity="many">%1$d copie</item>
+        <item quantity="other">%1$d copie</item>
+    </plurals>
+    <plurals name="inventory_hygiene_copy_links_meta">
+        <item quantity="one">%1$d link · Copiabile</item>
+        <item quantity="many">%1$d link · Copiabile</item>
+        <item quantity="other">%1$d link · Copiabile</item>
+    </plurals>
+    <string name="inventory_hygiene_crawl_incomplete_progress">Scansionate %1$d di %2$d cartelle personali. Scansiona le restanti per risultati completi.</string>
+    <plurals name="inventory_hygiene_delete_broken_links">
+        <item quantity="one">Elimina %1$d link interrotto</item>
+        <item quantity="many">Elimina %1$d link interrotti</item>
+        <item quantity="other">Elimina %1$d link interrotti</item>
+    </plurals>
+    <string name="inventory_hygiene_demos_empty">Nessun elemento o cartella demo trovata.</string>
+    <string name="inventory_hygiene_dup_group_subtitle">%1$s · %2$s</string>
+    <string name="inventory_hygiene_duplicates_empty">Nessun duplicato trovato nelle cartelle caricate.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_body">Scansiona le cartelle restanti prima di procedere per evitare falsi positivi sui rami non caricati.</string>
+    <string name="inventory_hygiene_empty_crawl_blocked_title">Scansione cartelle vuote in pausa</string>
+    <string name="inventory_hygiene_empty_folders_none">Nessuna cartella utente vuota trovata.</string>
+    <plurals name="inventory_hygiene_findings_count">
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="many">%1$d risultati</item>
+        <item quantity="other">%1$d risultati</item>
+    </plurals>
+    <plurals name="inventory_hygiene_folders_scanned">
+        <item quantity="one">Scansionata %1$d cartella personale</item>
+        <item quantity="many">Scansionate tutte le %1$d cartelle personali</item>
+        <item quantity="other">Scansionate tutte le %1$d cartelle personali</item>
+    </plurals>
+    <plurals name="inventory_hygiene_item_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
+    <string name="inventory_hygiene_jump_to_folder_cd">Apri cartella nell\'inventario</string>
+    <string name="inventory_hygiene_jump_to_item_cd">Vai all\'elemento nell\'inventario</string>
+    <plurals name="inventory_hygiene_keep_links">
+        <item quantity="one">Mantieni · %1$d link</item>
+        <item quantity="many">Mantieni · %1$d link</item>
+        <item quantity="other">Mantieni · %1$d link</item>
+    </plurals>
+    <plurals name="inventory_hygiene_keep_outfit_links">
+        <item quantity="one">Mantieni · %1$d link outfit</item>
+        <item quantity="many">Mantieni · %1$d link outfit</item>
+        <item quantity="other">Mantieni · %1$d link outfit</item>
+    </plurals>
+    <string name="inventory_hygiene_locked_cd">Elemento protetto</string>
+    <string name="inventory_hygiene_menu_item">Igiene inventario…</string>
+    <plurals name="inventory_hygiene_move_copies_to_trash">
+        <item quantity="one">Sposta %1$d copia nel Cestino</item>
+        <item quantity="many">Sposta %1$d copie nel Cestino</item>
+        <item quantity="other">Sposta %1$d copie nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_demos_to_trash">
+        <item quantity="one">Sposta %1$d demo nel Cestino</item>
+        <item quantity="many">Sposta %1$d demo nel Cestino</item>
+        <item quantity="other">Sposta %1$d demo nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_move_folders_to_trash">
+        <item quantity="one">Sposta %1$d cartella nel Cestino</item>
+        <item quantity="many">Sposta %1$d cartelle nel Cestino</item>
+        <item quantity="other">Sposta %1$d cartelle nel Cestino</item>
+    </plurals>
+    <plurals name="inventory_hygiene_nested_empty_children">
+        <item quantity="one">Include %1$d sottocartella vuota</item>
+        <item quantity="many">Include %1$d sottocartelle vuote</item>
+        <item quantity="other">Include %1$d sottocartelle vuote</item>
+    </plurals>
+    <string name="inventory_hygiene_open_full_inventory_action">Apri igiene completa inventario</string>
+    <plurals name="inventory_hygiene_retarget_links_option">
+        <item quantity="one">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+        <item quantity="many">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+        <item quantity="other">Reindirizza %1$d link alla copia mantenuta prima di spostare</item>
+    </plurals>
+    <string name="inventory_hygiene_reversible_caption">Reversibile — spostato nel Cestino</string>
+    <string name="inventory_hygiene_scanning">Scansione inventario…</string>
+    <plurals name="inventory_hygiene_subfolder_count">
+        <item quantity="one">%1$d sottocartella</item>
+        <item quantity="many">%1$d sottocartelle</item>
+        <item quantity="other">%1$d sottocartelle</item>
+    </plurals>
+    <plurals name="inventory_hygiene_surplus_selected">
+        <item quantity="one">%1$d copia extra selezionata</item>
+        <item quantity="many">%1$d copie extra selezionate</item>
+        <item quantity="other">%1$d copie extra selezionate</item>
+    </plurals>
+    <string name="inventory_hygiene_tab_bloat">Peso</string>
+    <string name="inventory_hygiene_tab_broken">Interrotti</string>
+    <string name="inventory_hygiene_tab_demos">Demo</string>
+    <string name="inventory_hygiene_tab_duplicates">Duplicati</string>
+    <string name="inventory_hygiene_tab_empty">Vuote</string>
+    <string name="inventory_hygiene_title">Igiene inventario</string>
+    <string name="inventory_hygiene_type_animation">Animazione</string>
+    <string name="inventory_hygiene_type_body_part">Parte del corpo</string>
+    <string name="inventory_hygiene_type_clothing">Abbigliamento</string>
+    <string name="inventory_hygiene_type_gesture">Gesto</string>
+    <string name="inventory_hygiene_type_item">Elemento</string>
+    <string name="inventory_hygiene_type_landmark">Segnaposto</string>
+    <string name="inventory_hygiene_type_mesh">Modello 3D</string>
+    <string name="inventory_hygiene_type_notecard">Biglietto</string>
+    <string name="inventory_hygiene_type_object">Oggetto</string>
+    <string name="inventory_hygiene_type_script">Codice LSL</string>
+    <string name="inventory_hygiene_type_sound">Suono</string>
+    <string name="inventory_hygiene_type_texture">Trama</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d elemento indicizzato</item>
         <item quantity="many">%1$d elementi indicizzati</item>
@@ -2279,6 +2458,7 @@
     <string name="phototools_gyro_unavailable">Il mirino giroscopio richiede un giroscopio o un sensore di rotazione sul dispositivo.</string>
     <string name="phototools_gyro_viewfinder">Mirino giroscopio</string>
     <string name="phototools_mode_photo">Modalità foto</string>
+    <string name="phototools_mode_turnaround">Rotazione</string>
     <string name="phototools_mode_video">Modalità video</string>
     <string name="phototools_offscreen_disabled_battery_saver">Color grading e bokeh sono in pausa con il Risparmio energetico attivo. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading e bokeh richiedono OpenGL ES 3.0+. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
@@ -2292,6 +2472,24 @@
     <string name="phototools_status_saved_2d_clamped">%1$s salvata (%2$d×%3$d, limitata dal dispositivo)</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>
     <string name="phototools_status_upload_failed">Caricamento non riuscito: %1$s</string>
+    <string name="phototools_turnaround_action_cancel">Annulla provino</string>
+    <string name="phototools_turnaround_action_capture">Cattura provino</string>
+    <string name="phototools_turnaround_backdrop_title">Sfondo studio</string>
+    <string name="phototools_turnaround_preset_4">Lookbook 4 angolazioni (2x2)</string>
+    <string name="phototools_turnaround_preset_6">Vetrina 6 angolazioni (3x2)</string>
+    <string name="phototools_turnaround_preset_8">Orbita 360° 8 angolazioni (4x2)</string>
+    <string name="phototools_turnaround_preset_title">Angolazioni e griglia</string>
+    <string name="phototools_turnaround_retake_done">Riquadro %1$s aggiornato.</string>
+    <string name="phototools_turnaround_retake_failed">Impossibile ripetere l\'angolazione %1$s.</string>
+    <string name="phototools_turnaround_retake_step">Ripetizione di %1$s…</string>
+    <string name="phototools_turnaround_rlva_blocked">L\'orbita di rotazione è bloccata dal blocco fotocamera RLVa (@camunlock=n o mouselook forzato).</string>
+    <string name="phototools_turnaround_status_cancelled">Cattura rotazione annullata; fotocamera e sfondo ripristinati.</string>
+    <string name="phototools_turnaround_status_composing">Composizione provino fotografico…</string>
+    <string name="phototools_turnaround_status_failed">Cattura rotazione non riuscita; fotocamera e sfondo ripristinati.</string>
+    <string name="phototools_turnaround_status_ready">Provino fotografico pronto (%1$d angolazioni)</string>
+    <string name="phototools_turnaround_status_step">Cattura di %1$s (%2$d/%3$d)…</string>
+    <string name="phototools_turnaround_status_timeout">Timeout cattura rotazione; fotocamera e sfondo ripristinati.</string>
+    <string name="phototools_turnaround_thermal_fallback">Risparmio energetico o protezione termica attiva — utilizzo di Lookbook 4 angolazioni a risoluzione ridotta.</string>
     <string name="phototools_video_audio_mute">Muto</string>
     <string name="phototools_video_audio_world">Audio mondo</string>
     <string name="phototools_video_block_battery_saver">La registrazione video è disattivata con il risparmio energetico attivo</string>

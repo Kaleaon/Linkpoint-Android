@@ -2113,7 +2113,7 @@ class SwapChainLifecycleTest {
 
         fun externalSurfaceChanged(holder: FakeExternalHolder, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            if (!coordinator.canAcceptExternalViewport(true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 val _ = readyEvents.add(Triple(false, 0, 0))
@@ -2339,7 +2339,7 @@ class SwapChainLifecycleTest {
 
         fun onExternalSurfaceChanged(holder: FakeExternalHolder, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            if (!coordinator.canAcceptExternalViewport(true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 readyEvents += Triple(false, 0, 0)
@@ -2452,6 +2452,22 @@ class SwapChainLifecycleTest {
             listOf("mainView"),
             nonArEvents,
         )
+
+        for ((arActive, hudsEnabled) in listOf(true to false, false to true)) {
+            val events = mutableListOf<String>()
+            renderSecondaryExternalFramePasses(
+                arCoreSessionActive = arActive,
+                renderArCoreBackground = { events += "arCoreBg" },
+                renderMainView = { events += "mainView" },
+                shouldRenderHuds = hudsEnabled,
+                renderHuds = { events += "huds" },
+            )
+            assertEquals(
+                (if (arActive) listOf("arCoreBg") else emptyList()) +
+                    listOf("mainView") + (if (hudsEnabled) listOf("huds") else emptyList()),
+                events,
+            )
+        }
     }
 
     @Test
