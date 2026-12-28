@@ -66,7 +66,10 @@ class VirtualTouchJoystickContractTest {
         assertTrue("Must hold horizontalMode via rememberUpdatedState", joystick.contains("rememberUpdatedState(horizontalMode)"))
         assertTrue("Must hold maxRadiusPx via rememberUpdatedState", joystick.contains("rememberUpdatedState(maxRadiusPx)"))
         assertTrue("Must hold onStateChanged via rememberUpdatedState", joystick.contains("rememberUpdatedState(onStateChanged)"))
-        assertTrue("Must use pointerInput(Unit) so mode/density changes do not cancel mid-drag", joystick.contains(".pointerInput(Unit)"))
+        assertTrue(
+            "Must key pointerInput on effectiveInputEnabled so focus/enable drops cancel drags while mode/density changes do not",
+            joystick.contains(".pointerInput(effectiveInputEnabled)"),
+        )
         assertTrue("Must reset state inside finally block on gesture cancellation", joystick.contains("} finally {") && joystick.contains("currentOnStateChanged(TouchJoystickState.NEUTRAL)"))
         assertTrue("Must align runRingRadius to maxRadiusPx via runRingRadiusPx", joystick.contains("VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)"))
     }

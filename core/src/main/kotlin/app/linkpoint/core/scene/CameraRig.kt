@@ -979,6 +979,14 @@ class CameraRig {
     var sitFrameRotation: Quat? = null
         private set
 
+    /**
+     * Live world-space horizontal heading (radians) of the seated avatar or seat prim, updated
+     * per frame by renderers while seated and cleared to null when unseated.
+     */
+    @Volatile
+    var seatedHeadingRad: Float? = null
+        private set
+
     /** Full UUID of the active seat target prim (from `AvatarSitResponse.targetId`), or null when unset. */
     @Volatile
     var sitTargetId: UUID? = null
@@ -1266,6 +1274,14 @@ class CameraRig {
     fun updateSitFrame(origin: Vec3?, rotation: Quat?) {
         sitFrameOrigin = origin
         sitFrameRotation = rotation
+        if (origin == null && rotation == null) {
+            seatedHeadingRad = null
+        }
+    }
+
+    /** Update the live world-space heading (radians) of the seated avatar or seat prim (or clear with null). */
+    fun updateSeatedHeading(headingRad: Float?) {
+        seatedHeadingRad = headingRad?.takeIf { it.isFinite() }?.let { wrapAngle(it) }
     }
 
     /**
@@ -1380,6 +1396,7 @@ class CameraRig {
         sitAtOffset = null
         sitFrameOrigin = null
         sitFrameRotation = null
+        seatedHeadingRad = null
         sitTargetId = null
     }
 
@@ -1595,6 +1612,7 @@ class CameraRig {
         sitAtOffset = other.sitAtOffset
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
+        seatedHeadingRad = other.seatedHeadingRad
         sitTargetId = other.sitTargetId
         sitForcedMouselook = other.sitForcedMouselook
         sitPreviousMode = other.sitPreviousMode
@@ -1670,6 +1688,12 @@ class CameraRig {
         clampDistance()
     }
 
+    private fun resolveEffectiveAvatarYaw(avatarYaw: Float): Float {
+        seatedHeadingRad?.let { return wrapAngle(it) }
+        sitFrameRotation?.let { return yawFromRotation(it, avatarYaw) }
+        return wrapAngle(avatarYaw)
+    }
+
     /**
      * Recenter accumulated handheld gyroscope rotation back behind the avatar while preserving the
      * active [mode], zoom [distance], and [fovDegrees].
@@ -1686,7 +1710,7 @@ class CameraRig {
             if (mode == CameraMode.ORBIT && (sitEyeOffset != null || sitAtOffset != null)) return
             if (followCam.isActive && mode == CameraMode.ORBIT) return
         }
-        yaw = wrapAngle(avatarYaw)
+        yaw = resolveEffectiveAvatarYaw(avatarYaw)
         lockedYawOffset = 0f
         pitch = if (mode == CameraMode.MOUSELOOK) 0f else DEFAULT_PITCH
         clampDistance()
@@ -1846,7 +1870,7 @@ class CameraRig {
             isMouselookForced() -> {
                 reconcileModeWithDistanceLimits()
                 if (prev != CameraMode.MOUSELOOK && avatarYaw != null) {
-                    yaw = wrapAngle(avatarYaw)
+                    yaw = resolveEffectiveAvatarYaw(avatarYaw)
                     if (gyroViewfinderActive) {
                         recenterGyroViewfinderAnchor()
                     }
@@ -1897,7 +1921,7 @@ class CameraRig {
         clearPendingAnchors()
         lockedYawOffset = 0f
         if (target.couplesAvatarHeading && avatarYaw != null) {
-            yaw = wrapAngle(avatarYaw)
+            yaw = resolveEffectiveAvatarYaw(avatarYaw)
         }
         if (prev == CameraMode.MOUSELOOK && target != CameraMode.MOUSELOOK) {
             distance = distance.coerceAtLeast(4.5f)
@@ -1974,7 +1998,7 @@ class CameraRig {
             focusTarget = null
             freeOffset = Vec3.ZERO
             clearPendingAnchors()
-            if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+            if (avatarYaw != null) yaw = resolveEffectiveAvatarYaw(avatarYaw)
         }
     }
 
@@ -1997,7 +2021,7 @@ class CameraRig {
             mode = CameraMode.ORBIT
             lockedYawOffset = preset.yawOffsetRad
         }
-        yaw = wrapAngle(avatarYaw + preset.yawOffsetRad)
+        yaw = wrapAngle(resolveEffectiveAvatarYaw(avatarYaw) + preset.yawOffsetRad)
         pitch = preset.pitchRad.coerceIn(-0.45f, 1.42f)
         distance = preset.distanceMeters.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
@@ -2022,7 +2046,7 @@ class CameraRig {
             mode = CameraMode.ORBIT
             lockedYawOffset = wrapAngle(angle.yawOffsetRad)
         }
-        yaw = wrapAngle(avatarYaw + angle.yawOffsetRad)
+        yaw = wrapAngle(resolveEffectiveAvatarYaw(avatarYaw) + angle.yawOffsetRad)
         pitch = angle.pitchRad.coerceIn(-0.45f, 1.42f)
         distance = angle.distanceMeters.coerceIn(MIN_DISTANCE, baseMaxDistance())
         clampDistance()
@@ -2031,8 +2055,9 @@ class CameraRig {
     /** Capture the current camera angle relative to [avatarYaw] so the user can snap back to it later. */
     fun captureCustomAngle(avatarYaw: Float): CameraSnapAngle {
         val orbitPitch = if (mode == CameraMode.MOUSELOOK) -pitch else pitch
+        val effectiveYaw = resolveEffectiveAvatarYaw(avatarYaw)
         return CameraSnapAngle(
-            yawOffsetRad = wrapAngle(yaw - avatarYaw),
+            yawOffsetRad = wrapAngle(yaw - effectiveYaw),
             pitchRad = orbitPitch.coerceIn(-0.45f, 1.42f),
             distanceMeters = distance.coerceIn(MIN_DISTANCE, baseMaxDistance()),
             decouplesAvatar = !mode.couplesAvatarHeading,
@@ -2067,7 +2092,7 @@ class CameraRig {
         distance = DEFAULT_DISTANCE
         clampDistance()
         pitch = if (mode == CameraMode.MOUSELOOK) 0f else DEFAULT_PITCH
-        if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
+        if (avatarYaw != null) yaw = resolveEffectiveAvatarYaw(avatarYaw)
         if (gyroViewfinderActive) {
             recenterGyroViewfinderAnchor()
         }

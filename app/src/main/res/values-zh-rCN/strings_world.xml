@@ -1010,9 +1010,6 @@
         <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
     </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="other">已接受来自 %1$s 的 %2$d 个项目；送达尚未确认，请检查库存。</item>
-    </plurals>
     <string name="unpack_banner_done_title">已解包 %1$s</string>
     <string name="unpack_banner_error_title">无法解包 %1$s</string>
     <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
@@ -1038,9 +1035,6 @@
     </plurals>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="other">正在创建文件夹并复制 %1$d 个项目…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="other">已从 %1$s 送达（%2$d 个项目）。</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s 盒子已退回库存。</string>
     <string name="unpack_fallback_item">已解包物品</string>
@@ -2765,7 +2759,7 @@
     <string name="world_eep_editor_apply_to_region">应用到区域</string>
     <string name="world_eep_editor_confirm_apply">应用</string>
     <string name="world_eep_editor_confirm_cancel">取消</string>
-    <string name="world_eep_editor_confirm_parcel_body">覆盖包裹\"%1$s\"的EEP环境?本包裹上的其他居民会立即看到这个变化.</string>
+    <string name="world_eep_editor_confirm_parcel_body">要覆盖地块“%1$s”的 EEP 环境吗？此地块上的其他居民将立即看到此更改。</string>
     <string name="world_eep_editor_confirm_parcel_title">申请Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
@@ -4886,7 +4880,7 @@
     <string name="world_sound_stream_unsupported_url">不支持的流 URL（必须为 http:// 或 https://）</string>
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
-    <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
+    <string name="world_sound_this_parcel_has_no_media">此地块没有媒体流。</string>
     <string name="world_sound_track_copy">复制曲目</string>
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_search">搜索曲目</string>
