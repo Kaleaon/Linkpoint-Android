@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -272,6 +273,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -302,6 +304,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
+        secondaryVisibility = secondaryVisibility,
     )
 
     fun updatePoses(
@@ -335,6 +338,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported: Boolean,
         animeshCullRadiusLookup: ((Long) -> Float?)? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -366,6 +370,7 @@ internal class AvatarRenderer(
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         animeshCullRadiusLookup = animeshCullRadiusLookup,
         deviceTier = deviceTier,
+        secondaryVisibility = secondaryVisibility,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -607,71 +612,6 @@ internal class AvatarRenderer(
                 Geometry.upload(engine, skinned, retainWireframeIndices = retainWireframeIndices)
             }
         }
-    }
-
-    /** Upload static bind-pose rigged faces with GPU bone indices + weights for hardware vertex skinning. */
-    fun buildGpuSkinnedFaces(
-        faces: List<MeshFace>,
-        boneCount: Int,
-        assetId: UUID? = null,
-        lod: String? = null,
-        meshLevelCompacted: Boolean = false,
-        retainWireframeIndices: Boolean = false,
-    ): List<GpuFace>? {
-        if (boneCount !in 1..SharedBoneStagingBuffer.MAX_GPU_BONES || faces.isEmpty()) return null
-        val maxIdx = boneCount - 1
-        if (sharedPool != null && assetId != null && lod != null) {
-            val key = SharedGeometryKey.RiggedMesh(
-                assetId = assetId,
-                lod = lod,
-                maxBoneIndex = maxIdx,
-                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                meshLevelCompacted = meshLevelCompacted,
-            )
-            val entry = sharedPool.getGeometry(key)
-            val existingPacked = entry?.currentFilamentPacked()
-            if (existingPacked != null) {
-                sharedPool.recordPackedHit()
-                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
-                val uploaded = Geometry.uploadPacked(
-                    engine,
-                    existingPacked,
-                    stagingPool,
-                    retainWireframeIndices = retainWireframeIndices,
-                )
-                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
-                return uploaded
-            }
-            if (sharedPool.isBackendSwapPinned) {
-                val layout = Geometry.selectConsolidatedVertexLayout(faces)
-                val packed = faces.map {
-                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
-                }
-                val uploaded = Geometry.uploadPacked(
-                    engine,
-                    packed,
-                    stagingPool = null,
-                    retainWireframeIndices = retainWireframeIndices,
-                )
-                sharedPool.attachFilamentPacked(key, faces, packed)
-                return uploaded
-            }
-            val uploaded = Geometry.uploadConsolidatedRigged(
-                engine,
-                faces,
-                maxIdx,
-                sharedPool.geometryScratchPool,
-                retainWireframeIndices = retainWireframeIndices,
-            )
-            sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
-            return uploaded
-        }
-        return Geometry.uploadConsolidatedRigged(
-            engine,
-            faces,
-            maxIdx,
-            retainWireframeIndices = retainWireframeIndices,
-        )
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */

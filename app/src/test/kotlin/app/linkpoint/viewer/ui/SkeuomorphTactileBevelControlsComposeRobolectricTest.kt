@@ -18,7 +18,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.layout.ModifierInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -58,6 +60,10 @@ import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.SkinRadioIndicator
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.THEMED_TAB_ROW_INDICATOR_TAG
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -376,6 +382,185 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Clicking chip toggles selection", selected)
         assertTrue("Selected chip must remain sunken (raised = false)", collectRoundedBevels(chipNode.fetchSemanticsNode()).any { !it.raised })
+    }
+
+    @Test
+    fun chipCheckedAndActiveBevelPolarityAndPrecedenceUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+        var precedenceChecked by mutableStateOf(false)
+        var precedenceActive by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = { checked = !checked },
+                            label = { Text("Checked") },
+                            checked = checked,
+                            modifier = Modifier.testTag("skeuo_chip_checked"),
+                        )
+                        ThemedChip(
+                            onClick = { active = !active },
+                            label = { Text("Active") },
+                            active = active,
+                            modifier = Modifier.testTag("skeuo_chip_active"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Precedence") },
+                            checked = precedenceChecked,
+                            active = precedenceActive,
+                            modifier = Modifier.testTag("skeuo_chip_precedence"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledInactive") },
+                            active = false,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_inactive"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("DisabledActive") },
+                            active = true,
+                            enabled = false,
+                            modifier = Modifier.testTag("skeuo_chip_disabled_active"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_chip_checked")
+        val _ = checkedNode.assertExists().assertIsDisplayed()
+        assertTrue("checked = false chip must be raised", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = checkedNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed unchecked chip must depress (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = checkedNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking checked chip toggles checked state", checked)
+        assertTrue("checked = true chip must be sunken (raised = false)", collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised })
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_chip_active")
+        val _ = activeNode.assertExists().assertIsDisplayed()
+        assertTrue("active = false chip must be raised", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised })
+
+        val _ = activeNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed inactive chip must depress (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val _ = activeNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Clicking active chip toggles active state", active)
+        assertTrue("active = true chip must be sunken (raised = false)", collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised })
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_chip_precedence")
+        val _ = precedenceNode.assertExists().assertIsDisplayed()
+        assertTrue(
+            "checked = false with active = true must stay raised because effectiveSelected takes precedence over active",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
+
+        composeRule.runOnUiThread {
+            precedenceChecked = true
+            precedenceActive = false
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "checked = true with active = false must be sunken (raised = false)",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val disabledInactiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_inactive").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled inactive chip must preserve enabled = false and remain raised",
+            disabledInactiveBevels.any { it.raised && !it.enabled },
+        )
+
+        val disabledActiveBevels = collectRoundedBevels(
+            composeRule.onNodeWithTag("skeuo_chip_disabled_active").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Disabled active chip must preserve enabled = false and remain sunken",
+            disabledActiveBevels.any { !it.raised && !it.enabled },
+        )
+    }
+
+    @Test
+    fun stringLabelChipOverloadCheckedAndActiveBevelPolarityUnderSkeuomorph() {
+        var checked by mutableStateOf(false)
+        var active by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedChip(
+                        label = "Filter",
+                        onClick = { checked = !checked },
+                        checked = checked,
+                        modifier = Modifier.testTag("skeuo_string_chip_checked"),
+                    )
+                    ThemedChip(
+                        label = "Mode",
+                        onClick = { active = !active },
+                        active = active,
+                        modifier = Modifier.testTag("skeuo_string_chip_active"),
+                    )
+                    ThemedChip(
+                        label = "Override",
+                        onClick = {},
+                        checked = false,
+                        active = true,
+                        modifier = Modifier.testTag("skeuo_string_chip_precedence"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val checkedNode = composeRule.onNodeWithTag("skeuo_string_chip_checked")
+        assertTrue(
+            "String-label chip with checked = false must be raised",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = checkedNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label checked chip toggles checked state", checked)
+        assertTrue(
+            "String-label chip with checked = true must be sunken (raised = false)",
+            collectRoundedBevels(checkedNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val activeNode = composeRule.onNodeWithTag("skeuo_string_chip_active")
+        assertTrue(
+            "String-label chip with active = false must be raised",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { it.raised },
+        )
+        val _ = activeNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking string-label active chip toggles active state", active)
+        assertTrue(
+            "String-label chip with active = true must be sunken (raised = false)",
+            collectRoundedBevels(activeNode.fetchSemanticsNode()).any { !it.raised },
+        )
+
+        val precedenceNode = composeRule.onNodeWithTag("skeuo_string_chip_precedence")
+        assertTrue(
+            "String-label chip with checked = false and active = true must stay raised",
+            collectRoundedBevels(precedenceNode.fetchSemanticsNode()).any { it.raised },
+        )
     }
 
     @Test
@@ -1610,5 +1795,213 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             assertTrue("DEFAULT $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
             assertTrue("DEFAULT $tag must attach zero Bevel3DFrameElements", collectSharpBevels(node).isEmpty())
         }
+    }
+
+    @Test
+    fun skeuomorphRecessedLightingSuppressesInHighContrastAndAttenuatesWhenDisabled() {
+        for (palette in listOf(lightPalette(), darkPalette())) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+
+            val enabledLighting = resolveSkeuomorphRecessedLighting(
+                isLight = extra.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = extra.specularHighlight,
+                highContrast = false,
+                enabled = true,
+            )
+            val disabledLighting = resolveSkeuomorphRecessedLighting(
+                isLight = extra.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = extra.specularHighlight,
+                highContrast = false,
+                enabled = false,
+            )
+            val highContrastLighting = resolveSkeuomorphRecessedLighting(
+                isLight = extra.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = extra.specularHighlight,
+                highContrast = true,
+                enabled = true,
+            )
+
+            assertEquals(
+                "High contrast topShadowColor must be Color.Transparent (${palette.key})",
+                Color.Transparent,
+                highContrastLighting.topShadowColor,
+            )
+            assertEquals(
+                "High contrast bottomCatchlightColor must be Color.Transparent (${palette.key})",
+                Color.Transparent,
+                highContrastLighting.bottomCatchlightColor,
+            )
+            assertEquals(
+                "Disabled topShadowColor alpha must scale by 0.38f (${palette.key})",
+                enabledLighting.topShadowColor.alpha * 0.38f,
+                disabledLighting.topShadowColor.alpha,
+                0.005f,
+            )
+            assertEquals(
+                "Disabled bottomCatchlightColor alpha must scale by 0.38f (${palette.key})",
+                enabledLighting.bottomCatchlightColor.alpha * 0.38f,
+                disabledLighting.bottomCatchlightColor.alpha,
+                0.005f,
+            )
+        }
+    }
+
+    @Test
+    fun skeuomorphControlsTracksAndIconButtonsEnforceHighContrastPolicy() {
+        var useLight by mutableStateOf(true)
+        var activePack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var highContrast by mutableStateOf(true)
+        var sliderValue by mutableStateOf(0.5f)
+        var textValue by mutableStateOf("High contrast")
+
+        fun hasNonZeroShadow(modifiers: List<ModifierInfo>): Boolean = modifiers.any { info ->
+            val text = info.modifier.toString()
+            val name = info.modifier::class.java.simpleName
+            if (name.contains("Shadow", ignoreCase = true)) {
+                !text.contains("elevation=0.0.dp")
+            } else {
+                val match = Regex("""shadowElevation=([0-9]+(?:\.[0-9]+)?)""").find(text)
+                (match?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: 0f) > 0f
+            }
+        }
+
+        fun hasGradientBrush(modifiers: List<ModifierInfo>): Boolean = modifiers.any { info ->
+            val text = info.modifier.toString()
+            text.contains("LinearGradient", ignoreCase = true) ||
+                text.contains("VerticalGradient", ignoreCase = true) ||
+                (text.contains("Brush", ignoreCase = true) && text.contains("Gradient", ignoreCase = true))
+        }
+
+        fun maxBorderWidthDp(modifiers: List<ModifierInfo>): Float = modifiers.mapNotNull { info ->
+            val text = info.modifier.toString()
+            if (text.contains("Border", ignoreCase = true)) {
+                Regex("""width=([0-9]+(?:\.[0-9]+)?)\.dp""").find(text)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+            } else {
+                null
+            }
+        }.maxOrNull() ?: 0f
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = activePack, highContrast = highContrast) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkinSwitchIndicator(checked = true, enabled = true)
+                        SkinCheckboxIndicator(checked = true, enabled = true)
+                        SkinRadioIndicator(selected = true, enabled = true)
+                        ThemedIconButton(
+                            onClick = {},
+                            checked = true,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            ),
+                            modifier = Modifier.testTag("hc_bordered_icon_btn"),
+                        ) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                        }
+                    }
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        modifier = Modifier.testTag("hc_slider"),
+                    )
+                    ThemedTextField(
+                        value = textValue,
+                        onValueChange = { textValue = it },
+                        modifier = Modifier.testTag("hc_text_field"),
+                    )
+                    ThemedLinearTrack(
+                        progress = 0.6f,
+                        height = 10.dp,
+                        contentDescription = "HC Progress",
+                        modifier = Modifier.testTag("hc_linear_track"),
+                    )
+                    ThemedStackedTrack(
+                        segments = listOf(
+                            TrackSegment(0.4f, MaterialTheme.colorScheme.primary),
+                            TrackSegment(0.3f, MaterialTheme.colorScheme.secondary),
+                        ),
+                        height = 14.dp,
+                        modifier = Modifier.testTag("hc_stacked_track"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                activePack = LayoutPacks.SKEUOMORPH
+                useLight = light
+                highContrast = true
+            }
+            composeRule.waitForIdle()
+
+            val switchTrackMods = composeRule.onNodeWithTag("skin_switch_skeuomorph", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val switchThumbMods = composeRule.onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val checkboxMods = composeRule.onNodeWithTag("skin_checkbox_skeuomorph", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val radioMods = composeRule.onNodeWithTag("skin_radio_skeuomorph", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val sliderThumbMods = composeRule.onNodeWithTag("skin_slider_thumb_skeuomorph", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val linearTrackMods = composeRule.onNodeWithTag("hc_linear_track", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val stackedTrackMods = composeRule.onNodeWithTag("hc_stacked_track", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val iconBtnMods = composeRule.onNodeWithTag("hc_bordered_icon_btn", useUnmergedTree = true)
+                .fetchSemanticsNode().layoutInfo.getModifierInfo()
+
+            assertFalse("Switch thumb must suppress drop shadow in HC (light=$light)", hasNonZeroShadow(switchThumbMods))
+            assertFalse("Slider knob must suppress drop shadow in HC (light=$light)", hasNonZeroShadow(sliderThumbMods))
+
+            assertFalse("Switch track must suppress recessed gradient in HC (light=$light)", hasGradientBrush(switchTrackMods))
+            assertFalse("Switch thumb must suppress gradient in HC (light=$light)", hasGradientBrush(switchThumbMods))
+            assertFalse("Checkbox must suppress recessed gradient in HC (light=$light)", hasGradientBrush(checkboxMods))
+            assertFalse("Radio must suppress recessed gradient in HC (light=$light)", hasGradientBrush(radioMods))
+            assertTrue(
+                "Radio must suppress CircularSunkenBevelElement in Skeuomorph HC (light=$light)",
+                radioMods.none { it.modifier::class.java.simpleName == "CircularSunkenBevelElement" },
+            )
+            assertFalse("Slider knob must suppress gradient in HC (light=$light)", hasGradientBrush(sliderThumbMods))
+            assertFalse("Linear track must suppress recessed gradient in HC (light=$light)", hasGradientBrush(linearTrackMods))
+            assertFalse("Stacked track must suppress recessed gradient in HC (light=$light)", hasGradientBrush(stackedTrackMods))
+
+            assertTrue("Switch track border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(switchTrackMods) >= 2f)
+            assertTrue("Switch thumb border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(switchThumbMods) >= 2f)
+            assertTrue("Checkbox border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(checkboxMods) >= 2f)
+            assertTrue("Radio border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(radioMods) >= 2f)
+            assertTrue("Slider knob border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(sliderThumbMods) >= 2f)
+            assertTrue("Linear track border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(linearTrackMods) >= 2f)
+            assertTrue("Stacked track border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(stackedTrackMods) >= 2f)
+            assertTrue("Bordered icon button border must be >= 2.dp in HC (light=$light)", maxBorderWidthDp(iconBtnMods) >= 2f)
+
+            val _ = composeRule.onNodeWithTag("hc_text_field").assertIsDisplayed()
+        }
+
+        // Preserve WIN95 circular sunken bevel in high contrast
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.WIN95
+            useLight = true
+            highContrast = true
+        }
+        composeRule.waitForIdle()
+        val win95RadioMods = composeRule.onNodeWithTag("skin_radio_win95", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertTrue(
+            "WIN95_INSET radio must preserve CircularSunkenBevelElement in HC",
+            win95RadioMods.any { it.modifier::class.java.simpleName == "CircularSunkenBevelElement" },
+        )
     }
 }

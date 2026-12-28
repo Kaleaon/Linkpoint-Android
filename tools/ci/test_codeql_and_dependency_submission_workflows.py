@@ -244,6 +244,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         jobs = wf.get("jobs") or {}
         self.assertEqual(list(jobs.keys()), ["submit-gradle-dependencies"])
         job = jobs["submit-gradle-dependencies"]
+        self.assertEqual(job.get("if"), "github.ref == 'refs/heads/main'")
         self.assertEqual(job.get("permissions"), {"contents": "write"})
 
         steps = job.get("steps") or []

@@ -835,10 +835,11 @@ fun computeStaticCandidateFingerprintPlan(
 }
 
 /**
- * Pure-Kotlin order-insensitive tracker for the active set of non-mirror box reflection probe IDs.
+ * Pure-Kotlin order-insensitive tracker for the active set of non-mirror local reflection probe IDs
+ * (both box and spherical/ellipsoidal probes).
  *
  * Uses reusable sorted [LongArray] buffers (bounded by [LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES])
- * so secondary probe reordering during camera rotation and changes to non-box or mirror probes
+ * so secondary probe reordering during camera rotation and changes to mirror probes
  * do not trigger unnecessary scene syncs or static candidate cache clears.
  */
 class ActiveBoxProbeSetTracker(
@@ -848,19 +849,19 @@ class ActiveBoxProbeSetTracker(
     private var currentCount = 0
     private var scratchIds = LongArray(maxProbes.coerceAtLeast(1))
 
-    /** Number of active non-mirror box probes currently tracked. */
+    /** Number of active non-mirror local reflection probes currently tracked. */
     val activeBoxProbeCount: Int get() = currentCount
 
     /**
-     * Updates the tracked unordered set of active non-mirror box probe IDs from [activeProbes].
-     * Returns `true` only when membership changes (addition or removal of a non-mirror box probe).
+     * Updates the tracked unordered set of active non-mirror local probe IDs from [activeProbes].
+     * Returns `true` only when membership changes (addition or removal of a non-mirror box or spherical probe).
      */
     fun updateFromActiveProbes(activeProbes: List<SimObject>): Boolean {
         var nextCount = 0
         for (i in activeProbes.indices) {
             val obj = activeProbes[i]
             val probe = obj.reflectionProbe ?: continue
-            if (probe.isMirror || !probe.isBox) continue
+            if (probe.isMirror) continue
             val id = obj.localId
             var duplicate = false
             for (j in 0 until nextCount) {
@@ -1447,3 +1448,70 @@ internal fun computeTrackedGpuTextureBytes(
     splitTransmissionThicknessBytes.coerceAtLeast(0L) +
     ormRepackBytes.coerceAtLeast(0L) +
     terrainTextureBytes.coerceAtLeast(0L)
+
+/**
+ * Pure-Kotlin coordination helpers for propagating per-frame GPU texture upload drains across
+ * frame updates, scene-sync entry, static batch invalidation, and drawn material refreshes.
+ */
+internal object TextureUploadPropagationPolicy {
+    /**
+     * Merges up to three per-frame upload drain sets without allocating a new [HashSet] when zero
+     * or only one drain set is non-empty.
+     */
+    fun mergeUploadedTextureSets(
+        first: Set<UUID>,
+        second: Set<UUID>,
+        third: Set<UUID>,
+    ): Set<UUID> {
+        val firstNonEmpty = first.isNotEmpty()
+        val secondNonEmpty = second.isNotEmpty()
+        val thirdNonEmpty = third.isNotEmpty()
+        val nonEmptyCount = (if (firstNonEmpty) 1 else 0) +
+            (if (secondNonEmpty) 1 else 0) +
+            (if (thirdNonEmpty) 1 else 0)
+        if (nonEmptyCount == 0) return emptySet()
+        if (nonEmptyCount == 1) {
+            return when {
+                firstNonEmpty -> first
+                secondNonEmpty -> second
+                else -> third
+            }
+        }
+        val merged = HashSet<UUID>(first.size + second.size + third.size)
+        if (firstNonEmpty) {
+            val _ = merged.addAll(first)
+        }
+        if (secondNonEmpty) {
+            val _ = merged.addAll(second)
+        }
+        if (thirdNonEmpty) {
+            val _ = merged.addAll(third)
+        }
+        return merged
+    }
+
+    /**
+     * Returns `true` when textures uploaded during `updateImpl` invalidate cached static candidates
+     * or match textures referenced by active static instance batches, requiring a full scene sync.
+     */
+    inline fun shouldForceSyncAfterFrameUpdateUpload(
+        invalidatedStaticCandidates: Int,
+        hasStaticBatchTexture: () -> Boolean,
+    ): Boolean = invalidatedStaticCandidates > 0 || hasStaticBatchTexture()
+
+    /**
+     * Returns `true` when textures uploaded *after* `syncBatches` (`newlyUploaded` only) invalidate
+     * cached static candidates or match active static instance batches. Earlier drains in the same
+     * sync (`preUploadedTextures`, `uploadedAtSyncEntry`) must not be passed here because rebuilt
+     * batches still reference those UUIDs and would otherwise cause an extra `forceSync` loop.
+     */
+    inline fun shouldForceSyncAfterPostSyncUpload(
+        newlyUploaded: Set<UUID>,
+        markStaticCandidatesDirty: (Set<UUID>) -> Int,
+        hasStaticBatchTexture: (Set<UUID>) -> Boolean,
+    ): Boolean {
+        if (newlyUploaded.isEmpty()) return false
+        val invalidatedStatic = markStaticCandidatesDirty(newlyUploaded)
+        return invalidatedStatic > 0 || hasStaticBatchTexture(newlyUploaded)
+    }
+}

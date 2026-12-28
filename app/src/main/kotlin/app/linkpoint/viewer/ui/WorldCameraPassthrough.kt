@@ -25,6 +25,7 @@ import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import java.util.concurrent.Executor
 
@@ -233,7 +234,7 @@ internal suspend fun capturePassthroughPreviewBitmap(
     captureSurface: suspend (SurfaceView, Int) -> Bitmap? = { surfaceView, maxEdge ->
         SnapshotCapture.captureSurfaceBitmap(
             surfaceView = surfaceView,
-            maxLongEdgePx = maxEdge,
+            capturePolicy = PixelCopyCapturePolicy.fromMaxLongEdgePx(maxEdge),
         )
     },
     fallbackTextureBitmap: (PreviewView) -> Bitmap? = { it.bitmap },

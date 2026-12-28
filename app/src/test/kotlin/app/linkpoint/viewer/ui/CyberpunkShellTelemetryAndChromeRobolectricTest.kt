@@ -30,6 +30,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -2011,5 +2013,339 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                 renderedContrast >= ColorContrast.WCAG_AA_CHROME,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRail_exposesSharedVerticalRailItemTagsInNormalAndCompressedStates() {
+        var viewportHeightDp by mutableStateOf(1100.dp)
+        var compactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("midcentury"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = viewportHeightDp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = compactHeight,
+                            viewportWidthDp = 840.dp,
+                            telemetry = null,
+                            destinationBadges = mapOf(
+                                NavDestination.WORLD to 3,
+                                NavDestination.CHAT to 7,
+                            ),
+                        ),
+                    ) {
+                        Text("Cyberpunk Shared Rail")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Normal (uncompressed) wide rail exposes standard nav_tab_icon_* and nav_tab_label_* tags.
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+        }
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertExists()
+
+        // Compressed wide rail (compact landscape height) continues to expose nav_tab_icon_* and nav_tab_label_* tags.
+        composeRule.runOnUiThread {
+            viewportHeightDp = 360.dp
+            compactHeight = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        for (dest in NavDestination.ALL_ITEMS) {
+            val _ = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true).assertExists()
+        }
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun resolveCyberpunkHeaderRuleFillFraction_usesLiveTelemetryWhenConnectedAndNullWhenOffline() {
+        assertNull(resolveCyberpunkHeaderRuleFillFraction(null))
+        assertNull(
+            resolveCyberpunkHeaderRuleFillFraction(
+                ShellTelemetrySummary(
+                    fps = 60,
+                    simStatus = "OFFLINE",
+                    regionName = "Ahern",
+                    connectionState = ConnectionState.DISCONNECTED,
+                ),
+            ),
+        )
+        assertNull(
+            resolveCyberpunkHeaderRuleFillFraction(
+                ShellTelemetrySummary(
+                    fps = 45,
+                    simStatus = "RETRY",
+                    regionName = "Ahern",
+                    connectionState = ConnectionState.RECONNECTING,
+                ),
+            ),
+        )
+        assertEquals(
+            0.5f,
+            requireNotNull(
+                resolveCyberpunkHeaderRuleFillFraction(
+                    ShellTelemetrySummary(
+                        fps = 30,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                ),
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            1.0f,
+            requireNotNull(
+                resolveCyberpunkHeaderRuleFillFraction(
+                    ShellTelemetrySummary(
+                        fps = 60,
+                        simStatus = "SIM OK",
+                        regionName = "Ahern",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                ),
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.75f,
+            requireNotNull(
+                resolveCyberpunkHeaderRuleFillFraction(
+                    ShellTelemetrySummary(
+                        fps = null,
+                        simStatus = "ONLINE",
+                        regionName = "Ahern",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                ),
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.25f,
+            requireNotNull(
+                resolveCyberpunkHeaderRuleFillFraction(
+                    ShellTelemetrySummary(
+                        fps = null,
+                        simStatus = "SIM LAG",
+                        regionName = "Ahern",
+                        connectionState = ConnectionState.CONNECTED,
+                    ),
+                ),
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitCyberpunkShell_rendersTrackedTitleSweepRuleAndCompactTopBarTelemetryTicker() {
+        var telemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 58,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = false,
+                            viewportWidthDp = 360.dp,
+                            telemetry = telemetry,
+                        ),
+                    ) {
+                        Text("Cyberpunk Portrait")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Sweep rule is present and rail telemetry is omitted on portrait phones.
+        val ruleNode = composeRule.onNodeWithTag("shell_cyberpunk_header_rule")
+        val _ = ruleNode.assertExists()
+        assertTrue(
+            "Sweep header rule must have positive dimensions",
+            ruleNode.getUnclippedBoundsInRoot().let { it.width > 0.dp && it.height > 0.dp },
+        )
+        composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertDoesNotExist()
+
+        // Header title applies canonical Cyberpunk headerLetterSpacing.
+        val titleLayoutResults = mutableListOf<TextLayoutResult>()
+        val titleAction = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("shell_header_title_slot")) and hasText("AHERN"),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Header title must expose GetTextLayoutResult", titleAction != null)
+        val _ = titleAction?.invoke(titleLayoutResults)
+        assertTrue("Header title must produce a TextLayoutResult", titleLayoutResults.isNotEmpty())
+        assertEquals(
+            "Cyberpunk header title must apply LayoutPacks.CYBERPUNK.headerLetterSpacing.sp",
+            LayoutPacks.CYBERPUNK.headerLetterSpacing.sp,
+            titleLayoutResults.first().layoutInput.style.letterSpacing,
+        )
+
+        // Compact top-bar telemetry ticker displays live FPS, status, region, and merged localized TalkBack semantics.
+        val tickerNode = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry")
+        val _ = tickerNode.assertExists()
+        val _ = tickerNode.assertContentDescriptionEquals("Frame rate: 58 FPS, Status: Simulator healthy, Region: Ahern")
+        val tickerSemantics = tickerNode.fetchSemanticsNode()
+        assertTrue("Merged compact ticker must expose zero separate child accessibility stops", tickerSemantics.children.isEmpty())
+        assertNull("Merged compact ticker must clear raw child Text semantics", tickerSemantics.config.getOrNull(SemanticsProperties.Text))
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS 58")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_status", useUnmergedTree = true).assertTextEquals("SIM OK")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_region", useUnmergedTree = true).assertTextEquals("AHERN")
+
+        // Single-line constraint: ticker bounds stay inside 360dp width and single-line height.
+        val tickerBounds = tickerNode.getUnclippedBoundsInRoot()
+        assertTrue("Compact ticker must fit inside 360dp viewport width", tickerBounds.right <= 360.5.dp)
+
+        // hideLocation (null regionName while connected) shows safe fallback without leaking region name.
+        composeRule.runOnUiThread {
+            telemetry = ShellTelemetrySummary(
+                fps = 52,
+                simStatus = "SIM OK",
+                regionName = null,
+                connectionState = ConnectionState.CONNECTED,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = tickerNode.assertContentDescriptionEquals("Frame rate: 52 FPS, Status: Simulator healthy, Region: Unavailable")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
+
+        // Disconnected state shows safe fallbacks and omits raw em-dash from TalkBack description.
+        composeRule.runOnUiThread { telemetry = null }
+        composeRule.waitForIdle()
+        val _ = tickerNode.assertContentDescriptionEquals("Frame rate: Unavailable, Status: Offline, Region: Unavailable")
+        val descriptions = tickerNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue("TalkBack description must not contain raw em-dash: $descriptions", descriptions.none { it.contains('—') })
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkShell_rendersSweepRuleAndTrackedTitleWithoutDuplicateTopBarTicker() {
+        val telemetry = ShellTelemetrySummary(
+            fps = 60,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = false,
+                            viewportWidthDp = 1024.dp,
+                            telemetry = telemetry,
+                        ),
+                    ) {
+                        Text("Cyberpunk Tablet")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_header_rule").assertExists()
+        composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry").assertDoesNotExist()
+
+        val titleLayoutResults = mutableListOf<TextLayoutResult>()
+        val titleAction = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("shell_header_title_slot")) and hasText("AHERN"),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        val _ = titleAction?.invoke(titleLayoutResults)
+        assertEquals(
+            "Wide Cyberpunk header title must apply LayoutPacks.CYBERPUNK.headerLetterSpacing.sp",
+            LayoutPacks.CYBERPUNK.headerLetterSpacing.sp,
+            titleLayoutResults.first().layoutInput.style.letterSpacing,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactHeightNonRailCyberpunkShell_omitsTopBarTickerKeepsSweepRuleAndStaysWithin48dpBudget() {
+        val telemetry = ShellTelemetrySummary(
+            fps = 48,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 480.dp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = 480.dp,
+                            telemetry = telemetry,
+                        ),
+                    ) {
+                        Text("Cyberpunk Compact Non-Rail")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_header_rule").assertExists()
+        composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry").assertDoesNotExist()
+
+        val ruleBounds = composeRule.onNodeWithTag("shell_cyberpunk_header_rule").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height non-rail top bar bottom (${ruleBounds.bottom}) must stay within 48.dp budget",
+            ruleBounds.bottom <= 48.5.dp,
+        )
     }
 }

@@ -24,6 +24,8 @@ data class RestoredSceneSnapshot(
     val taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>>,
     val faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>>,
     val faceLegacyMaterialsByLocalId: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+    val linkOrderByLocalId: Map<Long, Int> = emptyMap(),
+    val primNameByLocalId: Map<Long, String> = emptyMap(),
 )
 
 /**
@@ -125,8 +127,16 @@ object LocalScenePrimMapper {
         val taskInventoryByLocalId = LinkedHashMap<Long, List<TaskInventoryItem>>()
         val faceMaterialOverridesByLocalId = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
         val faceLegacyMaterialsByLocalId = LinkedHashMap<Long, Map<Int, LegacyMaterial>>()
+        val linkOrderByLocalId = LinkedHashMap<Long, Int>()
+        val primNameByLocalId = LinkedHashMap<Long, String>()
         for (prim in prims) {
             objects += toSimObject(prim)
+            if (prim.linkOrder > 0) {
+                linkOrderByLocalId[prim.localId] = prim.linkOrder
+            }
+            prim.name
+                .takeIf { it.isNotBlank() && it != "Prim #${prim.localId}" }
+                ?.let { primNameByLocalId[prim.localId] = it }
             prim.inspectInfo?.let { inspectInfoByLocalId[prim.localId] = it }
             if (prim.taskInventory.isNotEmpty()) {
                 taskInventoryByLocalId[prim.localId] = prim.taskInventory
@@ -144,6 +154,8 @@ object LocalScenePrimMapper {
             taskInventoryByLocalId = taskInventoryByLocalId,
             faceMaterialOverridesByLocalId = faceMaterialOverridesByLocalId,
             faceLegacyMaterialsByLocalId = faceLegacyMaterialsByLocalId,
+            linkOrderByLocalId = linkOrderByLocalId,
+            primNameByLocalId = primNameByLocalId,
         )
     }
 
