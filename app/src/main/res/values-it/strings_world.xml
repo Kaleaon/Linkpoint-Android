@@ -5544,10 +5544,6 @@
     <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>
     <string name="world_tools_stats_on">Statistiche · ON</string>
-    <string name="world_tools_teleport_history_back">Indietro</string>
-    <string name="world_tools_teleport_history_open_full">Apri cronologia completa</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teletrasporto non disponibile offline o bloccato da RLVa</string>
-    <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_terrain_sculpt">Scultura terreno</string>
     <string name="world_tools_visual_comfort">Comfort visivo</string>

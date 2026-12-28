@@ -5544,10 +5544,6 @@
     <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
     <string name="world_tools_stats_on">Statistiques · ON</string>
-    <string name="world_tools_teleport_history_back">Retour</string>
-    <string name="world_tools_teleport_history_open_full">Ouvrir l\'historique complet</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Téléportation indisponible hors ligne ou bloquée par RLVa</string>
-    <string name="world_tools_teleport_history_title">Historique des téléportations</string>
     <string name="world_tools_teleports">Téléportations</string>
     <string name="world_tools_terrain_sculpt">Sculpture du terrain</string>
     <string name="world_tools_visual_comfort">Confort visuel</string>

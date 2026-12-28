@@ -5156,10 +5156,6 @@
     <string name="world_tools_snapshot">スナップショット</string>
     <string name="world_tools_stats">統計情報</string>
     <string name="world_tools_stats_on">統計・オン</string>
-    <string name="world_tools_teleport_history_back">戻る</string>
-    <string name="world_tools_teleport_history_open_full">すべての履歴を開く</string>
-    <string name="world_tools_teleport_history_rlva_blocked">オフラインまたはRLVa制限のためテレポートできません</string>
-    <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
     <string name="world_tools_visual_comfort">視覚保護</string>
