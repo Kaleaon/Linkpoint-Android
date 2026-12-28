@@ -8,6 +8,7 @@ import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
 import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
@@ -1345,6 +1346,9 @@ internal suspend fun ViewerSession.fetchNotecardBytesByAssetId(
     onNotecardCached?.invoke(assetId)
     return r.body
 }
+
+/** Fetches an estate covenant notecard bypassing RLVa `@viewnote=n` for land purchase disclosures. */
+suspend fun ViewerSession.fetchEstateCovenantText(assetId: UUID): String = NotecardParser.parse(fetchNotecardBytesByAssetId(assetId, bypassRlvaViewNote = true)).bodyText
 
 /**
  * Fetches and parses a notecard asset (`AT_NOTECARD = 7`) through the region's `ViewerAsset`
