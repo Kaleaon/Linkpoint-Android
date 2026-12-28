@@ -496,6 +496,9 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 )
                             }
                         }
+                        // Even after a grid switch, a sweep may have sampled the deleted
+                        // grid's preserved stores during cleanup. Reject that late publication.
+                        val _ = advanceCacheTopologyEpoch()
                         publishCacheOverview(caches.overview())
                     }
                 }
