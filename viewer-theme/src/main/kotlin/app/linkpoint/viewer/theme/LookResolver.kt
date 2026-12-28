@@ -171,7 +171,12 @@ object LookResolver {
      * Resolves extra focus ring inset distance to clear 3D bevel borders on Retro OS controls.
      */
     fun focusRingExtraInsetFor(layout: LayoutPack): Dp = if (layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR) {
-        2.dp
+        val bevel = resolveRetroControlBevel(layout)
+        if (bevel.enabled && bevel.doubleBevel) {
+            bevel.thickness * 2
+        } else {
+            bevel.thickness
+        }
     } else {
         0.dp
     }
