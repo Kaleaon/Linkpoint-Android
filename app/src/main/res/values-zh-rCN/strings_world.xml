@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
+    <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
+    <string name="alpha_body_map_action_toggle_zone">切换%1$s</string>
     <string name="alpha_body_map_canvas_cd">交互式 2D 化身身体区域图</string>
     <string name="alpha_body_map_channel_eyes">眼部透明</string>
     <string name="alpha_body_map_channel_hair">头发透明</string>
@@ -39,6 +42,28 @@
     <string name="alpha_body_map_view_back">背面</string>
     <string name="alpha_body_map_view_front">正面</string>
     <string name="alpha_body_map_wearable_name_label">透明穿戴物名称</string>
+    <string name="alpha_body_map_zone_abdomen">腹部</string>
+    <string name="alpha_body_map_zone_back">背部</string>
+    <string name="alpha_body_map_zone_calf_left">左小腿</string>
+    <string name="alpha_body_map_zone_calf_right">右小腿</string>
+    <string name="alpha_body_map_zone_chest">胸部</string>
+    <string name="alpha_body_map_zone_foot_left">左脚</string>
+    <string name="alpha_body_map_zone_foot_right">右脚</string>
+    <string name="alpha_body_map_zone_forearm_left">左前臂</string>
+    <string name="alpha_body_map_zone_forearm_right">右前臂</string>
+    <string name="alpha_body_map_zone_hand_left">左手</string>
+    <string name="alpha_body_map_zone_hand_right">右手</string>
+    <string name="alpha_body_map_zone_head">头部</string>
+    <string name="alpha_body_map_zone_neck">颈部</string>
+    <string name="alpha_body_map_zone_pelvis">骨盆</string>
+    <string name="alpha_body_map_zone_shoulder_left">左肩</string>
+    <string name="alpha_body_map_zone_shoulder_right">右肩</string>
+    <string name="alpha_body_map_zone_state_hidden">%1$s，已隐藏</string>
+    <string name="alpha_body_map_zone_state_visible">%1$s，可见</string>
+    <string name="alpha_body_map_zone_thigh_left">左大腿</string>
+    <string name="alpha_body_map_zone_thigh_right">右大腿</string>
+    <string name="alpha_body_map_zone_upper_arm_left">左上臂</string>
+    <string name="alpha_body_map_zone_upper_arm_right">右上臂</string>
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
