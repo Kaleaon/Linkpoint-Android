@@ -677,18 +677,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [detect-changes]\n"),
             ("firestore-rules-tests", "    name: Firestore Rules Tests\n", "    needs: [detect-changes]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [detect-changes]\n"),
-            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes, repo-guardrails]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
+            ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
+            ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug, app-build]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -709,14 +709,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [detect-changes]", result.stderr)
 
-    def test_fails_when_app_checks_omits_repo_guardrails_or_verify_gate_omits_it(self) -> None:
+    def test_fails_when_app_checks_depends_on_repo_guardrails_or_verify_gate_omits_it(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "  app-checks:\n"
             "    name: Android App Checks & Library Unit Tests\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(
@@ -724,14 +724,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-checks:\n"
                 "    name: Android App Checks & Library Unit Tests\n"
-                "    needs: [detect-changes, app-compile-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
         )
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job app-checks): must gate on repo-guardrails in needs", result.stderr)
+        self.assertIn("job app-checks): must not depend on repo-guardrails", result.stderr)
 
         fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path2 = fixture2 / ".github/workflows/reusable-verify.yml"
@@ -1940,12 +1940,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
-        target_build_needs = "needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]"
+        target_build_needs = "needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]"
         self.assertIn(target_build_needs, reusable_content)
         reusable_path.write_text(
             reusable_content.replace(
                 target_build_needs,
-                "needs: [detect-changes, repo-guardrails, app-compile-debug]",
+                "needs: [detect-changes, app-compile-debug]",
                 1,
             ),
             encoding="utf-8",
@@ -2743,7 +2743,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, app-unit-tests, app-roborazzi, app-lint-debug]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 70\n"
@@ -6349,7 +6349,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  app-lint-debug:\n"
             "    name: Android App Debug Lint\n"
-            "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
@@ -6357,7 +6357,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target,
                 "  app-lint-debug:\n"
                 "    name: Android App Debug Lint\n"
-                "    needs: [detect-changes, repo-guardrails, app-checks]\n",
+                "    needs: [detect-changes, app-checks]\n",
                 1,
             ),
             encoding="utf-8",
