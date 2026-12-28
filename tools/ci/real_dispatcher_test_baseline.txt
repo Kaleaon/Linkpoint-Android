@@ -37,13 +37,11 @@ core/src/test/kotlin/app/linkpoint/core/LegacyMaterialAndAlphaResolverTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/LindenPaymentTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/LocalGridServerTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/MapReplyCoalescingAndLandmarkEnrichmentTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/MobileNetworkRecoveryTest.kt 14
+core/src/test/kotlin/app/linkpoint/core/MobileNetworkRecoveryTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/MockGridMultiRegionTeleportTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/MockGridSoundTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/MockGridTest.kt 2
 core/src/test/kotlin/app/linkpoint/core/MonotonicCircuitAndPauseTest.kt 12
-core/src/test/kotlin/app/linkpoint/core/MultiLayerBomWearablesTest.kt 14
-core/src/test/kotlin/app/linkpoint/core/NotecardSafetyAndInventoryActionsTest.kt 14
 core/src/test/kotlin/app/linkpoint/core/NotificationCenterAndLoadUrlTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/OfflineTeleportPrecheckTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt 48
