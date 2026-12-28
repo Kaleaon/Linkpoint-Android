@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -201,7 +203,9 @@ internal fun CombatStatusSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val listSpacing = densityTokens.listSpacing
     val compactSpacing = densityTokens.compactSpacing
     val clamped = if (health.isFinite()) health.coerceIn(0f, 100f) else 100f
@@ -245,26 +249,50 @@ internal fun CombatStatusSheetContent(
                         .testTag("combat_status_health_value"),
                 )
             }
+            val barFillModifier = if (useFlatWireframeChrome) {
+                Modifier.background(
+                    resolveCombatStatusHealthSolidColor(
+                        isLowHealth = isLowHealth,
+                        colorScheme = cs,
+                    ),
+                )
+            } else {
+                Modifier.background(
+                    if (isLowHealth) {
+                        Brush.horizontalGradient(listOf(cs.error, cs.errorContainer))
+                    } else {
+                        Brush.horizontalGradient(listOf(cs.secondaryContainer, cs.secondary, cs.tertiary))
+                    },
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(cs.surfaceVariant),
+                    .clip(look.progressTrackShape)
+                    .background(cs.surfaceVariant)
+                    .then(
+                        if (useFlatWireframeChrome) {
+                            Modifier.themedBorder(
+                                border = look.borderStroke(color = cs.outlineVariant),
+                                shape = look.progressTrackShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .testTag("combat_status_health_bar"),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(healthFraction)
-                        .fillMaxHeight()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(
-                            if (isLowHealth) {
-                                Brush.horizontalGradient(listOf(cs.error, cs.errorContainer))
-                            } else {
-                                Brush.horizontalGradient(listOf(cs.secondaryContainer, cs.secondary, cs.tertiary))
-                            },
-                        ),
-                )
+                if (healthFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(healthFraction)
+                            .fillMaxHeight()
+                            .clip(look.progressTrackShape)
+                            .then(barFillModifier)
+                            .testTag("combat_status_health_fill"),
+                    )
+                }
             }
             val rulesSummary = formatRegionCombatRulesSummary(regionCombatSettings)
             Text(
@@ -482,6 +510,11 @@ private fun formatRegionCombatRulesSummary(settings: RegionCombatSettings): Stri
     }
     return stringResource(R.string.world_combat_rules_summary_format, regenText, throttleText, onDeathLabel)
 }
+
+internal fun resolveCombatStatusHealthSolidColor(
+    isLowHealth: Boolean,
+    colorScheme: ColorScheme,
+): Color = if (isLowHealth) colorScheme.error else colorScheme.secondary
 
 private fun formatCombatRate(value: Float): String {
     val rounded = value.roundToInt().toFloat()
