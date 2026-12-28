@@ -1,7 +1,6 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshOverride
 import app.linkpoint.core.clearLocalMeshes
@@ -661,7 +660,7 @@ class LocalMeshPipelineTest {
     @Test
     fun highSourceReplacementAndReloadKeepIdentityAndRejectStaleWatcher() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val session = ViewerSession(http = fakeHttp(), scope = scope)
+        val session = createTestViewerSession(http = fakeHttp(), scope = scope)
         val oldBytes = minimalRiggedGltf()
         val oldParsed = MeshUploadEncoder.parseModel(oldBytes, "old.gltf")
         val encoded = MeshUploadEncoder.encodeMultiLodPackage(oldParsed)
