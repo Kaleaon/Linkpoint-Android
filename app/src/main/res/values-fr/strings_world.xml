@@ -688,6 +688,7 @@
     <string name="my_land_tier_heading">Quota de terrain</string>
     <string name="my_land_tier_percent_used">%1$s%% utilisé</string>
     <string name="my_land_tier_used_of_total">%1$s sur %2$s m² utilisés</string>
+    <string name="offline_build_asset_picker_textures_only">La navigation hors ligne prend uniquement en charge les textures locales.</string>
     <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
@@ -2551,6 +2552,7 @@
     <string name="world_build_studio_pbr_base_color">Couleur de base</string>
     <string name="world_build_studio_pbr_base_material">Matériau de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Matériel de base UUID</string>
+    <string name="world_build_studio_pbr_blank_material">Matériau vierge</string>
     <string name="world_build_studio_pbr_blue">Bleu</string>
     <string name="world_build_studio_pbr_capability_unavailable">L\'édition du matériel PBR n\'est pas disponible dans la région actuelle (matérielModifyParams).</string>
     <string name="world_build_studio_pbr_clear">Effacer</string>
@@ -5545,10 +5547,6 @@
     <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
     <string name="world_tools_stats_on">Statistiques · ON</string>
-    <string name="world_tools_teleport_history_back">Retour</string>
-    <string name="world_tools_teleport_history_open_full">Ouvrir l\'historique complet</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Téléportation indisponible hors ligne ou bloquée par RLVa</string>
-    <string name="world_tools_teleport_history_title">Historique des téléportations</string>
     <string name="world_tools_teleports">Téléportations</string>
     <string name="world_tools_terrain_sculpt">Sculpture du terrain</string>
     <string name="world_tools_visual_comfort">Confort visuel</string>

@@ -688,6 +688,7 @@
     <string name="my_land_tier_heading">Quota livello terreno</string>
     <string name="my_land_tier_percent_used">%1$s%% usato</string>
     <string name="my_land_tier_used_of_total">%1$s di %2$s m² usati</string>
+    <string name="offline_build_asset_picker_textures_only">La navigazione offline supporta solo texture locali.</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
     <string name="outfits_avatar_health_open_button">Apri</string>
@@ -2551,6 +2552,7 @@
     <string name="world_build_studio_pbr_base_color">Colore base</string>
     <string name="world_build_studio_pbr_base_material">Materiale base</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID materiale base</string>
+    <string name="world_build_studio_pbr_blank_material">Materiale vuoto</string>
     <string name="world_build_studio_pbr_blue">Blu</string>
     <string name="world_build_studio_pbr_capability_unavailable">La modifica dei materiali PBR non è disponibile nella regione corrente (capacità ModifyMaterialParams mancante).</string>
     <string name="world_build_studio_pbr_clear">Cancella</string>
@@ -5545,10 +5547,6 @@
     <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>
     <string name="world_tools_stats_on">Statistiche · ON</string>
-    <string name="world_tools_teleport_history_back">Indietro</string>
-    <string name="world_tools_teleport_history_open_full">Apri cronologia completa</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Teletrasporto non disponibile offline o bloccato da RLVa</string>
-    <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
     <string name="world_tools_terrain_sculpt">Scultura terreno</string>
     <string name="world_tools_visual_comfort">Comfort visivo</string>

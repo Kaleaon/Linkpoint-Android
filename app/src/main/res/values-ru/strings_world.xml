@@ -695,6 +695,7 @@
     <string name="my_land_tier_heading">Лимит земельной площади</string>
     <string name="my_land_tier_percent_used">Использовано %1$s%%</string>
     <string name="my_land_tier_used_of_total">Использовано %1$s из %2$s м²</string>
+    <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -2657,6 +2658,7 @@
     <string name="world_build_studio_pbr_base_color">Базовый цвет</string>
     <string name="world_build_studio_pbr_base_material">Базовый материал</string>
     <string name="world_build_studio_pbr_base_material_uuid">UUID базового материала</string>
+    <string name="world_build_studio_pbr_blank_material">Пустой материал</string>
     <string name="world_build_studio_pbr_blue">Синий</string>
     <string name="world_build_studio_pbr_capability_unavailable">Редактирование PBR-материалов недоступно в текущем регионе (отсутствует возможность ModifyMaterialParams).</string>
     <string name="world_build_studio_pbr_clear">Очистить</string>
@@ -5739,10 +5741,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleport_history_back">Назад</string>
-    <string name="world_tools_teleport_history_open_full">Открыть полную историю</string>
-    <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
-    <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>
