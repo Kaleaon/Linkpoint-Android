@@ -44,6 +44,7 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectorShadowCullingVolume
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -53,6 +54,7 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldLightResolver
 import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
+import app.linkpoint.viewer.world.shared.SunShadowCullingVolume
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -552,6 +554,79 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             nowNanos - lastSyncNanos > 200_000_000L
     hudStreamPollAllowed = shouldRunSceneSync
     glesTraceSection("Linkpoint.SceneSync") {
+        if (regionChanged) {
+            lastBudgetedLightCount = 0
+            lastActiveProjectorCount = 0
+        }
+        val activeForward = (activePose.center - activePose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val lightNowNanos = if (frozen && lastSimFrameNanos != 0L) lastSimFrameNanos else nowNanos
+        syncLights(
+            eye = activePose.eye,
+            cameraForward = activeForward,
+            nowNanos = lightNowNanos,
+            allowPendingProjectorRetry = shouldRunSceneSync,
+        )
+        val syncFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfAv?.localId)
+        val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
+        val isThermalThrottling = framePacing.appliedThermalTier != ThermalHeadroomTier.NORMAL
+        val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val secondaryProjector = activeProjectors.getOrNull(1)?.projector
+        val sunShadowEligible = activeFrameCubemapToken.pose == null &&
+            syncFilter.isolatedLocalId == null &&
+            shouldRenderGlesSunShadowMap(
+                isEs3 = useEs3Pipeline,
+                shadowDetail = activeShadowDetail,
+                batterySaverEnabled = effectiveBatterySaver,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = isThermalThrottling,
+                deviceTier = deviceTier,
+            )
+        val sunShadowPolicy = resolveGlesSunShadowCasterPolicy(
+            deviceTier = deviceTier,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+        )
+        val sunShadowSize = if (sunShadowEligible) {
+            resolveGlesSunShadowMapSize(
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                shadowDetail = activeShadowDetail,
+                shadowResolutionScale = shadowResolutionScale,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                thermalThrottling = isThermalThrottling,
+            )
+        } else {
+            0
+        }
+        reflectionCulling.updateSunShadowVolume(
+            eligible = sunShadowEligible,
+            focusPos = lastCameraPose.center,
+            lightDirX = lighting.lightDir[0],
+            lightDirY = lighting.lightDir[1],
+            lightDirZ = lighting.lightDir[2],
+            policy = sunShadowPolicy,
+            shadowSize = sunShadowSize,
+        )
+        val projectorShadowEligible = activeFrameCubemapToken.pose == null &&
+            syncFilter.isolatedLocalId == null &&
+            shouldRenderGlesProjectorShadowMap(
+                isEs3 = useEs3Pipeline,
+                hasActiveProjector = primaryProjector != null,
+                shadowDetail = activeShadowDetail,
+                batterySaverEnabled = effectiveBatterySaver,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                allowSpotShadows = currentBudget.allowSpotShadows,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                deviceTier = deviceTier,
+            )
+        reflectionCulling.updateProjectorShadowVolumes(
+            eligible = projectorShadowEligible,
+            primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
+        )
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
@@ -588,18 +663,6 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 textures?.let { schedulePredictiveTexturePreloadAsync(it, nowNanos) }
             }
         }
-        if (regionChanged) {
-            lastBudgetedLightCount = 0
-            lastActiveProjectorCount = 0
-        }
-        val activeForward = (activePose.center - activePose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
-        val lightNowNanos = if (frozen && lastSimFrameNanos != 0L) lastSimFrameNanos else nowNanos
-        syncLights(
-            eye = activePose.eye,
-            cameraForward = activeForward,
-            nowNanos = lightNowNanos,
-            allowPendingProjectorRetry = shouldRunSceneSync,
-        )
     }
     frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
@@ -890,6 +953,8 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         localProbeVolume = reflectionCulling.localProbeCullingVolume,
         planarMirrorCuller = reflectionCulling.planarMirrorFrustumCuller,
         planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
+        sunShadowVolume = reflectionCulling.sunShadowCullingVolume,
+        projectorShadowVolumes = reflectionCulling.projectorShadowCullingVolumes,
         occlusionConfig = buildOcclusionConfig(filter),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
@@ -957,6 +1022,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val localProbeVol = reflectionCulling.localProbeCullingVolume
     val mirrorCuller = reflectionCulling.planarMirrorFrustumCuller
     val mirrorLocalId = if (mirrorCuller != null) reflectionCulling.activePlanarMirror?.localId else null
+    val sunShadowVol = reflectionCulling.sunShadowCullingVolume
+    val projectorShadowVols = reflectionCulling.projectorShadowCullingVolumes
     val culling =
         (
             if (cullingParams.bypassBackgroundPrepCache) {
@@ -984,6 +1051,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     waterHeight = reflWaterHeight,
                     localProbeLocalId = localProbeVol?.probeLocalId,
                     planarMirrorLocalId = mirrorLocalId,
+                    sunShadowVolume = sunShadowVol,
+                    projectorShadowVolumes = projectorShadowVols,
                     friendIdsVersion = friendIdsVersion.get(),
                     maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
                 )
@@ -1013,6 +1082,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             localProbeVolume = localProbeVol,
             planarMirrorCuller = mirrorCuller,
+            sunShadowVolume = sunShadowVol,
+            projectorShadowVolumes = projectorShadowVols,
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
@@ -1031,11 +1102,21 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     } else {
         0
     }
+    val sunShadowPolicy = resolveGlesSunShadowCasterPolicy(
+        deviceTier = deviceTier,
+        sunCascadeReduction = budget.sunCascadeReduction,
+    )
+    val shadowOnlyBudget = resolveGlesShadowOnlyCandidateBudget(
+        sunShadowEnabled = sunShadowVol != null,
+        projectorShadowEnabled = projectorShadowVols.isNotEmpty(),
+        sunShadowPolicy = sunShadowPolicy,
+    )
     val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
         candidates = candidates,
         maxDrawnObjects = maxObjects,
         minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
         maxSecondaryReflectionObjects = secondaryBudget,
+        maxShadowOnlyObjects = shadowOnlyBudget,
     )
     reflectionCulling.recordReflectionOnlyCandidates(budgetedCandidates)
     val avatarsCount = culling.avatarsCount
@@ -1044,6 +1125,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     var meshesPending = 0
     var meshesFailed = 0
     var drawSetMutated = false
+    var sunShadowSetMutated = false
+    var projectorShadowSetMutated = false
 
     var created = 0
     var gpuSkinnedCount = 0
@@ -1053,7 +1136,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
     val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
-    val totalKeepLimit = maxObjects + secondaryBudget
+    val totalKeepLimit = maxObjects + secondaryBudget + shadowOnlyBudget
     for (c in budgetedCandidates) {
         if (keep.size >= totalKeepLimit) break
         val o = c.obj
@@ -1140,9 +1223,26 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     drawn[o.localId] = replacement
                     ownedDrawnGeometryTracker.onReplace(old, replacement)
                     if (old != null) {
+                        if (!sunShadowSetMutated && drawnIntersectsSunShadow(old, sunShadowVol)) {
+                            sunShadowSetMutated = true
+                        }
+                        if (!projectorShadowSetMutated && drawnIntersectsProjectorShadows(old, projectorShadowVols)) {
+                            projectorShadowSetMutated = true
+                        }
                         touchDrawnTextures(old)
                         old.destroy()
                         dynamicDrawnIndex.remove(o.localId)
+                    }
+                    if (!sunShadowSetMutated &&
+                        sunShadowVol != null &&
+                        sunShadowVol.intersectsSphere(c.pos, rad)
+                    ) {
+                        sunShadowSetMutated = true
+                    }
+                    if (!projectorShadowSetMutated &&
+                        projectorShadowVols.any { it.intersectsSphere(c.pos, rad) }
+                    ) {
+                        projectorShadowSetMutated = true
                     }
                     dynamicDrawnIndex.register(o, replacement)
                     readyAttachmentsVersion++
@@ -1177,6 +1277,12 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     }
     for (id in toRemove) {
         drawn.remove(id)?.let { removed ->
+            if (!sunShadowSetMutated && drawnIntersectsSunShadow(removed, sunShadowVol)) {
+                sunShadowSetMutated = true
+            }
+            if (!projectorShadowSetMutated && drawnIntersectsProjectorShadows(removed, projectorShadowVols)) {
+                projectorShadowSetMutated = true
+            }
             ownedDrawnGeometryTracker.onRemove(removed)
             touchDrawnTextures(removed)
             removed.destroy()
@@ -1188,22 +1294,45 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         drawSetMutated = true
     }
     for ((localId, d) in drawn.entries) {
-        val hideByOcclusion = localId !in keep && occludedLocalIds.isNotEmpty() && localId in occludedLocalIds
-        if (!hideByOcclusion) {
+        val isShadowOnly = reflectionCulling.isShadowOnly(localId)
+        val hideByOcclusion = occludedLocalIds.isNotEmpty() && localId in occludedLocalIds
+        if (!hideByOcclusion || localId in keep) {
             d.occludedFramesRetained = 0
         }
+        val wasShadowEligible = !d.hiddenByOcclusion || d.shadowOnly
+        val nowShadowEligible = !hideByOcclusion || isShadowOnly
+        var stateChanged = false
         if (d.hiddenByOcclusion != hideByOcclusion) {
             if (!hideByOcclusion && d.baseFlexMesh != null) {
                 d.needsFlexiResync = true
             }
             d.hiddenByOcclusion = hideByOcclusion
+            stateChanged = true
+        }
+        if (d.shadowOnly != isShadowOnly) {
+            d.shadowOnly = isShadowOnly
+            stateChanged = true
+        }
+        if (stateChanged) {
             drawSetMutated = true
+            if (wasShadowEligible != nowShadowEligible) {
+                if (!sunShadowSetMutated && drawnIntersectsSunShadow(d, sunShadowVol)) {
+                    sunShadowSetMutated = true
+                }
+                if (!projectorShadowSetMutated && drawnIntersectsProjectorShadows(d, projectorShadowVols)) {
+                    projectorShadowSetMutated = true
+                }
+            }
         }
     }
     avatarRevealCoordinator.pruneAbsent(drawn.keys)
     if (drawSetMutated) {
         retainedDrawCache.invalidate()
+    }
+    if (sunShadowSetMutated) {
         sunShadowSceneMotionDirty = true
+    }
+    if (projectorShadowSetMutated) {
         projectorShadowSceneMotionDirty = true
     }
 
@@ -1704,4 +1833,37 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
         textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
     }
     stats = stats.copy(particles = result.totalSprites)
+}
+
+internal fun resolveGlesShadowOnlyCandidateBudget(
+    sunShadowEnabled: Boolean,
+    projectorShadowEnabled: Boolean,
+    sunShadowPolicy: GlesSunShadowCasterPolicy,
+): Int {
+    if (!sunShadowEnabled && !projectorShadowEnabled) return 0
+    if (sunShadowEnabled) {
+        return (sunShadowPolicy.maxCasters / 2).coerceIn(32, 128)
+    }
+    return SharedSceneCuller.DEFAULT_MAX_SHADOW_ONLY_OBJECTS
+}
+
+private fun drawnIntersectsSunShadow(
+    d: GlesDrawnObject,
+    sunShadowVolume: SunShadowCullingVolume?,
+): Boolean {
+    if (sunShadowVolume == null) return false
+    val radius = d.worldHalfExtents.length().coerceAtLeast(0.5f)
+    return sunShadowVolume.intersectsSphere(d.worldCenterPos, radius)
+}
+
+private fun drawnIntersectsProjectorShadows(
+    d: GlesDrawnObject,
+    projectorShadowVolumes: List<ProjectorShadowCullingVolume>,
+): Boolean {
+    if (projectorShadowVolumes.isEmpty()) return false
+    val radius = d.worldHalfExtents.length().coerceAtLeast(0.5f)
+    for (i in projectorShadowVolumes.indices) {
+        if (projectorShadowVolumes[i].intersectsSphere(d.worldCenterPos, radius)) return true
+    }
+    return false
 }

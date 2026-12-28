@@ -84,6 +84,7 @@ internal class GlesDrawnObject(
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
+    var shadowOnly: Boolean = false
     var occludedFramesRetained: Int = 0
     var needsFlexiResync: Boolean = false
 

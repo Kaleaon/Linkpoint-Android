@@ -6,12 +6,16 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
+import app.linkpoint.viewer.world.shared.ProjectorShadowCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SunShadowCullingVolume
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.sqrt
 
 /**
  * Reusable OpenGL ES 3.0 half-resolution planar reflection pass for the region water surface
@@ -426,10 +430,17 @@ internal class GlesPlanarReflectionCullingState {
         private set
     var activePlanarMirror: ResolvedPlanarMirror? = null
         private set
+    var sunShadowCullingVolume: SunShadowCullingVolume? = null
+        private set
+    val projectorShadowCullingVolumes = ArrayList<ProjectorShadowCullingVolume>(2)
+    private val sunShadowLightViewScratch = FloatArray(16)
     val reflectionOnlyLocalIds = HashSet<Long>()
     val waterReflectionOnlyLocalIds = HashSet<Long>()
     val localProbeOnlyLocalIds = HashSet<Long>()
     val planarMirrorOnlyLocalIds = HashSet<Long>()
+    val sunShadowOnlyLocalIds = HashSet<Long>()
+    val projectorShadowOnlyLocalIds = HashSet<Long>()
+    val shadowOnlyLocalIds = HashSet<Long>()
     val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
@@ -437,6 +448,8 @@ internal class GlesPlanarReflectionCullingState {
     val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val planarMirrorTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val sunShadowOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val projectorShadowOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
 
     private var cacheValid = false
     private var eyeX = 0f
@@ -514,12 +527,16 @@ internal class GlesPlanarReflectionCullingState {
         waterReflectionOnlyLocalIds.clear()
         localProbeOnlyLocalIds.clear()
         planarMirrorOnlyLocalIds.clear()
+        sunShadowOnlyLocalIds.clear()
+        projectorShadowOnlyLocalIds.clear()
+        shadowOnlyLocalIds.clear()
         for (i in candidates.indices) {
             val c = candidates[i]
-            if (c.reflectionOnly) {
+            val mask = c.visibilityMask
+            val isMainVisible = (mask and SceneDrawCandidate.PASS_MAIN) != 0 && !c.reflectionOnly
+            if (!isMainVisible) {
                 val id = c.obj.localId
                 val _ = reflectionOnlyLocalIds.add(id)
-                val mask = c.visibilityMask
                 if ((mask and SceneDrawCandidate.PASS_WATER_REFLECTION) != 0) {
                     val _ = waterReflectionOnlyLocalIds.add(id)
                 }
@@ -529,7 +546,84 @@ internal class GlesPlanarReflectionCullingState {
                 if ((mask and SceneDrawCandidate.PASS_PLANAR_MIRROR) != 0) {
                     val _ = planarMirrorOnlyLocalIds.add(id)
                 }
+                if ((mask and SceneDrawCandidate.PASS_SUN_SHADOW) != 0) {
+                    val _ = sunShadowOnlyLocalIds.add(id)
+                }
+                if ((mask and SceneDrawCandidate.PASS_PROJECTOR_SHADOW) != 0) {
+                    val _ = projectorShadowOnlyLocalIds.add(id)
+                }
+                if ((mask and SceneDrawCandidate.PASS_SECONDARY_MASK) == 0 &&
+                    (mask and SceneDrawCandidate.PASS_SHADOW_MASK) != 0
+                ) {
+                    val _ = shadowOnlyLocalIds.add(id)
+                }
             }
+        }
+    }
+
+    fun isShadowOnly(localId: Long): Boolean = localId in shadowOnlyLocalIds
+
+    fun updateSunShadowVolume(
+        eligible: Boolean,
+        focusPos: Vec3,
+        lightDirX: Float,
+        lightDirY: Float,
+        lightDirZ: Float,
+        policy: GlesSunShadowCasterPolicy,
+        shadowSize: Int,
+    ) {
+        if (!eligible) {
+            sunShadowCullingVolume = null
+            return
+        }
+        val len = sqrt(lightDirX * lightDirX + lightDirY * lightDirY + lightDirZ * lightDirZ)
+        if (!len.isFinite() || len <= 1e-6f) {
+            sunShadowCullingVolume = null
+            return
+        }
+        val dx = lightDirX / len
+        val dy = lightDirY / len
+        val dz = lightDirZ / len
+        if (dz <= 0.03f) {
+            sunShadowCullingVolume = null
+            return
+        }
+        buildGlesSunShadowLightView(
+            focusX = focusPos.x,
+            focusY = focusPos.y,
+            focusZ = focusPos.z,
+            dirX = dx,
+            dirY = dy,
+            dirZ = dz,
+            shadowSize = shadowSize,
+            outLightView = sunShadowLightViewScratch,
+            halfExtent = policy.halfExtent,
+        )
+        sunShadowCullingVolume = SunShadowCullingVolume(
+            center = focusPos,
+            halfExtentMeters = policy.halfExtent,
+            lightView = sunShadowLightViewScratch,
+            lightDir = Vec3(dx, dy, dz),
+            nearMeters = GLES_SUN_SHADOW_NEAR,
+            farMeters = GLES_SUN_SHADOW_FAR,
+            queryRadiusMeters = maxOf(policy.halfExtent * 1.5f, GLES_SUN_SHADOW_LIGHT_DIST),
+            tinyObjectRadiusMeters = policy.tinyObjectRadiusMeters,
+            tinyObjectMaxDistanceMeters = policy.tinyObjectMaxDistanceMeters,
+        )
+    }
+
+    fun updateProjectorShadowVolumes(
+        eligible: Boolean,
+        primaryProjector: SpotProjector?,
+        secondaryProjector: SpotProjector?,
+    ) {
+        projectorShadowCullingVolumes.clear()
+        if (!eligible) return
+        if (primaryProjector != null) {
+            projectorShadowCullingVolumes += ProjectorShadowCullingVolume.fromSpotProjector(primaryProjector)
+        }
+        if (secondaryProjector != null) {
+            projectorShadowCullingVolumes += ProjectorShadowCullingVolume.fromSpotProjector(secondaryProjector)
         }
     }
 
@@ -645,15 +739,63 @@ internal class GlesPlanarReflectionCullingState {
         localProbeOnlyLocalIds = localProbeOnlyLocalIds,
     )
 
+    fun filterSunShadowOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForShadowPass(
+        opaqueItems = opaque,
+        mainPassExcludedLocalIds = reflectionOnlyLocalIds,
+        shadowEligibleExcludedLocalIds = sunShadowOnlyLocalIds,
+        out = sunShadowOpaqueScratch,
+    )
+
+    fun filterProjectorShadowOpaque(opaque: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterOpaqueDrawItemsForShadowPass(
+        opaqueItems = opaque,
+        mainPassExcludedLocalIds = reflectionOnlyLocalIds,
+        shadowEligibleExcludedLocalIds = projectorShadowOnlyLocalIds,
+        out = projectorShadowOpaqueScratch,
+    )
+
     fun reset() {
         reflectionFrustumCuller = null
         localProbeCullingVolume = null
         planarMirrorFrustumCuller = null
         activePlanarMirror = null
+        sunShadowCullingVolume = null
+        projectorShadowCullingVolumes.clear()
         cacheValid = false
         reflectionOnlyLocalIds.clear()
         waterReflectionOnlyLocalIds.clear()
         localProbeOnlyLocalIds.clear()
         planarMirrorOnlyLocalIds.clear()
+        sunShadowOnlyLocalIds.clear()
+        projectorShadowOnlyLocalIds.clear()
+        shadowOnlyLocalIds.clear()
     }
+}
+
+/**
+ * Returns opaque draw items eligible for a sun or spotlight shadow pass:
+ * - Always keeps main-pass items (those not in [mainPassExcludedLocalIds]).
+ * - Keeps off-frustum or HZB-occluded items in [mainPassExcludedLocalIds] only when they belong
+ *   to [shadowEligibleExcludedLocalIds] (e.g. `PASS_SUN_SHADOW` or `PASS_PROJECTOR_SHADOW`).
+ * - Excludes reflection-only items that are not eligible for this shadow pass.
+ *
+ * When [mainPassExcludedLocalIds] is empty, returns [opaqueItems] directly with zero copying;
+ * otherwise populates reusable [out] without allocating.
+ */
+internal fun <T> filterOpaqueDrawItemsForShadowPass(
+    opaqueItems: List<GlesDrawItem<T>>,
+    mainPassExcludedLocalIds: Set<Long>,
+    shadowEligibleExcludedLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+): List<GlesDrawItem<T>> {
+    if (mainPassExcludedLocalIds.isEmpty()) return opaqueItems
+    out.clear()
+    val hasShadowExtras = shadowEligibleExcludedLocalIds.isNotEmpty()
+    for (i in opaqueItems.indices) {
+        val item = opaqueItems[i]
+        val id = item.localId
+        if (id !in mainPassExcludedLocalIds || (hasShadowExtras && id in shadowEligibleExcludedLocalIds)) {
+            out += item
+        }
+    }
+    return out
 }

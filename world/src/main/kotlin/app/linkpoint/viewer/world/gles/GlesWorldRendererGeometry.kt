@@ -1256,7 +1256,8 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
         for (localId in affectedIds) {
             val d = drawn[localId]
             val o = session.scene.get(localId)
-            if (d == null || o == null || d.hiddenByOcclusion) {
+            val isShadowOnly = reflectionCulling.isShadowOnly(localId)
+            if (d == null || o == null || (d.hiddenByOcclusion && !isShadowOnly)) {
                 pendingTextureIndex.clearObject(localId)
                 commit(localId, emptyList())
                 continue
@@ -1275,6 +1276,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = scratchObjectDrawItems,
+                shadowOnly = isShadowOnly,
             )
             if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
             commit(localId, scratchObjectDrawItems)
@@ -1291,6 +1293,8 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 if (attId in affectedIds) continue
                 val d = drawn[attId] ?: continue
                 val o = session.scene.get(attId) ?: continue
+                val isShadowOnly = reflectionCulling.isShadowOnly(attId)
+                if (d.hiddenByOcclusion && !isShadowOnly) continue
                 scratchObjectDrawItems.clear()
                 val _ = buildDrawItemsForObject(
                     tex = tex,
@@ -1304,6 +1308,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                     maxDim = maxDim,
                     highlightTransparent = highlightTransparent,
                     outItems = scratchObjectDrawItems,
+                    shadowOnly = isShadowOnly,
                 )
                 if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
                 commit(attId, scratchObjectDrawItems)

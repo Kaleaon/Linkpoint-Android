@@ -57,6 +57,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
     prioTier: Int,
     governorTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
     outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
+    shadowOnly: Boolean = false,
 ): Boolean {
     var anyPending = false
     val faceCount = d.faces.size
@@ -139,7 +140,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
 
     val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
 
-    if (revealSnap.phase == AvatarLoadPhase.LOADING) {
+    if (!shadowOnly && revealSnap.phase == AvatarLoadPhase.LOADING) {
         d.hasTransparentFace = true
         for (i in d.faces.indices) {
             if (faceHidden[i]) continue
@@ -194,7 +195,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
         return true
     }
 
-    if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
+    if (!shadowOnly && revealSnap.phase == AvatarLoadPhase.REVEALING) {
         anyPending = true
         d.hasTransparentFace = true
     }
@@ -273,7 +274,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                 localSortCenterZ = localSortCenterZ,
                 dynamicLocalSortCenter = dynamicSortCenter,
             )
-        if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
+        if (!shadowOnly && revealSnap.phase == AvatarLoadPhase.REVEALING) {
             outItems +=
                 GlesDrawItem(
                     localId = localId,
@@ -318,7 +319,8 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     val highlightTransparent = renderDebugFilter.highlightTransparent
     var anyPendingTextures = false
     for ((localId, d) in drawn.entries) {
-        if (d.hiddenByOcclusion) continue
+        val isShadowOnly = reflectionCulling.isShadowOnly(localId)
+        if (d.hiddenByOcclusion && !isShadowOnly) continue
         val o = session.scene.get(localId) ?: continue
         if (buildDrawItemsForObject(
                 tex = tex,
@@ -332,6 +334,7 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = scratchDrawItems,
+                shadowOnly = isShadowOnly,
             )
         ) {
             anyPendingTextures = true
@@ -352,6 +355,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
     maxDim: Int,
     highlightTransparent: Boolean,
     outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
+    shadowOnly: Boolean = false,
 ): Boolean {
     pendingTextureIndex.clearObject(localId)
     var anyPendingTextures = false
@@ -397,6 +401,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             prioTier = prioTier,
             governorTier = budget.tier,
             outItems = outItems,
+            shadowOnly = shadowOnly,
         )
     }
 
@@ -554,7 +559,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             d.appliedShaderPath[i] = "gated_avatar_loading"
             continue
         }
-        if (hidden && !highlightTransparent) {
+        if (hidden && (!highlightTransparent || shadowOnly)) {
             d.appliedHidden[i] = true
             touchIfUnbound(tex, d.appliedNormalIds[i], null)
             touchIfUnbound(tex, d.appliedMrIds[i], null)
@@ -677,7 +682,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 currentlyBound = hadSecondaryBound,
             )
         val es3Pipeline = useEs3Pipeline
-        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps) {
+        if (es3Pipeline && !isJelly && !shadowOnly && secondaryPolicy.allowSecondaryMaps) {
             normalId =
                 resolveGlesNormalTextureId(
                     isEs3 = es3Pipeline,
@@ -919,6 +924,9 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             )
         val isTransparent = resolvedAlpha.isBlended
         val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
+        if (shadowOnly && isTransparent) {
+            continue
+        }
         if (isTransparent) d.hasTransparentFace = true
         val fullbright = resolveGlesFaceFullbright(
             appFullbright = app?.fullbright == true,
@@ -936,6 +944,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 pbrMaterialsEnabled &&
                 es3Pipeline &&
                 !isJelly &&
+                !shadowOnly &&
                 secondaryPolicy.allowSecondaryMaps &&
                 normalTex == null
             ) {
@@ -1041,7 +1050,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
         val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
 
-        val highlightFace = highlightTransparent && (isTransparent || alpha < 0.99f)
+        val highlightFace = !shadowOnly && highlightTransparent && (isTransparent || alpha < 0.99f)
         if (highlightFace) d.hasTransparentFace = true
         val diffuseAlphaPolicy =
             when {

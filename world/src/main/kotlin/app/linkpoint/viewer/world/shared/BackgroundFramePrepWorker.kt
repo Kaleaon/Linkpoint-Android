@@ -56,6 +56,8 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
+        val sunShadowVolume: SunShadowCullingVolume? = null,
+        val projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ) {
         fun matches(
             sceneVersion: Long,
@@ -83,6 +85,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
+            sunShadowVolume: SunShadowCullingVolume? = null,
+            projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -107,6 +111,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
+            cachedSunShadowVolume = this.sunShadowVolume,
+            cachedProjectorShadowVolumes = this.projectorShadowVolumes,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -132,6 +138,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowVolumes = projectorShadowVolumes,
         )
     }
 
@@ -159,6 +167,8 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
+        val sunShadowVolume: SunShadowCullingVolume? = null,
+        val projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ) {
         fun matches(
             sceneVersion: Long,
@@ -184,6 +194,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
+            sunShadowVolume: SunShadowCullingVolume? = null,
+            projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -208,6 +220,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId = this.planarMirrorLocalId,
             cachedFriendIdsVersion = this.friendIdsVersion,
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
+            cachedSunShadowVolume = this.sunShadowVolume,
+            cachedProjectorShadowVolumes = this.projectorShadowVolumes,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -233,6 +247,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowVolumes = projectorShadowVolumes,
         )
     }
 
@@ -251,6 +267,8 @@ class BackgroundFramePrepWorker(
         val planarMirrorCuller: FrustumCuller? = null,
         val occlusionConfig: OcclusionCullingConfig? = null,
         val friendAvatarIds: Set<UUID> = emptySet(),
+        val sunShadowVolume: SunShadowCullingVolume? = null,
+        val projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -327,6 +345,8 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -358,6 +378,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowVolumes = projectorShadowVolumes,
             )
         }
         val snap = latest ?: return false
@@ -386,6 +408,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId = planarMirrorLocalId,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowVolumes = projectorShadowVolumes,
         )
     }
 
@@ -423,6 +447,8 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -449,6 +475,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowVolumes = projectorShadowVolumes,
             )
         ) {
             return
@@ -491,6 +519,8 @@ class BackgroundFramePrepWorker(
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowVolumes = projectorShadowVolumes,
         )
     }
 
@@ -533,6 +563,8 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -545,6 +577,8 @@ class BackgroundFramePrepWorker(
         val occlusionConfigCopy = occlusionConfig?.let { cfg ->
             cfg.copy(viewProj = cfg.viewProj?.copyOf())
         }
+        val sunShadowVolumeCopy = sunShadowVolume?.copyForAsync()
+        val projectorShadowVolumesCopy = if (projectorShadowVolumes.isEmpty()) emptyList() else ArrayList(projectorShadowVolumes)
         val reflectionEnabled = reflectionCuller != null
         val effectiveMirrorId = if (planarMirrorCuller != null) planarMirrorLocalId else null
         val request =
@@ -574,6 +608,8 @@ class BackgroundFramePrepWorker(
                     planarMirrorLocalId = effectiveMirrorId,
                     friendIdsVersion = friendIdsVersion,
                     maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                    sunShadowVolume = sunShadowVolumeCopy,
+                    projectorShadowVolumes = projectorShadowVolumesCopy,
                 ),
                 scene = scene,
                 culler = culler,
@@ -588,6 +624,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorCuller = planarMirrorCuller,
                 occlusionConfig = occlusionConfigCopy,
                 friendAvatarIds = friendCopy,
+                sunShadowVolume = sunShadowVolumeCopy,
+                projectorShadowVolumes = projectorShadowVolumesCopy,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -656,6 +694,8 @@ class BackgroundFramePrepWorker(
                     occlusionConfig = request.occlusionConfig,
                     friendAvatarIds = request.friendAvatarIds,
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
+                    sunShadowVolume = request.sunShadowVolume,
+                    projectorShadowVolumes = request.projectorShadowVolumes,
                 )
             val prepared =
                 PreparedScene(
@@ -683,6 +723,8 @@ class BackgroundFramePrepWorker(
                     planarMirrorLocalId = key.planarMirrorLocalId,
                     friendIdsVersion = key.friendIdsVersion,
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
+                    sunShadowVolume = key.sunShadowVolume,
+                    projectorShadowVolumes = key.projectorShadowVolumes,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -734,6 +776,8 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowVolumes: List<ProjectorShadowCullingVolume> = emptyList(),
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -760,6 +804,8 @@ class BackgroundFramePrepWorker(
                 planarMirrorLocalId = planarMirrorLocalId,
                 friendIdsVersion = friendIdsVersion,
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowVolumes = projectorShadowVolumes,
             )
         ) {
             return null
@@ -969,7 +1015,61 @@ class BackgroundFramePrepWorker(
         /** Maximum tolerated water-height change (in meters) before reflection culling cache invalidation. */
         const val WATER_HEIGHT_TOLERANCE_METERS: Float = 0.05f
 
+        /** Maximum tolerated sun-shadow half-extent drift (in meters) before cache invalidation. */
+        const val SHADOW_EXTENT_TOLERANCE_METERS: Float = 0.5f
+
+        /** Maximum tolerated squared projector origin drift (0.5m)^2 before cache invalidation. */
+        const val PROJECTOR_ORIGIN_TOLERANCE_METERS_SQ: Float = 0.25f
+
+        /** Maximum tolerated projector tan(fov/2) drift before cache invalidation. */
+        const val PROJECTOR_FOV_TOLERANCE: Float = 0.02f
+
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
+
+        private fun matchesSunShadowVolume(
+            cached: SunShadowCullingVolume?,
+            current: SunShadowCullingVolume?,
+            toleranceMetersSq: Float,
+            minForwardDot: Float,
+        ): Boolean {
+            if (cached == null && current == null) return true
+            if (cached == null || current == null) return false
+            if (!(abs(cached.halfExtentMeters - current.halfExtentMeters) <= SHADOW_EXTENT_TOLERANCE_METERS)) return false
+            if (!(abs(cached.tinyObjectRadiusMeters - current.tinyObjectRadiusMeters) <= MIN_SCREEN_SIZE_PX_TOLERANCE)) return false
+            val dx = cached.center.x - current.center.x
+            val dy = cached.center.y - current.center.y
+            val dz = cached.center.z - current.center.z
+            if (dx * dx + dy * dy + dz * dz > toleranceMetersSq) return false
+            val cachedDir = cached.lightDir
+            val currentDir = current.lightDir
+            if (cachedDir != null && currentDir != null) {
+                if (normalizeForward(cachedDir).dot(normalizeForward(currentDir)) < minForwardDot) return false
+            } else if ((cachedDir == null) != (currentDir == null)) {
+                return false
+            }
+            return true
+        }
+
+        private fun matchesProjectorShadowVolumes(
+            cached: List<ProjectorShadowCullingVolume>,
+            current: List<ProjectorShadowCullingVolume>,
+            minForwardDot: Float,
+        ): Boolean {
+            if (cached.size != current.size) return false
+            for (i in cached.indices) {
+                val a = cached[i]
+                val b = current[i]
+                if (a.projectorLocalId != b.projectorLocalId) return false
+                if (!(abs(a.rangeMeters - b.rangeMeters) <= SHADOW_EXTENT_TOLERANCE_METERS)) return false
+                if (!(abs(a.tanHalfFov - b.tanHalfFov) <= PROJECTOR_FOV_TOLERANCE)) return false
+                val dx = a.origin.x - b.origin.x
+                val dy = a.origin.y - b.origin.y
+                val dz = a.origin.z - b.origin.z
+                if (dx * dx + dy * dy + dz * dz > PROJECTOR_ORIGIN_TOLERANCE_METERS_SQ) return false
+                if (normalizeForward(a.axis).dot(normalizeForward(b.axis)) < minForwardDot) return false
+            }
+            return true
+        }
 
         private fun matchesCullingKey(
             cachedSceneVersion: Long,
@@ -995,6 +1095,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId: Long?,
             cachedFriendIdsVersion: Long,
             cachedMaxAvatarDistanceMeters: Float?,
+            cachedSunShadowVolume: SunShadowCullingVolume?,
+            cachedProjectorShadowVolumes: List<ProjectorShadowCullingVolume>,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -1020,6 +1122,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long?,
             friendIdsVersion: Long,
             maxAvatarDistanceMeters: Float?,
+            sunShadowVolume: SunShadowCullingVolume?,
+            projectorShadowVolumes: List<ProjectorShadowCullingVolume>,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
@@ -1033,6 +1137,8 @@ class BackgroundFramePrepWorker(
             if (reflectionEnabled && !(abs(cachedWaterHeight - waterHeight) <= WATER_HEIGHT_TOLERANCE_METERS)) return false
             if (cachedLocalProbeLocalId != localProbeLocalId) return false
             if (cachedPlanarMirrorLocalId != planarMirrorLocalId) return false
+            if (!matchesSunShadowVolume(cachedSunShadowVolume, sunShadowVolume, toleranceMetersSq, minForwardDot)) return false
+            if (!matchesProjectorShadowVolumes(cachedProjectorShadowVolumes, projectorShadowVolumes, minForwardDot)) return false
             if (!(abs(cachedMinWorldGeometryShare - minWorldGeometryShare) <= MIN_WORLD_GEOMETRY_SHARE_TOLERANCE)) return false
             if (cachedDrawDistanceMeters != drawDistanceMeters) return false
             if (cachedIsMouselook != isMouselook) return false
