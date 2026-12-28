@@ -298,7 +298,7 @@ fun ResponsiveLazyColumn(
     }
 }
 
-private class MovableFocusController(initialKey: Any?) {
+internal class MovableFocusController(initialKey: Any?) {
     val focusRequester = FocusRequester()
     var hasFocus: Boolean = false
     var lastKnownKey: Any? = initialKey
@@ -319,7 +319,7 @@ private class MovableFocusController(initialKey: Any?) {
 }
 
 @Composable
-private fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController? {
+internal fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController? {
     if (transitionKey == null) return null
     val controller = remember { MovableFocusController(transitionKey) }
     controller.onTransitionKey(transitionKey)
@@ -328,10 +328,13 @@ private fun rememberMovableFocusController(transitionKey: Any?): MovableFocusCon
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.movableFocusPreserving(controller: MovableFocusController?): Modifier {
+internal fun Modifier.movableFocusPreserving(
+    controller: MovableFocusController?,
+    deferRestore: Boolean = false,
+): Modifier {
     if (controller == null) return this
-    LaunchedEffect(controller.transitionToken, controller.restoreFocusPending) {
-        if (controller.restoreFocusPending) {
+    LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
+        if (controller.restoreFocusPending && !deferRestore) {
             controller.restoreFocusPending = false
             if (!controller.focusRequester.restoreFocusedChild()) {
                 controller.focusRequester.requestFocus()
@@ -344,7 +347,7 @@ private fun Modifier.movableFocusPreserving(controller: MovableFocusController?)
             if (state.hasFocus) {
                 controller.hasFocus = true
                 controller.focusRequester.saveFocusedChild()
-            } else if (!controller.restoreFocusPending) {
+            } else if (!controller.restoreFocusPending && !deferRestore) {
                 controller.hasFocus = false
             }
         }
@@ -493,6 +496,8 @@ fun MovableTwoPaneLayout(
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
     layoutKey: Any? = null,
+    secondaryLayoutKey: Any? = layoutKey,
+    deferSecondaryFocusRestore: Boolean = false,
     content: @Composable (
         primaryPane: @Composable (Modifier) -> Unit,
         secondaryPane: @Composable (Modifier) -> Unit,
@@ -501,9 +506,10 @@ fun MovableTwoPaneLayout(
     val currentPrimaryContent = rememberUpdatedState(primaryContent)
     val currentSecondaryContent = rememberUpdatedState(secondaryContent)
     val primaryFocusController = rememberMovableFocusController(layoutKey)
-    val secondaryFocusController = rememberMovableFocusController(layoutKey)
+    val secondaryFocusController = rememberMovableFocusController(secondaryLayoutKey)
     val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
     val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
+    val currentDeferSecondaryFocusRestore = rememberUpdatedState(deferSecondaryFocusRestore)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
             currentPrimaryContent.value(paneModifier.movableFocusPreserving(currentPrimaryFocusController.value))
@@ -511,7 +517,12 @@ fun MovableTwoPaneLayout(
     }
     val movableSecondary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentSecondaryContent.value(paneModifier.movableFocusPreserving(currentSecondaryFocusController.value))
+            currentSecondaryContent.value(
+                paneModifier.movableFocusPreserving(
+                    controller = currentSecondaryFocusController.value,
+                    deferRestore = currentDeferSecondaryFocusRestore.value,
+                ),
+            )
         }
     }
     content(movablePrimary, movableSecondary)
@@ -629,11 +640,20 @@ fun MovableListDetailContainer(
     }
 
     val showInlineDetail = showDetail && !slotInSheet
+    val detailTransitionInFlight = showDetail && (wantSheet != slotInSheet || mountSheetHost != wantSheet)
+    val primaryFocusKey = Pair(layoutKey, showInlineDetail)
+    val secondaryFocusKey = if (showDetail) {
+        Triple(layoutKey, slotInSheet, showInlineDetail)
+    } else {
+        null
+    }
 
     MovableTwoPaneLayout(
         primaryContent = primaryContent,
         secondaryContent = detailContent,
-        layoutKey = layoutKey,
+        layoutKey = primaryFocusKey,
+        secondaryLayoutKey = secondaryFocusKey,
+        deferSecondaryFocusRestore = detailTransitionInFlight,
     ) { movablePrimary, movableDetail ->
         Box(modifier = modifier.fillMaxSize()) {
             if (showInlineDetail) {
