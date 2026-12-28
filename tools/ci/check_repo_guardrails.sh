@@ -2327,6 +2327,7 @@ else
     app-unit-tests
     app-roborazzi
     app-lint-debug
+    lib-lint-debug
     wear-test-and-lint
     app-lint-release
     app-build
@@ -2545,13 +2546,9 @@ else
     end
   end
 
-  if reusable_jobs.key?("lib-lint-debug")
-    errors << "reusable-verify.yml: lib-lint-debug must be consolidated into app-lint-debug to reduce first-wave runner saturation"
-  end
-
   app_lint_debug_job = reusable_jobs["app-lint-debug"]
   if !app_lint_debug_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a parallel app-lint-debug job running debug :lintDebug tasks"
+    errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
     if lint_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
@@ -2569,9 +2566,9 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :app:lintDebug].each do |task|
-        unless lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
-          errors << "reusable-verify.yml (job app-lint-debug): must run #{task}"
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |lib_task|
+        if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
       end
       unless lint_run.match?(/(?:^|\s)--continue(?:\s|$)/)
@@ -2586,7 +2583,53 @@ else
       upload_path = with_cfg["path"].to_s
       upload_if = step["if"].to_s
       upload_path.include?("app/build/reports/lint-results-*.*") &&
-        upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
+        upload_if.include?("failure()")
+    end
+    unless has_lint_report_upload
+      errors << "reusable-verify.yml (job app-lint-debug): must upload app/build/reports/lint-results-*.* reports on failure() so debug lint reports are collected even when lint fails"
+    end
+  end
+
+  lib_lint_debug_job = reusable_jobs["lib-lint-debug"]
+  if !lib_lint_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
+  else
+    lib_lint_needs = Array(lib_lint_debug_job["needs"])
+    if lib_lint_needs != ["detect-changes", "repo-guardrails", "app-compile-debug"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\", \"repo-guardrails\", \"app-compile-debug\"] so library debug lint runs in parallel with app-lint-debug after debug compile warm-up passes (got #{lib_lint_needs.inspect})"
+    end
+    lib_lint_if = lib_lint_debug_job["if"].to_s
+    unless lib_lint_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_lint_if.inspect})"
+    end
+    lib_lint_steps = lib_lint_debug_job["steps"].is_a?(Array) ? lib_lint_debug_job["steps"] : []
+    lib_lint_gradle_step = lib_lint_steps.find do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
+    end
+    if lib_lint_gradle_step.nil?
+      errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
+    else
+      lib_lint_run = lib_lint_gradle_step["run"].to_s
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |task|
+        unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
+        end
+      end
+      if lib_lint_run.match?(/(?:^|\s):app:lintDebug(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-lint-debug): must not run :app:lintDebug (belongs in app-lint-debug)"
+      end
+      unless lib_lint_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-lint-debug): must pass --continue"
+      end
+    end
+    lib_lint_upload_steps = lib_lint_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_lib_lint_report_upload = lib_lint_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
         upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
@@ -2595,8 +2638,8 @@ else
         upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
-    unless has_lint_report_upload
-      errors << "reusable-verify.yml (job app-lint-debug): must upload app and library lint-results-*.* reports on failure() so debug lint reports are collected even when lint fails"
+    unless has_lib_lint_report_upload
+      errors << "reusable-verify.yml (job lib-lint-debug): must upload library lint-results-*.* reports on failure() so library debug lint reports are collected even when lint fails"
     end
   end
 
@@ -2608,6 +2651,7 @@ else
     app-unit-tests
     app-roborazzi
     app-lint-debug
+    lib-lint-debug
   ]
   late_wave_jobs = %w[
     app-build
@@ -2752,6 +2796,7 @@ active_verification_job_ids = %w[
   app-checks
   app-roborazzi
   app-lint-debug
+  lib-lint-debug
   app-lint-release
 ]
 dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
@@ -3437,7 +3482,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
