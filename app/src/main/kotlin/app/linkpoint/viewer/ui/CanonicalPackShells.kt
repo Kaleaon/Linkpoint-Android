@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -1087,27 +1088,46 @@ internal fun CyberpunkShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine
+                val headerRuleFillFraction = resolveCyberpunkHeaderRuleFillFraction(state.telemetry)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cyberpunkChrome.topBarDivider) },
+                        rule = {
+                            CyberpunkTelemetryHeaderRule(
+                                activeIndex = state.selectedDestination.ordinal,
+                                fillFraction = headerRuleFillFraction,
+                                accentColor = cyberpunkChrome.topBarDivider,
+                                surfaceBackground = cs.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .testTag("shell_cyberpunk_header_rule"),
+                            )
+                        },
                     ) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(
-                                horizontal = LocalLinkpointDensity.current.screenPadding,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                            ),
-                            titleText = state.title.uppercase(),
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            subtitleColor = cs.secondary,
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier = Modifier.padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                ),
+                                titleText = state.title.uppercase(),
+                                subtitleText = state.subtitle.uppercase(),
+                                titleStyle = MaterialTheme.typography.titleMedium,
+                                titleColor = cs.primary,
+                                titleFontWeight = FontWeight.Bold,
+                                titleLetterSpacing = state.layout.headerLetterSpacing.sp,
+                                subtitleColor = cs.secondary,
+                            )
+                            if (showCompactTopBarTelemetry) {
+                                CyberpunkCompactTopBarTelemetryTicker(state = state)
+                            }
+                        }
                     }
                 }
             },
@@ -1184,6 +1204,88 @@ internal fun CyberpunkShell(
                 }
             },
             content = content,
+        )
+    }
+}
+
+@Composable
+private fun CyberpunkCompactTopBarTelemetryTicker(
+    state: ShellChromeState,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
+    val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
+    val containerColor = cs.surfaceContainerLow
+    val fpsColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        state.look.textFloor,
+    )
+    val rawStatusColor = when {
+        display.isHealthy -> extra.ok
+        display.isDegraded -> cs.error
+        else -> cs.secondary
+    }
+    val statusColor = ColorContrast.ensureMinContrast(
+        rawStatusColor,
+        containerColor,
+        state.look.textFloor,
+    )
+    val regionColor = ColorContrast.ensureMinContrast(
+        cs.onSurfaceVariant,
+        containerColor,
+        state.look.textFloor,
+    )
+    val monoStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = state.look.monoFontFamily,
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = density.screenPadding,
+                end = density.screenPadding,
+                bottom = density.microSpacing,
+            )
+            .testTag("shell_cyberpunk_topbar_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = display.fpsLabel,
+            style = monoStyle,
+            color = fpsColor,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
+        )
+        Text(
+            text = display.statusLabel,
+            style = monoStyle,
+            color = statusColor,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
+        )
+        Text(
+            text = display.regionLabel,
+            style = monoStyle,
+            color = regionColor,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("shell_cyberpunk_topbar_telemetry_region"),
         )
     }
 }
