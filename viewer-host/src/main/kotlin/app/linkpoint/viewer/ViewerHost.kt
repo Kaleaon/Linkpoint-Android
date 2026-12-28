@@ -1456,6 +1456,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        mirrorObjectChatToLocalChat = { prefs.scriptDebugMirrorObjectChat },
         gesturesEnabled = { prefs.gesturesEnabled },
         defaultCreationPermissions = { defaultCreationPermissions.value },
         muteCacheStore = prefs.muteCacheStore,
@@ -2404,6 +2405,7 @@ class ViewerHost(
 
     /** Bumps even when two consecutive logins reach the same named region/grid. */
     val spatialPinAccountEpoch = MutableStateFlow(0L)
+
     @Volatile internal var spatialPinLoginResidentId: UUID? = null
 
     internal val sessionPersistenceScopeTracker = SessionPersistenceScopeTracker()
@@ -5063,6 +5065,10 @@ class ViewerHost(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
+    /** Persisted 3D visual comfort shield preset and individual shield switches. */
+    val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)
+    val visualComfortMode = MutableStateFlow(visualComfortSettings.value.mode)
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     val crtEffectsEnabled = MutableStateFlow(prefs.crtEffectsEnabled)
@@ -8326,9 +8332,7 @@ class ViewerHost(
     }
 
     /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
-    fun setGriefPanicShieldActive(active: Boolean) {
-        griefPanicShieldController.setActive(active)
-    }
+    fun setGriefPanicShieldActive(active: Boolean) = griefPanicShieldController.setActive(active)
 
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
@@ -10241,10 +10245,7 @@ class ViewerHost(
         quickTouchEnabled.value = enabled
     }
 
-    fun setReduceMotionEnabled(enabled: Boolean) {
-        prefs.reduceMotionEnabled = enabled
-        reduceMotionEnabled.value = enabled
-    }
+    fun setReduceMotionEnabled(enabled: Boolean) = applyReduceMotionEnabled(enabled)
 
     fun setDeveloperModeEnabled(enabled: Boolean) {
         prefs.developerModeEnabled = enabled
@@ -11005,11 +11006,9 @@ class ViewerHost(
         endTimestampMs: Long? = null,
     ): Int = exportChatLogsToStreamImpl(output, query, channelKey, channelLabel, icOnly, startTimestampMs, endTimestampMs)
 
-    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int =
-        exportChatLogsToStreamImpl(output, request)
+    suspend fun exportChatLogsToStream(output: java.io.OutputStream, request: ChatLogExportRequest): Int = exportChatLogsToStreamImpl(output, request)
 
-    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) =
-        clearChatLogsImpl(accountScope)
+    suspend fun clearChatLogs(accountScope: ChatLogAccountScope = captureChatLogAccountScope()) = clearChatLogsImpl(accountScope)
 
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = updateLindenSpendGuardrailsImpl(config)
 

@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package app.linkpoint.viewer
 
 import android.app.Application
@@ -5,6 +7,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestSignal
+import app.linkpoint.core.awaitFirst
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
@@ -35,11 +39,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,6 +94,7 @@ class ViewerHostExternalAoDetectionTest {
         }
         private val running = AtomicBoolean(true)
         val agentAnimations = CopyOnWriteArrayList<List<Pair<UUID, Boolean>>>()
+        val packetSignal = TestSignal()
         val port: Int get() = socket.localPort
 
         private val readerThread = thread(isDaemon = true, name = "ext-ao-udp-capture") {
@@ -113,6 +120,7 @@ class ViewerHostExternalAoDetectionTest {
                         animId to start
                     }
                     val _ = agentAnimations.add(updates)
+                    packetSignal.signal()
                 }
             }
         }
@@ -190,12 +198,19 @@ class ViewerHostExternalAoDetectionTest {
         )
     }
 
-    private suspend fun awaitCondition(description: () -> String, condition: () -> Boolean) {
+    private suspend fun awaitCondition(
+        host: ViewerHost,
+        sim: CapturingUdpSim,
+        description: () -> String,
+        condition: () -> Boolean,
+    ) {
+        if (condition()) return
         try {
-            withTimeout(5_000L) {
-                while (!condition()) {
-                    delay(15L)
-                }
+            val _ = merge(host.aoRuntime, sim.packetSignal.version).awaitFirst(
+                timeoutMs = 5_000L,
+                what = description(),
+            ) {
+                condition()
             }
         } catch (e: Throwable) {
             throw AssertionError("Timed out waiting for: ${description()}", e)
@@ -261,7 +276,7 @@ class ViewerHostExternalAoDetectionTest {
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedSession(host, sim, testScope)
             try {
-                awaitCondition({ "initial AO stand starts (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "initial AO stand starts (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     host.aoRuntime.value.playingAssetId == standId &&
                         sim.agentAnimations.any { it == listOf(standId to true) }
                 }
@@ -286,7 +301,7 @@ class ViewerHostExternalAoDetectionTest {
                     animations = listOf(AvatarAnimations.STAND_ID, serverOverrideAnimId),
                     sources = listOf(Messages.NULL_UUID, Messages.NULL_UUID),
                 )
-                awaitCondition({ "Client AO yields to server-side override (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "Client AO yields to server-side override (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == ExternalAoConflictKind.SERVER_OVERRIDE &&
                         host.aoRuntime.value.playingAssetId == null &&
@@ -301,7 +316,7 @@ class ViewerHostExternalAoDetectionTest {
                     animations = listOf(AvatarAnimations.STAND_ID),
                     sources = listOf(Messages.NULL_UUID),
                 )
-                awaitCondition({ "Client AO resumes after server-side override stops (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "Client AO resumes after server-side override stops (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     !host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == null &&
                         host.aoRuntime.value.playingAssetId == standId &&
@@ -386,7 +401,7 @@ class ViewerHostExternalAoDetectionTest {
                     ),
                 )
 
-                awaitCondition({ "initial AO stand starts (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "initial AO stand starts (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     host.aoRuntime.value.playingAssetId == standId
                 }
 
@@ -412,7 +427,7 @@ class ViewerHostExternalAoDetectionTest {
                 assertFalse("Uncached body anim must not block or prematurely yield", host.aoRuntime.value.yieldedToHudAo)
 
                 val _ = releaseDecodeGate.complete(Unit)
-                awaitCondition({ "Body-attachment AO yields after async decode finishes (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations}, peek=${testFetcher.peek(postureAnimId)}, failure=${testFetcher.failure(postureAnimId)})" }) {
+                awaitCondition(host, sim, { "Body-attachment AO yields after async decode finishes (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations}, peek=${testFetcher.peek(postureAnimId)}, failure=${testFetcher.failure(postureAnimId)})" }) {
                     host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == ExternalAoConflictKind.BODY_ATTACHMENT &&
                         host.aoRuntime.value.playingAssetId == null &&
@@ -426,7 +441,7 @@ class ViewerHostExternalAoDetectionTest {
                     animations = listOf(bentoAnimId),
                     sources = listOf(bentoHandObjId),
                 )
-                awaitCondition({ "Bento-only animation does not suppress Client AO after collar stops (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "Bento-only animation does not suppress Client AO after collar stops (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     !host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == null &&
                         host.aoRuntime.value.playingAssetId == standId
@@ -438,7 +453,7 @@ class ViewerHostExternalAoDetectionTest {
     }
 
     @Test
-    fun slotCycleSchedulerStaysPausedWhenYieldedToServerOrBodyAo() = runBlocking {
+    fun slotCycleSchedulerStaysPausedWhenYieldedToServerOrBodyAo() = runTest {
         val stateFlow = MutableStateFlow(ConnectionState.CONNECTED)
         val powerFlow = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
         val set = AoSet(
@@ -477,13 +492,15 @@ class ViewerHostExternalAoDetectionTest {
             )
         }
         try {
-            delay(80L)
+            advanceTimeBy(80L)
+            runCurrent()
             assertEquals("Scheduler must stay paused when yielded to SERVER_OVERRIDE", 0, cycleCount)
 
             runtimeFlow.value = runtimeFlow.value.copy(
                 externalAoConflictKind = ExternalAoConflictKind.BODY_ATTACHMENT,
             )
-            delay(80L)
+            advanceTimeBy(80L)
+            runCurrent()
             assertEquals("Scheduler must stay paused when yielded to BODY_ATTACHMENT", 0, cycleCount)
         } finally {
             job.cancel()

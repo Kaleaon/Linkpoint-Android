@@ -108,6 +108,10 @@ internal object FilamentTextureAnimStepper {
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
         nowNanos: Long = 0L,
+        visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+        griefGuard: GriefGuardCoordinator? = null,
+        selfAvatarId: java.util.UUID? = null,
+        selfLocalId: Long = 0L,
     ): Int {
         require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
             "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
@@ -135,6 +139,10 @@ internal object FilamentTextureAnimStepper {
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
                     nowNanos = nowNanos,
+                    visualComfort = visualComfort,
+                    griefGuard = griefGuard,
+                    selfAvatarId = selfAvatarId,
+                    selfLocalId = selfLocalId,
                 )
             }
         } else {
@@ -158,6 +166,10 @@ internal object FilamentTextureAnimStepper {
                     ensureAppliedUvCacheOf = ensureAppliedUvCacheOf,
                     applyFaceUv = applyFaceUv,
                     nowNanos = nowNanos,
+                    visualComfort = visualComfort,
+                    griefGuard = griefGuard,
+                    selfAvatarId = selfAvatarId,
+                    selfLocalId = selfLocalId,
                 )
             }
         }
@@ -181,11 +193,21 @@ internal object FilamentTextureAnimStepper {
         ensureAppliedUvCacheOf: (D) -> FloatArray,
         applyFaceUv: (D, Int, Float, Float, Float, Float, Float) -> Boolean,
         nowNanos: Long = 0L,
+        visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+        griefGuard: GriefGuardCoordinator? = null,
+        selfAvatarId: java.util.UUID? = null,
+        selfLocalId: Long = 0L,
     ): Int {
         val d = getByBoxedKey(drawn, boxedLocalId) ?: return 0
         val o = scene.getByBoxedKey(boxedLocalId) ?: return 0
         val anim = o.textureAnim ?: return 0
         if (!anim.isEnabled) return 0
+        if (griefGuard != null) {
+            val fullId = o.fullId
+            if (fullId != null && fullId != selfAvatarId && griefGuard.isQuarantined(fullId)) {
+                return 0
+            }
+        }
         if (frustumCuller != null) {
             if (!intersectsOrientedBounds(
                     frustumCuller = frustumCuller,
@@ -195,6 +217,25 @@ internal object FilamentTextureAnimStepper {
                 )
             ) {
                 return 0
+            }
+        }
+        if (griefGuard != null && visualComfort.autoQuarantineStrobesEnabled) {
+            val rawHz = anim.effectiveDiscreteFlipRateHz()
+            if (rawHz > griefGuard.config.visualStrobeHzThreshold) {
+                val isLocalHud = AttachmentPoint.isHud(o.attachmentPoint)
+                val isSelfAtt = (selfLocalId != 0L && o.parentId == selfLocalId) ||
+                    (selfAvatarId != null && o.fullId == selfAvatarId)
+                val incident = griefGuard.recordVisualStrobe(
+                    objectId = o.fullId,
+                    ownerId = o.ownerId,
+                    flashHz = rawHz,
+                    position = worldCenterPosOf(d),
+                    isSelfAttachment = isSelfAtt,
+                    isLocalHud = isLocalHud,
+                )
+                if (incident != null) {
+                    return 0
+                }
             }
         }
         val faceCount = faceCountOf(d)
@@ -219,6 +260,7 @@ internal object FilamentTextureAnimStepper {
                 faceIndex = faceIdx,
                 timeSeconds = animTimeSeconds,
                 out = uvScratch,
+                comfortSettings = visualComfort,
             )
             val repeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]
             val repeatV = uvScratch[TextureAnimParams.UV_REPEAT_V]

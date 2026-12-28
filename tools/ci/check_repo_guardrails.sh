@@ -120,6 +120,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
+    "tools/ci/check_polling_guardrail_coverage.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
@@ -826,6 +827,7 @@ for script_name, args in (
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
     ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
     ("sort_string_catalogs.py", ["--check"]),
     ("check_xml_localization_guardrails.py", xml_localization_args),
 ):
