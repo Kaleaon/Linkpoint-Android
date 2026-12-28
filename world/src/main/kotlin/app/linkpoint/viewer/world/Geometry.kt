@@ -179,7 +179,15 @@ class GpuFace(
         return FloatArray(floatCount).also { dynamicBitangentScratch = it }
     }
 
-    fun estimatedGpuBytes(): Long = estimatedGpuBytes(vertexCount, indexCount, isGpuSkinned, useUintIndices, vertexLayout)
+    fun estimatedGpuBytes(): Long = estimatedGpuBytes(
+        vertexCount = vertexCount,
+        indexCount = indexCount,
+        isGpuSkinned = isGpuSkinned,
+        useUintIndices = useUintIndices,
+        vertexLayout = vertexLayout,
+        wireframeIndexCount = wireframeIndexCount,
+        wireframeUseUintIndices = useUintIndices || (wireframeBaseVertex + vertexCount) > 65535,
+    )
 
     fun destroy(engine: Engine) {
         if (!released.compareAndSet(false, true)) return
@@ -204,12 +212,16 @@ class GpuFace(
             isGpuSkinned: Boolean,
             useUintIndices: Boolean = vertexCount > 65535,
             vertexLayout: FilamentVertexLayout = FilamentVertexLayout.FLOAT,
+            wireframeIndexCount: Int = 0,
+            wireframeUseUintIndices: Boolean = useUintIndices,
         ): Long {
             val baseStride = vertexLayout.strideBytes.toLong()
             val vertexStride = if (isGpuSkinned) baseStride + Geometry.SKIN_STRIDE.toLong() else baseStride
             val indexStride = if (useUintIndices) 4L else 2L
+            val wireframeIndexStride = if (wireframeUseUintIndices) 4L else 2L
             return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
-                indexCount.toLong().coerceAtLeast(0L) * indexStride
+                indexCount.toLong().coerceAtLeast(0L) * indexStride +
+                wireframeIndexCount.toLong().coerceAtLeast(0L) * wireframeIndexStride
         }
     }
 }

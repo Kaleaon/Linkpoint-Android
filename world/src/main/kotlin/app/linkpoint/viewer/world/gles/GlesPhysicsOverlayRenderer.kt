@@ -40,6 +40,20 @@ internal class GlesPhysicsOverlayRenderer(
 
     private var unitBoxBuffer: GlesMeshBuffer? = null
     private val meshPhysicsGpuCache = LinkedHashMap<Pair<UUID, Boolean>, List<GlesMeshBuffer>>(32, 0.75f, true)
+
+    internal val estimatedGeometryBytes: Long
+        get() {
+            var total = unitBoxBuffer?.estimatedGpuBytes() ?: 0L
+            val cache: LinkedHashMap<Pair<UUID, Boolean>, List<GlesMeshBuffer>>? = meshPhysicsGpuCache
+            if (cache != null) {
+                for (buffers in cache.values) {
+                    for (i in 0 until buffers.size) {
+                        total += buffers[i].estimatedGpuBytes()
+                    }
+                }
+            }
+            return total.coerceAtLeast(0L)
+        }
     private val scratchModel = FloatArray(16)
     private val planCache = GlesPhysicsOverlayPlanCache()
 

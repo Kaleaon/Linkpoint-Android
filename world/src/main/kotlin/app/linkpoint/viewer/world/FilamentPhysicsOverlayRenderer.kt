@@ -48,6 +48,20 @@ internal class FilamentPhysicsOverlayRenderer(
 
     private var unitBoxFace: GpuFace? = null
     private val meshPhysicsGpuCache = LinkedHashMap<Pair<UUID, Boolean>, List<GpuFace>>(32, 0.75f, true)
+
+    internal val estimatedGeometryBytes: Long
+        get() {
+            var total = unitBoxFace?.estimatedGpuBytes() ?: 0L
+            val cache: LinkedHashMap<Pair<UUID, Boolean>, List<GpuFace>>? = meshPhysicsGpuCache
+            if (cache != null) {
+                for (faces in cache.values) {
+                    for (i in 0 until faces.size) {
+                        total += faces[i].estimatedGpuBytes()
+                    }
+                }
+            }
+            return total.coerceAtLeast(0L)
+        }
     private val activeEntities = ArrayList<Int>()
     private val activeMaterials = ArrayList<MaterialInstance>()
     private val scratchTx = FloatArray(16)
