@@ -784,6 +784,16 @@ object SnapshotCapture {
         return dstW to dstH
     }
 
+    fun computeBoundedCaptureDimensions(
+        srcW: Int,
+        srcH: Int,
+        capturePolicy: PixelCopyCapturePolicy,
+    ): Pair<Int, Int> = computeBoundedCaptureDimensions(
+        srcW = srcW,
+        srcH = srcH,
+        maxLongEdgePx = capturePolicy.resolveMaxLongEdgePx(srcW, srcH),
+    )
+
     /**
      * Downscale [bitmap] proportionally so its longest edge does not exceed [maxLongEdgePx].
      * Returns [bitmap] unchanged when [maxLongEdgePx] <= 0 or already within bounds; otherwise
@@ -806,11 +816,11 @@ object SnapshotCapture {
     /** Capture one RGBA bitmap from [surfaceView] using PixelCopy, preserving [preferredColorSpace] when supplied. */
     suspend fun captureSurfaceBitmap(
         surfaceView: SurfaceView,
+        capturePolicy: PixelCopyCapturePolicy,
         targetWidth: Int = 0,
         targetHeight: Int = 0,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         preferredColorSpace: ColorSpace? = null,
-        maxLongEdgePx: Int = 0,
     ): Bitmap? {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
@@ -818,12 +828,12 @@ object SnapshotCapture {
         return captureSurfaceBitmapInternal(
             srcW = srcW,
             srcH = srcH,
+            capturePolicy = capturePolicy,
             isSurfaceValid = true,
             targetWidth = targetWidth,
             targetHeight = targetHeight,
             framingMode = framingMode,
             preferredColorSpace = preferredColorSpace,
-            maxLongEdgePx = maxLongEdgePx,
             requestPixelCopy = { bmp, onFinished ->
                 PixelCopy.request(
                     surfaceView,
@@ -838,12 +848,12 @@ object SnapshotCapture {
     internal suspend fun captureSurfaceBitmapInternal(
         srcW: Int,
         srcH: Int,
+        capturePolicy: PixelCopyCapturePolicy,
         isSurfaceValid: Boolean = true,
         targetWidth: Int = 0,
         targetHeight: Int = 0,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         preferredColorSpace: ColorSpace? = null,
-        maxLongEdgePx: Int = 0,
         framingDispatcher: CoroutineDispatcher = Dispatchers.Default,
         frameBitmap: (Bitmap, Int, Int, SnapshotFramingMode) -> Bitmap = { src, w, h, mode ->
             frameBitmapToDimensions(src, w, h, mode)
@@ -851,7 +861,7 @@ object SnapshotCapture {
         requestPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
     ): Bitmap? {
         if (srcW <= 0 || srcH <= 0 || !isSurfaceValid) return null
-        val (copyW, copyH) = computeBoundedCaptureDimensions(srcW, srcH, maxLongEdgePx)
+        val (copyW, copyH) = computeBoundedCaptureDimensions(srcW, srcH, capturePolicy)
         val bmp = if (preferredColorSpace != null) {
             createBitmap(copyW, copyH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
         } else {
@@ -980,15 +990,15 @@ object SnapshotCapture {
     suspend fun capturePassthroughCompositeBitmap(
         surfaceView: SurfaceView,
         cameraBackgroundProvider: suspend () -> Bitmap?,
+        capturePolicy: PixelCopyCapturePolicy,
         preferredColorSpace: ColorSpace? = null,
-        maxLongEdgePx: Int = 0,
     ): Bitmap? = capturePassthroughCompositeBitmapInternal(
         cameraBackgroundProvider = cameraBackgroundProvider,
         overlayProvider = {
             captureSurfaceBitmap(
                 surfaceView = surfaceView,
+                capturePolicy = capturePolicy,
                 preferredColorSpace = preferredColorSpace,
-                maxLongEdgePx = maxLongEdgePx,
             )
         },
         preferredColorSpace = preferredColorSpace,
@@ -1128,6 +1138,11 @@ object SnapshotCapture {
         onResolutionClamped: ((requestedWidth: Int, requestedHeight: Int, actualWidth: Int, actualHeight: Int) -> Unit)? = null,
     ): ByteArray? {
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled, thermalProtectionActive = thermalProtectionActive)
+        val capturePolicy = PixelCopyCapturePolicy.TierAwareViewport(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val resolved = resolve2dSnapshotSource(
             liveViewportWidth = surfaceView.width,
             liveViewportHeight = surfaceView.height,
@@ -1140,7 +1155,13 @@ object SnapshotCapture {
             offscreenCaptureProvider = offscreenCaptureProvider,
             onResolutionClamped = onResolutionClamped,
             fallbackPixelCopy = {
-                captureSnapshotSourceBitmap(surfaceView, showUiInSnapshot, hostWindowView, preferredColorSpace)
+                captureSnapshotSourceBitmap(
+                    surfaceView = surfaceView,
+                    showUiInSnapshot = showUiInSnapshot,
+                    hostWindowView = hostWindowView,
+                    preferredColorSpace = preferredColorSpace,
+                    capturePolicy = capturePolicy,
+                )
             },
         ) ?: return null
         val bmp = resolved.bitmap
@@ -1176,8 +1197,27 @@ object SnapshotCapture {
         quality: Int = 82,
         thumbnailMaxEdgePx: Int = 320,
         thumbnailQuality: Int = 58,
+    ): CapturedSnapshot? = captureBugReportSnapshotInternal(
+        maxEdgePx = maxEdgePx,
+        quality = quality,
+        thumbnailMaxEdgePx = thumbnailMaxEdgePx,
+        thumbnailQuality = thumbnailQuality,
+        captureBitmap = { capturePolicy ->
+            captureSurfaceBitmap(
+                surfaceView = surfaceView,
+                capturePolicy = capturePolicy,
+            )
+        },
+    )
+
+    internal suspend fun captureBugReportSnapshotInternal(
+        maxEdgePx: Int = 1280,
+        quality: Int = 82,
+        thumbnailMaxEdgePx: Int = 320,
+        thumbnailQuality: Int = 58,
+        captureBitmap: suspend (PixelCopyCapturePolicy) -> Bitmap?,
     ): CapturedSnapshot? {
-        val bmp = captureSurfaceBitmap(surfaceView) ?: return null
+        val bmp = captureBitmap(PixelCopyCapturePolicy.fromMaxLongEdgePx(maxEdgePx)) ?: return null
         return prepareSnapshotFromBitmap(
             bitmap = bmp,
             recycleSource = true,

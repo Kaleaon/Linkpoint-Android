@@ -149,8 +149,8 @@ class ExhaustiveNavChromeTokensTest {
             val cueThickness = LookResolver.hudChipActiveCueThicknessFor(pack.navChrome)
             assertTrue("Expected positive HUD chip active cue thickness for ${pack.navChrome}", cueThickness > 0.dp)
             val telemetry = shouldCollectShellTelemetry(pack.navChrome, portraitPolicy)
-            if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
-                assertTrue(telemetry)
+            if (pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.CYBERPUNK) {
+                assertTrue("Expected portrait telemetry enabled for ${pack.navChrome}", telemetry)
             } else {
                 assertFalse("Expected portrait telemetry disabled for ${pack.navChrome}", telemetry)
             }
