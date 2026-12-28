@@ -884,6 +884,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
