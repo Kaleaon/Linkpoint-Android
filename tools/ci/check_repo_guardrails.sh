@@ -47,7 +47,6 @@
 #      (<module>/src/<variant>/res/**/*.xml), and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
 #      and per-locale duplicate keys across app/ and wear/ resource catalogs via
-#      tools/ci/check_android_string_escapes.py and
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
@@ -114,7 +113,6 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
-    "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_file_size.py"
@@ -816,7 +814,6 @@ if (repo_root / "wear/build.gradle.kts").is_file():
     xml_localization_args.append("--require-wear")
 
 for script_name, args in (
-    ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
     ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
     ("check_revyl_config.py", ["--repo-root", repo_root_str]),
     ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
@@ -946,6 +943,8 @@ run_tool("verify_thermal_stability_report.py", physical_thermal_args)
 opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
     "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
+    "--check-instrumentation-root", repo_root_str,
+    "--allow-pending-calibration",
     "--require-run-provenance",
 ]
 run_tool("report_junit.py", opensim_latency_args)
@@ -2129,8 +2128,6 @@ step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_ke
 end
 
 workflow_dispatch_write_guard_exceptions = [
-  "sync-branches.yml",
-  "dependency-submission.yml",
   "codeql.yml"
 ]
 privileged_write_scopes = %w[contents pull-requests actions]
@@ -2450,6 +2447,33 @@ else
         errors << "reusable-verify.yml (job app-checks, step app-checks): must pass --continue so all test and guardrail tasks run before failing"
       end
     end
+    save_config_idx = app_checks_steps.index { |s| s.is_a?(Hash) && s["name"] == "Save Gradle configuration cache (app-checks)" }
+    warmup_idx = app_checks_steps.index { |s| s.is_a?(Hash) && s["id"] == "warmup-verification-dependencies" }
+    if warmup_idx.nil?
+      errors << "reusable-verify.yml (job app-checks): must define a warmup-verification-dependencies step to populate gradle-dependencies-v2-* with Roborazzi and Android Lint artifacts"
+    else
+      warmup_step = app_checks_steps[warmup_idx]
+      warmup_if = warmup_step["if"].to_s
+      unless warmup_if.include?("needs.detect-changes.outputs.app == 'true'") && warmup_if.include?("github.event_name != 'pull_request'")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on needs.detect-changes.outputs.app == 'true' and github.event_name != 'pull_request' (got #{warmup_if.inspect})"
+      end
+      if !save_config_idx.nil? && warmup_idx <= save_config_idx
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must run after Save Gradle configuration cache (app-checks) to keep the app-checks config cache isolated"
+      end
+      warmup_run = warmup_step["run"].to_s
+      unless warmup_run.match?(/(?:^|\s):app:resolveVerificationDependencies(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must invoke :app:resolveVerificationDependencies"
+      end
+      unless warmup_run.match?(/(?:^|\s)--dependency-verification=strict(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --dependency-verification=strict"
+      end
+      unless warmup_run.match?(/(?:^|\s)--no-daemon(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --no-daemon"
+      end
+      unless warmup_run.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/) && warmup_run.include?("-Dorg.gradle.unsafe.isolated-projects=false")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must pass --no-configuration-cache and -Dorg.gradle.unsafe.isolated-projects=false"
+      end
+    end
   end
 
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
@@ -2754,7 +2778,7 @@ dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
     next [] unless step.is_a?(Hash)
 
     run_script = step["run"].to_s
-    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true")
+    next [] if run_script.empty? || run_script.include?("--dry-run") || run_script.include?("-Dorg.gradle.unsafe.isolated-projects=true") || step["id"] == "warmup-verification-dependencies"
 
     run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+)\b/).flatten
   end
