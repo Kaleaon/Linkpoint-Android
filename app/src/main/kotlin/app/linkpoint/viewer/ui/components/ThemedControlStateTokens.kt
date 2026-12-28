@@ -54,6 +54,7 @@ fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
         frostedBackdrop,
         lp.isLight,
         lp.specularHighlight,
+        glassEnabled,
     ) {
         ThemedControlStateTokens.resolve(
             look = look,
@@ -63,6 +64,7 @@ fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
             frostedBackdrop = frostedBackdrop,
             isLight = lp.isLight,
             specularHighlight = lp.specularHighlight,
+            glassEnabled = glassEnabled,
         )
     }
 }
@@ -140,6 +142,15 @@ internal fun rememberRetroBevelPolarity(
         pressed = isPressed,
     )
 }
+
+@Composable
+internal fun rememberSkeuomorphBevelRaised(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    selectedOrActive: Boolean = false,
+    enabled: Boolean = true,
+): Boolean = !selectedOrActive &&
+    !(if (look.usesSkeuomorphTactileBevel() && enabled) interactionSource.collectIsPressedAsState().value else false)
 
 @Composable
 internal fun resolveThemedButtonColors(

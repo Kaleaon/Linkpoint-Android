@@ -88,7 +88,14 @@ open class FakeWorldRenderEngine(
     override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
     override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
-    override var showHoverTextLabels: Boolean = true
+    override var showWorldHoverTextLabels: Boolean = true
+    override var showHudHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = showWorldHoverTextLabels && showHudHoverTextLabels
+        set(value) {
+            showWorldHoverTextLabels = value
+            showHudHoverTextLabels = value
+        }
     override var showAvatarNameplateLabels: Boolean = true
     override var allowAvatarNameplateLabels: Boolean = true
     override var showChatBubbleLabels: Boolean = true

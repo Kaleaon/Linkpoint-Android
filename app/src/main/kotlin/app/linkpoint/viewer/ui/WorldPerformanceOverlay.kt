@@ -50,6 +50,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
@@ -795,9 +796,9 @@ private fun PerfOverlayAssetSection(
                     .testTag("world_perf_overlay_open_texture_console_button"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), // guardrail-allow-literal-spacing: compact overlay button icon-label gap
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Inventory.Texture,

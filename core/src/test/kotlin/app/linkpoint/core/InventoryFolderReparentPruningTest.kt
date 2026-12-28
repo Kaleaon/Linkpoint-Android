@@ -4,9 +4,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,7 +71,7 @@ class InventoryFolderReparentPruningTest {
 
     @Test
     fun `moving folder F from A to B in one batch preserves descendants items loaded markers and indexes`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID(0, 1)
@@ -162,7 +159,7 @@ class InventoryFolderReparentPruningTest {
 
     @Test
     fun `deleting folder F from A while reparenting child G to B keeps G subtree intact`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID(1, 1)
@@ -259,7 +256,7 @@ class InventoryFolderReparentPruningTest {
 
     @Test
     fun `refreshing A without F while F itself is in refreshedParents does not wipe F or its items`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID(2, 1)
@@ -318,7 +315,7 @@ class InventoryFolderReparentPruningTest {
 
     @Test
     fun `genuinely deleted folder without reparenting is removed from state and all indexes`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID(3, 1)
@@ -386,7 +383,7 @@ class InventoryFolderReparentPruningTest {
 
     @Test
     fun `invalid self-parent link in mergedFolders does not create a self-loop in folder indexes`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val session = createTestViewerSession(noopHttp, scope)
             val rootId = UUID(4, 1)

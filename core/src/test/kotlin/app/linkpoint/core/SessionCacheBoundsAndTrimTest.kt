@@ -20,9 +20,6 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.ResolvedLandmark
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -359,7 +356,7 @@ class SessionCacheBoundsAndTrimTest {
         val experienceIds = List(40) { UUID(0xE000L, it.toLong() + 1L) }
         MinimalSessionSim().use { sim ->
             val http = FakeSessionHttp(allowedExperiences = experienceIds)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -490,7 +487,7 @@ class SessionCacheBoundsAndTrimTest {
 
         MinimalSessionSim().use { sim ->
             val http = FakeSessionHttp(allowedExperiences = experienceIds)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = scope,
@@ -678,7 +675,7 @@ class SessionCacheBoundsAndTrimTest {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
 
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,
@@ -808,7 +805,7 @@ class SessionCacheBoundsAndTrimTest {
         val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
 
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,
@@ -887,7 +884,7 @@ class SessionCacheBoundsAndTrimTest {
     @Test
     fun `trimNavigationCaches evicts cold metadata, landmarks, and names while preserving active self and nearby residents`() = runBlocking {
         MinimalSessionSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(
                 http = FakeSessionHttp(),
                 scope = scope,

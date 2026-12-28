@@ -175,6 +175,9 @@ fun ThemedChip(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     onClickLabel: String? = null,
+    // Critical-action chips in narrow panes opt into 2 so the label
+    // wraps instead of ellipsizing at large font scales.
+    labelMaxLines: Int = 1,
 ) {
     val pack = LocalLinkpointLayout.current
     val resolvedLook = LocalLinkpointLook.current
@@ -196,7 +199,7 @@ fun ThemedChip(
                         FontWeight.Medium
                     },
                 ),
-                maxLines = 1,
+                maxLines = labelMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (!accessibilityLabel.isNullOrBlank()) {
                     Modifier.clearAndSetSemantics {}

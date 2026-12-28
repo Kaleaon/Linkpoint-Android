@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +49,7 @@ import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -58,12 +60,14 @@ import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -274,7 +278,7 @@ fun ScriptDebugConsoleSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                     .testTag("script_debug_object_action_bar"),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -373,7 +377,7 @@ fun ScriptDebugConsoleSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.hudOverlaySurface(look))
+                    .background(cs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
@@ -401,10 +405,11 @@ fun ScriptDebugConsoleSheet(
         }
 
         if (copiedFeedback) {
-            Text(
-                text = stringResource(R.string.world_script_debug_copied_feedback),
-                style = MaterialTheme.typography.labelMedium,
-                color = lp.ok,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.world_script_debug_copied_feedback),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
                     .testTag("script_debug_copied_feedback"),
@@ -654,7 +659,8 @@ fun ProjectedScriptErrorOverlay(
                     .audioClickable(role = Role.Button) { onSelectObject(badge.objectId) }
                     .testTag("world_script_error_badge_${badge.objectId}"),
             ) {
-                val badgeBgColor = cs.hudOverlaySurface(look)
+                val glassEnabled = LocalGlassEffectsEnabled.current
+                val badgeBgColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -666,6 +672,7 @@ fun ProjectedScriptErrorOverlay(
                                 look = look,
                                 baseColor = lp.warn,
                                 surfaceBackground = badgeBgColor,
+                                glassEnabled = glassEnabled,
                             ),
                             width = look.emphasisBorderWidth(1.5.dp),
                             shape = look.badgeShape,

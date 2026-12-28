@@ -43,6 +43,7 @@ import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
@@ -430,10 +431,10 @@ internal fun QuickPrefsEditPinnedDialog(
                         .testTag("quick_prefs_rename_input"),
                 )
                 if (sliderSpec != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
+                    AdaptiveActionButtonGroup(
+                        horizontalSpacing = densityTokens.listSpacing,
+                        verticalSpacing = densityTokens.listSpacing,
+                    ) { itemModifier ->
                         ThemedTextField(
                             value = minText,
                             onValueChange = { minText = it },
@@ -447,9 +448,7 @@ internal fun QuickPrefsEditPinnedDialog(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("quick_prefs_bounds_min_input"),
+                            modifier = itemModifier.testTag("quick_prefs_bounds_min_input"),
                         )
                         ThemedTextField(
                             value = maxText,
@@ -464,9 +463,7 @@ internal fun QuickPrefsEditPinnedDialog(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("quick_prefs_bounds_max_input"),
+                            modifier = itemModifier.testTag("quick_prefs_bounds_max_input"),
                         )
                     }
                     ThemedTextField(
@@ -614,6 +611,7 @@ internal fun QuickPrefsAddSettingSheet(
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },
+                accessibilityLabel = stringResource(R.string.world_quick_prefs_catalog_search_placeholder),
                 placeholder = { Text(stringResource(R.string.world_quick_prefs_catalog_search_placeholder)) },
                 leadingIcon = {
                     Icon(

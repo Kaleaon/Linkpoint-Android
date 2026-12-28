@@ -86,12 +86,19 @@ internal fun InventoryAssetPickerSheet(
     var useLibrary by remember(assetType) { mutableStateOf(false) }
     val effectiveUseLibrary = useLibrary && inv.libraryRootId != null
     val activeRootId = if (effectiveUseLibrary) inv.libraryRootId else inv.rootId
-    val initialFolderId = remember(assetType, effectiveUseLibrary, inv.rootId, inv.libraryRootId, inv.folders.size) {
+    val defaultFolderId = remember(assetType, effectiveUseLibrary, inv.rootId, inv.libraryRootId, inv.folders) {
         BuildStudioTextureLogic.defaultFolderIdForAssetType(inv, assetType, useLibrary = effectiveUseLibrary)
     }
-    var currentFolderId by remember(assetType, effectiveUseLibrary, initialFolderId) { mutableStateOf(initialFolderId) }
+    var currentFolderId by remember(assetType, effectiveUseLibrary, activeRootId) { mutableStateOf(defaultFolderId) }
+    var hasUserNavigated by remember(assetType, effectiveUseLibrary, activeRootId) { mutableStateOf(false) }
     var searchQuery by remember(assetType) { mutableStateOf("") }
     val fetchState = rememberInventoryPickerFetchState(assetType, effectiveUseLibrary)
+
+    LaunchedEffect(defaultFolderId, hasUserNavigated) {
+        if (!hasUserNavigated && defaultFolderId != null && (currentFolderId == null || currentFolderId == activeRootId)) {
+            currentFolderId = defaultFolderId
+        }
+    }
 
     LaunchedEffect(currentFolderId, fetchState.retryNonce, rlvaInventoryLocked) {
         fetchState.clearError()
@@ -258,6 +265,7 @@ internal fun InventoryAssetPickerSheet(
                         onClick = {
                             if (effectiveUseLibrary) {
                                 useLibrary = false
+                                hasUserNavigated = false
                                 currentFolderId = BuildStudioTextureLogic.defaultFolderIdForAssetType(
                                     inv,
                                     assetType,
@@ -273,6 +281,7 @@ internal fun InventoryAssetPickerSheet(
                         onClick = {
                             if (!effectiveUseLibrary) {
                                 useLibrary = true
+                                hasUserNavigated = false
                                 currentFolderId = BuildStudioTextureLogic.defaultFolderIdForAssetType(
                                     inv,
                                     assetType,
@@ -294,7 +303,10 @@ internal fun InventoryAssetPickerSheet(
                 ) {
                     if (parentFolderId != null && activeFolderId != inv.rootId && activeFolderId != inv.libraryRootId) {
                         ThemedIconButton(
-                            onClick = { currentFolderId = parentFolderId },
+                            onClick = {
+                                hasUserNavigated = true
+                                currentFolderId = parentFolderId
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("inventory_picker_up"),
@@ -380,7 +392,10 @@ internal fun InventoryAssetPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentFolderId = folder.id }
+                                .audioClickable(role = Role.Button) {
+                                    hasUserNavigated = true
+                                    currentFolderId = folder.id
+                                }
                                 .testTag("inventory_picker_folder_${folder.id}"),
                         ) {
                             Row(

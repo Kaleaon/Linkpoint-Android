@@ -17,10 +17,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -314,7 +311,7 @@ class RlvaConventionTest {
     @Test
     fun `ViewerSession dispatches converted setrot via forcedYawEvents and routes local tpto bypassing tploc`() = runBlocking {
         RlvaFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp(),
@@ -361,7 +358,7 @@ class RlvaConventionTest {
     @Test
     fun `ViewerSession routes remote tpto through startTeleportSession and settleChildren bypassing tploc`() = runBlocking {
         RlvaFakeSim(regionX = 256000, regionY = 256000).use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val settleDelayCalls = AtomicInteger(0)
             val session = createTestViewerSession(
                 http = noopHttp(),

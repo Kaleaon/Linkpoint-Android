@@ -88,6 +88,7 @@ import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -858,7 +859,8 @@ fun <T> ThemedSegmentedSelector(
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
         val effectiveFontScale = currentEffectiveFontScale()
-        val availableWindowWidthDp = rememberCompactNavBarAvailableWidthDp()
+        val clampedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+        val availableWindowWidthDp = clampedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp()
         val density = LocalDensity.current
         var measuredWidthPx by remember { mutableStateOf<Int?>(null) }
         val textMeasurer = rememberTextMeasurer()
@@ -1029,6 +1031,7 @@ fun <T> ThemedSegmentedSelector(
                     look.uppercaseLabels &&
                     look.headerLetterSpacing > 0.8f
                 val effectivePanelWidthDp = measuredWidthDp
+                    ?: clampedAvailableWidthDp?.let { (it - outerHorizontalPadding * 2).coerceAtLeast(0.dp) }
                 val useScroll = fillMaxWidth && (
                     adaptiveScroll ||
                         shouldScrollSegmentedSubViewBar(

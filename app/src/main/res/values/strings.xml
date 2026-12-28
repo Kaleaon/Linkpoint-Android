@@ -928,6 +928,7 @@
         <item quantity="other">+%1$d more</item>
     </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
+    <string name="group_role_abilities_search_label">Search role abilities</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Search %1$d ability…</item>
         <item quantity="other">Search %1$d abilities…</item>
@@ -1429,6 +1430,8 @@
     <string name="inventory_multi_select_done">Exit selection mode</string>
     <string name="inventory_multi_select_select_all">Select All</string>
     <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_mutation_busy_notice">Another inventory action is in progress. Wait for it to finish.</string>
+    <string name="inventory_mutation_offline_notice">Disconnected — reconnect to apply changes.</string>
     <string name="inventory_nav_back_cd">Back</string>
     <string name="inventory_nav_forward_cd">Forward</string>
     <string name="inventory_nav_target_missing">Previous folder is no longer available.</string>
@@ -2051,14 +2054,20 @@
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
     <string name="outfits_favorites_action_add">Add</string>
+    <string name="outfits_favorites_action_add_cd">Add %1$s</string>
     <string name="outfits_favorites_action_attach">Attach</string>
+    <string name="outfits_favorites_action_attach_cd">Attach %1$s</string>
     <string name="outfits_favorites_action_detach">Detach</string>
+    <string name="outfits_favorites_action_detach_cd">Detach %1$s</string>
     <string name="outfits_favorites_action_more_cd">More options for %1$s</string>
     <string name="outfits_favorites_action_new_folder">Folder</string>
     <string name="outfits_favorites_action_remove">Remove</string>
+    <string name="outfits_favorites_action_remove_cd">Remove %1$s from Favorites</string>
     <string name="outfits_favorites_action_remove_from_favorites">Remove from Favorites</string>
     <string name="outfits_favorites_action_take_off">Take Off</string>
+    <string name="outfits_favorites_action_take_off_cd">Take off %1$s</string>
     <string name="outfits_favorites_action_wear">Wear</string>
+    <string name="outfits_favorites_action_wear_cd">Wear %1$s</string>
     <string name="outfits_favorites_action_wear_replace">Wear (Replace)</string>
     <string name="outfits_favorites_badge_broken">Broken Link</string>
     <string name="outfits_favorites_badge_worn">Worn</string>
@@ -2073,6 +2082,7 @@
     <string name="outfits_favorites_empty_body">Star clothing, body parts, or attachments from Inventory to keep them one tap away here.</string>
     <string name="outfits_favorites_empty_filtered">No favorite wearables match your filter.</string>
     <string name="outfits_favorites_empty_title">No Favorite Wearables Yet</string>
+    <string name="outfits_favorites_filter_label">Filter favorite wearables</string>
     <string name="outfits_favorites_filter_placeholder">Filter favorite wearables…</string>
     <string name="outfits_favorites_loading">Loading favorite wearables…</string>
     <string name="outfits_favorites_remove_failed">Could not remove \"%1$s\" from Favorites.</string>
@@ -2081,6 +2091,7 @@
     <string name="outfits_favorites_sort_name">Name</string>
     <string name="outfits_favorites_sort_recent">Recent</string>
     <string name="outfits_favorites_sort_type">Type</string>
+    <string name="outfits_favorites_status_dismiss_cd">Dismiss status message</string>
     <string name="outfits_favorites_sync_footer">Synced with #Firestorm/#Wearable Favorites</string>
     <string name="outfits_favorites_type_attachment">Attachment</string>
     <string name="outfits_favorites_type_body_part">Body Part</string>
@@ -2485,6 +2496,7 @@
     <string name="script_dialog_tab_history">History (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Unpin %1$s</string>
     <string name="service_action_disconnect">Disconnect</string>
+    <string name="service_action_disconnect_all">Disconnect all</string>
     <string name="service_action_mute_readout">Mute Readout</string>
     <string name="service_action_return">Return</string>
     <string name="service_action_skip_readout">Skip Readout</string>
@@ -2728,6 +2740,23 @@
         <item quantity="one">Met in %1$s · %2$d time</item>
         <item quantity="other">Met in %1$s · %2$d times</item>
     </plurals>
+    <string name="social_voice_mic_agc_helper_note">AGC is enabled and may auto-adjust levels. Turn off AGC in Audio Processing for fixed manual gain.</string>
+    <string name="social_voice_mic_check_start">Start Mic Check</string>
+    <string name="social_voice_mic_check_stop">Stop Mic Check</string>
+    <string name="social_voice_mic_gain_helper_note">Manual gain applies immediately without dropping voice</string>
+    <string name="social_voice_mic_gain_label">Microphone Gain</string>
+    <string name="social_voice_mic_input_level_label">Input Level</string>
+    <string name="social_voice_mic_input_title">Microphone Input</string>
+    <string name="social_voice_mic_meter_caption_active">Active · Speak to test before unmuting</string>
+    <string name="social_voice_mic_meter_caption_clipping">Clipping · Lower Microphone Gain to avoid distortion</string>
+    <string name="social_voice_mic_meter_caption_live">Live · Monitoring active microphone input</string>
+    <string name="social_voice_mic_meter_caption_paused">Paused · Tap Start Mic Check to test input</string>
+    <string name="social_voice_mic_meter_caption_permission">Microphone permission required · Tap Start Mic Check to allow</string>
+    <string name="social_voice_mic_meter_cd">Microphone input level</string>
+    <string name="social_voice_mic_meter_state_active">Active, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_clipping">Clipping, %1$d%%</string>
+    <string name="social_voice_mic_meter_state_idle">Idle</string>
+    <string name="social_voice_mic_meter_state_permission">Microphone permission required</string>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>

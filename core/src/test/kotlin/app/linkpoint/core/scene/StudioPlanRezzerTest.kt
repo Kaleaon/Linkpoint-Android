@@ -60,6 +60,7 @@ class StudioPlanRezzerTest {
         initialActiveGroupId: UUID? = null,
         initialGroups: List<GroupInfo> = emptyList(),
         override var rlvaAllowsRez: Boolean = true,
+        override var rlvaAllowsEdit: Boolean = true,
     ) : StudioPlanRezSession {
         override val state = MutableStateFlow(initialState)
         override val parcel = MutableStateFlow(initialParcel)
@@ -96,12 +97,21 @@ class StudioPlanRezzerTest {
         val appliedFaceMaterials = ArrayList<Triple<UUID, Int, UUID>>()
         val committedPbrOverrides = ArrayList<Triple<UUID, List<Int>, GltfMaterial>>()
         val committedLegacyMaterials = ArrayList<Triple<Long, List<Int>, LegacyMaterial?>>()
+        val committedLegacyMaterialBatches = ArrayList<List<LegacyMaterialPutEntry>>()
         val committedObjectMedia = ArrayList<Triple<Long, List<Int>, MediaEntry?>>()
+        val committedObjectMediaBatches = ArrayList<Pair<Long, Map<Int, MediaEntry?>>>()
         private val pendingMaterialApplies = ArrayList<Triple<UUID, Int, UUID>>()
+        private val pendingMaterialModifies = ArrayList<Triple<UUID, Int, GltfMaterial>>()
         var flushedMaterialBatches: Int = 0
+        var flushedApplyBatches: Int = 0
+        var flushedOverrideBatches: Int = 0
+        val flushedPbrBatchDetails = ArrayList<Pair<Int, Int>>()
         var commitPbrOverrideResult: Boolean = true
         var commitLegacyMaterialResult: Boolean = true
         var updateObjectMediaResult: Boolean = true
+        var onFlushMaterialUpdates: (suspend (batchIndex: Int, applyCount: Int, modifyCount: Int) -> Boolean)? = null
+        var onCommitLegacyBatch: (suspend (batchIndex: Int, entries: List<LegacyMaterialPutEntry>) -> Boolean)? = null
+        var onUpdateObjectMediaMap: (suspend (Long, Map<Int, MediaEntry?>) -> Boolean)? = null
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
         var uploadFeePerMaterial: Int = 10
@@ -200,17 +210,32 @@ class StudioPlanRezzerTest {
             return true
         }
 
+        override fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+            callLog += "pbrOverride:$objectId:[$side]"
+            committedPbrOverrides += Triple(objectId, listOf(side), material)
+            pendingMaterialModifies += Triple(objectId, side, material)
+            return true
+        }
+
         val sentLightImages = ArrayList<Pair<Long, LightImageParams?>>()
         var flushMaterialUpdatesResult: Boolean = true
 
         override suspend fun flushMaterialUpdates(): Boolean {
+            val batchIndex = flushedMaterialBatches
             callLog += "matFlush"
             flushedMaterialBatches += 1
-            val batch = pendingMaterialApplies.toList()
+            val applyBatch = pendingMaterialApplies.toList()
+            val modifyBatch = pendingMaterialModifies.toList()
             pendingMaterialApplies.clear()
-            if (flushMaterialUpdatesResult && batch.isNotEmpty()) {
+            pendingMaterialModifies.clear()
+            if (applyBatch.isNotEmpty()) flushedApplyBatches += 1
+            if (modifyBatch.isNotEmpty()) flushedOverrideBatches += 1
+            flushedPbrBatchDetails += applyBatch.size to modifyBatch.size
+            val ok = onFlushMaterialUpdates?.invoke(batchIndex, applyBatch.size, modifyBatch.size)
+                ?: (flushMaterialUpdatesResult && (modifyBatch.isEmpty() || commitPbrOverrideResult))
+            if (ok && applyBatch.isNotEmpty()) {
                 val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
-                for ((objectId, side, assetId) in batch) {
+                for ((objectId, side, assetId) in applyBatch) {
                     byObject.getOrPut(objectId) { ArrayList() } += side to assetId
                 }
                 for ((objectId, faceUpdates) in byObject) {
@@ -223,7 +248,26 @@ class StudioPlanRezzerTest {
                     }
                 }
             }
-            return flushMaterialUpdatesResult
+            if (ok && modifyBatch.isNotEmpty()) {
+                for ((objectId, side, material) in modifyBatch) {
+                    val liveObj = scene.findByFullId(objectId) ?: continue
+                    val override = MaterialOverride(
+                        baseColor = material.baseColor.copyOf(),
+                        emissive = material.emissive.copyOf(),
+                        metallicFactor = material.metallicFactor,
+                        roughnessFactor = material.roughnessFactor,
+                        alphaMode = material.alphaMode,
+                        alphaCutoff = material.alphaCutoff,
+                        doubleSided = material.doubleSided,
+                        textures = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot -> material.textures[slot] },
+                        ior = material.ior,
+                        specularFactor = material.specularFactor,
+                        specularColorFactor = material.specularColorFactor.copyOf(),
+                    )
+                    scene.setLocalFaceOverride(liveObj.localId, side, override)
+                }
+            }
+            return ok
         }
 
         override suspend fun commitFacesMaterialEdit(
@@ -273,6 +317,28 @@ class StudioPlanRezzerTest {
             return true
         }
 
+        override suspend fun commitLegacyFaceMaterialsBatch(
+            entries: List<LegacyMaterialPutEntry>,
+            legacyMaterialFetcher: LegacyMaterialFetcher?,
+        ): Boolean {
+            val batchIndex = committedLegacyMaterialBatches.size
+            callLog += "legacyMat:batch:${entries.size}"
+            committedLegacyMaterialBatches += entries.toList()
+            val grouped = LinkedHashMap<Pair<Long, LegacyMaterial?>, MutableList<Int>>()
+            for (entry in entries) {
+                grouped.getOrPut(entry.localId to entry.material) { ArrayList() } += entry.face
+            }
+            for ((key, faces) in grouped) {
+                committedLegacyMaterials += Triple(key.first, faces, key.second)
+            }
+            val ok = onCommitLegacyBatch?.invoke(batchIndex, entries) ?: commitLegacyMaterialResult
+            if (!ok) return false
+            for (entry in entries) {
+                scene.setLocalLegacyMaterial(entry.localId, entry.face, entry.material)
+            }
+            return true
+        }
+
         override suspend fun updateObjectMedia(
             localId: Long,
             faceIndices: List<Int>,
@@ -289,6 +355,39 @@ class StudioPlanRezzerTest {
                 val _ = current.add(null)
             }
             for (face in faceIndices) {
+                if (face >= 0) current[face] = entry
+            }
+            scene.updateObjectLocal(localId) { it.copy(mediaEntries = current) }
+            return Result.success(current)
+        }
+
+        override suspend fun updateObjectMedia(
+            localId: Long,
+            faceEntries: Map<Int, MediaEntry?>,
+        ): Result<List<MediaEntry?>> {
+            callLog += "mediaBatch:$localId:${faceEntries.keys.sorted()}"
+            committedObjectMediaBatches += localId to faceEntries.toMap()
+            val clearedFaces = ArrayList<Int>()
+            for ((face, entry) in faceEntries.entries.sortedBy { it.key }) {
+                if (entry != null) {
+                    committedObjectMedia += Triple(localId, listOf(face), entry)
+                } else {
+                    clearedFaces += face
+                }
+            }
+            if (clearedFaces.isNotEmpty()) {
+                committedObjectMedia += Triple(localId, clearedFaces, null)
+            }
+            val ok = onUpdateObjectMediaMap?.invoke(localId, faceEntries) ?: updateObjectMediaResult
+            if (!ok) {
+                return Result.failure(IllegalStateException("ObjectMedia failed"))
+            }
+            val current = scene.get(localId)?.mediaEntries?.toMutableList() ?: mutableListOf()
+            val maxFace = faceEntries.keys.maxOrNull() ?: -1
+            while (current.size <= maxFace) {
+                val _ = current.add(null)
+            }
+            for ((face, entry) in faceEntries) {
                 if (face >= 0) current[face] = entry
             }
             scene.updateObjectLocal(localId) { it.copy(mediaEntries = current) }
@@ -1144,6 +1243,42 @@ class StudioPlanRezzerTest {
         val blocked = outcome as StudioPlanRezOutcome.Blocked
         assertTrue(blocked.preflight.blockers.contains(StudioPlanPreflightBlocker.ParcelCreateDenied))
         assertTrue("Expected no texture uploads or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+    }
+
+    @Test
+    fun preflightAndRezPlanBlockWithRlvaEditRestrictedWhenEditLockedUnderAllowedRez() = runTest {
+        val plan = StudioPlan(
+            name = "LockedEditBuild",
+            prims = listOf(StudioPlanPrim(name = "Wall")),
+        )
+        val directPreflight = evaluateStudioPlanPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = defaultParcel(ownerId = SELF_ID, parcelFlags = ParcelFlags.CREATE_OBJECTS, maxPrims = 100, totalPrims = 10),
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+            plan = plan,
+        )
+        assertFalse(directPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in directPreflight.blockers)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in directPreflight.blockers)
+
+        val session = FakeStudioPlanRezSession(
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = false,
+        )
+        val coordinator = StudioPlanRezCoordinator(session)
+        val coordinatorPreflight = coordinator.evaluatePreflight(plan)
+        assertFalse(coordinatorPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in coordinatorPreflight.blockers)
+
+        val outcome = coordinator.rezPlan(plan = plan, uploadLocalTextures = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is StudioPlanRezOutcome.Blocked)
+        val blocked = outcome as StudioPlanRezOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in blocked.preflight.blockers)
+        assertTrue("Expected no uploads or rez calls when @edit=n blocks preflight, got ${session.callLog}", session.callLog.isEmpty())
     }
 
     @Test
@@ -6044,6 +6179,367 @@ class StudioPlanRezzerTest {
         approveInPlaceUpdates = approveInPlaceUpdates,
         onProgress = onProgress,
     )
+
+    @Test
+    fun consolidatesConfiguredAndClearedMediaFacesIntoSingleObjectMediaCallPerPrim() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_media_batch",
+        )
+        val initialEntries = List(6) { idx ->
+            MediaEntry(homeUrl = "https://initial-$idx.example.org", widthPx = 512, heightPx = 512)
+        }
+        val initialPrim = LocalScenePrim(
+            localId = 1L,
+            name = "MediaWall",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            mediaEntries = initialEntries,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-media-batch", projectName = "MediaWall"),
+            prims = listOf(initialPrim),
+        )
+        val firstOutcome = coordinator.rezOrReconcileTrustedProject(initialProject)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals("Initial rez should send 1 consolidated ObjectMedia call", 1, session.committedObjectMediaBatches.size)
+        assertEquals(6, session.committedObjectMediaBatches.single().second.size)
+
+        // Update in-place: 4 distinct configured faces + 2 cleared faces -> 1 ObjectMedia call instead of 5.
+        val updatedEntries = listOf(
+            MediaEntry(homeUrl = "https://updated-0.example.org", widthPx = 1024, heightPx = 512),
+            MediaEntry(homeUrl = "https://updated-1.example.org", widthPx = 1024, heightPx = 512),
+            MediaEntry(homeUrl = "https://updated-2.example.org", widthPx = 1024, heightPx = 512),
+            MediaEntry(homeUrl = "https://updated-3.example.org", widthPx = 1024, heightPx = 512),
+            null,
+            null,
+        )
+        val updatedProject = initialProject.copy(
+            prims = listOf(initialPrim.copy(mediaEntries = updatedEntries)),
+        )
+        session.committedObjectMediaBatches.clear()
+        val updateOutcome = coordinator.rezOrReconcileTrustedProject(updatedProject)
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            "Updating 4 configured faces and 2 cleared faces must execute exactly 1 ObjectMedia call",
+            1,
+            session.committedObjectMediaBatches.size,
+        )
+        val (_, sentMap) = session.committedObjectMediaBatches.single()
+        assertEquals(6, sentMap.size)
+        for (face in 0..3) {
+            assertEquals(updatedEntries[face], sentMap[face])
+        }
+        assertNull(sentMap[4])
+        assertNull(sentMap[5])
+    }
+
+    @Test
+    fun fiftyPrimMultiFacePlanBatchesMaterialsAcrossPrimsBeforeLinking() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_fifty_prim_batch",
+        )
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = false)
+
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(50, completed.rezzedCount)
+        assertTrue("Expected linkset to be linked", completed.linked)
+
+        // 50 prims * 6 faces = 300 updates each -> at most 2 chunks of 255 each.
+        assertEquals("Expected 2 base PBR Apply POSTs (255 + 45)", 2, session.flushedApplyBatches)
+        assertEquals("Expected 2 override PBR Modify POSTs (255 + 45)", 2, session.flushedOverrideBatches)
+        assertEquals("Expected 2 legacy RenderMaterials PUTs (255 + 45)", 2, session.committedLegacyMaterialBatches.size)
+        assertEquals(listOf(255 to 0, 45 to 0, 0 to 255, 0 to 45), session.flushedPbrBatchDetails)
+        assertEquals(listOf(255, 45), session.committedLegacyMaterialBatches.map { it.size })
+
+        // Verify strict ordering: all base PBR Apply flushes before any PBR override, and all
+        // material batches before Phase 4 linking.
+        val firstOverrideIdx = session.callLog.indexOfFirst { it.startsWith("pbrOverride:") }
+        val flushIndices = session.callLog.mapIndexedNotNull { idx, entry -> if (entry == "matFlush") idx else null }
+        assertEquals(4, flushIndices.size)
+        assertTrue(
+            "Both base PBR Apply flushes must complete before queuing any PBR overrides",
+            flushIndices[1] < firstOverrideIdx,
+        )
+        val lastMaterialIdx = maxOf(
+            flushIndices.last(),
+            session.callLog.indexOfLast { it.startsWith("legacyMat:batch:") },
+        )
+        val linkIdx = session.callLog.indexOfFirst { it.startsWith("link:") }
+        assertTrue(
+            "All cross-prim material batches must flush before Phase 4 linking",
+            lastMaterialIdx in 0 until linkIdx,
+        )
+
+        val manifest = requireNotNull(coordinator.loadTrustedManifest(project))
+        assertEquals(50, manifest.prims.size)
+        for (prim in project.prims) {
+            val hash = manifest.prims[prim.localId]?.lastSyncedPropertyHash.orEmpty()
+            assertTrue("Expected non-empty synced hash for prim ${prim.localId}", hash.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun partialBatchFailureLeavesFailedBatchPrimsEmptyAndPreservesEarlierBatchHashes() = runTest {
+        // Case 1: 2nd PBR Apply batch fails (chunk 1 = prims 1..42 + faces 0..2 of prim 43; chunk 2 = faces 3..5 of prim 43 + prims 44..50).
+        val pbrSession = FakeStudioPlanRezSession()
+        pbrSession.onFlushMaterialUpdates = { batchIndex, _, _ -> batchIndex != 1 }
+        val pbrManifestStore = InMemoryStudioBuildSyncManifestStore()
+        val pbrCoordinator = StudioPlanRezCoordinator(
+            session = pbrSession,
+            manifestStore = pbrManifestStore,
+            accountScope = "agni_partial_pbr_fail",
+        )
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = false)
+        val pbrOutcome = pbrCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $pbrOutcome", pbrOutcome is StudioPlanRezOutcome.Completed)
+
+        val pbrManifest = requireNotNull(pbrCoordinator.loadTrustedManifest(project))
+        for (primId in 1L..42L) {
+            assertTrue(
+                "Prim $primId was only in successful batch 1 and should retain synced hash",
+                pbrManifest.prims[primId]!!.lastSyncedPropertyHash.isNotEmpty(),
+            )
+        }
+        for (primId in 43L..50L) {
+            assertEquals(
+                "Prim $primId belonged to failed PBR batch 2 and must record empty synced hash",
+                "",
+                pbrManifest.prims[primId]!!.lastSyncedPropertyHash,
+            )
+        }
+
+        // Case 2: 2nd Legacy RenderMaterials PUT batch fails.
+        val legacySession = FakeStudioPlanRezSession()
+        legacySession.onCommitLegacyBatch = { batchIndex, _ -> batchIndex != 1 }
+        val legacyManifestStore = InMemoryStudioBuildSyncManifestStore()
+        val legacyCoordinator = StudioPlanRezCoordinator(
+            session = legacySession,
+            manifestStore = legacyManifestStore,
+            accountScope = "agni_partial_legacy_fail",
+        )
+        val legacyOutcome = legacyCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $legacyOutcome", legacyOutcome is StudioPlanRezOutcome.Completed)
+
+        val legacyManifest = requireNotNull(legacyCoordinator.loadTrustedManifest(project))
+        for (primId in 1L..42L) {
+            assertTrue(
+                "Prim $primId was only in successful legacy batch 1 and should retain synced hash",
+                legacyManifest.prims[primId]!!.lastSyncedPropertyHash.isNotEmpty(),
+            )
+        }
+        for (primId in 43L..50L) {
+            assertEquals(
+                "Prim $primId belonged to failed legacy batch 2 and must record empty synced hash",
+                "",
+                legacyManifest.prims[primId]!!.lastSyncedPropertyHash,
+            )
+        }
+    }
+
+    @Test
+    fun disconnectBeforeMaterialBatchFlushesReturnsInterruptedAndRetryResumesWithoutDuplicatingPrims() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_disconnect_before_flush",
+        )
+        val baseMatId = UUID.fromString("aaaaaaaa-1111-4111-8111-000000000001")
+        val normTexId = UUID.fromString("bbbbbbbb-2222-4222-8222-000000000001")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-disconnect-flush", projectName = "DisconnectFlush"),
+            prims = (1L..3L).map { id ->
+                LocalScenePrim(
+                    localId = id,
+                    parentId = if (id == 1L) 0L else 1L,
+                    name = "Prim$id",
+                    x = 128f + id,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(baseMatId),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.5f)),
+                    faceLegacyMaterials = mapOf(0 to LegacyMaterial(normMap = normTexId, specExp = 64)),
+                )
+            },
+        )
+
+        // Drop connection during Phase 3.25 after the base PBR Apply batch flushes so PBR override
+        // and legacy RenderMaterials batches are interrupted before finalization.
+        session.onFlushMaterialUpdates = { batchIndex, _, _ ->
+            if (batchIndex == 0) {
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+            true
+        }
+
+        val firstOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Interrupted on disconnect before final batch flushes, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Interrupted)
+        assertEquals(3, session.callLog.count { it.startsWith("rezPrim:") })
+
+        val manifestAfterDisconnect = requireNotNull(coordinator.loadTrustedManifest(project))
+        assertEquals(3, manifestAfterDisconnect.prims.size)
+        for (id in 1L..3L) {
+            val record = requireNotNull(manifestAfterDisconnect.prims[id])
+            assertTrue("Expected persisted gridFullId for prim $id", record.gridFullId.isNotEmpty())
+            assertEquals("Expected empty lastSyncedPropertyHash before final flushes complete", "", record.lastSyncedPropertyHash)
+        }
+
+        // Reconnect and retry: must reconcile all 3 prims in-place with zero new rezPrim calls.
+        session.state.value = ConnectionState.CONNECTED
+        session.onFlushMaterialUpdates = null
+        val retryOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed on retry, got $retryOutcome", retryOutcome is StudioPlanRezOutcome.Completed)
+        val retryCompleted = retryOutcome as StudioPlanRezOutcome.Completed
+        assertEquals("Retry must not duplicate already-rezzed prims", 0, retryCompleted.rezzedCount)
+        assertEquals("Retry must reconcile all 3 prims in-place", 3, retryCompleted.updatedCount)
+        assertEquals(3, session.callLog.count { it.startsWith("rezPrim:") })
+
+        val manifestAfterRetry = requireNotNull(coordinator.loadTrustedManifest(project))
+        for (id in 1L..3L) {
+            assertTrue(
+                "Expected non-empty synced hash for prim $id after retry",
+                manifestAfterRetry.prims[id]!!.lastSyncedPropertyHash.isNotEmpty(),
+            )
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun benchmarkFiftyPrimMultiFaceRezCutsHttpCallsAndSimulatedRttOverNinetyPercent() = runTest {
+        val simulatedRttMs = 150L
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = true)
+
+        // Serial pre-optimization baseline for 50 prims x (1 base PBR flush + 6 PBR override POSTs
+        // + 6 distinct legacy PUTs + 4 media POSTs) = 850 sequential HTTP capability requests.
+        val serialMaterialHttpCalls = 50 + (50 * 6) + (50 * 6) // 650 material HTTP calls
+        val serialMediaHttpCalls = 50 * 4 // 200 media HTTP calls
+        val serialTotalHttpCalls = serialMaterialHttpCalls + serialMediaHttpCalls // 850 total HTTP calls
+        val serialSimulatedElapsedMs = serialTotalHttpCalls * simulatedRttMs // 127,500 ms
+
+        val session = FakeStudioPlanRezSession()
+        val httpCallCount = AtomicInteger(0)
+        session.onFlushMaterialUpdates = { _, _, _ ->
+            val _ = httpCallCount.incrementAndGet()
+            delay(simulatedRttMs)
+            true
+        }
+        session.onCommitLegacyBatch = { _, _ ->
+            val _ = httpCallCount.incrementAndGet()
+            delay(simulatedRttMs)
+            true
+        }
+        session.onUpdateObjectMediaMap = { _, _ ->
+            val _ = httpCallCount.incrementAndGet()
+            delay(simulatedRttMs)
+            true
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val startVirtualMs = testScheduler.currentTime
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        val batchedSimulatedElapsedMs = testScheduler.currentTime - startVirtualMs
+
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+
+        val batchedMaterialHttpCalls =
+            session.flushedApplyBatches + session.flushedOverrideBatches + session.committedLegacyMaterialBatches.size
+        val batchedMediaHttpCalls = session.committedObjectMediaBatches.size
+        val batchedTotalHttpCalls = httpCallCount.get()
+
+        assertTrue(
+            "Material sync must use <= 6 HTTP requests (got $batchedMaterialHttpCalls vs serial $serialMaterialHttpCalls)",
+            batchedMaterialHttpCalls <= 6,
+        )
+        assertEquals(
+            "Media sync must use 1 ObjectMedia POST per prim (50 total vs serial $serialMediaHttpCalls)",
+            50,
+            batchedMediaHttpCalls,
+        )
+        assertEquals(batchedMaterialHttpCalls + batchedMediaHttpCalls, batchedTotalHttpCalls)
+
+        val httpReductionRatio = 1.0 - (batchedTotalHttpCalls.toDouble() / serialTotalHttpCalls.toDouble())
+        val rttReductionRatio = 1.0 - (batchedSimulatedElapsedMs.toDouble() / serialSimulatedElapsedMs.toDouble())
+        assertTrue(
+            "Expected >90% total HTTP call reduction (batched=$batchedTotalHttpCalls, serial=$serialTotalHttpCalls, reduction=${"%.2f".format(Locale.ROOT, httpReductionRatio * 100)}%)",
+            httpReductionRatio > 0.90,
+        )
+        assertTrue(
+            "Expected >90% simulated RTT reduction (batched=${batchedSimulatedElapsedMs}ms, serial=${serialSimulatedElapsedMs}ms, reduction=${"%.2f".format(Locale.ROOT, rttReductionRatio * 100)}%)",
+            rttReductionRatio > 0.90,
+        )
+    }
+
+    private fun buildFiftyPrimMultiFaceProject(includeMedia: Boolean): PrimforgeProject {
+        val baseMaterials = List(6) { face ->
+            UUID.fromString("aaaaaaaa-0000-4000-8000-${String.format(Locale.ROOT, "%012d", face + 1)}")
+        }
+        val legacyNormMaps = List(6) { face ->
+            UUID.fromString("bbbbbbbb-0000-4000-8000-${String.format(Locale.ROOT, "%012d", face + 1)}")
+        }
+        val prims = (1..50).map { index ->
+            val overrides = (0 until 6).associateWith { face ->
+                MaterialOverride(
+                    metallicFactor = 0.1f * (face + 1),
+                    roughnessFactor = 0.2f + 0.05f * face,
+                )
+            }
+            val legacy = (0 until 6).associateWith { face ->
+                LegacyMaterial(
+                    normMap = legacyNormMaps[face],
+                    specExp = 40 + face * 10,
+                )
+            }
+            val media = if (includeMedia) {
+                List(4) { face ->
+                    MediaEntry(
+                        homeUrl = "https://prim-$index-face-$face.example.org",
+                        widthPx = 512,
+                        heightPx = 512,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            LocalScenePrim(
+                localId = index.toLong(),
+                parentId = if (index == 1) 0L else 1L,
+                name = "Prim-$index",
+                x = 128f + (index % 10),
+                y = 128f + (index / 10),
+                z = 25f,
+                sx = 0.5f,
+                sy = 0.5f,
+                sz = 0.5f,
+                materialIds = baseMaterials,
+                faceMaterialOverrides = overrides,
+                faceLegacyMaterials = legacy,
+                mediaEntries = media,
+            )
+        }
+        return PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-50-prim-bench", projectName = "FiftyPrimBuild"),
+            regionName = "Sandbox Region",
+            prims = prims,
+        )
+    }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
         assertEquals("x mismatch: expected=$expected actual=$actual", expected.x, actual.x, eps)

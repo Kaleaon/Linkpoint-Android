@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,28 +60,27 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.data.SavedFlickrAccount
 import app.linkpoint.viewer.net.OkHttpViewerHttp
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -888,28 +888,18 @@ internal fun SnapshotPreviewStatusBanner(
     isError: Boolean,
 ) {
     if (inlineStatus.isNullOrBlank()) return
-    val cs = MaterialTheme.colorScheme
-    val bannerColors = cs.opaqueContainerColors(
-        if (isError) ContainerTone.ERROR else ContainerTone.PRIMARY,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    // Mirror c1191 (Apple s2130 parity, Flickr duplicate renderer):
+    // snapshot/Flickr status -> ThemedInline NEUTRAL polite for
+    // success (explicitly not positive/primary), ERROR assertive
+    // for failures. Incumbent bodySmall + snapshot_preview_status
+    // tag kept, no bottom action.
+    ThemedInlineStatusBanner(
+        message = inlineStatus,
+        tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+        textStyle = MaterialTheme.typography.bodySmall,
+        liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
         modifier = Modifier
             .fillMaxWidth()
-            .linkpointPoliteStatus()
             .testTag("snapshot_preview_status"),
-        containerColor = bannerColors.container,
-        contentColor = bannerColors.content,
-        useDefaultBorder = false,
-    ) {
-        Text(
-            text = inlineStatus,
-            style = MaterialTheme.typography.bodySmall,
-            color = bannerColors.content,
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-            ),
-        )
-    }
+    )
 }
