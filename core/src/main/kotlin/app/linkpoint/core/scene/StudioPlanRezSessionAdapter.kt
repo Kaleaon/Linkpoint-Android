@@ -70,9 +70,9 @@ interface StudioPlanRezSession : PrimRezSession {
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult
 
+    suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? = null
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = true
-    suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? = null
     suspend fun flushMaterialUpdates(): Boolean
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = true
     suspend fun commitLegacyFaceMaterials(
@@ -217,14 +217,10 @@ class ViewerSessionStudioPlanAdapter(
         quote = quote,
     )
 
-    override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
-
-    override fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = session.queueFaceMaterialModify(objectId, side, material)
-
     override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+        currentCoroutineContext().ensureActive()
         val fetcher = materialFetcher ?: return null
         fetcher.peek(assetId)?.let { return it }
-        currentCoroutineContext().ensureActive()
         val deferred = fetcher.request(assetId) ?: return null
         return try {
             deferred.await().getOrNull()
@@ -233,6 +229,10 @@ class ViewerSessionStudioPlanAdapter(
             null
         }
     }
+
+    override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
+
+    override fun queueFaceMaterialModify(objectId: UUID, side: Int, material: GltfMaterial): Boolean = session.queueFaceMaterialModify(objectId, side, material)
 
     override suspend fun flushMaterialUpdates(): Boolean = session.flushMaterialUpdates()
 

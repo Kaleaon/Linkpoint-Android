@@ -1530,6 +1530,12 @@ class MaterialFetcher(
         const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
         const val DEFAULT_MAX_MATERIAL_CACHE_BYTES: Long = 4L * 1024 * 1024
 
+        internal fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
+
         /** Construct a [MaterialFetcher] configured with the limits of [tier]. */
         fun forStreamingTier(
             tier: AssetStreamingTier,
@@ -1550,12 +1556,6 @@ class MaterialFetcher(
             maxResponseBytes = tier.materialMaxResponseBytes,
             localMaterialResolver = localMaterialResolver,
         )
-
-        internal fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
-            id == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(id) ||
-            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-            AvatarTextureSlots.isBomSentinel(id)
 
         internal fun estimateMaterialBytes(material: GltfMaterial): Long {
             val baseOverhead = 192L

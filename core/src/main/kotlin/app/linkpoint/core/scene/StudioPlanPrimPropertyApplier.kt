@@ -217,33 +217,35 @@ internal class StudioPlanPrimPropertyApplier(
                 val rawMatId = prim.materialIds.getOrNull(faceIdx)
                 val promotedMatId = rawMatId?.let { promotedMaterialMap[it] }
                 val resolvedMatId = promotedMatId ?: rawMatId
-                val bundledBaseMaterial = rawMatId?.let { projectPbrMaterials[it] }
+                val bundledBase = rawMatId?.let { projectPbrMaterials[it] }
                     ?: promotedMatId?.let { projectPbrMaterials[it] }
-                val rawBaseMaterial = if (bundledBaseMaterial != null) {
-                    bundledBaseMaterial
-                } else if (resolvedMatId != null &&
-                    !MaterialFetcher.isSentinelMaterialId(resolvedMatId) &&
-                    !LocalTextureRegistry.isLocalTextureId(resolvedMatId) &&
-                    !(promotedMatId == null && rawMatId in bundledMaterialIds)
-                ) {
-                    val fetchedBase = if (pendingMaterials.fetchedGridBaseMaterials.containsKey(resolvedMatId)) {
-                        pendingMaterials.fetchedGridBaseMaterials[resolvedMatId]
-                    } else {
-                        currentCoroutineContext().ensureActive()
-                        session.fetchBasePbrMaterial(resolvedMatId).also {
-                            pendingMaterials.fetchedGridBaseMaterials[resolvedMatId] = it
-                        }
-                    }
-                    if (fetchedBase == null) {
-                        logger.warning(
-                            "Skipping PBR override on prim '${prim.name}' face $faceIdx: failed to fetch grid base material $resolvedMatId",
-                        )
-                        immediatePropertiesApplied = false
-                        continue
-                    }
-                    fetchedBase
+                val rawBaseMaterial = if (bundledBase != null) {
+                    bundledBase
                 } else {
-                    null
+                    val isGridHostedBase = resolvedMatId != null &&
+                        !MaterialFetcher.isSentinelMaterialId(resolvedMatId) &&
+                        !LocalTextureRegistry.isLocalTextureId(resolvedMatId) &&
+                        !(promotedMatId == null && rawMatId in bundledMaterialIds)
+                    if (isGridHostedBase) {
+                        val fetchedBase = if (pendingMaterials.fetchedGridBaseMaterials.containsKey(resolvedMatId)) {
+                            pendingMaterials.fetchedGridBaseMaterials[resolvedMatId]
+                        } else {
+                            currentCoroutineContext().ensureActive()
+                            session.fetchBasePbrMaterial(resolvedMatId).also {
+                                pendingMaterials.fetchedGridBaseMaterials[resolvedMatId] = it
+                            }
+                        }
+                        if (fetchedBase == null) {
+                            logger.warning(
+                                "Skipping PBR override on prim '${prim.name}' face $faceIdx: failed to fetch grid base material $resolvedMatId",
+                            )
+                            immediatePropertiesApplied = false
+                            continue
+                        }
+                        fetchedBase
+                    } else {
+                        null
+                    }
                 }
                 val baseMaterial = rawBaseMaterial?.let {
                     sanitizeGltfMaterialTexturesForWire(

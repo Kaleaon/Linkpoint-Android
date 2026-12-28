@@ -125,7 +125,7 @@ fun RezStudioPlanWizardDialog(
     materialFetcher: MaterialFetcher? = null,
 ) {
     val adapter = remember(session, materialFetcher) {
-        ViewerSessionStudioPlanAdapter(session, materialFetcher = materialFetcher)
+        ViewerSessionStudioPlanAdapter(session = session, materialFetcher = materialFetcher)
     }
     var routedOxpState by remember { mutableStateOf<Pair<OxpArchive?, String?>?>(null) }
     val activeOxp = routedOxpState
