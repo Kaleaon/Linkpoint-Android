@@ -39,7 +39,6 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -60,7 +59,6 @@ import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
-import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -87,12 +85,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import app.linkpoint.viewer.world.shared.TurnaroundCaptureCoordinator
-import app.linkpoint.viewer.world.shared.TurnaroundCaptureResult
-import app.linkpoint.viewer.world.shared.TurnaroundRetakeResult
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import app.linkpoint.viewer.world.shared.captureTurnaroundSequence
-import app.linkpoint.viewer.world.shared.retakeSingleTurnaroundAngle
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
@@ -470,7 +463,7 @@ internal class WorldScreenState(
     var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
     var contactSheetCanDismiss by mutableStateOf(true)
     var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
-    private var turnaroundCaptureJob: Job? = null
+    internal var turnaroundCaptureJob: Job? = null
 
     fun clearSnapshotPreview() {
         showSnapshotPreview = false
@@ -481,17 +474,6 @@ internal class WorldScreenState(
         snapshotPreviewIs360 = false
         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
         snapshotPreviewCanDismiss = true
-    }
-
-    fun clearContactSheetStudio() {
-        turnaroundCaptureJob?.cancel()
-        turnaroundCaptureJob = null
-        val oldTiles = contactSheetTiles
-        showContactSheetStudio = false
-        contactSheetTiles = emptyList()
-        retakingTurnaroundTileIndex = null
-        contactSheetCanDismiss = true
-        ContactSheetComposer.recycleTiles(oldTiles)
     }
     var isHidingCaptureOverlaysForSnapshot by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
@@ -1670,270 +1652,5 @@ internal class WorldScreenState(
                 capturingPhoto = false
             }
         }
-    }
-
-    private suspend fun awaitNextTurnaroundFrame(timeoutMs: Long): Boolean {
-        val signal = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        val previousCallback = renderer.onCameraPoseUpdated
-        renderer.onCameraPoseUpdated = { pose ->
-            previousCallback?.invoke(pose)
-            val _ = signal.complete(true)
-        }
-        return try {
-            val ready = kotlinx.coroutines.withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) {
-                signal.await()
-            } == true
-            if (ready) {
-                delay(TurnaroundCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS)
-            }
-            ready
-        } finally {
-            renderer.onCameraPoseUpdated = previousCallback
-        }
-    }
-
-    fun cancelTurnaroundCapture() {
-        turnaroundCaptureJob?.cancel()
-        turnaroundCaptureJob = null
-    }
-
-    fun triggerTurnaroundCapture() {
-        if (capturingPhoto || capturingTurnaround) return
-        val sv = surfaceViewRef ?: return
-        val rlvaBlocked = !TurnaroundCapture.canRunTurnaround(
-            cameraUnlockAllowed = renderer.cameraRig.cameraUnlockAllowed,
-            mouselookForced = renderer.cameraRig.isMouselookForced(),
-        ) || (rlvaEnabled && !host.session.rlva.canUnlockCamera())
-        if (rlvaBlocked) {
-            performHaptic(HapticEffect.REJECT)
-            captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
-            return
-        }
-        if (host.cinematicLookComparison.value.splitWipeEnabled) {
-            host.setCinematicLookSplitWipeEnabled(false)
-        }
-        val effectivePreset = TurnaroundCapture.resolveEffectivePreset(
-            requested = selectedTurnaroundPreset,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalProtectionActive = thermalProtectionActive,
-        )
-        val currentDeviceTier = host.deviceTierState.value
-        val tileMaxLongEdgePx = TurnaroundCapture.resolveTileMaxLongEdgePx(
-            deviceTier = currentDeviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalProtectionActive = thermalProtectionActive,
-            preset = effectivePreset,
-        )
-        val savedBackdrop = host.cinematicLook.value.studioBackdrop
-        val metadata = currentSnapshotMetadata()
-        capturingPhoto = true
-        capturingTurnaround = true
-        turnaroundCaptureJob = scope.launch {
-            val savedComparison = host.cinematicLookComparison.value
-            val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
-            val suppressHuds = !host.showHudInSnapshot.value
-            var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
-            var succeeded = false
-            try {
-                if (suppressHuds) {
-                    isSuppressingHudForSnapshot = true
-                    hudSnapshot = renderer.suppressAllHudsTemporarily().also {
-                        displayedHud = null
-                    }
-                }
-                if (suppressSplitForCapture) {
-                    renderer.cinematicLookComparison = savedComparison.copy(
-                        splitWipeEnabled = false,
-                        bypassActive = false,
-                    )
-                }
-                if (suppressHuds || suppressSplitForCapture) {
-                    delay(80)
-                }
-                val result = captureTurnaroundSequence(
-                    cameraRig = renderer.cameraRig,
-                    preset = effectivePreset,
-                    perAngleTimeoutMs = TurnaroundCaptureCoordinator.DEFAULT_ANGLE_READY_TIMEOUT_MS,
-                    scrimDelayMs = TurnaroundCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
-                    onStepProgress = { step, total, label ->
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_status_step, label, step, total)
-                    },
-                    awaitFrameReady = { timeoutMs -> awaitNextTurnaroundFrame(timeoutMs) },
-                    captureFrame = {
-                        captureViewportSnapshotBitmap(
-                            sv = sv,
-                            renderer = renderer,
-                            requestHdr = false,
-                            batterySaver = effectiveBatterySaver,
-                            thermalProtectionActive = thermalProtectionActive,
-                            maxLongEdgePx = tileMaxLongEdgePx,
-                            showUiInSnapshot = false,
-                            hostWindowView = hostWindowView,
-                        )
-                    },
-                    recycleFrame = { bmp ->
-                        if (!bmp.isRecycled) bmp.recycle()
-                    },
-                )
-                when (result) {
-                    is TurnaroundCaptureResult.Success -> {
-                        val tiles = result.plan.angles.zip(result.frames).map { (angle, bmp) ->
-                            ContactSheetTile(
-                                index = angle.index,
-                                label = angle.label,
-                                pose = angle,
-                                bitmap = bmp,
-                            )
-                        }
-                        val oldTiles = contactSheetTiles
-                        contactSheetTiles = tiles
-                        contactSheetPreset = effectivePreset
-                        contactSheetStudioBackdrop = savedBackdrop
-                        contactSheetMetadata = metadata
-                        showContactSheetStudio = true
-                        activeTool = ActiveWorldTool.NONE
-                        ContactSheetComposer.recycleTiles(oldTiles)
-                        host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
-                        performHaptic(HapticEffect.CONFIRM)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_status_ready, tiles.size)
-                        succeeded = true
-                    }
-
-                    TurnaroundCaptureResult.BlockedByRlva -> {
-                        performHaptic(HapticEffect.REJECT)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
-                    }
-
-                    TurnaroundCaptureResult.TimedOut -> {
-                        performHaptic(HapticEffect.REJECT)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_status_timeout)
-                    }
-
-                    TurnaroundCaptureResult.CaptureFailed -> {
-                        performHaptic(HapticEffect.REJECT)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_status_failed)
-                    }
-                }
-            } catch (e: CancellationException) {
-                captureStatus = ctx.getString(R.string.phototools_turnaround_status_cancelled)
-                throw e
-            } finally {
-                renderer.cinematicLookComparison = host.cinematicLookComparison.value
-                if (!succeeded && host.cinematicLook.value.studioBackdrop != savedBackdrop) {
-                    host.auroraWeather.updateCinematicLook(
-                        host.cinematicLook.value.copy(studioBackdrop = savedBackdrop),
-                    )
-                }
-                if (hudSnapshot != null) {
-                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
-                    displayedHud = renderer.displayedHudId
-                }
-                isSuppressingHudForSnapshot = false
-                capturingTurnaround = false
-                capturingPhoto = false
-                turnaroundCaptureJob = null
-            }
-        }
-    }
-
-    fun retakeTurnaroundTile(tileIndex: Int) {
-        if (capturingPhoto || capturingTurnaround || retakingTurnaroundTileIndex != null) return
-        val tile = contactSheetTiles.getOrNull(tileIndex) ?: return
-        val sv = surfaceViewRef ?: return
-        val currentDeviceTier = host.deviceTierState.value
-        val tileMaxLongEdgePx = TurnaroundCapture.resolveTileMaxLongEdgePx(
-            deviceTier = currentDeviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalProtectionActive = thermalProtectionActive,
-            preset = contactSheetPreset,
-        )
-        retakingTurnaroundTileIndex = tileIndex
-        captureStatus = ctx.getString(R.string.phototools_turnaround_retake_step, tile.label)
-        turnaroundCaptureJob = scope.launch {
-            val savedBackdrop = host.cinematicLook.value.studioBackdrop
-            val suppressHuds = !host.showHudInSnapshot.value
-            var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
-            try {
-                if (suppressHuds) {
-                    isSuppressingHudForSnapshot = true
-                    hudSnapshot = renderer.suppressAllHudsTemporarily().also {
-                        displayedHud = null
-                    }
-                    delay(80)
-                }
-                if (savedBackdrop != contactSheetStudioBackdrop) {
-                    host.auroraWeather.updateCinematicLook(
-                        host.cinematicLook.value.copy(studioBackdrop = contactSheetStudioBackdrop),
-                    )
-                }
-                val result = retakeSingleTurnaroundAngle(
-                    cameraRig = renderer.cameraRig,
-                    angle = tile.pose,
-                    perAngleTimeoutMs = TurnaroundCaptureCoordinator.DEFAULT_ANGLE_READY_TIMEOUT_MS,
-                    scrimDelayMs = TurnaroundCaptureCoordinator.SCRIM_COMPOSE_DELAY_MS,
-                    awaitFrameReady = { timeoutMs -> awaitNextTurnaroundFrame(timeoutMs) },
-                    captureFrame = {
-                        captureViewportSnapshotBitmap(
-                            sv = sv,
-                            renderer = renderer,
-                            requestHdr = false,
-                            batterySaver = effectiveBatterySaver,
-                            thermalProtectionActive = thermalProtectionActive,
-                            maxLongEdgePx = tileMaxLongEdgePx,
-                            showUiInSnapshot = false,
-                            hostWindowView = hostWindowView,
-                        )
-                    },
-                )
-                when (result) {
-                    is TurnaroundRetakeResult.Success -> {
-                        contactSheetTiles = ContactSheetComposer.replaceTileBitmap(
-                            tiles = contactSheetTiles,
-                            tileIndex = tileIndex,
-                            newBitmap = result.frame,
-                            recycleOld = true,
-                        )
-                        host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
-                        performHaptic(HapticEffect.CONFIRM)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_retake_done, tile.label)
-                    }
-
-                    TurnaroundRetakeResult.BlockedByRlva -> {
-                        performHaptic(HapticEffect.REJECT)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_rlva_blocked)
-                    }
-
-                    TurnaroundRetakeResult.TimedOut,
-                    TurnaroundRetakeResult.CaptureFailed,
-                    -> {
-                        performHaptic(HapticEffect.REJECT)
-                        captureStatus = ctx.getString(R.string.phototools_turnaround_retake_failed, tile.label)
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } finally {
-                if (host.cinematicLook.value.studioBackdrop != savedBackdrop) {
-                    host.auroraWeather.updateCinematicLook(
-                        host.cinematicLook.value.copy(studioBackdrop = savedBackdrop),
-                    )
-                }
-                if (hudSnapshot != null) {
-                    renderer.restoreTemporaryHudSuppression(hudSnapshot)
-                    displayedHud = renderer.displayedHudId
-                }
-                isSuppressingHudForSnapshot = false
-                retakingTurnaroundTileIndex = null
-                turnaroundCaptureJob = null
-            }
-        }
-    }
-
-    fun swapContactSheetTiles(indexA: Int, indexB: Int) {
-        contactSheetTiles = ContactSheetComposer.swapTiles(contactSheetTiles, indexA, indexB)
-    }
-
-    fun selectContactSheetGridPreset(preset: TurnaroundPreset) {
-        contactSheetPreset = preset
     }
 }
