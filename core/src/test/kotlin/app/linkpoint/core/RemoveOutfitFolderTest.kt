@@ -16,9 +16,6 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -212,7 +209,7 @@ class RemoveOutfitFolderTest {
 
     @Test
     fun removeOutfitFolderRejectsDisconnectedCofAndTrashTargets(): Unit = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         try {
             val disconnected = createTestViewerSession(
                 http = testHttp(CopyOnWriteArrayList()),
@@ -226,7 +223,7 @@ class RemoveOutfitFolderTest {
         }
 
         FakeSim().use { sim ->
-            val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope2 = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val session = createTestViewerSession(
@@ -261,7 +258,7 @@ class RemoveOutfitFolderTest {
     @Test
     fun removeOutfitFolderBatchesWearablesSceneHudsFallbackAttachmentsGesturesAndCofCleanup(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -536,7 +533,7 @@ class RemoveOutfitFolderTest {
     @Test
     fun removeOutfitFolderProtectsMandatoryBodyPartsAndRlvaLocks(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -666,7 +663,7 @@ class RemoveOutfitFolderTest {
     @Test
     fun removeOutfitFolderReturnsBlockedByRlvaWithZeroPacketsWhenAllWornItemsLocked(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val sessionId = UUID.randomUUID()
@@ -746,7 +743,7 @@ class RemoveOutfitFolderTest {
     @Test
     fun removeOutfitFolderReturnsNotWornWhenNothingFromFolderIsWorn(): Unit = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
                 val unwornJacketId = UUID.randomUUID()

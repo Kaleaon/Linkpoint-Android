@@ -66,6 +66,109 @@ class MobileDailyDriverTest {
     }
 
     @Test
+    fun `VirtualJoystickMath resolves small 45-degree diagonals past radial deadzone in TURN and STRAFE modes`() {
+        // 45° diagonal with |dx| = |dy| = 15px on 100px radius -> mag = 0.2121 in [0.18, 0.255)
+        val diagComponent = 15f
+
+        val (turnForwardRight, normFR) = VirtualJoystickMath.resolve(
+            dxPx = diagComponent,
+            dyPx = -diagComponent,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.TURN,
+        )
+        assertTrue(turnForwardRight.active)
+        assertEquals(1, turnForwardRight.forwardDir)
+        assertEquals(0, turnForwardRight.strafeDir)
+        assertTrue("Expected negative CW turnRate on forward-right diagonal, got ${turnForwardRight.turnRate}", turnForwardRight.turnRate < -0.01f)
+        assertEquals(0.15f, normFR.first, 1e-4f)
+        assertEquals(0.15f, normFR.second, 1e-4f)
+
+        val (turnBackwardLeft, _) = VirtualJoystickMath.resolve(
+            dxPx = -diagComponent,
+            dyPx = diagComponent,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.TURN,
+        )
+        assertTrue(turnBackwardLeft.active)
+        assertEquals(-1, turnBackwardLeft.forwardDir)
+        assertEquals(0, turnBackwardLeft.strafeDir)
+        assertTrue("Expected positive CCW turnRate on backward-left diagonal, got ${turnBackwardLeft.turnRate}", turnBackwardLeft.turnRate > 0.01f)
+
+        val (strafeForwardLeft, _) = VirtualJoystickMath.resolve(
+            dxPx = -diagComponent,
+            dyPx = -diagComponent,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.STRAFE,
+        )
+        assertTrue(strafeForwardLeft.active)
+        assertEquals(1, strafeForwardLeft.forwardDir)
+        assertEquals(1, strafeForwardLeft.strafeDir)
+        assertEquals(0f, strafeForwardLeft.turnRate, 1e-5f)
+
+        val (strafeBackwardRight, _) = VirtualJoystickMath.resolve(
+            dxPx = diagComponent,
+            dyPx = diagComponent,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.STRAFE,
+        )
+        assertTrue(strafeBackwardRight.active)
+        assertEquals(-1, strafeBackwardRight.forwardDir)
+        assertEquals(-1, strafeBackwardRight.strafeDir)
+        assertEquals(0f, strafeBackwardRight.turnRate, 1e-5f)
+    }
+
+    @Test
+    fun `VirtualJoystickMath keeps near-cardinal drags clean and guards deadzone zero at origin`() {
+        // Near-vertical drag within 22.5° of straight up (dirX ~= 0.196 < 0.3827) -> pure forward, no turn or strafe
+        val (nearUpTurn, _) = VirtualJoystickMath.resolve(
+            dxPx = 10f,
+            dyPx = -50f,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.TURN,
+        )
+        assertEquals(1, nearUpTurn.forwardDir)
+        assertEquals(0, nearUpTurn.strafeDir)
+        assertEquals(0f, nearUpTurn.turnRate, 1e-5f)
+
+        val (nearUpStrafe, _) = VirtualJoystickMath.resolve(
+            dxPx = -10f,
+            dyPx = -50f,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.STRAFE,
+        )
+        assertEquals(1, nearUpStrafe.forwardDir)
+        assertEquals(0, nearUpStrafe.strafeDir)
+        assertEquals(0f, nearUpStrafe.turnRate, 1e-5f)
+
+        // Near-horizontal drag within 22.5° of right (dirY ~= 0.196 < 0.3827) -> pure turn/strafe, no forward
+        val (nearRightTurn, _) = VirtualJoystickMath.resolve(
+            dxPx = 50f,
+            dyPx = -10f,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.TURN,
+        )
+        assertEquals(0, nearRightTurn.forwardDir)
+        assertTrue(nearRightTurn.turnRate < -0.3f)
+
+        // Custom deadzone = 0f at origin (0, 0) must return neutral active state without NaN
+        val (originZeroDeadzone, originNorm) = VirtualJoystickMath.resolve(
+            dxPx = 0f,
+            dyPx = 0f,
+            maxRadiusPx = 100f,
+            horizontalMode = JoystickHorizontalMode.TURN,
+            deadzone = 0f,
+        )
+        assertTrue(originZeroDeadzone.active)
+        assertEquals(0, originZeroDeadzone.forwardDir)
+        assertEquals(0, originZeroDeadzone.strafeDir)
+        assertEquals(0f, originZeroDeadzone.turnRate, 1e-5f)
+        assertFalse(originZeroDeadzone.turnRate.isNaN())
+        assertFalse(originZeroDeadzone.runDetent)
+        assertEquals(0f, originNorm.first, 1e-5f)
+        assertEquals(0f, originNorm.second, 1e-5f)
+    }
+
+    @Test
     fun `ChatLogStore persists, filters, lists channels, exports plain text, and clears`() {
         val tempDir: File = createTempDirectory("linkpoint_chat_logs_test").toFile()
         try {

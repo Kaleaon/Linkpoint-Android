@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Contract tests for injecting interior bounce tint into Filament IBL spherical harmonics:
@@ -20,36 +20,11 @@ import java.io.File
  */
 class BounceIblWiringTest {
 
-    private fun readWorldFile(name: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
-        )
-        val file = candidates.firstOrNull { it.isFile }
-            ?: error("Could not locate $name from ${File("").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
     fun `syncEnvironment updates bounceLight before IBL and preserves raw ambient for reflections`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
         val syncEnd = src.indexOf("fun syncSunShadows() {")
         assertTrue("syncEnvironment located", syncStart in 0 until syncEnd)
@@ -73,7 +48,7 @@ class BounceIblWiringTest {
 
     @Test
     fun `applyReadyReflections preserves active bounce tint when installing async cubemap`() {
-        val src = readWorldFile("WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world")
         val applyStart = src.indexOf("fun applyReadyReflections(renderer: Renderer?) {")
         val syncStart = src.indexOf("fun syncEnvironment(now: Long) {")
         assertTrue("applyReadyReflections located", applyStart in 0 until syncStart)

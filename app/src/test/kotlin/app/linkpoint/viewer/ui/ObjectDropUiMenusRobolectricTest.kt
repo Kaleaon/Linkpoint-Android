@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -7,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -21,12 +25,14 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.HudOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -217,6 +223,160 @@ class ObjectDropUiMenusRobolectricTest {
 
         composeRule.onNodeWithTag("worn_attachment_action_drop").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("worn_attachment_action_take_off").assertIsDisplayed()
+    }
+
+    @Test
+    fun wornAttachmentActionSheetDisablesDropWithRlvaNoticeWhenRezRestricted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val normalEntry = MergedWornAttachment(
+            key = "rlva-blocked-prop",
+            name = "Scripted Lantern",
+            attachmentPoint = 6,
+            localId = 303L,
+            detachItemId = UUID.randomUUID(),
+            inventoryItem = null,
+            isTemporary = false,
+            testTagId = "rlva_blocked_prop",
+        )
+        var dropClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornAttachmentActionSheet(
+                    entry = normalEntry,
+                    slotLabel = "Right Hand",
+                    fallbackSlotLabel = "Attachment",
+                    liveLocalId = 303L,
+                    isConnected = true,
+                    isOutfitMutationBusy = false,
+                    rlvaAllowsRez = false,
+                    onDismiss = {},
+                    onTouch = {},
+                    onEditInBuildStudio = {},
+                    onAttachTo = {},
+                    onFindOriginal = {},
+                    onTakeOff = {},
+                    onDrop = { dropClicks++ },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("worn_attachment_action_drop")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.core_notice_rlva_rez_restricted),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(0, dropClicks)
+    }
+
+    @Test
+    fun dropHudConfirmDialogDisablesConfirmWhenConfirmEnabledIsFalse() {
+        var confirmEnabled by mutableStateOf(true)
+        var confirmed = false
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                DropHudConfirmDialog(
+                    hudName = "Dance HUD",
+                    confirmEnabled = confirmEnabled,
+                    confirmTestTag = "test_drop_hud_confirm",
+                    cancelTestTag = "test_drop_hud_cancel",
+                    onConfirm = { confirmed = true },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_drop_hud_confirm").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("test_drop_hud_cancel").assertIsDisplayed().assertIsEnabled()
+
+        confirmEnabled = false
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("test_drop_hud_confirm").assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("test_drop_hud_cancel")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(confirmed)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun wornHudPanelDisablesDropConfirmWhenStateChangesMidDialog() {
+        val hud = HudOption(
+            localId = 105L,
+            pointId = AttachmentPoint.HUD_TOP_LEFT,
+            label = "Dance HUD",
+            pointName = "HUD Top Left",
+            attachItemId = UUID.randomUUID(),
+            fullId = UUID.randomUUID(),
+        )
+        var wornHuds by mutableStateOf(listOf(hud))
+        var rlvaAllowsRez by mutableStateOf(true)
+        var canMutateAttachments by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = wornHuds,
+                    visibleHudIds = wornHuds.map { it.localId },
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1080,
+                    hudScaleFor = { 1f },
+                    canReattach = { true },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                    canMutateAttachments = canMutateAttachments,
+                    canDropHud = { true },
+                    rlvaAllowsRez = rlvaAllowsRez,
+                    onDropHud = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_drop_${hud.localId}")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_confirm").assertIsEnabled()
+
+        // @rez=n activates while dialog is open -> Confirm disables, Cancel stays enabled.
+        rlvaAllowsRez = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_confirm").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_cancel").assertIsEnabled()
+
+        // Restoring @rez=y re-enables, then detaching HUD disables Confirm again.
+        rlvaAllowsRez = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_confirm").assertIsEnabled()
+
+        wornHuds = emptyList()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_confirm").assertIsNotEnabled()
+
+        // Restoring worn HUD and setting outfit mutation busy disables Confirm.
+        wornHuds = listOf(hud)
+        canMutateAttachments = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_drop_confirm").assertIsNotEnabled()
     }
 
     @Test

@@ -18,6 +18,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,8 +67,10 @@ import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +87,14 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OrbitalHudShellOverlayComposeRobolectricTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -221,7 +232,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = 12f,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital compact snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()
@@ -408,7 +420,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 cutoutRightDp = cutoutRightDp,
             )
         }
-        CoroutineScope(Dispatchers.Main.immediate).launch {
+        val snackbarScope = CoroutineScope(Dispatchers.Main.immediate).also { val _ = managedScopes.add(it) }
+        val _ = snackbarScope.launch {
             val _ = snackbarHostState.showSnackbar("Orbital wide snackbar", duration = SnackbarDuration.Indefinite)
         }
         composeRule.waitForIdle()
@@ -421,9 +434,13 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val viewportBounds = composeRule.onNodeWithTag("orbital_wide_world_viewport_bounds").getUnclippedBoundsInRoot()
         val hudBounds = composeRule.onNodeWithTag("orbital_wide_world_hud_bounds").getUnclippedBoundsInRoot()
 
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
         assertTrue(
-            "Wide Orbital rail ($railBounds) must include start cutout ($cutoutLeftDp dp) + 68dp rail",
-            railBounds.right.value >= cutoutLeftDp + 67.5f,
+            "Wide Orbital floating rail ($railBounds) must include start cutout ($cutoutLeftDp dp) + panelGap ($expectedPanelGapDp dp) + 68dp rail",
+            railBounds.left.value >= cutoutLeftDp + expectedPanelGapDp - 1f &&
+                railBounds.top.value >= statusTopDp + expectedPanelGapDp - 1f &&
+                railBounds.bottom.value <= 768f - navBottomDp - expectedPanelGapDp + 1f &&
+                railBounds.right.value >= cutoutLeftDp + expectedPanelGapDp + 67.5f,
         )
         assertEquals(
             "LocalShellOverlayInsets start must match measured outer rail width",
@@ -486,6 +503,9 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals("Merged rail header must reset reported top overlay inset to 0.dp when online", 0.dp, reportedTopInsetDp)
+        assertEquals(0.dp, measuredOverlayInsets.calculateTopPadding())
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_orbital_canopy").assertDoesNotExist()
 
         // Showing ErrorRecoveryBanner in merged landscape mode must report its measured height instead of 0.dp.
         runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
@@ -512,6 +532,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals("Clearing ErrorRecoveryBanner must reset merged top overlay inset to 0.dp", 0.dp, reportedTopInsetDp)
+        assertEquals(0.dp, measuredOverlayInsets.calculateTopPadding())
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
 
         // Restoring standard height re-reports positive inset; disposing (Zen mode) resets to 0.dp.
         composeRule.runOnUiThread {
@@ -578,11 +600,15 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
 
-        // Rail already clears cutoutLeftDp (40dp). Canopy sits after rail + ~1dp divider + panelGap,
-        // NOT rail + divider + cutoutLeftDp + panelGap.
+        // Floating rail already clears cutoutLeftDp (40dp) + panelGap. Canopy sits after rail + panelGap
+        // (no redundant vertical divider or duplicate start-cutout padding).
+        assertTrue(
+            "Non-World wide Orbital floating rail ($railBounds) must clear start cutout ($cutoutLeftDp dp) + panelGap ($expectedPanelGapDp dp)",
+            railBounds.left.value >= cutoutLeftDp + expectedPanelGapDp - 1f,
+        )
         val gapAfterRail = canopyBounds.left.value - railBounds.right.value
         assertTrue(
-            "Non-World wide canopy gap after rail ($gapAfterRail dp) must equal divider + panelGap " +
+            "Non-World wide canopy gap after rail ($gapAfterRail dp) must equal panelGap " +
                 "($expectedPanelGapDp dp) without redundant ${cutoutLeftDp}dp start-cutout padding",
             abs(gapAfterRail - expectedPanelGapDp) <= 4f,
         )
@@ -1856,7 +1882,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val hingeHalfWidth = 10
         val hingeLeftDp = viewportWidthDp / 2 - hingeHalfWidth
         val hingeRightDp = viewportWidthDp / 2 + hingeHalfWidth
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -1944,7 +1970,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpBookCanopyFoldsBalanceWhenConstrainedAndPreservesTitleAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -2033,7 +2059,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpSplitAndFloatingWorldCanopyBalanceBudgetAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var splitOpen by mutableStateOf(true)
 
         composeRule.setContent {
@@ -2433,7 +2459,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             secondaryPaneBounds.right.value <= 840f - 16f + 1f,
         )
 
-        // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
+        // Closing split cockpit in BOOK posture keeps orbitalCanopy clamped clear of the vertical hinge.
         composeRule.runOnUiThread {
             isSplitCockpitOpen = false
         }
@@ -2441,8 +2467,12 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
         val closedSplitCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
         assertTrue(
-            "Closed split cockpit canopy width (${closedSplitCanopyBounds.width}) must expand wider than clamped book split width (${canopyBounds.width})",
-            closedSplitCanopyBounds.width.value > canopyBounds.width.value + 20f,
+            "Closed split cockpit BOOK canopy ($closedSplitCanopyBounds) must stay strictly left of hinge ($hingeBounds)",
+            !intersects(closedSplitCanopyBounds, hingeBounds) && closedSplitCanopyBounds.right.value <= hingeBounds.left.value + 1f,
+        )
+        assertTrue(
+            "Closed split cockpit BOOK canopy right (${closedSplitCanopyBounds.right}) must not cross 50% book midline (420dp)",
+            closedSplitCanopyBounds.right.value <= 420f + 1f,
         )
 
         // Null viewportWidthDp also falls back to ORBITAL_WIDE_CANOPY_MAX_WIDTH.
@@ -2458,7 +2488,20 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             nullWidthCanopyBounds.width.value > canopyBounds.width.value + 20f,
         )
 
-        // Fallback contracts when viewportWidthDp is null or split cockpit is closed.
+        // BOOK clamping applies whenever bookLeadingPaneWidthDp is non-null, even with split cockpit closed.
+        assertEquals(
+            328.dp,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.NONE,
+                viewportWidthDp = 840.dp,
+                startInset = 68.dp,
+                horizontalPadding = 16.dp,
+                isSplitCockpitOpen = false,
+                bookLeadingPaneWidthDp = 412.dp,
+            ),
+        )
+
+        // Fallback contracts when viewportWidthDp is null or split cockpit is closed without book geometry.
         assertEquals(
             ORBITAL_WIDE_CANOPY_MAX_WIDTH,
             resolveOrbitalWideCanopyMaxWidth(
@@ -2595,7 +2638,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         host.setLargeTypeEnabled(false)
         val _ = host.requestAppNavigation(tab = "WORLD")
 
-        var fontScale by mutableStateOf(1.2f)
+        var fontScale by mutableFloatStateOf(1.2f)
         var largeTypeEnabled by mutableStateOf(false)
         var provideAmbientWindowClass by mutableStateOf(true)
         lateinit var hostView: View
