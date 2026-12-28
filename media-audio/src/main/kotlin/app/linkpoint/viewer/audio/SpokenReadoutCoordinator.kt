@@ -1064,6 +1064,8 @@ class SpokenReadoutCoordinator(
             audioFocusCoordinator.abandonSpokenReadoutFocus(focusOwner)
         }
         interrupted?.onInterrupted?.invoke()
+        // A cold notification can be the last observer stopping. Do not query (and thereby
+        // restart) the policy cache from its own invalidation callback.
         if (cacheWarm && gate.allowsSpokenReadout(bypassDnd = true, refreshIfCold = false)) {
             drainNext()
         }

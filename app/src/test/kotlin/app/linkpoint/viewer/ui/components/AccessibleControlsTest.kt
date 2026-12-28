@@ -2206,10 +2206,10 @@ class AccessibleControlsTest {
         val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val headerFn = root.substringAfter("fun HeaderActionIcons(").substringBefore("Surface(")
         assertTrue(
-            "MasterAudioMuteButton must appear first in HeaderActionIcons",
-            headerFn.contains("MasterAudioMuteButton("),
+            "Unified Sound indicator must appear first in HeaderActionIcons",
+            headerFn.contains("resolveHeaderSoundIndicator("),
         )
-        assertTrue("Top bar mute button must expose testTag", headerFn.contains("topbar_master_mute_button"))
+        assertTrue("Top bar sound button must expose testTag", headerFn.contains("topbar_sound_button"))
 
         val login = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
             "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
