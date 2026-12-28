@@ -19,11 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -420,7 +415,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                                 modifier = Modifier.testTag("blocked_search_clear"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = LinkpointIcons.Action.ClearInput,
                                     contentDescription = stringResource(R.string.radar_search_clear_cd),
                                 )
                             }
@@ -722,7 +717,7 @@ internal fun MuteEntryCard(
     val cs = MaterialTheme.colorScheme
     val typeIcon = when (entry.type) {
         MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
-        MuteType.OBJECT -> Icons.Filled.ViewInAr
+        MuteType.OBJECT -> LinkpointIcons.World.Object3d
         MuteType.GROUP -> LinkpointIcons.Avatar.NearbyGroup
         MuteType.EXTERNAL -> LinkpointIcons.Action.BlockBan
     }
@@ -801,7 +796,7 @@ internal fun MuteEntryCard(
                     ThemedInlineStatusBanner(
                         message = stringResource(R.string.shell_more_mute_all_channels_off),
                         tone = StatusBadgeTone.WARNING,
-                        icon = Icons.Filled.WarningAmber,
+                        icon = LinkpointIcons.Status.WarningAmber,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("blocked_all_channels_off_${entry.id}"),
@@ -906,7 +901,7 @@ private fun BlockedSoundCard(
                     selected = isPreviewing,
                 ) {
                     Icon(
-                        imageVector = if (isPreviewing) Icons.Filled.Stop else LinkpointIcons.Media.Play,
+                        imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                     )
                     Spacer(Modifier.width(4.dp))

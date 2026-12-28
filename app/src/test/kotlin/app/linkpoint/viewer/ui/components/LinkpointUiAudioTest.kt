@@ -8,7 +8,9 @@ import app.linkpoint.viewer.theme.NavChrome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -18,6 +20,16 @@ import org.junit.Test
 import kotlin.math.abs
 
 class LinkpointUiAudioTest {
+
+    private val managedScopes = ArrayList<CoroutineScope>()
+
+    @After
+    fun tearDownManagedScopes() {
+        managedScopes.forEach { it.cancel() }
+        managedScopes.clear()
+    }
+
+    private fun newManagedScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { val _ = managedScopes.add(it) }
 
     @Test
     fun all21NavChromePacksMapToExpectedFourTonalProfiles() {
@@ -66,7 +78,7 @@ class LinkpointUiAudioTest {
     fun cachedSynthesisProducesDistinctNonSilentPcmAcrossProfilesAndReusesBuffers() {
         val settings = MutableStateFlow(AudioSettings())
         val sounds = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             settings = settings,
             clockMs = { 1000L },
             interactionSink = { _, _ -> },
@@ -119,7 +131,7 @@ class LinkpointUiAudioTest {
         val playedInteractions = mutableListOf<Pair<ShortArray, Float>>()
         val playedEvents = mutableListOf<Pair<UiSoundEffect, Float>>()
         val sounds = LocalUiSounds(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            scope = newManagedScope(),
             settings = settings,
             clockMs = { now },
             interactionSink = { pcm, vol -> playedInteractions += pcm to vol },
@@ -192,5 +204,59 @@ class LinkpointUiAudioTest {
         LinkpointUiAudio.performToggle({ captured += it }, checked = true)
         LinkpointUiAudio.performToggle({ captured += it }, checked = false)
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), captured)
+    }
+
+    @Test
+    fun audioCustomAccessibilityActionDispatchesAudioAndHapticsBeforeCallback() {
+        val events = mutableListOf<String>()
+        val action = audioCustomAccessibilityAction(
+            label = "Move up",
+            performUiAudio = { events += "audio:$it" },
+            performHaptic = { events += "haptic:$it" },
+            hapticEffect = HapticEffect.CHIP_TAP,
+        ) {
+            events += "callback"
+            true
+        }
+
+        assertEquals("Move up", action.label)
+        assertTrue(action.action())
+        assertEquals(
+            listOf(
+                "audio:${UiInteractionSound.BUTTON_TAP}",
+                "haptic:${HapticEffect.CHIP_TAP}",
+                "callback",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun audioCustomAccessibilityActionSupportsCustomCueNullSilenceAndReturnValue() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        val haptics = mutableListOf<HapticEffect>()
+
+        val customCueAction = audioCustomAccessibilityAction(
+            label = "Select item",
+            performUiAudio = { sounds += it },
+            sound = UiInteractionSound.SELECTION_TICK,
+        ) {
+            false
+        }
+        assertFalse(customCueAction.action())
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+
+        val quietAction = audioCustomAccessibilityAction(
+            label = "Quiet reset",
+            performUiAudio = { sounds += it },
+            sound = null,
+            performHaptic = { haptics += it },
+            hapticEffect = HapticEffect.CONFIRM,
+        ) {
+            true
+        }
+        assertTrue(quietAction.action())
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), sounds)
+        assertEquals(listOf(HapticEffect.CONFIRM), haptics)
     }
 }

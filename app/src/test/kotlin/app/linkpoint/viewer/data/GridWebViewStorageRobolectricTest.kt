@@ -4,12 +4,12 @@ import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -160,11 +160,16 @@ class GridWebViewStorageRobolectricTest {
 
             // Switch to OSGrid on IO -> multi-profile mode keeps existing profiles intact.
             val switchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(Grid.OSGRID)
-                switchDone.complete(Unit)
+            val switchScope = liveIoTestScope()
+            try {
+                val _ = switchScope.launch {
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = switchDone.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            } finally {
+                switchScope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { switchDone.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             assertTrue(backend.deletedProfiles.isEmpty())
 
@@ -268,17 +273,22 @@ class GridWebViewStorageRobolectricTest {
         try {
             // Populate an inactive grid's cache (aditi) and switch active grid to osgrid.
             val aditiMarkerDeferred = CompletableDeferred<File>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                // Acquire purgeLock so any startup sweep that saw autoPurgeEnabled=true has exited.
-                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
-                host.switchActiveGridCache(Grid.ADITI)
-                val marker = File(host.caches.rootDirectory(), "fallback-marker.bin")
-                val _ = marker.parentFile?.mkdirs()
-                marker.writeBytes(ByteArray(64) { 1 })
-                host.switchActiveGridCache(Grid.OSGRID)
-                aditiMarkerDeferred.complete(marker)
+            val seedScope = liveIoTestScope()
+            val aditiMarker = try {
+                val _ = seedScope.launch {
+                    // Acquire purgeLock so any startup sweep that saw autoPurgeEnabled=true has exited.
+                    val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
+                    host.switchActiveGridCache(Grid.ADITI)
+                    val marker = File(host.caches.rootDirectory(), "fallback-marker.bin")
+                    val _ = marker.parentFile?.mkdirs()
+                    marker.writeBytes(ByteArray(64) { 1 })
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = aditiMarkerDeferred.complete(marker)
+                }
+                runBlocking { withTimeout(10_000L) { aditiMarkerDeferred.await() } }
+            } finally {
+                seedScope.cancel()
             }
-            val aditiMarker = runBlocking { withTimeout(10_000L) { aditiMarkerDeferred.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
             // Await the settled overview so a concurrent startup/switch background sweep
             // cannot transiently overwrite cacheOverview with a pre-switch snapshot.
@@ -364,16 +374,21 @@ class GridWebViewStorageRobolectricTest {
 
             // Populate inactive custom grid cache and switch active grid to osgrid.
             val inactiveMarkerDeferred = CompletableDeferred<File>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
-                host.switchActiveGridCache(inactiveCustomGrid)
-                val marker = File(host.caches.rootDirectory(), "custom-inactive-marker.bin")
-                val _ = marker.parentFile?.mkdirs()
-                marker.writeBytes(ByteArray(96) { 2 })
-                host.switchActiveGridCache(Grid.OSGRID)
-                inactiveMarkerDeferred.complete(marker)
+            val inactiveSeedScope = liveIoTestScope()
+            val inactiveMarker = try {
+                val _ = inactiveSeedScope.launch {
+                    val _ = host.caches.autoPurgeIfNeeded(forceSweep = false)
+                    host.switchActiveGridCache(inactiveCustomGrid)
+                    val marker = File(host.caches.rootDirectory(), "custom-inactive-marker.bin")
+                    val _ = marker.parentFile?.mkdirs()
+                    marker.writeBytes(ByteArray(96) { 2 })
+                    host.switchActiveGridCache(Grid.OSGRID)
+                    val _ = inactiveMarkerDeferred.complete(marker)
+                }
+                runBlocking { withTimeout(10_000L) { inactiveMarkerDeferred.await() } }
+            } finally {
+                inactiveSeedScope.cancel()
             }
-            val inactiveMarker = runBlocking { withTimeout(10_000L) { inactiveMarkerDeferred.await() } }
             assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
 
             // Seed real on-disk WebView bytes and a distinct stale cached snapshot value so we can
@@ -413,11 +428,16 @@ class GridWebViewStorageRobolectricTest {
             // and delete the active custom grid: switching back to AGNI purges default storage once
             // without a duplicate wipe from deleteGridStorage, and cacheOverview refreshes WebView bytes.
             val activeSwitchDone = CompletableDeferred<Unit>()
-            val _ = CoroutineScope(Dispatchers.IO).launch {
-                host.switchActiveGridCache(activeCustomGrid)
-                activeSwitchDone.complete(Unit)
+            val activeSwitchScope = liveIoTestScope()
+            try {
+                val _ = activeSwitchScope.launch {
+                    host.switchActiveGridCache(activeCustomGrid)
+                    val _ = activeSwitchDone.complete(Unit)
+                }
+                runBlocking { withTimeout(10_000L) { activeSwitchDone.await() } }
+            } finally {
+                activeSwitchScope.cancel()
             }
-            runBlocking { withTimeout(10_000L) { activeSwitchDone.await() } }
             assertEquals(activeKey, host.caches.activeGridKey())
 
             val _ = webViewSampleFile.delete()

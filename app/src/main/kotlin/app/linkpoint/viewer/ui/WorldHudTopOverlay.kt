@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,23 +17,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -48,25 +45,36 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.scene.ParcelBudgetMetric
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.scriptDebugClearOnClose
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -75,9 +83,12 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
-private val WORLD_TOOLS_MENU_ICON = Icons.Filled.Apps
-private val WORLD_RELEASE_KEYS_ICON = Icons.Filled.KeyOff
+private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
+private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -94,8 +105,10 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.LOVENSE_CONTROL,
     ActiveWorldTool.LSL_BRIDGE,
     ActiveWorldTool.AVATAR_HEALTH,
+    ActiveWorldTool.PARCEL_BUDGET,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,
+    ActiveWorldTool.TERRAIN_SCULPT,
     ActiveWorldTool.SCRIPT_DEBUG,
 )
 
@@ -145,7 +158,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     val cs = MaterialTheme.colorScheme
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
-            complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+            complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val effectiveFontScale = currentEffectiveFontScale()
         val densityProfile = LocalLinkpointDensity.current.densityProfile
         val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
@@ -277,6 +290,22 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
             }
+            if (parcelAllowsDamage) {
+                CombatHealthHudChip(
+                    health = avatarHealth,
+                    active = activeTool == ActiveWorldTool.COMBAT_STATUS,
+                    onClick = {
+                        selectedPick = null
+                        camControlsExpanded = false
+                        activeTool = if (activeTool == ActiveWorldTool.COMBAT_STATUS) {
+                            ActiveWorldTool.NONE
+                        } else {
+                            ActiveWorldTool.COMBAT_STATUS
+                        }
+                    },
+                    minHeight = topEssentialsChipMinHeight,
+                )
+            }
             if (liveFaceState.isStreaming || liveFaceState.userRequested) {
                 LiveFaceHudChip(
                     state = liveFaceState,
@@ -354,11 +383,25 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     },
                 )
             }
+            if (objectBudgetXRayEnabled) {
+                WorldObjectBudgetXRayHudChip(
+                    metric = objectBudgetMetric,
+                    minHeight = topEssentialsChipMinHeight,
+                    onCycleMetric = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.cycleObjectBudgetMetric()
+                    },
+                    onDisable = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.setObjectBudgetXRayEnabled(false)
+                    },
+                )
+            }
             if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
                 val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_theater_mode_chip),
-                    icon = Icons.Filled.Cast,
+                    icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
                     playInteractionSound = false,
@@ -430,7 +473,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
                 ThemedHudChip(
                     label = stringResource(R.string.phototools_gyro_viewfinder),
-                    icon = Icons.Filled.ScreenRotation,
+                    icon = LinkpointIcons.Action.Refresh,
                     checked = gyroViewfinderState.enabled,
                     accent = cs.secondary,
                     onClick = {
@@ -450,7 +493,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 if (gyroViewfinderState.enabled) {
                     ThemedHudChip(
                         label = stringResource(R.string.phototools_gyro_recenter),
-                        icon = Icons.Filled.CenterFocusStrong,
+                        icon = LinkpointIcons.World.FocusCamera,
                         enabled = !gyroViewfinderState.locked,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -468,7 +511,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_lock_framing
                             },
                         ),
-                        icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
+                        icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         checked = gyroViewfinderState.locked,
                         accent = cs.tertiary,
                         onClick = {
@@ -491,7 +534,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_shutter
                             },
                         ),
-                        icon = Icons.Filled.CameraAlt,
+                        icon = LinkpointIcons.Media.CameraSnapshot,
                         active = true,
                         accent = cs.primary,
                         onClick = { if (!capturingPhoto) trigger2dSnapshot() },
@@ -504,15 +547,90 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (shouldShowReleaseKeysChip(scriptControls)) {
                 if (!pinReleaseKeys) releaseKeysControl(false)
             }
-            if (activeBeacon != null) {
+            val beacon = activeBeacon
+            if (beacon != null) {
+                val agentPositionState = host.session.agentPosition.collectAsStateWithLifecycle()
+                val beaconDistanceMeters by remember(beacon.position) {
+                    derivedStateOf {
+                        computeActiveBeaconDistanceMeters(
+                            agentPosition = agentPositionState.value,
+                            beaconPosition = beacon.position,
+                        )
+                    }
+                }
+                val redactBeaconName = privacyShield.isActive || (rlvaEnabled && !allowAvatarNames)
+                val hideBeaconLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield) {
+                    privacyShield.effectiveHideLocation(
+                        rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
+                    )
+                }
+                val beaconFallbackLabel = stringResource(R.string.world_world_action_beacon)
+                val beaconDisplay = formatActiveBeaconChipDisplay(
+                    beacon = beacon,
+                    distanceMeters = beaconDistanceMeters,
+                    fallbackLabel = beaconFallbackLabel,
+                    redactName = redactBeaconName,
+                    hideLocation = hideBeaconLocation,
+                )
+                val distanceSuffix = beaconDisplay.distanceMeters?.let { meters ->
+                    stringResource(R.string.world_beacon_chip_distance_suffix, meters)
+                }
+                val beaconClearCd = when {
+                    beaconDisplay.isFallbackLabel && beaconDisplay.distanceMeters != null -> pluralStringResource(
+                        R.plurals.world_beacon_chip_clear_fallback_cd_with_distance,
+                        beaconDisplay.distanceMeters,
+                        beaconDisplay.distanceMeters,
+                    )
+
+                    beaconDisplay.isFallbackLabel -> stringResource(R.string.world_beacon_chip_clear_fallback_cd)
+
+                    beaconDisplay.distanceMeters != null -> pluralStringResource(
+                        R.plurals.world_beacon_chip_clear_cd_with_distance,
+                        beaconDisplay.distanceMeters,
+                        beaconDisplay.label,
+                        beaconDisplay.distanceMeters,
+                    )
+
+                    else -> stringResource(R.string.world_beacon_chip_clear_cd, beaconDisplay.label)
+                }
+                val beaconChipMaxWidth = (
+                    if (isCompactPhone) {
+                        ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT
+                    } else {
+                        ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD
+                    }
+                    )
+                    .coerceAtMost(topStartAvailableWidth)
+                    .coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                val beaconLook = LocalLinkpointLook.current
                 ThemedHudChip(
-                    label = stringResource(R.string.world_world_action_beacon),
-                    icon = Icons.Filled.Clear,
+                    label = beaconDisplay.label,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.tertiary,
+                    accessibilityLabel = beaconClearCd,
+                    trailingContent = distanceSuffix?.let { suffix ->
+                        {
+                            Text(
+                                text = suffix,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = beaconLook.hudChipLabelFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = LocalContentColor.current,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.clearAndSetSemantics {
+                                    semanticsTestTag = "world_clear_beacon_distance"
+                                },
+                            )
+                        }
+                    },
                     onClick = { host.setActiveBeacon(null) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                        .widthIn(max = beaconChipMaxWidth)
                         .testTag("world_clear_beacon_chip"),
                 )
             }
@@ -520,7 +638,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_clear_overlays_chip),
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.error,
                     onClick = {
@@ -550,6 +668,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 }
             }
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val look = LocalLinkpointLook.current
+            val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
+            val fadeMaskColor = MaterialTheme.colorScheme.scrim.copy(alpha = 1f)
             Row(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
@@ -562,7 +683,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 ) {
                     LinkpointHorizontalScrollStrip(
                         scrollState = scrollState,
-                        modifier = if (showTrailingOverflow) {
+                        modifier = if (showTrailingOverflow && !useFlatWireframeChrome) {
                             Modifier
                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                 .drawWithContent {
@@ -572,7 +693,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                         if (layoutDirection == LayoutDirection.Rtl) {
                                             drawRect(
                                                 brush = Brush.horizontalGradient(
-                                                    colors = listOf(Color.Transparent, Color.Black),
+                                                    colors = listOf(Color.Transparent, fadeMaskColor),
                                                     startX = 0f,
                                                     endX = fadeWidthPx,
                                                 ),
@@ -583,7 +704,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                         } else {
                                             drawRect(
                                                 brush = Brush.horizontalGradient(
-                                                    colors = listOf(Color.Black, Color.Transparent),
+                                                    colors = listOf(fadeMaskColor, Color.Transparent),
                                                     startX = size.width - fadeWidthPx,
                                                     endX = size.width,
                                                 ),
@@ -606,14 +727,34 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 2.dp)
+                                .then(
+                                    if (useFlatWireframeChrome) {
+                                        Modifier
+                                            .height(topEssentialsChipMinHeight)
+                                            .adaptiveNavBarOverflowGutterDecoration(
+                                                isStart = false,
+                                                fadeColor = cs.surface,
+                                                useFrostedMask = false,
+                                                useFlatWireframeChrome = true,
+                                                isRtl = isRtl,
+                                                dividerColor = look.resolveInteractiveBorderColor(
+                                                    color = cs.outline,
+                                                    containerColor = cs.surface,
+                                                ),
+                                                dividerWidth = look.controlBorderWidth,
+                                            )
+                                            .padding(horizontal = look.densityTokens.microSpacing)
+                                    } else {
+                                        Modifier.padding(end = 2.dp)
+                                    },
+                                )
                                 .testTag("world_top_essentials_overflow_hint"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
                                 contentDescription = null,
-                                tint = cs.onSurface.copy(alpha = 0.78f),
+                                tint = if (useFlatWireframeChrome) cs.onSurface else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -639,6 +780,8 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
+    val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -647,6 +790,8 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
+        crowdDietActive = !zenMode && crowdDietState.active,
+        friendsOnlyActive = !zenMode && renderFriendsOnly,
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
@@ -686,7 +831,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             val topEssentialsCustom = !zenMode && !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val perfLagCustom = !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (!isOneHandedActive && (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode)) {
                     DisposableEffect(Unit) {
@@ -706,17 +850,28 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.TOP_ESSENTIALS,
                         defaultAlignment = Alignment.TopStart,
-                        modifier = Modifier.onSizeChanged {
-                            val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
-                            topEssentialsHeightPx = measuredHeightPx
-                            topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
+                        modifierProvider = {
+                            Modifier.onSizeChanged {
+                                val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
+                                topEssentialsHeightPx = measuredHeightPx
+                                topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
+                            }
                         },
-                        defaultModeModifier = Modifier.padding(
-                            start = topEssentialsInsets.startPadding,
-                            top = topEssentialsInsets.topPadding,
-                            end = topStartEndPadding,
-                        ),
-                    ) {
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveEndPadding = if (isBookConstrained) {
+                                topEssentialsInsets.startPadding
+                            } else {
+                                topStartEndPadding
+                            }
+                            Modifier.padding(
+                                start = topEssentialsInsets.startPadding,
+                                top = topEssentialsInsets.topPadding,
+                                end = effectiveEndPadding,
+                            )
+                        },
+                    ) { _ ->
                         if (hudVisibility.showTopEssentialsBar) {
                             WorldHudTopEssentialsChips(metrics = metrics)
                         } else {
@@ -727,58 +882,95 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
-                    val startPad = 8.dp + extraHudPadH
-                    val perfLagBelowTopEnd = !isOneHandedActive && shouldOffsetPerfLagBelowTopEnd(
-                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                        viewportWidthDp = maxWidth,
-                        topStartEndPadding = topStartEndPadding,
-                        startPadding = startPad,
-                    )
-                    val perfLagTopOffsetDp = if (isOneHandedActive) {
-                        8.dp + extraHudPadTop
-                    } else {
-                        computePerfLagTopOffsetDp(
-                            showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
-                            measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
-                            measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
-                            viewportWidthDp = maxWidth,
-                            topStartEndPadding = topStartEndPadding,
-                            startPadding = startPad,
-                            extraHudPadTop = extraHudPadTop,
-                        )
-                    }
-                    val perfLagEndPadding = if (perfLagBelowTopEnd || isOneHandedActive) {
-                        maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
-                    } else {
-                        topStartEndPadding
-                    }
-                    val perfLagAvailableWidth = if (perfLagBelowTopEnd || isOneHandedActive) {
-                        computeTopStartAvailableWidth(
-                            viewportWidthDp = maxWidth,
-                            topStartEndPadding = perfLagEndPadding,
-                            startPadding = startPad,
-                            perfOverlayScale = hudOverlayLayout.perfOverlayScale,
-                        )
-                    } else {
-                        topStartAvailableWidth
-                    }
-                    val perfLagMaxHeightDp = computePerfOverlayMaxHeightDp(
-                        viewportHeightDp = maxHeight,
-                        topOffsetDp = if (perfLagCustom) 8.dp + extraHudPadTop else perfLagTopOffsetDp,
-                        bottomClearanceDp = hudBottomClearance,
-                    )
+                    val startPad = perfLagLayout.startPaddingDp
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
                         clusterId = Hud2dClusterId.PERF_LAG,
                         defaultAlignment = Alignment.TopStart,
-                        defaultModeModifier = Modifier.padding(
-                            start = startPad,
-                            top = perfLagTopOffsetDp,
-                            end = perfLagEndPadding,
-                        ),
-                    ) {
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val isBookConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveEndPadding = if (isBookConstrained) {
+                                startPad
+                            } else {
+                                perfLagLayout.endPaddingDp
+                            }
+                            val effectiveTopOffset = if (isBookConstrained && !isOneHandedActive) {
+                                maxOf(
+                                    perfLagLayout.topOffsetDp,
+                                    computePerfLagTopOffsetDp(
+                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        measuredTopEndHeightDp = 0.dp,
+                                        viewportWidthDp = overlayMetrics.paneWidthDp,
+                                        topStartEndPadding = effectiveEndPadding,
+                                        startPadding = startPad,
+                                        extraHudPadTop = extraHudPadTop,
+                                    ),
+                                )
+                            } else {
+                                perfLagLayout.topOffsetDp
+                            }
+                            Modifier.padding(
+                                start = startPad,
+                                top = effectiveTopOffset,
+                                end = effectiveEndPadding,
+                            )
+                        },
+                    ) { overlayMetrics ->
                         if (perfLagActive) {
+                            var showTextureConsoleSheet by remember { mutableStateOf(false) }
+                            val isBookConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val isTabletopConstrained = overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                            val effectiveEndPadding = if (isBookConstrained) {
+                                startPad
+                            } else {
+                                perfLagLayout.endPaddingDp
+                            }
+                            val effectiveTopOffset = if (isBookConstrained && !isOneHandedActive) {
+                                maxOf(
+                                    perfLagLayout.topOffsetDp,
+                                    computePerfLagTopOffsetDp(
+                                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                                        measuredTopEssentialsHeightDp = with(density) { topEssentialsHeightPx.toDp() },
+                                        measuredTopEndHeightDp = 0.dp,
+                                        viewportWidthDp = overlayMetrics.paneWidthDp,
+                                        topStartEndPadding = effectiveEndPadding,
+                                        startPadding = startPad,
+                                        extraHudPadTop = extraHudPadTop,
+                                    ),
+                                )
+                            } else {
+                                perfLagLayout.topOffsetDp
+                            }
+                            val effectiveAvailableWidth = if (overlayMetrics.isConstrained) {
+                                computeTopStartAvailableWidth(
+                                    viewportWidthDp = overlayMetrics.paneWidthDp,
+                                    topStartEndPadding = effectiveEndPadding,
+                                    startPadding = startPad,
+                                    perfOverlayScale = hudOverlayLayout.perfOverlayScale,
+                                )
+                            } else {
+                                perfLagLayout.availableWidthDp
+                            }
+                            val effectiveMaxHeightDp = when {
+                                isBookConstrained -> computePerfOverlayMaxHeightDp(
+                                    viewportHeightDp = overlayMetrics.paneHeightDp,
+                                    topOffsetDp = effectiveTopOffset,
+                                    bottomClearanceDp = hudBottomClearance,
+                                )
+
+                                isTabletopConstrained -> computePerfOverlayMaxHeightDp(
+                                    viewportHeightDp = overlayMetrics.paneHeightDp,
+                                    topOffsetDp = effectiveTopOffset,
+                                    bottomClearanceDp = 8.dp,
+                                )
+
+                                else -> perfLagLayout.maxHeightDp
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
@@ -788,7 +980,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     vramBudgetMb = vramBudgetMb,
                                     developerMode = developerMode,
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
-                                    maxOverlayWidth = perfLagAvailableWidth,
+                                    maxOverlayWidth = effectiveAvailableWidth,
                                     showLagMeter = showLagMeter,
                                     simTelemetryFlow = host.session.simTelemetry,
                                     regionName = currentRegion?.name,
@@ -800,8 +992,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,
                                     avatarComplexityProvider = host::avatarComplexitySummarySnapshot,
                                     perfOverlayScale = hudOverlayLayout.perfOverlayScale,
-                                    maxOverlayHeight = perfLagMaxHeightDp,
+                                    maxOverlayHeight = effectiveMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
+                                    onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                )
+                            }
+                            if (showTextureConsoleSheet) {
+                                TextureConsoleHostSheet(
+                                    host = host,
+                                    onDismiss = { showTextureConsoleSheet = false },
                                 )
                             }
                         } else {
@@ -886,6 +1085,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         liveFaceActive = liveFaceState.isStreaming || liveFaceState.userRequested,
                         hasActiveBeacon = activeBeacon != null,
                         hasDiagnosticOverlays = renderDebugFilter.hasActiveDiagnosticOverlays,
+                        objectBudgetXRayEnabled = objectBudgetXRayEnabled,
                     )
                     val oneHandedToolsActive = secondaryToolActive || demotedToolActive
                     val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -1092,70 +1292,102 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             } else {
                 // Slot 2 (Top-End): 1-tap Zen 3D toggle (plus always-reachable MCP Kill Switch chip & Zen Notification Center badge)
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                    paneContentAlignment = Alignment.TopEnd,
+                    paneTestTag = "world_top_end_controls_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    val topEndMeasureAndPadModifier = Modifier
                         .onSizeChanged {
                             topEndHudWidthPx = it.width
                             topEndHudHeightPx = it.height
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                         }
-                        .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop, end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
-                        McpHudKillSwitchChip(
-                            killSwitchEngaged = mcpKillSwitchEngaged,
-                            pendingCount = mcpPendingApprovals.size,
-                            onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
-                            onOpenCenter = {
-                                selectedPick = null
-                                lastToolTriggerFocus = mcpKillChipFocusRequester
-                                if (zenMode) {
-                                    onToggleZen()
-                                }
-                                onOpenMoreDestination("MCP_AGENT")
-                            },
-                            modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                        .padding(
+                            top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        )
+                    val topEndControlsContent: @Composable () -> Unit = {
+                        if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                            McpHudKillSwitchChip(
+                                killSwitchEngaged = mcpKillSwitchEngaged,
+                                pendingCount = mcpPendingApprovals.size,
+                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onOpenCenter = {
+                                    selectedPick = null
+                                    lastToolTriggerFocus = mcpKillChipFocusRequester
+                                    if (zenMode) {
+                                        onToggleZen()
+                                    }
+                                    onOpenMoreDestination("MCP_AGENT")
+                                },
+                                modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                            )
+                        }
+                        if (zenMode) {
+                            MasterAudioMuteButton(
+                                muted = audioSettings.masterMuted,
+                                onToggle = host::toggleMasterMute,
+                                tonalFloating = true,
+                                modifier = Modifier.testTag("world_zen_master_mute_button"),
+                            )
+                            NotificationBellButton(
+                                host = host,
+                                onClick = host::openNotificationDrawer,
+                                tonalFloating = true,
+                                testTagName = "world_zen_notifications_button",
+                            )
+                        }
+                        if (!zenMode && !hudVisibility.showTopEssentialsBar) {
+                            WorldHudRestoreControls(
+                                quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
+                                quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
+                                onToggleQuickPrefs = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                },
+                                onRestoreAllHud = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.showAllHudClusters()
+                                },
+                            )
+                        }
+                        WorldZenToggleButton(
+                            zenMode = zenMode,
+                            hapticsEnabled = hapticsEnabled,
+                            onToggleZen = onToggleZen,
+                            modifier = Modifier.testTag("world_zen_toggle"),
                         )
                     }
-                    if (zenMode) {
-                        MasterAudioMuteButton(
-                            muted = audioSettings.masterMuted,
-                            onToggle = host::toggleMasterMute,
-                            tonalFloating = true,
-                            modifier = Modifier.testTag("world_zen_master_mute_button"),
-                        )
-                        NotificationBellButton(
-                            host = host,
-                            onClick = host::openNotificationDrawer,
-                            tonalFloating = true,
-                            testTagName = "world_zen_notifications_button",
-                        )
+                    if (overlayMetrics.isConstrained) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .widthIn(max = overlayMetrics.paneWidthDp)
+                                .then(topEndMeasureAndPadModifier)
+                                .testTag("world_top_end_controls_row"),
+                            horizontalSpacing = spacing,
+                            verticalSpacing = spacing,
+                            horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            fillMaxWidth = false,
+                        ) {
+                            topEndControlsContent()
+                        }
+                    } else {
+                        Row(
+                            modifier = topEndMeasureAndPadModifier.testTag("world_top_end_controls_row"),
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            topEndControlsContent()
+                        }
                     }
-                    if (!zenMode && !hudVisibility.showTopEssentialsBar) {
-                        WorldHudRestoreControls(
-                            quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
-                            quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
-                            onToggleQuickPrefs = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
-                            },
-                            onRestoreAllHud = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.showAllHudClusters()
-                            },
-                        )
-                    }
-                    WorldZenToggleButton(
-                        zenMode = zenMode,
-                        hapticsEnabled = hapticsEnabled,
-                        onToggleZen = onToggleZen,
-                        modifier = Modifier.testTag("world_zen_toggle"),
-                    )
                 }
             }
 
@@ -1192,12 +1424,121 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             val effectiveTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
             val rawAvailableBannerHeight = maxHeight - effectiveTopClearance - bottomClusterClearance - 8.dp
             val topBannerMaxHeight = rawAvailableBannerHeight.coerceAtLeast(48.dp)
-            val topBannerStartPadding = if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
-                64.dp
-            } else {
-                12.dp
+            val topBannerStartPadding = maxOf(
+                topBannerLayout.startPaddingDp,
+                if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
+                    64.dp
+                } else {
+                    12.dp
+                },
+            )
+            // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
+            // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's
+            // Done button) stay above the minimap cluster/placeholder in Z-order and never have taps intercepted.
+            if (!zenMode) {
+                val minimapContentVisible = miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive
+                if (minimapContentVisible || hud2dEditLayoutMode) {
+                    val minimapFontScale = currentEffectiveFontScale()
+                    val minimapLargeTypeEnabled = LocalLargeTypeEnabled.current
+                    val minimapDensityTokens = LocalLinkpointLook.current.densityTokens
+                    WorldHud2dClusterSlot(
+                        boxScope = boxScope,
+                        metrics = metrics,
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        defaultAlignment = Alignment.TopEnd,
+                        defaultModeModifierProvider = { overlayMetrics ->
+                            val endPad = LocalLinkpointDensity.current.listSpacing + extraHudPadH
+                            val startPad = if (
+                                overlayMetrics.isConstrained &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            ) {
+                                endPad
+                            } else {
+                                0.dp
+                            }
+                            Modifier.padding(
+                                top = minimapTopClearance,
+                                start = startPad,
+                                end = endPad,
+                            )
+                        },
+                    ) { overlayMetrics ->
+                        if (minimapContentVisible) {
+                            val effectiveMinimapBudget = if (overlayMetrics.isConstrained) {
+                                val paneBottomMargin = if (overlayMetrics.postureKind == DevicePostureKind.BOOK) {
+                                    hudBottomClearance
+                                } else {
+                                    8.dp
+                                }
+                                val paneAvailableHeightDp = (
+                                    overlayMetrics.paneHeightDp - minimapTopClearance - paneBottomMargin
+                                    ).coerceAtLeast(0.dp)
+                                computeMinimapBudget(
+                                    viewportWidthDp = overlayMetrics.paneWidthDp,
+                                    availableHeightDp = paneAvailableHeightDp,
+                                    scale = hudOverlayLayout.minimapScale,
+                                    extraHorizontalInsetDp = extraHudPadH,
+                                    isPanned = miniMapState.isPanned,
+                                    fontScale = minimapFontScale,
+                                    largeTypeEnabled = minimapLargeTypeEnabled,
+                                    densityTokens = minimapDensityTokens,
+                                )
+                            } else {
+                                minimapBudget
+                            }
+                            val effectiveCompactMinimap = if (overlayMetrics.isConstrained) {
+                                overlayMetrics.paneWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH
+                            } else {
+                                isCompactMinimap
+                            }
+                            Box {
+                                WorldMinimapHud(
+                                    host = host,
+                                    miniMapState = miniMapState,
+                                    cameraYawFlow = renderer.cameraRig.yawFlow,
+                                    rlvaEnabled = rlvaEnabled,
+                                    showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
+                                    topClearance = minimapTopClearance,
+                                    endPadding = 10.dp + extraHudPadH,
+                                    useExternalPlacement = true,
+                                    compact = effectiveCompactMinimap,
+                                    widthOverride = effectiveMinimapBudget.widthDp,
+                                    canvasSizeOverride = effectiveMinimapBudget.canvasSizeDp,
+                                    collapsedToPill = effectiveMinimapBudget.collapsedToPill,
+                                    maxHeightDp = effectiveMinimapBudget.totalHeightDp,
+                                    showHintLine = effectiveMinimapBudget.showHintLine,
+                                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
+                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
+                                    onOpenWorldMap = onOpenWorldMap,
+                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
+                                    onLongPressDropPin = { x, y ->
+                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
+                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
+                                    },
+                                )
+                            }
+                        } else {
+                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
+                        }
+                    }
+                }
             }
             if (activeTopBanner != null) {
+                val topBannerBoundsDp = if (
+                    activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
+                    !isOneHandedActive
+                ) {
+                    WorldHudSlotLayout.computeTopBannerBounds(
+                        viewportWidthDp = maxWidth.value,
+                        viewportHeightDp = maxHeight.value,
+                        hudTopClearanceDp = hudTopClearance.value,
+                        topBannerLayout = topBannerLayout,
+                        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                        edgeMarginDp = topBannerStartPadding.value,
+                    )
+                } else {
+                    null
+                }
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
@@ -1208,6 +1549,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     topBannerMaxHeight = topBannerMaxHeight,
                     anchorAboveThumbDock = isOneHandedActive,
                     thumbDockBottomPadding = thumbDockBottomPadding,
+                    active2dDragGuide = active2dDragGuide,
+                    topBannerBoundsDp = topBannerBoundsDp,
                     onHeightChanged = { topBannerHeightPx = it },
                     host = host,
                     renderer = renderer,
@@ -1261,49 +1604,126 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 )
             }
             LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
-
-            // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
-            if (!zenMode) {
-                val minimapContentVisible = miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive
-                if (minimapContentVisible || hud2dEditLayoutMode) {
-                    WorldHud2dClusterSlot(
-                        boxScope = boxScope,
-                        metrics = metrics,
-                        clusterId = Hud2dClusterId.MINIMAP,
-                        defaultAlignment = Alignment.TopEnd,
-                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = LocalLinkpointDensity.current.listSpacing + extraHudPadH),
-                    ) {
-                        if (minimapContentVisible) {
-                            Box {
-                                WorldMinimapHud(
-                                    host = host,
-                                    miniMapState = miniMapState,
-                                    cameraYawFlow = renderer.cameraRig.yawFlow,
-                                    rlvaEnabled = rlvaEnabled,
-                                    showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
-                                    topClearance = minimapTopClearance,
-                                    endPadding = 10.dp + extraHudPadH,
-                                    useExternalPlacement = true,
-                                    compact = isCompactMinimap,
-                                    widthOverride = minimapBudget.widthDp,
-                                    canvasSizeOverride = minimapBudget.canvasSizeDp,
-                                    collapsedToPill = minimapBudget.collapsedToPill,
-                                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
-                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
-                                    onOpenWorldMap = onOpenWorldMap,
-                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
-                                    onLongPressDropPin = { x, y ->
-                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
-                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
-                                    },
-                                )
-                            }
-                        } else {
-                            Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
-                        }
-                    }
-                }
-            }
         }
     }
+}
+
+@Composable
+internal fun WorldComplexityXRayHudChip(
+    checked: Boolean,
+    minHeight: Dp,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
+    ThemedHudChip(
+        label = stringResource(R.string.world_hud_complexity_xray_chip),
+        icon = LinkpointIcons.System.PerformanceFps,
+        checked = checked,
+        accent = cs.tertiary,
+        playInteractionSound = false,
+        onClick = onToggle,
+        modifier = Modifier
+            .defaultMinSize(
+                minWidth = HUD_MIN_TOUCH_TARGET,
+                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            )
+            .semantics { contentDescription = xrayCd }
+            .testTag("world_complexity_xray_chip"),
+    )
+}
+
+@Composable
+internal fun WorldObjectBudgetXRayHudChip(
+    metric: ParcelBudgetMetric,
+    minHeight: Dp,
+    onCycleMetric: () -> Unit,
+    onDisable: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val metricLabel = parcelBudgetMetricLabel(metric)
+    val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
+    val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
+    val effectiveMinHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_parcel_budget_xray_chip_label, metricLabel),
+            icon = LinkpointIcons.System.PerformanceFps,
+            checked = true,
+            accent = cs.tertiary,
+            playInteractionSound = false,
+            onClick = onCycleMetric,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
+                .semantics { contentDescription = chipCd }
+                .testTag("world_object_budget_xray_chip"),
+        )
+        ThemedHudIconButton(
+            onClick = onDisable,
+            active = true,
+            accent = cs.tertiary,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
+                .semantics { contentDescription = offCd }
+                .testTag("world_object_budget_xray_off_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Close,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+internal val ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT: Dp = 200.dp
+internal val ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD: Dp = 240.dp
+
+internal data class ActiveBeaconChipDisplay(
+    val label: String,
+    val distanceMeters: Int?,
+    val isFallbackLabel: Boolean,
+)
+
+internal fun computeActiveBeaconDistanceMeters(
+    agentPosition: Vec3?,
+    beaconPosition: Vec3,
+): Int? {
+    val agent = agentPosition ?: return null
+    if (
+        !agent.x.isFinite() || !agent.y.isFinite() || !agent.z.isFinite() ||
+        !beaconPosition.x.isFinite() || !beaconPosition.y.isFinite() || !beaconPosition.z.isFinite()
+    ) {
+        return null
+    }
+    val dx = (beaconPosition.x - agent.x).toDouble()
+    val dy = (beaconPosition.y - agent.y).toDouble()
+    val dz = (beaconPosition.z - agent.z).toDouble()
+    val distance = sqrt(dx * dx + dy * dy + dz * dz)
+    if (!distance.isFinite()) return null
+    return distance.roundToInt().coerceAtLeast(0)
+}
+
+internal fun formatActiveBeaconChipDisplay(
+    beacon: WorldBeacon,
+    distanceMeters: Int?,
+    fallbackLabel: String,
+    redactName: Boolean,
+    hideLocation: Boolean,
+): ActiveBeaconChipDisplay {
+    val trimmedLabel = beacon.label.trim()
+    val useFallback = redactName || trimmedLabel.isEmpty()
+    val resolvedLabel = if (useFallback) fallbackLabel else trimmedLabel
+    val resolvedDistance = if (hideLocation) null else distanceMeters?.coerceAtLeast(0)
+    return ActiveBeaconChipDisplay(
+        label = resolvedLabel,
+        distanceMeters = resolvedDistance,
+        isFallbackLabel = useFallback,
+    )
 }
