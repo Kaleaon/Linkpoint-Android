@@ -2002,7 +2002,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
-    <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
     <string name="shell_root_auto_reply">Réponse automatique</string>
@@ -2027,7 +2026,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_root_group_invite_only">Sur invitation uniquement</string>
     <string name="shell_root_group_open_enrollment">Inscription ouverte</string>
     <string name="shell_root_ignore">Ignorer</string>
-    <string name="shell_root_lcars_47">LCARS-47</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">Lieu caché</string>
     <string name="shell_root_log_out">Déconnexion</string>

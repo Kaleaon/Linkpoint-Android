@@ -1866,7 +1866,6 @@
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
-    <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
     <string name="shell_root_auto_reply">자동 리플라이</string>
@@ -1889,7 +1888,6 @@
     <string name="shell_root_group_invite_only">초대 전용</string>
     <string name="shell_root_group_open_enrollment">자유 가입</string>
     <string name="shell_root_ignore">무시</string>
-    <string name="shell_root_lcars_47">LCARS-47의 장점</string>
     <string name="shell_root_linkpoint">LINKPOINT · %1$s</string>
     <string name="shell_root_location_hidden">관련 기사</string>
     <string name="shell_root_log_out">계정 관리</string>
