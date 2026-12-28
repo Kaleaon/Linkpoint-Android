@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +46,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -133,6 +132,7 @@ internal fun PipBoyInventoryCommandBar(
     onRecentWindowChange: (RecentTimeWindow) -> Unit,
     onToggleDemosOnly: () -> Unit,
     onRequestDemoTrash: (InventoryActionLogic.DemoTrashPlan) -> Unit,
+    onOpenWishlist: () -> Unit = { host.openShoppingWishlist() },
     onOpenFilterSheet: () -> Unit,
     onClearSearchAndFilters: () -> Unit,
     onFolderActionsMenuExpandedChange: (Boolean) -> Unit,
@@ -514,6 +514,17 @@ internal fun PipBoyInventoryCommandBar(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_demo_filter_chip"),
                     )
+                    ThemedChip(
+                        selected = false,
+                        enabled = !mutationBusy,
+                        onClick = onOpenWishlist,
+                        label = { Text(stringResource(R.string.commerce_wishlist_chip), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(LinkpointIcons.World.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        shape = look.badgeShape,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_demo_wishlist_chip"),
+                    )
                 }
                 if (InventoryActionLogic.shouldShowBulkDemoTrashAction(filterState, isConnected)) {
                     val demoTrashPlan = remember(inv, visible.folders, visible.items, wornWearables, wornAttachmentIds) {
@@ -838,7 +849,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isGridMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
+                        imageVector = if (isGridMode) LinkpointIcons.Layout.ViewList else LinkpointIcons.Nav.TilesGrid,
                         contentDescription = null,
                     )
                 },
@@ -871,7 +882,7 @@ private fun PipBoyFolderActionsOverflowMenu(
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_new_notecard)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)
                         onNewNotecard(actionFolderId)

@@ -64,6 +64,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LayoutPack
@@ -601,6 +602,14 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
+                val chatClusterHeightDp = hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                val captionBottomPadding = computePromotedVoiceCaptionBottomPadding(
+                    showChatBar = showChatBarContent,
+                    chatBarMinHeight = chatBarMinHeight,
+                    measuredChatBarHeight = with(density) { chatInputBarHeightPxState.intValue.toDp() },
+                    measuredChatClusterHeight = chatClusterHeightDp,
+                    extraHudBottomPadding = extraHudPadBottom,
+                )
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
@@ -612,7 +621,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         Modifier.padding(
                             start = voiceCaptionsBottomLayout.startPaddingDp,
                             end = voiceCaptionsBottomLayout.endPaddingDp,
-                            bottom = voiceCaptionsBottomLayout.bottomPaddingDp,
+                            bottom = maxOf(voiceCaptionsBottomLayout.bottomPaddingDp, captionBottomPadding),
                         )
                     },
                 ) { overlayMetrics ->
@@ -1737,6 +1746,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         activeTool = ActiveWorldTool.NONE
                                         onOpenWorldMap()
                                     },
+                                    onOpenShoppingWishlist = {
+                                        activeTool = ActiveWorldTool.NONE
+                                        host.openShoppingWishlist()
+                                    },
                                     onDropSpatialPin = {
                                         val pos = host.session.agentPosition.value
                                         openDropSpatialPinAt(pos?.x ?: 128f, pos?.y ?: 128f, pos?.z ?: 25f)
@@ -1878,8 +1891,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             }
                                         },
                                         onInspectObject = { row ->
-                                            val sceneObj = host.session.scene.get(row.localId)
-                                                ?: row.fullId?.let { host.session.scene.findByFullId(it) }
+                                            val scope = host.session.currentParcelBudgetScope()
+                                            val sceneObj = host.session.scene.get(row.localId)?.takeIf {
+                                                row.fullId != null && it.fullId == row.fullId && scope?.containsRoot(it) == true
+                                            }
                                             if (sceneObj != null) {
                                                 val pos = host.session.scene.worldTransform(sceneObj)?.first ?: sceneObj.position
                                                 openPick(
@@ -2034,6 +2049,22 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
             }
         }
     }
+}
+
+/** Default caption lane clears the actual chat cluster, including its expanded mini-feed. */
+internal fun computePromotedVoiceCaptionBottomPadding(
+    showChatBar: Boolean,
+    chatBarMinHeight: Dp,
+    measuredChatBarHeight: Dp,
+    measuredChatClusterHeight: Dp,
+    extraHudBottomPadding: Dp,
+): Dp {
+    val chatClearance = if (showChatBar) {
+        maxOf(chatBarMinHeight, measuredChatBarHeight, measuredChatClusterHeight)
+    } else {
+        0.dp
+    }
+    return chatClearance + 12.dp + extraHudBottomPadding
 }
 
 @Suppress("UNUSED_PARAMETER")

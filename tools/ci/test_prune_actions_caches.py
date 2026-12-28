@@ -1610,6 +1610,7 @@ class PruneActionsCachesTest(unittest.TestCase):
             / "prune-actions-caches.yml"
         )
         content = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("cron: '15 * * * *'", content)
         self.assertIn(
             'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission',
             content,

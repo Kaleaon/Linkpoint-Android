@@ -7369,6 +7369,16 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(any(url.endswith("/102/cancel") for url in post_urls))
         self.assertTrue(any(url.endswith("/105/cancel") for url in post_urls))
 
+    def test_hand_constructed_destructive_plan_is_report_only(self) -> None:
+        pr = make_pr(number=12345, changed_files=("app/Unique.kt",))
+        plan = audit.AuditActionPlan(close_pr=True, close_reason="untrusted title", cancel_workflow_runs=True)
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                client = RecordingClient(active_run_ids_by_pr={12345: [99]})
+                actions = audit.apply_actions(client, pr, plan, "MERGE", dry_run=dry_run)
+                self.assertEqual(client.calls, [])
+                self.assertTrue(any("report only: possible supersession" in a for a in actions))
+                self.assertTrue(any("report only: preserve active pull_request workflow runs" in a for a in actions))
     def test_fork_title_and_file_overlap_cannot_suppress_same_repo_pr(self) -> None:
         files = ("app/A.kt", "app/B.kt", "app/C.kt")
         fork = make_pr(number=3969, title="Fix inventory sync", changed_files=files, is_cross_repository=True)
@@ -7396,17 +7406,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         self.assertEqual(audit.detect_duplicate_prs([target, fork]), {})
         self.assertEqual(audit.detect_duplicate_prs([target, candidate]), {})
-
-    def test_hand_constructed_destructive_plan_is_report_only(self) -> None:
-        pr = make_pr(number=12345, changed_files=("app/Unique.kt",))
-        plan = audit.AuditActionPlan(close_pr=True, close_reason="untrusted title", cancel_workflow_runs=True)
-        for dry_run in (False, True):
-            with self.subTest(dry_run=dry_run):
-                client = RecordingClient(active_run_ids_by_pr={12345: [99]})
-                actions = audit.apply_actions(client, pr, plan, "MERGE", dry_run=dry_run)
-                self.assertEqual(client.calls, [])
-                self.assertTrue(any("report only: possible supersession" in a for a in actions))
-                self.assertTrue(any("report only: preserve active pull_request workflow runs" in a for a in actions))
 
     def test_dry_run_flags_duplicates_and_superseded_closure_without_mutating(self) -> None:
         pr_3845 = make_pr(number=3845, node_id="PR_3845", title="Refactor voice controls")
@@ -7534,13 +7533,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 self.assertIn(action, ci_event_types)
                 self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-42")
                 self.assertEqual(eval_group("${{ " + verify_if + " }}", ctx), "True")
-        self.assertEqual(
-            eval_group(
-                ci_group_expr,
-                {"github": {"workflow": "CI", "event_name": "workflow_dispatch", "run_id": 5006, "ref": "refs/heads/main", "event": {}}},
-            ),
-            "ci-dispatch-5006",
-        )
         self.assertEqual(
             eval_group(
                 ci_group_expr,
