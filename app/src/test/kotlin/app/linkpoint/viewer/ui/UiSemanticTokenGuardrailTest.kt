@@ -3083,7 +3083,6 @@ class UiSemanticTokenGuardrailTest {
      * expanded dimming). Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "WorldOverlaySheetHost.kt" to 2,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 

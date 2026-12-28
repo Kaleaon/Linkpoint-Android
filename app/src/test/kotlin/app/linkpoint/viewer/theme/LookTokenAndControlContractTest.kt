@@ -4777,7 +4777,12 @@ class LookTokenAndControlContractTest {
             val scheme = buildLinkpointColorScheme(palette, chamferPack)
             val extra = buildLinkpointExtraColors(palette, chamferPack, scheme)
             val look = LookResolver.resolve(chamferPack, scheme, extra, palette.effects)
-            assertEquals(CutCornerShape(4.dp), look.badgeShape)
+            val expectedBadge = if (chamferPack == LayoutPacks.CYBERPUNK) {
+                cyberpunkChamferShape(4.dp)
+            } else {
+                CutCornerShape(4.dp)
+            }
+            assertEquals(expectedBadge, look.badgeShape)
             assertEquals(
                 "${chamferPack.key} must use chamfered badgeShape for hudStatusIndicatorShape",
                 look.badgeShape,
@@ -5020,13 +5025,23 @@ class LookTokenAndControlContractTest {
                                 }
                                 assertEquals(expectedBorderWidth, chrome.borderWidth)
                                 if (pack.look.card == CardStyle.CHAMFER) {
-                                    val expectedShape = CutCornerShape(
-                                        if (isShaded) {
-                                            pack.cornerSmall.coerceAtLeast(4.dp)
-                                        } else {
-                                            pack.cornerMedium.coerceAtLeast(6.dp)
-                                        },
-                                    )
+                                    val expectedShape = if (pack == LayoutPacks.CYBERPUNK) {
+                                        cyberpunkChamferShape(
+                                            if (isShaded) {
+                                                pack.cornerSmall.coerceAtLeast(4.dp)
+                                            } else {
+                                                pack.cornerMedium.coerceAtLeast(CYBERPUNK_CHAMFER_CUT_SIZE)
+                                            },
+                                        )
+                                    } else {
+                                        CutCornerShape(
+                                            if (isShaded) {
+                                                pack.cornerSmall.coerceAtLeast(4.dp)
+                                            } else {
+                                                pack.cornerMedium.coerceAtLeast(6.dp)
+                                            },
+                                        )
+                                    }
                                     assertEquals("${pack.key} chamfer shape shaded=$isShaded", expectedShape, chrome.shape)
                                 } else if (chrome.isGlassChrome && LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.GLOSS) {
                                     val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerLarge
@@ -5081,8 +5096,14 @@ class LookTokenAndControlContractTest {
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
                             isSharpFlatWireframe -> RectangleShape
-                            pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
+
+                            pack.look.card == CardStyle.CHAMFER -> {
+                                val cutSize = pack.cornerSmall.coerceAtLeast(4.dp)
+                                resolveChamferShape(layout = pack, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+                            }
+
                             wc.controlRadius <= 0.dp -> RectangleShape
+
                             else -> RoundedCornerShape(wc.controlRadius)
                         }
                         assertEquals("${pack.key} actionButtonShape", expectedActionShape, chrome.actionButtonShape)
@@ -5825,10 +5846,24 @@ class LookTokenAndControlContractTest {
         val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra)
         val cyberpunkExpanded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = false)
         val cyberpunkShaded = cyberpunkLook.resolveFloaterChrome(isActive = true, isShaded = true)
-        assertEquals(CutCornerShape(6.dp), cyberpunkExpanded.shape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.shape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkExpanded.actionButtonShape)
-        assertEquals(CutCornerShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkExpanded.shape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkShaded.shape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkExpanded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkShaded.actionButtonShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.cardShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.panelShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.tileShape)
+        assertEquals(cyberpunkChamferShape(8.dp), cyberpunkLook.feedShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.buttonShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.badgeShape)
+        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkLook.navIndicatorShape)
+        assertEquals(CutCornerShape(6.dp), look.cardShape)
+        assertEquals(CutCornerShape(8.dp), look.panelShape)
+        assertEquals(CutCornerShape(5.dp), look.tileShape)
+        assertEquals(CutCornerShape(6.dp), look.feedShape)
+        assertEquals(CutCornerShape(4.dp), look.buttonShape)
+        assertEquals(CutCornerShape(4.dp), look.badgeShape)
+        assertEquals(CutCornerShape(4.dp), look.navIndicatorShape)
         assertEquals(1.25.dp, cyberpunkExpanded.borderWidth)
         assertEquals(1.25.dp, cyberpunkShaded.borderWidth)
         assertTrue(cyberpunkExpanded.isCyberpunkCornerTicksFrame)
