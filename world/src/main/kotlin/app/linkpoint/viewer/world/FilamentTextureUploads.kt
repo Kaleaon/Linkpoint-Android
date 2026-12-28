@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.image.TextureData
 import com.google.android.filament.Engine
 import com.google.android.filament.RenderTarget
 import com.google.android.filament.Renderer
@@ -155,4 +156,88 @@ internal fun Renderer.readRenderTargetPixels(
         height,
         pixelBufferDescriptor(buffer, format, type, callbackExecutor, onComplete),
     )
+}
+
+private val STUDIO_DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+fun computeMipLevels(width: Int, height: Int): Int {
+    val maxDim = maxOf(width, height)
+    return if (maxDim <= 1) 1 else 32 - Integer.numberOfLeadingZeros(maxDim)
+}
+
+fun isUncompressedColorRenderableFormat(format: Texture.InternalFormat): Boolean = format == Texture.InternalFormat.RGBA8 || format == Texture.InternalFormat.SRGB8_A8
+
+/** Resolved mip level count, Filament `Texture.Usage` mask, and GPU mipmap-generation flag. */
+data class StudioMipPlan(val levels: Int, val usage: Int, val generateMipmaps: Boolean)
+
+fun resolveStudioMipPlan(
+    width: Int,
+    height: Int,
+    internalFormat: Texture.InternalFormat,
+    allowGpuMipmapGeneration: Boolean,
+    formatMipmappable: Boolean,
+): StudioMipPlan {
+    val fullLevels = computeMipLevels(width, height)
+    val canGenerate = fullLevels > 1 && isUncompressedColorRenderableFormat(internalFormat) &&
+        allowGpuMipmapGeneration && formatMipmappable
+    return if (canGenerate) {
+        StudioMipPlan(fullLevels, Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE, generateMipmaps = true)
+    } else {
+        StudioMipPlan(1, Texture.Usage.DEFAULT, generateMipmaps = false)
+    }
+}
+
+/**
+ * Uploads an RGBA8 studio texture via [stagingBufferPool] with async release and failure cleanup.
+ * When [enableMipmaps] is `false`, keeps `levels = 1` without probing or generating mipmaps.
+ */
+internal fun uploadStudioRgba8Texture(
+    engine: Engine,
+    texData: TextureData,
+    internalFormat: Texture.InternalFormat,
+    stagingBufferPool: DressingRoomStagingBufferPool,
+    enableMipmaps: Boolean,
+    allowGpuMipmapGeneration: Boolean = enableMipmaps,
+): Texture? {
+    val rgba = texData.levels.firstOrNull() ?: return null
+    return runCatching {
+        val mipPlan = if (enableMipmaps) {
+            val formatMipmappable = runCatching { Texture.isTextureFormatMipmappable(engine, internalFormat) }.getOrDefault(false)
+            resolveStudioMipPlan(texData.width, texData.height, internalFormat, allowGpuMipmapGeneration, formatMipmappable)
+        } else {
+            StudioMipPlan(1, Texture.Usage.DEFAULT, generateMipmaps = false)
+        }
+        val builder = Texture.Builder()
+            .width(texData.width)
+            .height(texData.height)
+            .levels(mipPlan.levels)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(internalFormat)
+        if (enableMipmaps) {
+            val _ = builder.usage(Texture.Usage.DEFAULT or mipPlan.usage)
+        }
+        val tex = builder.build(engine)
+        val buf = stagingBufferPool.acquire(rgba.size)
+        var handedToFilament = false
+        try {
+            val _ = buf.put(rgba)
+            val _ = buf.flip()
+            tex.uploadImage(
+                engine,
+                0,
+                buf,
+                Texture.Format.RGBA,
+                Texture.Type.UBYTE,
+                STUDIO_DIRECT_CALLBACK_EXECUTOR,
+                Runnable { stagingBufferPool.release(buf) },
+            )
+            handedToFilament = true
+            if (mipPlan.generateMipmaps) tex.generateMipmaps(engine)
+            tex
+        } catch (e: Throwable) {
+            if (!handedToFilament) stagingBufferPool.release(buf)
+            engine.destroyTexture(tex)
+            throw e
+        }
+    }.getOrNull()
 }

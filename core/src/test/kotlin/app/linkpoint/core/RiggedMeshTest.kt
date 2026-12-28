@@ -170,7 +170,7 @@ class RiggedMeshTest {
     @Test fun aRiggedMeshDownloadedThroughTheMeshCapabilityKeepsItsRig() = runBlocking {
         val asset = Wire.riggedLimbMesh(joints)
         val http = FakeHttp { url, _ -> if (url.contains("mesh_id=")) HttpResponse(200, asset) else HttpResponse(404, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = liveIoTestScope()
         val fetcher = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
         val d = fetcher.request(Wire.RIGGED_LIMB_ID)!!.await().getOrThrow()
         assertEquals(joints, d.skin!!.jointNames)

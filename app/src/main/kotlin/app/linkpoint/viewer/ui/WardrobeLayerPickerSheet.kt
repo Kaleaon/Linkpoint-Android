@@ -48,15 +48,15 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -264,7 +264,7 @@ fun WardrobeLayerPickerSheet(
                     contentPadding = PaddingValues(vertical = 2.dp),
                 ) {
                     item(key = "slot_all") {
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(R.string.bom_wardrobe_all_slots),
                             selected = selectedSlot == null && selectedCategory == LayerManagerCategory.ALL,
                             onClick = {
@@ -275,7 +275,7 @@ fun WardrobeLayerPickerSheet(
                         )
                     }
                     items(BomLayerManagerLogic.displaySlotOrder(), key = { "slot_${it.name}" }) { slot ->
-                        ThemedHudChip(
+                        ThemedChip(
                             label = stringResource(slot.labelRes()),
                             selected = selectedSlot == slot,
                             onClick = {
@@ -294,7 +294,7 @@ fun WardrobeLayerPickerSheet(
                 if (unloadedFolders.isNotEmpty()) {
                     ThemedSurface(
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
                         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     ) {
                         Row(
@@ -437,7 +437,7 @@ private fun WardrobeCandidateRow(
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
     ) {
         Column(

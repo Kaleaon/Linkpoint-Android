@@ -5,13 +5,13 @@ import android.opengl.GLES30
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.LinkedHashMap
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic `GL_SRGB8_ALPHA8` GPU textures
@@ -39,11 +39,23 @@ internal class GlesSplitSpecularCache(
         val gpuBytes: Long,
     )
 
-    var maxEntries: Int = maxEntries.coerceAtLeast(1)
-        private set
+    private val anisotropicEligibleGlIds = HashSet<Int>()
 
-    var maxBytes: Long = maxBytes.coerceAtLeast(1L)
-        private set
+    private val lru = BoundedGpuLruCache<SplitSpecularKey, Entry>(
+        maxEntries = maxEntries,
+        maxBytes = maxBytes,
+        bytesOf = { it.gpuBytes },
+        onEvict = { entry ->
+            if (entry.glId != 0) {
+                val _ = anisotropicEligibleGlIds.remove(entry.glId)
+                onBeforeDestroyTexture?.invoke(entry.glId)
+                deleteTexture(entry.glId)
+            }
+        },
+    )
+
+    val maxEntries: Int get() = lru.maxEntries
+    val maxBytes: Long get() = lru.maxBytes
 
     var maxTextureSize: Int = sanitizeMaxTextureSize(maxTextureSize)
         private set
@@ -63,15 +75,11 @@ internal class GlesSplitSpecularCache(
     var currentAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         private set
 
-    private val lru = LinkedHashMap<SplitSpecularKey, Entry>(16, 0.75f, true)
-    private val anisotropicEligibleGlIds = HashSet<Int>()
-    private var currentBytes: Long = 0L
-
     /** Invoked immediately before a synthetic GL texture handle is deleted on eviction or teardown. */
     var onBeforeDestroyTexture: ((oldGlId: Int) -> Unit)? = null
 
     val size: Int get() = lru.size
-    val estimatedGpuBytes: Long get() = currentBytes
+    val estimatedGpuBytes: Long get() = lru.estimatedBytes
 
     /**
      * Configures active GLES context capabilities (`GL_MAX_TEXTURE_SIZE`, ES 3.0 availability, and
@@ -129,34 +137,24 @@ internal class GlesSplitSpecularCache(
         useSrgbInternalFormat: Boolean,
     ): Entry? {
         if (key.hasDisallowedTextureId()) return null
-        lru[key]?.let { return it }
+        lru.get(key)?.let { return it }
         val uploaded = uploadTexture?.invoke(packed, useSrgbInternalFormat)
             ?: uploadRgba8Gl(packed, useSrgbInternalFormat)
             ?: return null
-        lru[key] = uploaded
-        currentBytes += uploaded.gpuBytes
-        evictIfNeeded(protectKey = key)
+        lru.put(key, uploaded)
         return uploaded
     }
 
-    fun peek(key: SplitSpecularKey): Entry? = lru[key]
+    fun peek(key: SplitSpecularKey): Entry? = lru.get(key)
 
     /** Updates entry and byte limits and immediately evicts eldest GL textures exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        maxEntries = newMaxEntries.coerceAtLeast(1)
-        maxBytes = newMaxBytes.coerceAtLeast(1L)
-        evictToLimits(targetEntries = maxEntries, targetBytes = maxBytes, protectKey = null, keepAtLeastOne = false)
+        lru.resize(newMaxEntries, newMaxBytes)
     }
 
     /** Evicts cached synthetic GL specular textures under OS memory pressure (all if [aggressive], half otherwise). */
     fun trimMemory(aggressive: Boolean) {
-        if (aggressive) {
-            evictToLimits(targetEntries = 0, targetBytes = 0L, protectKey = null, keepAtLeastOne = false)
-        } else {
-            val targetEntries = minOf(maxEntries / 2, lru.size / 2)
-            val targetBytes = minOf(maxBytes / 2L, currentBytes / 2L)
-            evictToLimits(targetEntries = targetEntries, targetBytes = targetBytes, protectKey = null, keepAtLeastOne = false)
-        }
+        lru.trimMemory(aggressive)
     }
 
     /**
@@ -164,10 +162,8 @@ internal class GlesSplitSpecularCache(
      * changes. Must be called on the GL thread with a current EGL context.
      */
     fun clear() {
-        val entries = lru.values.toList()
-        lru.clear()
+        val entries = lru.drainAll()
         anisotropicEligibleGlIds.clear()
-        currentBytes = 0L
         for (entry in entries) {
             if (entry.glId != 0) {
                 onBeforeDestroyTexture?.invoke(entry.glId)
@@ -183,38 +179,10 @@ internal class GlesSplitSpecularCache(
 
     /** Clears cache state without GL calls after EGL context loss. */
     fun resetAfterContextLoss() {
-        lru.clear()
+        lru.clearWithoutEviction()
         anisotropicEligibleGlIds.clear()
-        currentBytes = 0L
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         currentAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
-    }
-
-    private fun evictIfNeeded(protectKey: SplitSpecularKey) {
-        evictToLimits(targetEntries = maxEntries, targetBytes = maxBytes, protectKey = protectKey, keepAtLeastOne = true)
-    }
-
-    private fun evictToLimits(
-        targetEntries: Int,
-        targetBytes: Long,
-        protectKey: SplitSpecularKey?,
-        keepAtLeastOne: Boolean,
-    ) {
-        val iter = lru.entries.iterator()
-        while (
-            iter.hasNext() &&
-            (lru.size > targetEntries || (currentBytes > targetBytes && (!keepAtLeastOne || lru.size > 1)))
-        ) {
-            val eldest = iter.next()
-            if (protectKey != null && eldest.key == protectKey) continue
-            currentBytes = (currentBytes - eldest.value.gpuBytes).coerceAtLeast(0L)
-            iter.remove()
-            if (eldest.value.glId != 0) {
-                val _ = anisotropicEligibleGlIds.remove(eldest.value.glId)
-                onBeforeDestroyTexture?.invoke(eldest.value.glId)
-                deleteTexture(eldest.value.glId)
-            }
-        }
     }
 
     private fun drainGlErrors() {

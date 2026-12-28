@@ -85,6 +85,11 @@ class BenchmarkNamedTeleportCircuitTest {
                 assertEquals(3, server.distinctTextureRegionsCount)
                 assertEquals(3, server.distinctMeshRegionsCount)
                 assertTrue(server.completedTeleportCount >= 4)
+                val routes = server.teleportRouteDiagnostics()
+                assertTrue(routes.getValue("mapNameExact") >= 4)
+                assertTrue(routes.getValue("locationKnown") >= 4)
+                assertEquals(0, routes.getValue("mapNameMiss"))
+                assertEquals(0, routes.getValue("locationUnknownFallback"))
             } finally {
                 try {
                     val _ = withTimeoutOrNull(3_000) { session.logout() }
