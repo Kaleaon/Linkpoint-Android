@@ -129,6 +129,8 @@ object LauncherShortcutPlanner {
     const val MAX_TOTAL_SHORTCUTS: Int = 4
     const val STATIC_SHORTCUT_COUNT: Int = 2
     const val MAX_DYNAMIC_SHORTCUTS: Int = MAX_TOTAL_SHORTCUTS - STATIC_SHORTCUT_COUNT
+    const val RANK_DYNAMIC_SAVED_ACCOUNT: Int = 0
+    const val RANK_DYNAMIC_FAVORITE_LANDMARK: Int = 1
     private const val MAX_SHORT_LABEL_CHARS = 24
     private const val MAX_LONG_LABEL_CHARS = 48
 
@@ -168,7 +170,7 @@ object LauncherShortcutPlanner {
                     shortLabel = truncateLabel(resident, MAX_SHORT_LABEL_CHARS),
                     longLabel = truncateLabel(formatSwitchAccountLongLabel(resident, gridLabel), MAX_LONG_LABEL_CHARS),
                     action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
-                    rank = planned.size,
+                    rank = RANK_DYNAMIC_SAVED_ACCOUNT,
                     extras =
                     mapOf(
                         LauncherShortcutActions.EXTRA_GRID_KEY to recentAccount.gridKey.trim(),
@@ -191,7 +193,7 @@ object LauncherShortcutPlanner {
                     shortLabel = truncateLabel(landmarkName, MAX_SHORT_LABEL_CHARS),
                     longLabel = truncateLabel(formatTeleportLandmarkLongLabel(landmarkName), MAX_LONG_LABEL_CHARS),
                     action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
-                    rank = planned.size,
+                    rank = RANK_DYNAMIC_FAVORITE_LANDMARK,
                     extras =
                     mapOf(
                         LauncherShortcutActions.EXTRA_LANDMARK_ASSET_ID to assetId.toString(),
@@ -596,14 +598,14 @@ object LauncherShortcutPublisher {
         desiredIds: Set<String>,
         shortcuts: List<T>,
         removeDynamicShortcuts: (List<String>) -> Unit,
-        addDynamicShortcuts: (List<T>) -> Unit,
+        pushDynamicShortcut: (T) -> Unit,
     ) {
         val idsToRemove = MANAGED_DYNAMIC_SHORTCUT_IDS.filter { it !in desiredIds }
         if (idsToRemove.isNotEmpty()) {
             removeDynamicShortcuts(idsToRemove)
         }
-        if (shortcuts.isNotEmpty()) {
-            addDynamicShortcuts(shortcuts)
+        for (shortcut in shortcuts) {
+            pushDynamicShortcut(shortcut)
         }
     }
 
@@ -629,16 +631,37 @@ object LauncherShortcutPublisher {
             },
         )
         val shortcuts = specs.map { spec -> buildShortcutInfo(context, spec) }
-        val _ = runCatching {
-            applyManagedDynamicShortcutUpdate(
-                desiredIds = specs.mapTo(LinkedHashSet()) { it.id },
-                shortcuts = shortcuts,
-                removeDynamicShortcuts = { ids -> ShortcutManagerCompat.removeDynamicShortcuts(context, ids) },
-                addDynamicShortcuts = { items ->
-                    val _ = ShortcutManagerCompat.addDynamicShortcuts(context, items)
-                },
-            )
+        applyManagedDynamicShortcutUpdate(
+            desiredIds = specs.mapTo(LinkedHashSet()) { it.id },
+            shortcuts = shortcuts,
+            removeDynamicShortcuts = { ids -> ShortcutManagerCompat.removeDynamicShortcuts(context, ids) },
+            pushDynamicShortcut = { item ->
+                val _ = ShortcutManagerCompat.pushDynamicShortcut(context, item)
+            },
+        )
+    }
+
+    internal fun withManagedIcon(
+        context: Context,
+        shortcut: ShortcutInfoCompat,
+    ): ShortcutInfoCompat {
+        val iconRes = when (shortcut.id) {
+            LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT ->
+                ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_ACCOUNT)
+
+            LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK ->
+                ViewerHostBridge.drawableRes(ViewerHostDrawableKey.IC_SHORTCUT_LANDMARK)
+
+            else -> return shortcut
         }
+        val intent = shortcut.intents.lastOrNull() ?: return shortcut
+        val builder = ShortcutInfoCompat.Builder(context, shortcut.id)
+            .setShortLabel(shortcut.shortLabel)
+            .setRank(shortcut.rank)
+            .setIcon(IconCompat.createWithResource(context, iconRes))
+            .setIntent(intent)
+        shortcut.longLabel?.let { builder.setLongLabel(it) }
+        return builder.build()
     }
 
     /**

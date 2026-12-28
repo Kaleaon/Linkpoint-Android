@@ -1021,13 +1021,37 @@ class AndroidBackgroundNotificationPoster(
         val shortcut = ShortcutInfoCompat.Builder(context, spec.shortcutId)
             .setShortLabel(spec.displayTitle)
             .setLongLabel(spec.displayTitle)
+            .setRank(ConversationBubblePolicy.CONVERSATION_SHORTCUT_RANK)
             .setLongLived(true)
             .setPerson(person)
             .setIcon(icon)
             .setIntent(shortcutIntent)
             .setCategories(setOf(ConversationBubblePolicy.CATEGORY_CONVERSATION))
             .build()
-        val _ = runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+        val _ = runCatching {
+            val launcherCap = runCatching {
+                ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
+            }.getOrDefault(LauncherShortcutPlanner.MAX_TOTAL_SHORTCUTS)
+            ConversationBubblePolicy.pushConversationShortcutWithSlotLimit(
+                shortcutId = spec.shortcutId,
+                shortcut = shortcut,
+                maxTotalShortcuts = launcherCap,
+                staticShortcutCount = LauncherShortcutPlanner.STATIC_SHORTCUT_COUNT,
+                managedShortcutIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+                getDynamicShortcuts = { ShortcutManagerCompat.getDynamicShortcuts(context) },
+                shortcutIdOf = { it.id },
+                shortcutRankOf = { it.rank },
+                pushDynamicShortcut = { item ->
+                    val _ = ShortcutManagerCompat.pushDynamicShortcut(context, item)
+                },
+                removeDynamicShortcuts = { ids ->
+                    ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+                },
+                prepareManagedShortcutForRestore = { managed ->
+                    LauncherShortcutPublisher.withManagedIcon(context, managed)
+                },
+            )
+        }
     }
 
     private fun buildBubblePendingIntent(spec: ConversationBubbleSpec): PendingIntent {

@@ -916,6 +916,63 @@ class InboundShareAndShortcutsTest {
 
     // ---- LauncherShortcutPublisher: non-destructive updates preserve conversation shortcuts ----
 
+    private data class FakeShortcut(
+        val id: String,
+        val label: String,
+        val rank: Int,
+        val longLived: Boolean = false,
+        val categories: Set<String> = emptySet(),
+    )
+
+    private class QuotaBoundedFakeShortcutManager(
+        val maxShortcutCountPerActivity: Int = LauncherShortcutPlanner.MAX_TOTAL_SHORTCUTS,
+        val staticShortcutCount: Int = LauncherShortcutPlanner.STATIC_SHORTCUT_COUNT,
+    ) {
+        private val dynamicLimit: Int = (maxShortcutCountPerActivity - staticShortcutCount).coerceAtLeast(0)
+        private val dynamicStore = LinkedHashMap<String, FakeShortcut>()
+        private val cachedStore = LinkedHashMap<String, FakeShortcut>()
+        var removeLongLivedCallCount: Int = 0
+            private set
+
+        fun getDynamicShortcuts(): List<FakeShortcut> = dynamicStore.values.toList()
+
+        fun getCachedShortcuts(): List<FakeShortcut> = cachedStore.values.toList()
+
+        fun pushDynamicShortcut(shortcut: FakeShortcut) {
+            if (dynamicLimit == 0) {
+                throw IllegalArgumentException("Max number of dynamic shortcuts exceeded")
+            }
+            if (shortcut.id !in dynamicStore && dynamicStore.size >= dynamicLimit) {
+                val victim = dynamicStore.values.maxByOrNull { it.rank }!!
+                val _ = dynamicStore.remove(victim.id)
+                if (victim.longLived) {
+                    cachedStore[victim.id] = victim
+                }
+            }
+            dynamicStore[shortcut.id] = shortcut
+            if (shortcut.longLived) {
+                cachedStore[shortcut.id] = shortcut
+            }
+        }
+
+        fun removeDynamicShortcuts(ids: List<String>) {
+            for (id in ids) {
+                val removed = dynamicStore.remove(id)
+                if (removed != null && removed.longLived) {
+                    cachedStore[removed.id] = removed
+                }
+            }
+        }
+
+        fun removeLongLivedShortcuts(ids: List<String>) {
+            removeLongLivedCallCount += 1
+            for (id in ids) {
+                val _ = dynamicStore.remove(id)
+                val _ = cachedStore.remove(id)
+            }
+        }
+    }
+
     @Test
     fun nonDestructiveLauncherShortcutUpdatePreservesConversationShortcuts() {
         val dynamicStore = linkedMapOf(
@@ -931,7 +988,7 @@ class InboundShareAndShortcutsTest {
             desiredIds = setOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT),
             shortcuts = listOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT to "New Account"),
             removeDynamicShortcuts = { ids -> ids.forEach { dynamicStore.remove(it) } },
-            addDynamicShortcuts = { items -> items.forEach { (id, label) -> dynamicStore[id] = label } },
+            pushDynamicShortcut = { (id, label) -> dynamicStore[id] = label },
         )
 
         assertTrue("Conversation shortcuts must remain intact", dynamicStore.keys.containsAll(initialConvIds))
@@ -946,10 +1003,260 @@ class InboundShareAndShortcutsTest {
             desiredIds = emptySet(),
             shortcuts = emptyList<Pair<String, String>>(),
             removeDynamicShortcuts = { ids -> ids.forEach { dynamicStore.remove(it) } },
-            addDynamicShortcuts = { items -> items.forEach { (id, label) -> dynamicStore[id] = label } },
+            pushDynamicShortcut = { (id, label) -> dynamicStore[id] = label },
         )
 
         assertEquals(initialConvIds, dynamicStore.keys)
+    }
+
+    @Test
+    fun quotaBoundedLauncherPublishesManagedShortcutsEvenAfterFourConversationPushes() {
+        val fakeManager = QuotaBoundedFakeShortcutManager(
+            maxShortcutCountPerActivity = 4,
+            staticShortcutCount = LauncherShortcutPlanner.STATIC_SHORTCUT_COUNT,
+        )
+        val conversationIds = listOf(
+            "conv_im_${UUID.randomUUID()}",
+            "conv_group_${UUID.randomUUID()}",
+            "conv_conf_${UUID.randomUUID()}",
+            "conv_im_${UUID.randomUUID()}",
+        )
+        for ((index, convId) in conversationIds.withIndex()) {
+            ConversationBubblePolicy.pushConversationShortcutWithSlotLimit(
+                shortcutId = convId,
+                shortcut = FakeShortcut(
+                    id = convId,
+                    label = "Chat $index",
+                    rank = ConversationBubblePolicy.CONVERSATION_SHORTCUT_RANK,
+                    longLived = true,
+                    categories = setOf(ConversationBubblePolicy.CATEGORY_CONVERSATION),
+                ),
+                maxTotalShortcuts = fakeManager.maxShortcutCountPerActivity,
+                staticShortcutCount = fakeManager.staticShortcutCount,
+                managedShortcutIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+                getDynamicShortcuts = fakeManager::getDynamicShortcuts,
+                shortcutIdOf = FakeShortcut::id,
+                shortcutRankOf = FakeShortcut::rank,
+                pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+                removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            )
+        }
+
+        val specs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = listOf(
+                SavedAccountProfile(
+                    gridKey = "agni",
+                    gridLabel = "Second Life",
+                    residentName = "Alice Resident",
+                    lastLoginMs = 5_000L,
+                ),
+            ),
+            favoriteLandmarks = listOf(
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    name = "Ahern Plaza",
+                    assetId = UUID.randomUUID(),
+                    assetType = 3,
+                    invType = 3,
+                    description = "",
+                ),
+            ),
+            maxTotalShortcuts = fakeManager.maxShortcutCountPerActivity,
+        )
+        assertEquals(2, specs.size)
+        assertEquals(LauncherShortcutPlanner.RANK_DYNAMIC_SAVED_ACCOUNT, specs[0].rank)
+        assertEquals(LauncherShortcutPlanner.RANK_DYNAMIC_FAVORITE_LANDMARK, specs[1].rank)
+
+        val managedShortcuts = specs.map { spec ->
+            FakeShortcut(id = spec.id, label = spec.shortLabel, rank = spec.rank)
+        }
+        LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+            desiredIds = specs.mapTo(LinkedHashSet()) { it.id },
+            shortcuts = managedShortcuts,
+            removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+        )
+
+        val dynamicIds = fakeManager.getDynamicShortcuts().map { it.id }.toSet()
+        assertEquals(LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS, dynamicIds)
+        val cachedById = fakeManager.getCachedShortcuts().associateBy { it.id }
+        assertTrue(
+            "All displaced conversation shortcuts must remain cached as longLived",
+            cachedById.keys.containsAll(conversationIds),
+        )
+        assertTrue(cachedById.values.all { it.longLived && ConversationBubblePolicy.CATEGORY_CONVERSATION in it.categories })
+        assertEquals(0, fakeManager.removeLongLivedCallCount)
+    }
+
+    @Test
+    fun quotaBoundedTenDistinctChatNotificationsKeepBothManagedShortcutsAndCacheConversations() {
+        val fakeManager = QuotaBoundedFakeShortcutManager(
+            maxShortcutCountPerActivity = 4,
+            staticShortcutCount = LauncherShortcutPlanner.STATIC_SHORTCUT_COUNT,
+        )
+        val managedShortcuts = listOf(
+            FakeShortcut(
+                id = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+                label = "Alice Resident",
+                rank = LauncherShortcutPlanner.RANK_DYNAMIC_SAVED_ACCOUNT,
+            ),
+            FakeShortcut(
+                id = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+                label = "Ahern Plaza",
+                rank = LauncherShortcutPlanner.RANK_DYNAMIC_FAVORITE_LANDMARK,
+            ),
+        )
+        LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+            desiredIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+            shortcuts = managedShortcuts,
+            removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+        )
+
+        val pushedConvIds = mutableListOf<String>()
+        for (i in 0 until 12) {
+            val prefix = when (i % 3) {
+                0 -> "conv_im_"
+                1 -> "conv_group_"
+                else -> "conv_conf_"
+            }
+            val convId = "$prefix${UUID.randomUUID()}"
+            pushedConvIds += convId
+            ConversationBubblePolicy.pushConversationShortcutWithSlotLimit(
+                shortcutId = convId,
+                shortcut = FakeShortcut(
+                    id = convId,
+                    label = "Conversation $i",
+                    rank = ConversationBubblePolicy.CONVERSATION_SHORTCUT_RANK,
+                    longLived = true,
+                    categories = setOf(ConversationBubblePolicy.CATEGORY_CONVERSATION),
+                ),
+                maxTotalShortcuts = fakeManager.maxShortcutCountPerActivity,
+                staticShortcutCount = fakeManager.staticShortcutCount,
+                managedShortcutIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+                getDynamicShortcuts = fakeManager::getDynamicShortcuts,
+                shortcutIdOf = FakeShortcut::id,
+                shortcutRankOf = FakeShortcut::rank,
+                pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+                removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            )
+
+            // After every single notification, both managed launcher shortcuts must remain present.
+            val dynamicAfter = fakeManager.getDynamicShortcuts().associateBy { it.id }
+            assertEquals(
+                "Managed shortcuts must survive notification #$i",
+                LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+                dynamicAfter.keys,
+            )
+            assertEquals(0, dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT]?.rank)
+            assertEquals(1, dynamicAfter[LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK]?.rank)
+        }
+
+        // All 12 conversation shortcuts remain cached and longLived without calling removeLongLivedShortcuts.
+        val cachedIds = fakeManager.getCachedShortcuts().map { it.id }.toSet()
+        assertTrue(cachedIds.containsAll(pushedConvIds))
+        assertEquals(0, fakeManager.removeLongLivedCallCount)
+    }
+
+    @Test
+    fun quotaBoundedFiveSlotLauncherAllowsOneSpareConversationSlotAlongsideManagedShortcuts() {
+        val fakeManager = QuotaBoundedFakeShortcutManager(
+            maxShortcutCountPerActivity = 5,
+            staticShortcutCount = LauncherShortcutPlanner.STATIC_SHORTCUT_COUNT,
+        )
+        val managedShortcuts = listOf(
+            FakeShortcut(
+                id = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+                label = "Alice Resident",
+                rank = LauncherShortcutPlanner.RANK_DYNAMIC_SAVED_ACCOUNT,
+            ),
+            FakeShortcut(
+                id = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+                label = "Ahern Plaza",
+                rank = LauncherShortcutPlanner.RANK_DYNAMIC_FAVORITE_LANDMARK,
+            ),
+        )
+        LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+            desiredIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+            shortcuts = managedShortcuts,
+            removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+        )
+
+        val conv1 = "conv_im_${UUID.randomUUID()}"
+        val conv2 = "conv_group_${UUID.randomUUID()}"
+        val conv3 = "conv_conf_${UUID.randomUUID()}"
+        for (convId in listOf(conv1, conv2, conv3)) {
+            ConversationBubblePolicy.pushConversationShortcutWithSlotLimit(
+                shortcutId = convId,
+                shortcut = FakeShortcut(
+                    id = convId,
+                    label = convId,
+                    rank = ConversationBubblePolicy.CONVERSATION_SHORTCUT_RANK,
+                    longLived = true,
+                    categories = setOf(ConversationBubblePolicy.CATEGORY_CONVERSATION),
+                ),
+                maxTotalShortcuts = fakeManager.maxShortcutCountPerActivity,
+                staticShortcutCount = fakeManager.staticShortcutCount,
+                managedShortcutIds = LauncherShortcutPublisher.MANAGED_DYNAMIC_SHORTCUT_IDS,
+                getDynamicShortcuts = fakeManager::getDynamicShortcuts,
+                shortcutIdOf = FakeShortcut::id,
+                shortcutRankOf = FakeShortcut::rank,
+                pushDynamicShortcut = fakeManager::pushDynamicShortcut,
+                removeDynamicShortcuts = fakeManager::removeDynamicShortcuts,
+            )
+        }
+
+        val dynamicIds = fakeManager.getDynamicShortcuts().map { it.id }.toSet()
+        assertEquals(
+            setOf(
+                LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
+                LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
+                conv3,
+            ),
+            dynamicIds,
+        )
+        val cachedIds = fakeManager.getCachedShortcuts().map { it.id }.toSet()
+        assertTrue(cachedIds.containsAll(listOf(conv1, conv2, conv3)))
+        assertEquals(0, fakeManager.removeLongLivedCallCount)
+    }
+
+    @Test
+    fun managedShortcutUpdatePropagatesFailuresAndPlannerKeepsFixedPriorityRanks() {
+        val landmarkOnlySpecs = LauncherShortcutPlanner.planDynamicShortcuts(
+            savedAccounts = emptyList(),
+            favoriteLandmarks = listOf(
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    name = "Ahern Plaza",
+                    assetId = UUID.randomUUID(),
+                    assetType = 3,
+                    invType = 3,
+                    description = "",
+                ),
+            ),
+        )
+        assertEquals(1, landmarkOnlySpecs.size)
+        assertEquals(LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK, landmarkOnlySpecs[0].id)
+        assertEquals(LauncherShortcutPlanner.RANK_DYNAMIC_FAVORITE_LANDMARK, landmarkOnlySpecs[0].rank)
+        assertTrue(
+            "Conversation rank must be strictly lower priority (higher numeric value) than managed ranks",
+            ConversationBubblePolicy.CONVERSATION_SHORTCUT_RANK > LauncherShortcutPlanner.RANK_DYNAMIC_FAVORITE_LANDMARK,
+        )
+
+        try {
+            LauncherShortcutPublisher.applyManagedDynamicShortcutUpdate(
+                desiredIds = setOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT),
+                shortcuts = listOf(LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT),
+                removeDynamicShortcuts = {},
+                pushDynamicShortcut = { throw IllegalStateException("ShortcutManager unavailable") },
+            )
+            fail("Expected ShortcutManager failure to propagate to caller")
+        } catch (expected: IllegalStateException) {
+            assertEquals("ShortcutManager unavailable", expected.message)
+        }
     }
 
     @Test
