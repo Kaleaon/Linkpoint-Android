@@ -6092,6 +6092,8 @@ class ViewerHost(
         entries: List<CachedOutfitMetadata>,
         accountScope: String? = resolveActiveAccountScopeOrNull(),
         persistenceScope: SessionPersistenceScope? = null,
+        pruneMissing: Boolean = true,
+        excludedFolderIds: Set<UUID> = emptySet(),
     ): Job? {
         val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
@@ -6101,6 +6103,8 @@ class ViewerHost(
                 accountScope = targetScope,
                 entries = entries,
                 expectedEpoch = epoch,
+                pruneMissing = pruneMissing,
+                excludedFolderIds = excludedFolderIds,
             ) ?: return@trackLookbookWriteJob
             if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
             if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
