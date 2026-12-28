@@ -1630,45 +1630,59 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
 ) {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
+    val expectedCircuit = circuit!!
+    val reqAgentId = agentId
+    val reqSessionId = sessionId
+    val current = TaskPermissionUpdatePolicy.currentItem(
+        actualObjectId = scene.get(localId)?.fullId,
+        expectedObjectId = objectId,
+        inventoryState = taskInventoryStates.value[objectId],
+        requestedItem = item,
+    ) ?: throw IllegalArgumentException("Object or task inventory changed; refresh contents before editing permissions.")
     requireCanModifyTaskObject(localId, objectId)
     val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
-    if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+    if (!TaskPermissionUpdatePolicy.canEdit(properties, current, selfId, _activeGroupId.value)) {
         val message = "You do not have modify permission for this item."
         _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
         throw IllegalArgumentException(message)
     }
-    val sanitizedNextOwnerMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-        ownerMask = item.ownerMask,
-        desiredNextOwnerMask = desiredNextOwnerMask,
-        assetType = item.assetType,
-    )
+    val sanitizedNextOwnerMask = TaskPermissionUpdatePolicy.exactNextOwnerMask(current, desiredNextOwnerMask)
+        ?: throw IllegalArgumentException("The requested permission preset cannot be applied to this item.")
     val sanitizedGroupMask = desiredGroupMask?.let {
-        ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerMask = item.ownerMask, desiredGroupMask = it)
-    } ?: item.groupMask
+        ObjectPermissionsLogic.sanitizeTaskItemGroupMask(ownerMask = current.ownerMask, desiredGroupMask = it)
+    } ?: current.groupMask
     val sanitizedEveryoneMask = desiredEveryoneMask?.let {
-        ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerMask = item.ownerMask, desiredEveryoneMask = it)
-    } ?: item.everyoneMask
-    val expectedCircuit = circuit!!
-    val reqAgentId = agentId
-    val reqSessionId = sessionId
-    expectedCircuit.send(
-        Messages.updateTaskInventory(
-            agentId = reqAgentId,
-            sessionId = reqSessionId,
-            localId = localId,
-            item = item,
-            nextOwnerMask = sanitizedNextOwnerMask,
-            groupMask = sanitizedGroupMask,
-            everyoneMask = sanitizedEveryoneMask,
-        ),
+        ObjectPermissionsLogic.sanitizeTaskItemEveryoneMask(ownerMask = current.ownerMask, desiredEveryoneMask = it)
+    } ?: current.everyoneMask
+    // Recheck identity after preparation. Never send a cached item through a new circuit
+    // or a local ID that now denotes a different object.
+    val packet = Messages.updateTaskInventory(
+        agentId = reqAgentId,
+        sessionId = reqSessionId,
+        localId = localId,
+        item = current,
+        nextOwnerMask = sanitizedNextOwnerMask,
+        groupMask = sanitizedGroupMask,
+        everyoneMask = sanitizedEveryoneMask,
     )
+    require(
+        _state.value == ConnectionState.CONNECTED &&
+            circuit === expectedCircuit && reqAgentId == agentId && reqSessionId == sessionId &&
+            TaskPermissionUpdatePolicy.currentItem(
+                actualObjectId = scene.get(localId)?.fullId,
+                expectedObjectId = objectId,
+                inventoryState = taskInventoryStates.value[objectId],
+                requestedItem = current,
+            ) != null,
+    ) { "Object or task inventory changed; refresh contents before editing permissions." }
+    expectedCircuit.send(packet)
     scheduleTaskInventoryRefresh(
         localId = localId,
         expectedCircuit = expectedCircuit,
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Updated permissions for \"${item.name}\" in object #$localId")
+    system("Requested permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
 }
 
 internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(

@@ -79,8 +79,7 @@ object BoxPreflightAuditor {
     /**
      * Audit [inspectInfo] and [items] against [preset], flagging Copy+Transfer leaks (unless
      * [BoxPermissionPreset.FULL_PERM] is selected), preset mismatches, packaging readiness gaps,
-     * and per-item fix eligibility gated by [ObjectPermissionsLogic.canModifyTaskItem] and
-     * [ObjectPermissionsLogic.sanitizeNextOwnerMask].
+     * and per-item fix eligibility gated by the strict [TaskPermissionUpdatePolicy].
      */
     fun audit(
         inspectInfo: ObjectInspectInfo?,
@@ -96,7 +95,7 @@ object BoxPreflightAuditor {
             val nextTrans = (currentMct and ObjectPermissionsLogic.PERM_TRANSFER) != 0L
             val hasLeak = nextCopy && nextTrans && !preset.allowsCopyTransfer
             val matchesPreset = currentMct == preset.targetNextOwnerMask
-            val canModifyItem = ObjectPermissionsLogic.canModifyTaskItem(
+            val canModifyItem = TaskPermissionUpdatePolicy.canEdit(
                 inspectInfo = inspectInfo,
                 item = item,
                 agentId = agentId,
@@ -105,12 +104,9 @@ object BoxPreflightAuditor {
             val desiredNextOwnerMask =
                 (item.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS.inv()) or
                     preset.targetNextOwnerMask
-            val sanitizedFixMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
-                ownerMask = item.ownerMask,
-                desiredNextOwnerMask = desiredNextOwnerMask,
-            )
-            val sanitizedMct = sanitizedFixMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
-            val isFixable = !matchesPreset && canModifyItem && sanitizedMct != currentMct
+            val exactFixMask = TaskPermissionUpdatePolicy.exactNextOwnerMask(item, desiredNextOwnerMask)
+            val sanitizedFixMask = exactFixMask ?: item.nextOwnerMask
+            val isFixable = !matchesPreset && canModifyItem && exactFixMask != null
             val severity = when {
                 hasLeak -> BoxItemAuditSeverity.CRITICAL
                 !matchesPreset -> BoxItemAuditSeverity.WARNING
