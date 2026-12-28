@@ -1,60 +1,368 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
-import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
-import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
+import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
+import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * The sound-radar ring drawing, mode selector and scoped audio-effects section, extracted verbatim from
- * SoundRadarOverlay.kt so that file stays within its shrinking
- * file-size ratchet budget. Same package; callers unchanged.
- */
+internal fun DrawScope.drawLaneRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
+}
+
+internal fun DrawScope.drawOffScreenVoiceCaptionPills(
+    pills: List<SoundRadarCaptionPill>,
+    colors: SoundRadarCaptionPillContrastColors,
+    textMeasurer: TextMeasurer,
+    speakerStyle: TextStyle,
+    distanceStyle: TextStyle,
+    captionStyle: TextStyle,
+    chevronPath: Path,
+    pillPath: Path,
+    cornerStyle: HudOverlayCornerStyle,
+    chamferCutDp: Dp,
+    obstacleLayout: SoundRadarObstacleAwareLayout,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    useAeroGloss: Boolean = false,
+    aeroAccent: Color = Color.Unspecified,
+    aeroHighlight: Color = Color.Unspecified,
+    useFrostedGlass: Boolean = false,
+    frostedHighlight: Color = Color.Unspecified,
+    frostedIsLight: Boolean = false,
+    useAquaPorcelain: Boolean = false,
+    aquaHighlight: Color = Color.Unspecified,
+    aquaShadow: Color = Color.Unspecified,
+    aquaIsLight: Boolean = false,
+    glassEnabled: Boolean = true,
+) {
+    if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val padHPx = (10.dp * clampedScale).toPx()
+    val padVPx = (6.dp * clampedScale).toPx()
+    val headerGapPx = (6.dp * clampedScale).toPx()
+    val lineGapPx = (3.dp * clampedScale).toPx()
+    val chevronSizePx = (10.dp * clampedScale).toPx()
+    val borderWidthPx = 1.25.dp.toPx()
+    val cornerRadiusPx = (12.dp * clampedScale).toPx()
+    val chamferCutPx = (chamferCutDp * clampedScale).toPx()
+    val overlayWidthDp = size.width.toDp().value
+    val overlayHeightDp = size.height.toDp().value
+
+    data class MeasuredPill(
+        val pill: SoundRadarCaptionPill,
+        val widthDp: Float,
+        val heightDp: Float,
+        val desiredCenterYDp: Float,
+        val speakerLayout: androidx.compose.ui.text.TextLayoutResult,
+        val distanceLayout: androidx.compose.ui.text.TextLayoutResult,
+        val captionLayout: androidx.compose.ui.text.TextLayoutResult,
+    )
+
+    fun measurePillForEdge(pill: SoundRadarCaptionPill, maxPillWidthDp: Float): MeasuredPill? {
+        if (maxPillWidthDp < SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) return null
+        val maxPillWidthPx = maxPillWidthDp.dp.toPx()
+        val maxContentWidthPx = (maxPillWidthPx - padHPx * 2f).roundToInt().coerceAtLeast(64)
+        val distanceText = "${pill.distanceMeters.roundToInt()}m"
+        val distanceLayout = textMeasurer.measure(
+            text = AnnotatedString(distanceText),
+            style = distanceStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            constraints = Constraints(maxWidth = maxContentWidthPx),
+        )
+        val speakerMaxWidth = (maxContentWidthPx - distanceLayout.size.width - chevronSizePx - headerGapPx * 2f)
+            .roundToInt()
+            .coerceAtLeast(32)
+        val speakerLayout = textMeasurer.measure(
+            text = AnnotatedString(pill.speakerName),
+            style = speakerStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = speakerMaxWidth),
+        )
+        val captionLayout = textMeasurer.measure(
+            text = AnnotatedString(pill.captionText),
+            style = captionStyle,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            constraints = Constraints(maxWidth = maxContentWidthPx),
+        )
+        val headerW = speakerLayout.size.width.toFloat() +
+            headerGapPx +
+            distanceLayout.size.width.toFloat() +
+            headerGapPx +
+            chevronSizePx
+        val contentW = maxOf(headerW, captionLayout.size.width.toFloat())
+        val headerH = maxOf(
+            speakerLayout.size.height.toFloat(),
+            distanceLayout.size.height.toFloat(),
+            chevronSizePx,
+        )
+        val pillW = (contentW + padHPx * 2f).coerceAtMost(maxPillWidthPx)
+        val pillH = padVPx * 2f + headerH + lineGapPx + captionLayout.size.height.toFloat()
+        // Map front/side/back azimuth + vertical elevation into a comfortable vertical anchor.
+        val azimuthFraction = ((abs(pill.azimuthRad) / PI.toFloat()).coerceIn(0f, 1f) - 0.5f) * 0.42f
+        val elevationFraction = (-sin(pill.elevationRad.toDouble()).toFloat()).coerceIn(-0.4f, 0.4f) * 0.35f
+        val desiredCenterYDp = overlayHeightDp * (0.5f + azimuthFraction + elevationFraction).coerceIn(0.18f, 0.82f)
+        return MeasuredPill(
+            pill = pill,
+            widthDp = pillW.toDp().value,
+            heightDp = pillH.toDp().value,
+            desiredCenterYDp = desiredCenterYDp,
+            speakerLayout = speakerLayout,
+            distanceLayout = distanceLayout,
+            captionLayout = captionLayout,
+        )
+    }
+
+    val leftMeasured = ArrayList<MeasuredPill>(pills.size)
+    val rightMeasured = ArrayList<MeasuredPill>(pills.size)
+    for (pill in pills) {
+        if (pill.edge == SoundRadarPillEdge.LEFT) {
+            measurePillForEdge(pill, obstacleLayout.leftEdgeMaxPillWidthDp)?.let {
+                val _ = leftMeasured.add(it)
+            }
+        } else {
+            measurePillForEdge(pill, obstacleLayout.rightEdgeMaxPillWidthDp)?.let {
+                val _ = rightMeasured.add(it)
+            }
+        }
+    }
+
+    fun layoutAndDrawEdge(
+        items: List<MeasuredPill>,
+        safeIntervals: List<SoundRadarVerticalInterval>,
+        isLeft: Boolean,
+    ) {
+        if (items.isEmpty() || safeIntervals.isEmpty()) return
+        val requests = items.mapIndexed { idx, item ->
+            SoundRadarPillLayoutRequest(
+                index = idx,
+                widthDp = item.widthDp,
+                heightDp = item.heightDp,
+                desiredCenterYDp = item.desiredCenterYDp,
+            )
+        }
+        val placedPills = placeSoundRadarEdgePills(
+            requests = requests,
+            safeIntervals = safeIntervals,
+            isLeft = isLeft,
+            overlayWidthDp = overlayWidthDp,
+        )
+
+        for (placed in placedPills) {
+            val item = items[placed.index]
+            val left = placed.boundsLocal.left.dp.toPx()
+            val top = placed.boundsLocal.top.dp.toPx()
+            val widthPx = placed.boundsLocal.width.dp.toPx()
+            val heightPx = placed.boundsLocal.height.dp.toPx()
+            val borderColor = if (item.pill.isLive) colors.borderLive else colors.borderRecent
+            val pillTopLeft = Offset(left, top)
+            val pillSize = Size(widthPx, heightPx)
+            when (cornerStyle) {
+                HudOverlayCornerStyle.CHAMFER -> {
+                    buildChamferedRectPath(
+                        path = pillPath,
+                        left = left,
+                        top = top,
+                        width = widthPx,
+                        height = heightPx,
+                        cutPx = chamferCutPx,
+                    )
+                    drawPath(path = pillPath, color = colors.fill)
+                    drawPath(
+                        path = pillPath,
+                        color = borderColor,
+                        style = Stroke(width = borderWidthPx),
+                    )
+                }
+
+                HudOverlayCornerStyle.SHARP -> {
+                    drawRect(
+                        color = colors.fill,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                    )
+                    drawRect(
+                        color = borderColor,
+                        topLeft = pillTopLeft,
+                        size = pillSize,
+                        style = Stroke(width = borderWidthPx),
+                    )
+                }
+
+                HudOverlayCornerStyle.ROUNDED -> {
+                    if (!useAeroGloss && !useFrostedGlass && !useAquaPorcelain) {
+                        val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                        drawRoundRect(
+                            color = colors.fill,
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = borderColor,
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadius = corner,
+                            style = Stroke(width = borderWidthPx),
+                        )
+                    } else if (useAeroGloss) {
+                        drawFrutigerAeroCanvasGloss(
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadiusPx = cornerRadiusPx,
+                            base = colors.fill,
+                            accent = aeroAccent,
+                            highlight = aeroHighlight,
+                            glassEnabled = glassEnabled,
+                            borderColor = borderColor,
+                            borderWidthPx = borderWidthPx,
+                        )
+                    } else if (useFrostedGlass) {
+                        drawLiquidGlassCanvasFrame(
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadiusPx = cornerRadiusPx,
+                            fillTint = colors.fill,
+                            highlight = frostedHighlight,
+                            borderColor = borderColor,
+                            isLight = frostedIsLight,
+                            glassEnabled = glassEnabled,
+                            borderWidthPx = borderWidthPx,
+                        )
+                    } else {
+                        drawMacAquaPorcelainCanvasFrame(
+                            topLeft = pillTopLeft,
+                            size = pillSize,
+                            cornerRadiusPx = cornerRadiusPx,
+                            fillColor = colors.fill,
+                            highlight = aquaHighlight,
+                            shadow = aquaShadow,
+                            borderColor = borderColor,
+                            isLight = aquaIsLight,
+                            glassEnabled = glassEnabled,
+                            borderWidthPx = borderWidthPx,
+                        )
+                    }
+                }
+            }
+
+            val headerTop = top + padVPx
+            val headerH = maxOf(
+                item.speakerLayout.size.height.toFloat(),
+                item.distanceLayout.size.height.toFloat(),
+                chevronSizePx,
+            )
+            val chevronCenterY = headerTop + headerH * 0.5f
+            val chevronCenterX = if (isLeft) {
+                left + padHPx + chevronSizePx * 0.5f
+            } else {
+                left + widthPx - padHPx - chevronSizePx * 0.5f
+            }
+            val dirX = if (isLeft) -1f else 1f
+            val halfW = chevronSizePx * 0.36f
+            val halfH = chevronSizePx * 0.42f
+            chevronPath.reset()
+            chevronPath.moveTo(chevronCenterX - dirX * halfW, chevronCenterY - halfH)
+            chevronPath.lineTo(chevronCenterX + dirX * halfW, chevronCenterY)
+            chevronPath.lineTo(chevronCenterX - dirX * halfW, chevronCenterY + halfH)
+            drawPath(
+                path = chevronPath,
+                color = colors.chevron,
+                style = Stroke(
+                    width = 1.75.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+
+            val speakerX = if (isLeft) {
+                left + padHPx + chevronSizePx + headerGapPx
+            } else {
+                left + padHPx
+            }
+            val distanceX = speakerX + item.speakerLayout.size.width.toFloat() + headerGapPx
+            drawText(
+                textLayoutResult = item.speakerLayout,
+                color = colors.speakerText,
+                topLeft = Offset(
+                    x = speakerX,
+                    y = headerTop + (headerH - item.speakerLayout.size.height) * 0.5f,
+                ),
+            )
+            drawText(
+                textLayoutResult = item.distanceLayout,
+                color = colors.distanceText,
+                topLeft = Offset(
+                    x = distanceX,
+                    y = headerTop + (headerH - item.distanceLayout.size.height) * 0.5f,
+                ),
+            )
+            drawText(
+                textLayoutResult = item.captionLayout,
+                color = colors.captionText,
+                topLeft = Offset(
+                    x = left + padHPx,
+                    y = headerTop + headerH + lineGapPx,
+                ),
+            )
+        }
+    }
+
+    layoutAndDrawEdge(leftMeasured, obstacleLayout.leftEdgeSafeIntervals, isLeft = true)
+    layoutAndDrawEdge(rightMeasured, obstacleLayout.rightEdgeSafeIntervals, isLeft = false)
+}
+
 internal fun DrawScope.drawSoundRadarRing(
     blips: List<SoundRadarBlip>,
     colors: SoundRadarContrastColors,
@@ -494,72 +802,6 @@ internal fun DrawScope.drawSoundRadarRing(
                     join = StrokeJoin.Round,
                 ),
             )
-        }
-    }
-}
-
-/** Shared mode selector chips for [SoundRadarMode] used in Quick Prefs and Sound settings. */
-@Composable
-internal fun SoundRadarModeSelector(
-    selectedMode: SoundRadarMode,
-    onSelectMode: (SoundRadarMode) -> Unit,
-    tagPrefix: String,
-    showSummary: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalLinkpointLook.current.densityTokens
-    Column(
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = stringResource(R.string.world_quick_prefs_audio_radar_title),
-            style = if (showSummary) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
-            color = if (showSummary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (showSummary) {
-            Text(
-                text = stringResource(R.string.world_quick_prefs_audio_radar_summary),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ThemedFlowActionRow(horizontalSpacing = if (showSummary) density.listSpacing else density.listSpacing / 2) {
-            val radarModes = listOf(
-                Triple(SoundRadarMode.OFF, R.string.world_quick_prefs_audio_radar_off, "off"),
-                Triple(SoundRadarMode.AUTO_WHEN_MUTED, R.string.world_quick_prefs_audio_radar_auto, "auto"),
-                Triple(SoundRadarMode.ALWAYS_ON, R.string.world_quick_prefs_audio_radar_always, "always"),
-            )
-            for ((mode, labelRes, tagSuffix) in radarModes) {
-                ThemedChip(
-                    selected = selectedMode == mode,
-                    onClick = { onSelectMode(mode) },
-                    label = { Text(stringResource(labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_$tagSuffix"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(host.soundController, host.uiSounds, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                host.soundController.cancelStereoPanTest()
-                host.uiSounds.stop()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            host.soundController.cancelStereoPanTest()
-            host.uiSounds.stop()
         }
     }
 }
