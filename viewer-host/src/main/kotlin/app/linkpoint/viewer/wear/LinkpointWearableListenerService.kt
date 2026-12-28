@@ -54,6 +54,7 @@ fun handleWearImReply(
     },
 ): Boolean {
     val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
+    if (host.session.state.value != ConnectionState.CONNECTED) return false
     if (!canSendWearImReply(
             privacyShieldActive = host.privacyShieldState.value.isActive,
             rlvaEnabled = host.rlvaEnabled.value,
@@ -81,6 +82,21 @@ fun handleWearRespondToOffer(
     },
 ): Boolean {
     val session = host.session
+    val state = session.state.value
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive) {
+        val _ = WearCompanionPublisher.publishPendingOffers(
+            context = context,
+            snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
+                connectionState = state,
+                offers = emptyList(),
+                privacyPolicy = privacyPolicy,
+            ),
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
+        return false
+    }
     val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return false
     val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return false
     val succeeded = runCatching {

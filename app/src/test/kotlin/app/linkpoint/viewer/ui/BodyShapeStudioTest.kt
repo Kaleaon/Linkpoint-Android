@@ -92,6 +92,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.WorldTextInputFocusHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -1180,6 +1181,8 @@ class BodyShapeStudioTest {
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
 
+            numericField.assertDoesNotExist()
+            assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
             val expectedByte = (0.75f * 255f).roundToInt().toByte()
             assertEquals(expectedByte, host.appearanceDraft.state.value.params[VisualParams.IDX_HEIGHT])
             assertFalse(
@@ -1193,6 +1196,7 @@ class BodyShapeStudioTest {
             composeRule.mainClock.advanceTimeBy(500L)
             settleComposeFrame()
             assertTrue(host.worldInput.textInputFocused)
+            assertEquals(1, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
 
             composeRule.runOnUiThread {
                 showStudio = false
@@ -1204,6 +1208,7 @@ class BodyShapeStudioTest {
                 "Disposing focused inline numeric field must clear worldInput.textInputFocused",
                 host.worldInput.textInputFocused,
             )
+            assertEquals(0, WorldTextInputFocusHandle.activeFocusCount(host.worldInput))
         } finally {
             composeRule.mainClock.autoAdvance = true
         }

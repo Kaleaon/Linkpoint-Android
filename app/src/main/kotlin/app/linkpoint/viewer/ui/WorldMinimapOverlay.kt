@@ -101,6 +101,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1310,14 +1311,7 @@ fun WorldMinimapOverlay(
                     val friendColor = lp.ok
                     val blockedColor = cs.outlineVariant
                     val residentColor = cs.secondary
-                    val radarColors = remember(cs, lp, mapPalette, highContrast) {
-                        resolveMinimapRadarContrastColors(
-                            colorScheme = cs,
-                            extra = lp,
-                            mapPalette = mapPalette,
-                            highContrast = highContrast,
-                        )
-                    }
+                    val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
                         resolvePipBoyMinimapShoutRingColor(
                             shoutRingColor = radarColors.shoutRingColor,
@@ -2250,6 +2244,19 @@ private fun resolveMiniMapPipColor(
         MiniMapRelationshipKind.FRIEND -> friendColor
         MiniMapRelationshipKind.BLOCKED -> blockedColor
         MiniMapRelationshipKind.RESIDENT -> residentColor
+    }
+}
+
+/** Reads the effective, reactive theme setting (including in-app overrides on all API levels). */
+@Composable
+internal fun rememberMinimapRadarContrastColors(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    mapPalette: MapCartographicPalette,
+): MinimapRadarContrastColors {
+    val highContrast = LocalHighContrastEnabled.current
+    return remember(colorScheme, extra, mapPalette, highContrast) {
+        resolveMinimapRadarContrastColors(colorScheme, extra, mapPalette, highContrast)
     }
 }
 
