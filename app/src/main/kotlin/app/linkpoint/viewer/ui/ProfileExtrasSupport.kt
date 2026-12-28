@@ -7,10 +7,15 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -31,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -39,11 +45,20 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -281,5 +296,76 @@ internal fun ProfileAddFriendActionButton(
                 },
             ),
         )
+    }
+}
+
+@Composable
+internal fun <T> ProfileSelectableEntryList(
+    state: AsyncLoadState<List<T>>,
+    loadingLabel: String,
+    emptyMessage: String,
+    errorMessage: String,
+    testTagPrefix: String,
+    isOwnProfile: Boolean,
+    deleteContentDescription: String,
+    isSelected: (T) -> Boolean,
+    itemLabel: (T) -> String,
+    itemTestTag: (T) -> String,
+    deleteTestTag: (T) -> String,
+    onRetry: () -> Unit,
+    onSelect: (T) -> Unit,
+    onDelete: (T) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    LinkpointAsyncStateContainer(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        loadingLabel = loadingLabel,
+        loadingLayout = LinkpointLoadingLayout.Block,
+        emptyMessage = emptyMessage,
+        errorMessage = errorMessage,
+        onRetry = onRetry,
+        testTagPrefix = testTagPrefix,
+    ) { loadedItems ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            for (item in loadedItems) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = if (isSelected(item)) {
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerLow
+                    },
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .audioClickable(role = Role.Button) { onSelect(item) }
+                        .testTag(itemTestTag(item)),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            itemLabel(item),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (isOwnProfile) {
+                            ThemedIconButton(
+                                onClick = { onDelete(item) },
+                                modifier = Modifier.testTag(deleteTestTag(item)),
+                            ) {
+                                Icon(LinkpointIcons.Action.Trash, contentDescription = deleteContentDescription)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

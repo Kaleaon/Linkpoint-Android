@@ -1447,6 +1447,8 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_mutation_busy_notice">Hay otra acción de inventario en curso. Espera a que termine.</string>
+    <string name="inventory_mutation_offline_notice">Desconectado — vuelve a conectarte para aplicar los cambios.</string>
     <string name="inventory_nav_back_cd">Atrás</string>
     <string name="inventory_nav_forward_cd">Adelante</string>
     <string name="inventory_nav_target_missing">La carpeta anterior ya no está disponible.</string>
@@ -2093,6 +2095,14 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de apariencia</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <string name="outfits_favorites_action_add_cd">Añadir %1$s</string>
+    <string name="outfits_favorites_action_attach_cd">Adjuntar %1$s</string>
+    <string name="outfits_favorites_action_detach_cd">Desadjuntar %1$s</string>
+    <string name="outfits_favorites_action_remove_cd">Quitar %1$s de favoritos</string>
+    <string name="outfits_favorites_action_take_off_cd">Quitarse %1$s</string>
+    <string name="outfits_favorites_action_wear_cd">Ponerse %1$s</string>
+    <string name="outfits_favorites_filter_label">Filtrar prendas favoritas</string>
+    <string name="outfits_favorites_status_dismiss_cd">Descartar mensaje de estado</string>
     <plurals name="outfits_folder_outfit_count">
         <item quantity="one">%1$d atuendo</item>
         <item quantity="many">%1$d atuendos</item>
@@ -2511,6 +2521,7 @@
     <string name="script_dialog_tab_history">Historial (%1$d)</string>
     <string name="script_dialog_unpin_action_cd">Desfijar %1$s</string>
     <string name="service_action_disconnect">Desconectar</string>
+    <string name="service_action_disconnect_all">Desconectar todo</string>
     <string name="service_action_mute_readout">Silenciar lectura</string>
     <string name="service_action_return">Volver</string>
     <string name="service_action_skip_readout">Omitir lectura</string>

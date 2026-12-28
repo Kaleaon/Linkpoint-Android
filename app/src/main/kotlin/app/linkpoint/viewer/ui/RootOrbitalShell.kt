@@ -344,11 +344,15 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
     isSplitCockpitOpen: Boolean = true,
     bookLeadingPaneWidthDp: Dp? = null,
 ): Dp {
+    if (bookLeadingPaneWidthDp != null) {
+        val availableWidth = (bookLeadingPaneWidthDp - startInset - horizontalPadding).coerceAtLeast(0.dp)
+        return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
+    }
     if (!isSplitCockpitOpen || viewportWidthDp == null) {
         return ORBITAL_WIDE_CANOPY_MAX_WIDTH
     }
     val primaryPaneWidth = when (splitMode) {
-        SplitCockpitMode.BOOK -> bookLeadingPaneWidthDp ?: (viewportWidthDp * 0.5f)
+        SplitCockpitMode.BOOK -> viewportWidthDp * 0.5f
 
         SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
 
@@ -790,11 +794,7 @@ internal fun OrbitalHudShell(
                         startInset = startInset,
                         horizontalPadding = panelGap * 2,
                         isSplitCockpitOpen = state.isSplitCockpitOpen,
-                        bookLeadingPaneWidthDp = if (state.splitMode == SplitCockpitMode.BOOK) {
-                            bookLeadingPaneWidthDp
-                        } else {
-                            null
-                        },
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     )
                     val wideCanopyReservedLeadingWidthDp = (windowWidthDp - wideCanopyMaxWidth).coerceAtLeast(0.dp)
                     Box(

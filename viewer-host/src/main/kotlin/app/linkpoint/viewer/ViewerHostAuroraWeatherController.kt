@@ -41,17 +41,20 @@ class ViewerHostAuroraWeatherController(
         get() = host.pendingOpenEepEditor
 
     override fun setAuroraSkyEnabled(enabled: Boolean) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         host.prefs.auroraSkyEnabled = enabled
         host.auroraSettings.update { it.copy(skyAuroraEnabled = enabled).normalized() }
     }
 
     override fun setAuroraSkyIntensity(intensity: Float) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         val clamped = intensity.coerceIn(0f, 1f)
         host.prefs.auroraSkyIntensity = clamped
         host.auroraSettings.update { it.copy(skyAuroraIntensity = clamped).normalized() }
     }
 
     override fun setWeatherPreset(preset: WeatherPreset) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         host.prefs.weatherPresetKey = preset.name
         host.weatherSettings.value = preset.toSettings(
             shelterCullingEnabled = host.weatherSettings.value.shelterCullingEnabled,
@@ -59,6 +62,7 @@ class ViewerHostAuroraWeatherController(
     }
 
     override fun updateWeatherSettings(next: WeatherSettings) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         host.prefs.weatherPresetKey = next.preset.name
         host.weatherSettings.value = next
     }
