@@ -7335,6 +7335,8 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) = clearGridCacheImpl(gridKey)
 
+    fun clearCachesAndRelog(clearAllGrids: Boolean, targetGridKey: String? = null) = clearCachesAndRelogImpl(clearAllGrids = clearAllGrids, targetGridKey = targetGridKey)
+
     /**
      * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
      * presets and saved [customGrids] before falling back to [gridKey].
@@ -7654,35 +7656,7 @@ class ViewerHost(
         }
     }
 
-    /**
-     * Triggers graceful [logout] for an authenticated local-network handoff release request and
-     * suspends until [ViewerSession.logout] finishes (awaiting `Incoming.LogoutReply`) or
-     * [timeoutMs] elapses.
-     */
-    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean {
-        if (session.state.value == ConnectionState.DISCONNECTED) return true
-        bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
-        val existingJob = logoutJob
-        val job = when {
-            existingJob?.isActive == true -> existingJob
-
-            session.state.value == ConnectionState.LOGGING_OUT -> null
-
-            else -> {
-                logout()
-                logoutJob
-            }
-        }
-        val completed = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            if (job != null) {
-                job.join()
-            } else {
-                val _ = session.state.first { it == ConnectionState.DISCONNECTED }
-            }
-            true
-        } ?: false
-        return completed && session.state.value == ConnectionState.DISCONNECTED
-    }
+    suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean = logoutForHandoffImpl(timeoutMs)
 
     fun openPaymentModal(target: PaymentTarget) {
         paymentTarget.value = target
