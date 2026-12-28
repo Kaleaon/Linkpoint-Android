@@ -1,11 +1,11 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,7 +67,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
             val accepted = CompletableDeferred<Unit>()
             val releaseServer = CompletableDeferred<Unit>()
             val serverJob =
-                launch(Dispatchers.IO) {
+                launch(liveIoTestDispatcher()) {
                     try {
                         server.accept().use { sock ->
                             accepted.complete(Unit)
@@ -80,7 +80,7 @@ class MobileNetworkHandoverAndDisconnectUiTest {
 
             val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val reqJob =
-                launch(Dispatchers.IO) {
+                launch(liveIoTestDispatcher()) {
                     http.get("http://127.0.0.1:${server.localPort}/hang", timeoutMs = 15_000)
                 }
 
