@@ -8870,6 +8870,16 @@
     <string name="settings_proxy_auth_none">Nessuna</string>
     <string name="settings_proxy_auth_user_pass">Nome utente e password</string>
     <string name="settings_proxy_close_cd">Chiudi impostazioni proxy</string>
+    <string name="settings_proxy_error_http_host_empty">Inserisci un host proxy HTTP.</string>
+    <string name="settings_proxy_error_http_host_invalid">L’host proxy HTTP «%1$s» non è un nome host o un indirizzo IP valido.</string>
+    <string name="settings_proxy_error_http_port_invalid">La porta del proxy HTTP deve essere compresa tra %1$d e %2$d.</string>
+    <string name="settings_proxy_error_other_http_requires_http">Abilita il proxy HTTP per instradare il resto del traffico HTTP attraverso di esso.</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">Abilita il proxy UDP SOCKS5 per instradare il resto del traffico HTTP tramite SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">Nome utente e password SOCKS5 possono avere al massimo %1$d byte UTF-8 ciascuno.</string>
+    <string name="settings_proxy_error_socks5_host_empty">Inserisci un host proxy SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_host_invalid">L’host proxy SOCKS5 «%1$s» non è un nome host o un indirizzo IP valido.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">La porta del proxy SOCKS5 deve essere compresa tra %1$d e %2$d.</string>
+    <string name="settings_proxy_error_socks5_username_empty">Inserisci un nome utente SOCKS5 o imposta l’autenticazione su Nessuna.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Proxy separato facoltativo per richieste web e risorse</string>
     <string name="settings_proxy_http_enable_title">Attiva proxy HTTP</string>
@@ -8897,7 +8907,16 @@
     <string name="settings_proxy_status_socks5_and_http">UDP SOCKS5 (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">Instrada il traffico di accesso, risorse e simulatore</string>
     <string name="settings_proxy_test_action">Testa proxy</string>
+    <string name="settings_proxy_test_direct_active">Connessione diretta attiva (nessun proxy abilitato)</string>
+    <string name="settings_proxy_test_failed_generic">Test di connessione proxy non riuscito.</string>
+    <string name="settings_proxy_test_http_reachable">Proxy HTTP raggiungibile</string>
+    <string name="settings_proxy_test_http_unreachable">Proxy HTTP (%1$s:%2$d) non raggiungibile: %3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">Proxy HTTP non raggiungibile: %1$s</string>
     <string name="settings_proxy_test_running">Test connessione proxy…</string>
+    <string name="settings_proxy_test_socks5_failed">Proxy SOCKS5 (%1$s:%2$d) non riuscito: %3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">Connessione proxy SOCKS5 non riuscita: %1$s</string>
+    <string name="settings_proxy_test_socks5_verified">Handshake SOCKS5 verificato</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d msec</string>
     <string name="settings_proxy_title">Impostazioni proxy</string>
     <string name="settings_proxy_username_label">Nome utente</string>
     <string name="settings_reduce_motion">Riduci animazioni</string>
@@ -12709,11 +12728,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d slot modificati</item>
         <item quantity="other">%1$d slot modificati</item>
     </plurals>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accettato da %1$s (%2$d elemento); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="many">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
-        <item quantity="other">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
@@ -12747,11 +12761,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Creazione cartella e copia di %1$d elemento…</item>
         <item quantity="many">Creazione cartella e copia di %1$d elementi…</item>
         <item quantity="other">Creazione cartella e copia di %1$d elementi…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Consegnato da %1$s (%2$d elemento).</item>
-        <item quantity="many">Consegnato da %1$s (%2$d elementi).</item>
-        <item quantity="other">Consegnato da %1$s (%2$d elementi).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Scatola restituita all\'inventario.</string>
     <string name="unpack_fallback_item">Elemento estratto</string>

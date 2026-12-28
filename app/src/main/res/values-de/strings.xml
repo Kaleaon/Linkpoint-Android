@@ -8622,6 +8622,16 @@
     <string name="settings_proxy_auth_none">Keine</string>
     <string name="settings_proxy_auth_user_pass">Benutzername &amp; Passwort</string>
     <string name="settings_proxy_close_cd">Proxy-Einstellungen schließen</string>
+    <string name="settings_proxy_error_http_host_empty">Gib einen HTTP-Proxy-Host ein.</string>
+    <string name="settings_proxy_error_http_host_invalid">Der HTTP-Proxy-Host „%1$s“ ist kein gültiger Hostname und keine gültige IP-Adresse.</string>
+    <string name="settings_proxy_error_http_port_invalid">Der HTTP-Proxy-Port muss zwischen %1$d und %2$d liegen.</string>
+    <string name="settings_proxy_error_other_http_requires_http">Aktiviere den HTTP-Proxy, um sonstigen HTTP-Datenverkehr darüber zu leiten.</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">Aktiviere den SOCKS5-UDP-Proxy, um sonstigen HTTP-Datenverkehr über SOCKS5 zu leiten.</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5-Benutzername und -Passwort dürfen jeweils höchstens %1$d UTF-8-Bytes lang sein.</string>
+    <string name="settings_proxy_error_socks5_host_empty">Gib einen SOCKS5-Proxy-Host ein.</string>
+    <string name="settings_proxy_error_socks5_host_invalid">Der SOCKS5-Proxy-Host „%1$s“ ist kein gültiger Hostname und keine gültige IP-Adresse.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">Der SOCKS5-Proxy-Port muss zwischen %1$d und %2$d liegen.</string>
+    <string name="settings_proxy_error_socks5_username_empty">Gib einen SOCKS5-Benutzernamen ein oder stelle die Authentifizierung auf „Keine“ um.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optionaler separater Proxy für Web- und Asset-Anfragen</string>
     <string name="settings_proxy_http_enable_title">HTTP-Proxy aktivieren</string>
@@ -8649,7 +8659,16 @@
     <string name="settings_proxy_status_socks5_and_http">SOCKS5-UDP (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">Leitet Anmelde-, Asset- und Simulator-Datenverkehr</string>
     <string name="settings_proxy_test_action">Proxy testen</string>
+    <string name="settings_proxy_test_direct_active">Direkte Verbindung aktiv (kein Proxy aktiviert)</string>
+    <string name="settings_proxy_test_failed_generic">Proxy-Verbindungstest fehlgeschlagen.</string>
+    <string name="settings_proxy_test_http_reachable">HTTP-Proxy erreichbar</string>
+    <string name="settings_proxy_test_http_unreachable">HTTP-Proxy (%1$s:%2$d) nicht erreichbar: %3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">HTTP-Proxy nicht erreichbar: %1$s</string>
     <string name="settings_proxy_test_running">Proxy-Verbindung wird getestet…</string>
+    <string name="settings_proxy_test_socks5_failed">SOCKS5-Proxy (%1$s:%2$d) fehlgeschlagen: %3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">SOCKS5-Proxy-Verbindung fehlgeschlagen: %1$s</string>
+    <string name="settings_proxy_test_socks5_verified">SOCKS5-Handshake bestätigt</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d Millisek.</string>
     <string name="settings_proxy_title">Proxy-Einstellungen</string>
     <string name="settings_proxy_username_label">Benutzername</string>
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
@@ -12358,10 +12377,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Slot geändert</item>
         <item quantity="other">%1$d Slots geändert</item>
     </plurals>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Angenommen von %1$s (%2$d Objekt); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-        <item quantity="other">Angenommen von %1$s (%2$d Objekte); Lieferung noch nicht bestätigt — prüfe dein Inventar.</item>
-    </plurals>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -12391,10 +12406,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Ordner wird erstellt &amp; %1$d Objekt wird kopiert…</item>
         <item quantity="other">Ordner wird erstellt &amp; %1$d Objekte werden kopiert…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Geliefert von %1$s (%2$d Objekt).</item>
-        <item quantity="other">Geliefert von %1$s (%2$d Objekte).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box wurde ins Inventar zurückgegeben.</string>
     <string name="unpack_fallback_item">Entpacktes Objekt</string>

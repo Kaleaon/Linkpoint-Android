@@ -3171,6 +3171,7 @@
     <string name="group_eject_confirm_body">This will remove %1$s from %2$s immediately.</string>
     <string name="group_eject_confirm_title">Eject %1$s?</string>
     <string name="group_eject_failed">Could not eject member from group.</string>
+    <string name="group_eject_succeeded">Ejected %1$s from the group.</string>
     <string name="group_enrollment_invite_only">Invite only</string>
     <string name="group_enrollment_open">Open enrollment</string>
     <string name="group_fetching_profile">Fetching group charter &amp; roster stats…</string>
@@ -8704,6 +8705,16 @@
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
     <string name="settings_proxy_close_cd">Close proxy settings</string>
+    <string name="settings_proxy_error_http_host_empty">Enter an HTTP proxy host.</string>
+    <string name="settings_proxy_error_http_host_invalid">HTTP proxy host “%1$s” is not a valid hostname or IP address.</string>
+    <string name="settings_proxy_error_http_port_invalid">HTTP proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_other_http_requires_http">Enable HTTP Proxy to route other HTTP traffic through it.</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">Enable SOCKS5 UDP Proxy to route other HTTP traffic through SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5 username and password must each be at most %1$d UTF-8 bytes.</string>
+    <string name="settings_proxy_error_socks5_host_empty">Enter a SOCKS5 proxy host.</string>
+    <string name="settings_proxy_error_socks5_host_invalid">SOCKS5 proxy host “%1$s” is not a valid hostname or IP address.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">SOCKS5 proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_socks5_username_empty">Enter a SOCKS5 username or switch authentication to None.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
@@ -8735,8 +8746,16 @@
     <string name="settings_proxy_status_socks5_and_http">SOCKS5 UDP (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">Routes login, assets, and simulator traffic</string>
     <string name="settings_proxy_test_action">Test Proxy</string>
+    <string name="settings_proxy_test_direct_active">Direct connection active (no proxy enabled)</string>
+    <string name="settings_proxy_test_failed_generic">Proxy connection test failed.</string>
+    <string name="settings_proxy_test_http_reachable">HTTP proxy reachable</string>
+    <string name="settings_proxy_test_http_unreachable">HTTP proxy (%1$s:%2$d) unreachable: %3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">HTTP proxy unreachable: %1$s</string>
     <string name="settings_proxy_test_running">Testing proxy connection…</string>
-    <string name="settings_proxy_test_success_latency" translatable="false">%1$s · %2$d ms</string>
+    <string name="settings_proxy_test_socks5_failed">SOCKS5 proxy (%1$s:%2$d) failed: %3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">SOCKS5 proxy connection failed: %1$s</string>
+    <string name="settings_proxy_test_socks5_verified">SOCKS5 handshake verified</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d ms</string>
     <string name="settings_proxy_title">Proxy Settings</string>
     <string name="settings_proxy_username_label">Username</string>
     <string name="settings_reduce_motion">Reduce motion</string>
@@ -10441,6 +10460,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
     <string name="social_chat_group_roster_block_personally_cd">Block %1$s personally</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Dismiss error</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Dismiss status</string>
     <string name="social_chat_group_roster_empty">No active speakers in this group session yet.</string>
     <string name="social_chat_group_roster_empty_moderators">No moderators in this group session.</string>
     <string name="social_chat_group_roster_empty_muted">No muted participants in this group session.</string>
@@ -10662,12 +10682,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_identity_link_alt_search_placeholder">Search friends, recent, or nearby</string>
     <string name="social_identity_linked_alts_section">Linked Alts</string>
     <string name="social_identity_no_linked_alts">No linked alternate accounts yet.</string>
+    <string name="social_identity_private_note_cleared_notice">Private note cleared</string>
     <string name="social_identity_private_note_hint">Stored privately on this device and included in Contact Sets backups.</string>
     <string name="social_identity_private_note_label">Offline private note (%1$d/%2$d)</string>
     <string name="social_identity_private_note_section">Private Note</string>
     <string name="social_identity_shared_note_label">Shared from linked alt: %1$s</string>
     <string name="social_identity_unlink_alt_action">Unlink</string>
     <string name="social_identity_unlink_alt_cd">Unlink %1$s</string>
+    <string name="social_identity_unlinked_alt_notice">Unlinked %1$s from alt group</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_active_group_title_none">No active group title</string>
     <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
@@ -12468,10 +12490,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d slot changed</item>
         <item quantity="other">%1$d slots changed</item>
     </plurals>
-    <plurals name="unpack_accepted_unconfirmed_from">
-        <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
-        <item quantity="other">Accepted from %1$s (%2$d items); delivery not yet confirmed — check your inventory.</item>
-    </plurals>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -12501,10 +12519,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="unpack_creating_folder_and_copying">
         <item quantity="one">Creating folder &amp; copying %1$d item…</item>
         <item quantity="other">Creating folder &amp; copying %1$d items…</item>
-    </plurals>
-    <plurals name="unpack_delivered_from">
-        <item quantity="one">Delivered from %1$s (%2$d item).</item>
-        <item quantity="other">Delivered from %1$s (%2$d items).</item>
     </plurals>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
     <string name="unpack_fallback_item">Unpacked Item</string>
@@ -14506,6 +14520,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
     <string name="world_build_studio_swatch_clear">Clear</string>
+    <string name="world_build_studio_swatch_clear_confirm_action">Clear Unpinned</string>
+    <plurals name="world_build_studio_swatch_clear_confirm_message">
+        <item quantity="one">Remove %1$d unpinned swatch from the tray? Pinned swatches will remain saved.</item>
+        <item quantity="other">Remove %1$d unpinned swatches from the tray? Pinned swatches will remain saved.</item>
+    </plurals>
+    <string name="world_build_studio_swatch_clear_confirm_title">Clear Unpinned Swatches?</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="one">%1$d / %2$d swatch</item>
         <item quantity="other">%1$d / %2$d swatches</item>
@@ -14519,6 +14539,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">Object UUID unavailable</string>
     <string name="world_build_studio_swatch_pick_face">Pick Face</string>
     <string name="world_build_studio_swatch_pin_cd">Pin swatch</string>
+    <string name="world_build_studio_swatch_removed_notice">Removed swatch “%1$s”</string>
     <string name="world_build_studio_swatch_sampled_status">Sampled %1$s</string>
     <string name="world_build_studio_swatch_save">Save</string>
     <string name="world_build_studio_swatch_saved_status">Saved swatch %1$s</string>
@@ -14686,6 +14707,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_confirm_derender_perm_action">Derender (Perm)</string>
     <string name="world_confirm_derender_perm_message">Permanently hides \"%1$s\" from your 3D view and adds it to your local Asset Blacklist until you remove it.</string>
     <string name="world_confirm_derender_perm_title">Permanently Derender?</string>
+    <plurals name="world_confirm_reset_scripts_message">
+        <item quantity="one">Reset %2$d script on %1$s? Live script state and memory will be cleared.</item>
+        <item quantity="other">Reset %2$d scripts on %1$s? Live script state and memory will be cleared.</item>
+    </plurals>
+    <string name="world_confirm_reset_scripts_title">Reset Scripts?</string>
     <string name="world_confirm_return_action">Return</string>
     <string name="world_confirm_return_object_message">Returns \"%1$s\" from the region to its owner\'s Lost and Found folder. This action runs on the simulator.</string>
     <string name="world_confirm_return_object_title">Return Object to Owner?</string>

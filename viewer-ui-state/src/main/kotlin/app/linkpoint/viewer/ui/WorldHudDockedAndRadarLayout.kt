@@ -43,7 +43,11 @@ object DockedViewportDetentMath {
     const val DEFAULT_PEEK_HEIGHT_DP: Float = 112f
     const val MIN_COMPACT_HEIGHT_DP: Float = 180f
     const val MIN_EXPANDED_HEIGHT_DP: Float = 240f
+    const val COMPACT_LANDSCAPE_MAX_HEIGHT_DP: Float = 480f
+    const val MIN_COMPACT_LANDSCAPE_COMPACT_HEIGHT_DP: Float = 112f
+    const val MIN_COMPACT_LANDSCAPE_EXPANDED_HEIGHT_DP: Float = 160f
     const val FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 600f
+    const val DISMISS_FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 1400f
     const val DISMISS_DRAG_THRESHOLD_DP: Float = 56f
 
     fun heightForDetent(
@@ -53,13 +57,27 @@ object DockedViewportDetentMath {
     ): Dp {
         val safePeek = peekHeight.coerceAtLeast(72.dp)
         val expanded = if (viewportHeight > 0.dp) {
-            (viewportHeight * EXPANDED_HEIGHT_FRACTION).coerceAtLeast(MIN_EXPANDED_HEIGHT_DP.dp)
+            val expandedFloor = if (viewportHeight < COMPACT_LANDSCAPE_MAX_HEIGHT_DP.dp) {
+                val scale = (viewportHeight.value / COMPACT_LANDSCAPE_MAX_HEIGHT_DP).coerceIn(0f, 1f)
+                (MIN_EXPANDED_HEIGHT_DP * scale).coerceAtLeast(MIN_COMPACT_LANDSCAPE_EXPANDED_HEIGHT_DP).dp
+            } else {
+                MIN_EXPANDED_HEIGHT_DP.dp
+            }
+            (viewportHeight * EXPANDED_HEIGHT_FRACTION)
+                .coerceAtLeast(expandedFloor)
+                .coerceAtMost(viewportHeight)
         } else {
             420.dp
         }
         val compact = if (viewportHeight > 0.dp) {
+            val compactFloor = if (viewportHeight < COMPACT_LANDSCAPE_MAX_HEIGHT_DP.dp) {
+                val scale = (viewportHeight.value / COMPACT_LANDSCAPE_MAX_HEIGHT_DP).coerceIn(0f, 1f)
+                (MIN_COMPACT_HEIGHT_DP * scale).coerceAtLeast(MIN_COMPACT_LANDSCAPE_COMPACT_HEIGHT_DP).dp
+            } else {
+                MIN_COMPACT_HEIGHT_DP.dp
+            }
             (viewportHeight * COMPACT_HEIGHT_FRACTION)
-                .coerceAtLeast(MIN_COMPACT_HEIGHT_DP.dp)
+                .coerceAtLeast(compactFloor)
                 .coerceAtMost(expanded)
         } else {
             280.dp
@@ -74,11 +92,12 @@ object DockedViewportDetentMath {
     /**
      * Resolves a completed vertical drag/fling from [startDetent].
      *
-     * Starting from [DockedViewportDetent.PEEK], a downward fling
-     * (`velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC` with non-negative downward drag)
-     * or a deep downward drag (`dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP`) returns
-     * [DockedViewportDragOutcome.Dismiss]. Drags starting from [DockedViewportDetent.COMPACT] or
-     * [DockedViewportDetent.EXPANDED] always snap between detents via [resolveSnapDetent].
+     * Returns [DockedViewportDragOutcome.Dismiss] on a downward fling from [DockedViewportDetent.PEEK]
+     * (`velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC`), a high-velocity downward dismiss
+     * fling from any detent (`velocityPxPerSec >= DISMISS_FLING_VELOCITY_THRESHOLD_PX_PER_SEC`), or
+     * a downward drag past [DockedViewportDetent.PEEK] by at least [DISMISS_DRAG_THRESHOLD_DP].
+     * Moderate downward flings from [DockedViewportDetent.EXPANDED] or [DockedViewportDetent.COMPACT]
+     * preserve step-down snapping via [resolveSnapDetent].
      */
     fun resolveDragOutcome(
         startDetent: DockedViewportDetent,
@@ -87,18 +106,22 @@ object DockedViewportDetentMath {
         viewportHeight: Dp,
         peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
     ): DockedViewportDragOutcome {
-        if (startDetent == DockedViewportDetent.PEEK) {
-            val isDownwardFling = velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC && dragDeltaDp >= 0.dp
-            val isDeepDownwardDrag = dragDeltaDp >= DISMISS_DRAG_THRESHOLD_DP.dp
-            if (isDownwardFling || isDeepDownwardDrag) {
-                return DockedViewportDragOutcome.Dismiss
-            }
-        }
-
         val startHeight = heightForDetent(startDetent, viewportHeight, peekHeight)
         val peekH = heightForDetent(DockedViewportDetent.PEEK, viewportHeight, peekHeight)
         val expandedH = heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight, peekHeight)
-        val finalHeight = (startHeight - dragDeltaDp).coerceIn(peekH, expandedH)
+        val unclampedHeight = startHeight - dragDeltaDp
+
+        val isPeekDownwardFling = startDetent == DockedViewportDetent.PEEK &&
+            velocityPxPerSec >= FLING_VELOCITY_THRESHOLD_PX_PER_SEC &&
+            dragDeltaDp >= 0.dp
+        val isFastDownwardDismissFling = velocityPxPerSec >= DISMISS_FLING_VELOCITY_THRESHOLD_PX_PER_SEC &&
+            dragDeltaDp >= 0.dp
+        val isDraggedPastPeekDismissThreshold = unclampedHeight <= peekH - DISMISS_DRAG_THRESHOLD_DP.dp
+        if (isPeekDownwardFling || isFastDownwardDismissFling || isDraggedPastPeekDismissThreshold) {
+            return DockedViewportDragOutcome.Dismiss
+        }
+
+        val finalHeight = unclampedHeight.coerceIn(peekH, expandedH)
         return DockedViewportDragOutcome.Snap(
             resolveSnapDetent(
                 currentHeight = finalHeight,

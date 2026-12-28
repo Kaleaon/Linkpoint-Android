@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +56,8 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
@@ -347,87 +347,114 @@ internal fun ShapeXmlImportPreviewSheet(
             )
         },
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val previewRows = remember(preview, categories, effectiveSexChanges) {
+            buildList<ShapeImportPreviewRow> {
+                add(ShapeImportPreviewRow.FileSummary)
+                if (!preview.wornShapeModifiable) {
+                    add(ShapeImportPreviewRow.NoModifyBanner)
+                }
+                if (effectiveSexChanges) {
+                    add(ShapeImportPreviewRow.SexChangeBanner)
+                }
+                if (categories.isEmpty()) {
+                    add(ShapeImportPreviewRow.NoChanges)
+                } else {
+                    categories.forEach { add(ShapeImportPreviewRow.Category(it)) }
+                }
+            }
+        }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            LazyColumn(
+            CompactChromeAdaptiveList(
+                items = previewRows,
+                key = { row ->
+                    when (row) {
+                        ShapeImportPreviewRow.FileSummary -> "file_summary"
+                        ShapeImportPreviewRow.NoModifyBanner -> "no_modify_banner"
+                        ShapeImportPreviewRow.SexChangeBanner -> "sex_change_banner"
+                        ShapeImportPreviewRow.NoChanges -> "no_changes"
+                        is ShapeImportPreviewRow.Category -> "cat_${row.category}"
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false))
                     .testTag("shape_import_preview_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                item(key = "file_summary") {
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.surfaceContainer,
-                        borderColor = cs.outlineVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("shape_import_preview_file_card"),
-                    ) {
-                        Row(
+            ) { row ->
+                when (row) {
+                    ShapeImportPreviewRow.FileSummary -> {
+                        ThemedSurface(
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(LocalLinkpointDensity.current.cardPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                .testTag("shape_import_preview_file_card"),
                         ) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.TILE,
-                                shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainerHigh,
-                                borderColor = cs.outlineVariant,
-                                modifier = Modifier.size(40.dp),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(LocalLinkpointDensity.current.cardPadding),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Inventory.Notecard,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(22.dp),
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.TILE,
+                                    shape = MaterialTheme.shapes.small,
+                                    containerColor = cs.surfaceContainerHigh,
+                                    borderColor = cs.outlineVariant,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Inventory.Notecard,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                ) {
+                                    Text(
+                                        text = preview.fileName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val changedCountText = pluralStringResource(
+                                        R.plurals.settings_outfits_appearance_xml_import_changed_count,
+                                        preview.totalChangedCount,
+                                        preview.totalChangedCount,
+                                    )
+                                    val unchangedCountText = pluralStringResource(
+                                        R.plurals.settings_outfits_appearance_xml_import_unchanged_count,
+                                        preview.unchangedCount,
+                                        preview.unchangedCount,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.settings_outfits_appearance_xml_import_counts,
+                                            changedCountText,
+                                            unchangedCountText,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = cs.onSurfaceVariant,
                                     )
                                 }
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                Text(
-                                    text = preview.fileName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val changedCountText = pluralStringResource(
-                                    R.plurals.settings_outfits_appearance_xml_import_changed_count,
-                                    preview.totalChangedCount,
-                                    preview.totalChangedCount,
-                                )
-                                val unchangedCountText = pluralStringResource(
-                                    R.plurals.settings_outfits_appearance_xml_import_unchanged_count,
-                                    preview.unchangedCount,
-                                    preview.unchangedCount,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.settings_outfits_appearance_xml_import_counts,
-                                        changedCountText,
-                                        unchangedCountText,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
-                }
 
-                if (!preview.wornShapeModifiable) {
-                    item(key = "no_modify_banner") {
+                    ShapeImportPreviewRow.NoModifyBanner -> {
                         val noticeText = stringResource(R.string.settings_outfits_appearance_xml_import_no_modify_notice)
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
@@ -462,10 +489,8 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                         }
                     }
-                }
 
-                if (effectiveSexChanges) {
-                    item(key = "sex_change_banner") {
+                    ShapeImportPreviewRow.SexChangeBanner -> {
                         val warningText = if (preview.afterIsMale) {
                             stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_male)
                         } else {
@@ -504,10 +529,8 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                         }
                     }
-                }
 
-                if (categories.isEmpty()) {
-                    item(key = "no_changes") {
+                    ShapeImportPreviewRow.NoChanges -> {
                         Text(
                             text = stringResource(R.string.settings_outfits_appearance_xml_import_no_changes),
                             style = MaterialTheme.typography.bodyMedium,
@@ -518,8 +541,9 @@ internal fun ShapeXmlImportPreviewSheet(
                                 .testTag("shape_import_preview_no_changes"),
                         )
                     }
-                } else {
-                    items(categories, key = { "cat_$it" }) { category ->
+
+                    is ShapeImportPreviewRow.Category -> {
+                        val category = row.category
                         val diffs = effectiveChangedByCategory[category].orEmpty()
                         val isSelected = category in selectedCategories
                         val isExpanded = category in expandedCategories
@@ -616,6 +640,14 @@ internal fun ShapeXmlImportPreviewSheet(
             }
         }
     }
+}
+
+private sealed interface ShapeImportPreviewRow {
+    data object FileSummary : ShapeImportPreviewRow
+    data object NoModifyBanner : ShapeImportPreviewRow
+    data object SexChangeBanner : ShapeImportPreviewRow
+    data object NoChanges : ShapeImportPreviewRow
+    data class Category(val category: String) : ShapeImportPreviewRow
 }
 
 @Composable
