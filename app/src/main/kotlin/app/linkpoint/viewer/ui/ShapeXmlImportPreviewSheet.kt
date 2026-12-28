@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +54,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -66,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -548,6 +554,10 @@ internal fun ShapeXmlImportPreviewSheet(
                         val isSelected = category in selectedCategories
                         val isExpanded = category in expandedCategories
                         val categoryLabel = shapeCategoryLabel(category)
+                        val selectCategoryCd = stringResource(
+                            R.string.settings_outfits_appearance_xml_import_select_cat_cd,
+                            categoryLabel,
+                        )
 
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
@@ -575,7 +585,9 @@ internal fun ShapeXmlImportPreviewSheet(
                                                 selectedCategories - category
                                             }
                                         },
-                                        modifier = Modifier.testTag("shape_import_cat_checkbox_$category"),
+                                        modifier = Modifier
+                                            .semantics { contentDescription = selectCategoryCd }
+                                            .testTag("shape_import_cat_checkbox_$category"),
                                     )
                                     Text(
                                         text = stringResource(
@@ -586,9 +598,11 @@ internal fun ShapeXmlImportPreviewSheet(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .linkpointHeading(),
                                     )
                                     ThemedIconButton(
                                         onClick = {
@@ -653,41 +667,88 @@ private sealed interface ShapeImportPreviewRow {
 @Composable
 private fun ShapeSliderDiffRow(diff: ShapeSliderDiff) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val effectiveFontScale = currentEffectiveFontScale()
     val beforeText = formatDiffSliderValue(diff, isAfter = false)
     val afterText = formatDiffSliderValue(diff, isAfter = true)
+    val spokenDiff = stringResource(
+        R.string.settings_outfits_appearance_xml_import_diff_cd,
+        diff.spec.label,
+        beforeText,
+        afterText,
+    )
+    val valueText = buildAnnotatedString {
+        append(beforeText)
+        append(" ")
+        withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
+            append("→ ")
+            append(afterText)
+        }
+    }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .padding(
+                horizontal = density.screenPadding,
+                vertical = density.menuItemVerticalPadding,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = spokenDiff
+            }
             .testTag("shape_import_diff_row_${diff.spec.id}"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = diff.spec.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-        )
-        Text(
-            text = buildAnnotatedString {
-                append(beforeText)
-                append(" ")
-                withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
-                    append("→ ")
-                    append(afterText)
-                }
-            },
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val stackVertically = maxWidth < 280.dp || effectiveFontScale >= 1.3f
+        if (stackVertically) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = diff.spec.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = diff.spec.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = density.textButtonHorizontalPadding)
+                        .clearAndSetSemantics {},
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+        }
     }
 }
 
