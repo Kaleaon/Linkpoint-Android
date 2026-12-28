@@ -617,18 +617,37 @@ MACROBENCHMARK_SAMPLED_METRICS = (
     "rendererFrameDurationMs",
     "rendererRenderDurationMs",
     "rendererGpuSubmitSwapDurationMs",
+    "rendererSceneSyncDurationMs",
+    "rendererAvatarSkinDurationMs",
+    "rendererGpuTextureUploadDurationMs",
+    "rendererTextureDecodeDurationMs",
+    "rendererMeshDecodeDurationMs",
 )
 REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererFrameDurationMs",
     "rendererGpuSubmitSwapDurationMs",
 )
+# Top-level renderer frame sections required for every viewport workload.
+CORE_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererFrameDurationMs",
+    "rendererRenderDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
+)
+# Subsystem sections that are optional per workload when a workload does not
+# trigger that subsystem (for example, zero-mesh workloads emit no MeshDecode).
+SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererSceneSyncDurationMs",
+    "rendererAvatarSkinDurationMs",
+    "rendererGpuTextureUploadDurationMs",
+    "rendererTextureDecodeDurationMs",
+    "rendererMeshDecodeDurationMs",
+)
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
 # on the comparison workflows only after provenance-verified candidate baselines land.
 ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
-    "rendererFrameDurationMs",
-    "rendererRenderDurationMs",
-    "rendererGpuSubmitSwapDurationMs",
+    *CORE_VIEWPORT_RENDERER_TRACE_METRICS,
+    *SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS,
 )
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
@@ -2109,7 +2128,7 @@ def validate_baseline_document(
             )
         missing_renderer_keys: list[str] = []
         for suite_name, case_name in sorted(viewport_cases):
-            for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+            for trace_metric in CORE_VIEWPORT_RENDERER_TRACE_METRICS:
                 for pct in MACROBENCHMARK_PERCENTILES:
                     expected_renderer_key = f"{suite_name}::{case_name}.{trace_metric}.{pct}"
                     if expected_renderer_key not in benchmarks:
@@ -2782,7 +2801,7 @@ def compare_against_baseline(
         ):
             missing_baseline_keys = [
                 f"{suite}::{case_name}.{trace_metric}.{pct}"
-                for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+                for trace_metric in CORE_VIEWPORT_RENDERER_TRACE_METRICS
                 for pct in ("P50", "P95", "P99")
                 if f"{suite}::{case_name}.{trace_metric}.{pct}" not in baseline_map
             ]
