@@ -82,11 +82,7 @@ fun Modifier.themedInteractiveState(
     pointerIcon: PointerIcon? = PointerIcon.Hand,
     stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
     borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
-    drawBorder: Boolean = LocalLinkpointLook.current.let { look ->
-        !look.retroControlBevel.enabled &&
-            !look.usesRetroBevelChrome() &&
-            !look.usesSkeuomorphTactileBevel()
-    },
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
     enableHover: Boolean = true,
 ): Modifier {
     val isHovered by interactionSource.collectIsHoveredAsState()

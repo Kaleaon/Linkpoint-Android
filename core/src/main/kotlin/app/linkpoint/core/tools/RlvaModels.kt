@@ -2,6 +2,18 @@ package app.linkpoint.core.tools
 
 import java.util.UUID
 
+/**
+ * Classifies the origin of an attachment, wearable, or `#RLV` shared-folder mutation for RLVa
+ * policy evaluation.
+ */
+enum class RlvaMutationOrigin {
+    /** Manual wearer action initiated from UI or direct inventory/outfit controls. */
+    USER,
+
+    /** Scripted RLVa force command (`@attach*`, `@detach*`, `@remoutfit=force`, `@remattach=force`, `@detachme=force`). */
+    SCRIPT,
+}
+
 /** Policy controlling which object owners are allowed to issue RLVa `@commands`. */
 enum class RlvaOwnerVerificationMode {
     /** Only execute RLVa commands from objects owned by the local agent (default). */

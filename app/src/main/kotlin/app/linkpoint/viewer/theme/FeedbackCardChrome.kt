@@ -117,40 +117,36 @@ fun resolveFeedbackCardChrome(
     } else {
         null
     }
-    val iconBoxContainerColor = accentColor.copy(alpha = NON_BRUTALIST_ICON_BOX_ALPHA)
-    val iconTint = if (look.highContrast && accentColor != Color.Transparent && accentColor != Color.Unspecified) {
+    val (iconBoxContainerColor, iconTint) = if (accentColor != Color.Transparent && accentColor != Color.Unspecified) {
         val rawSurface = containerColor ?: look.cardContrastSurface
         val effectiveCardSurface = if (rawSurface.alpha < 1f) {
             ColorContrast.compositeOver(rawSurface, look.cardContrastSurface)
         } else {
             rawSurface
         }
-        val compositedOnCardSurface = ColorContrast.compositeOver(iconBoxContainerColor, effectiveCardSurface)
-        val compositedOnSurfaceContainerHigh = ColorContrast.compositeOver(
-            iconBoxContainerColor,
-            colorScheme.surfaceContainerHigh.copy(alpha = 1f),
-        )
-        val iconBoxSurfaces = buildList {
-            add(compositedOnCardSurface)
-            if (compositedOnSurfaceContainerHigh != compositedOnCardSurface) {
-                add(compositedOnSurfaceContainerHigh)
-            }
+        val backdrops = buildList {
+            add(effectiveCardSurface)
+            add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
             for (extraBg in extraBackgrounds) {
-                val opaqueExtra = if (extraBg.alpha < 1f) {
-                    ColorContrast.compositeOver(extraBg, look.cardContrastSurface)
-                } else {
-                    extraBg
-                }
-                add(ColorContrast.compositeOver(iconBoxContainerColor, opaqueExtra))
+                add(
+                    if (extraBg.alpha < 1f) {
+                        ColorContrast.compositeOver(extraBg, look.cardContrastSurface)
+                    } else {
+                        extraBg
+                    },
+                )
             }
         }
-        ColorContrast.ensureMinContrastAgainstAll(
-            fg = accentColor.copy(alpha = 1f),
-            backgrounds = iconBoxSurfaces,
-            minRatio = look.textFloor,
+        val resolved = resolveTintedSurfaceText(
+            tintColor = accentColor,
+            tintAlpha = NON_BRUTALIST_ICON_BOX_ALPHA,
+            backdrops = backdrops,
+            preferredContentColor = accentColor,
+            highContrast = look.highContrast,
         )
+        resolved.containerColor to resolved.contentColor
     } else {
-        accentColor
+        accentColor.copy(alpha = NON_BRUTALIST_ICON_BOX_ALPHA) to accentColor
     }
     return FeedbackCardChrome(
         border = border,

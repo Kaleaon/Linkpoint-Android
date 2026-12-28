@@ -19,6 +19,10 @@ enum class ParcelBudgetMetric {
 /**
  * Resource consumption severity tier paired with numeric text and short labels so colorblind
  * users can distinguish every hotspot without relying on color alone.
+ *
+ * [badgeArgb] is retained only as a pure-JVM fallback metadata hint for non-UI projection structs;
+ * Compose UI surfaces must map [ParcelBudgetSeverity] to theme-aware semantic tokens and enforce
+ * WCAG contrast floors rather than rendering raw [badgeArgb].
  */
 enum class ParcelBudgetSeverity(
     val shortLabel: String,
