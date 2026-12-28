@@ -222,10 +222,10 @@ fun resolveFloaterChromeInternal(
 
     val borderWidth: Dp = when {
         isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
+        highContrast -> wc.borderWidth.coerceAtLeast(2.dp)
         isSweepDesk -> wc.borderWidth.coerceAtLeast(0.dp)
         isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
         isBorderlessTonal -> 0.dp
-        highContrast -> wc.borderWidth.coerceAtLeast(2.dp)
         else -> wc.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = if (isBevelFrame || borderWidth <= 0.dp) {
