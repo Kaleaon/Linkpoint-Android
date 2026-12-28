@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPresentationMode
@@ -17,15 +18,32 @@ internal suspend fun ViewerSession.executeTeleportByName(
     y: Float,
     z: Float,
 ) {
+    val _ = executeTeleportByNameResult(regionName, x, y, z)
+}
+
+internal suspend fun ViewerSession.executeTeleportByNameResult(
+    regionName: String,
+    x: Float,
+    y: Float,
+    z: Float,
+): SessionActionResult {
     requireConnected()
-    if (!checkManualTeleportAllowedWhileSeated()) return
+    if (!checkManualTeleportAllowedWhileSeated()) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting while seated is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+        )
+    }
     if (!rlva.canTeleportLocation()) {
-        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
-        return
+        val _ = _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting by location is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted,
+        )
     }
     val trimmed = regionName.trim()
     if (isSameRegionDestination(trimmed) && teleportLocal(x, y, z)) {
-        return
+        return SessionActionResult.Executed
     }
     recordDepartureForHistory()
     // Session 236: capture this attempt's epoch — the lookup failures below must not
@@ -58,16 +76,17 @@ internal suspend fun ViewerSession.executeTeleportByName(
             attemptId = attempt,
             reasonCode = TeleportMessages.CODE_NO_HOST,
         )
-        return
+        return SessionActionResult.Skipped(classified.message)
     }
     val handle = ((block.x * 256L) shl 32) or (block.y * 256L)
     if (_region.value?.handle == handle && handle != 0L) {
         cancelTeleportSession()
         sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
-        return
+        return SessionActionResult.Executed
     }
     settleChildren()
     sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, x, y, z))
+    return SessionActionResult.Executed
 }
 
 internal fun ViewerSession.executeTeleportHome() {

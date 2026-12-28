@@ -4411,7 +4411,7 @@ class ViewerHost(
         ioDispatcherProvider = { notificationIoDispatcher },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
         canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
-        canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
+        canSendIm = { targetId -> canSendImTo(targetId) },
         canReceiveIm = { senderId -> !rlvaEnabled.value || session.rlva.canReceiveIm(senderId) },
         canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
         beforeInitialChannelRegistration = ::reconcilePendingNotificationChannelsOnStartup,
