@@ -336,6 +336,7 @@ internal fun ViewerHost.clearAoPlayingAssetIfMatched(animationId: UUID) {
             aoRuntime.value = aoRuntime.value.copy(
                 playingAssetId = null,
                 playingName = null,
+                nextReconciliationAtMs = null,
             )
         }
     }

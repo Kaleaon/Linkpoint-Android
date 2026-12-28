@@ -25,7 +25,6 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +106,7 @@ internal fun BuildStudioAssetDisplayNameEffect(
 }
 
 @Composable
-internal fun rememberScopedLinksetMembers(
+private fun rememberScopedLinksetMembers(
     session: ViewerSession,
     liveSelectedObject: SimObject?,
 ): List<SimObject> {
@@ -605,6 +604,3 @@ internal fun BuildStudioScopedBulkContentPermissionsHost(
         onStatus = onStatus,
     )
 }
-
-internal val BuildStudioPasteIcon
-    get() = LinkpointIcons.Action.Paste
