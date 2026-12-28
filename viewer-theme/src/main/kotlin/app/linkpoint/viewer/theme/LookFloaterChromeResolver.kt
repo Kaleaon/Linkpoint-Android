@@ -137,8 +137,14 @@ fun resolveFloaterChromeInternal(
             if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
         }
 
-        isChamferFrame -> CutCornerShape(
-            if (isShaded) {
+        isChamferFrame -> resolveChamferShape(
+            layout = layout,
+            cyberpunkCutSize = if (isShaded) {
+                layout.cornerSmall.coerceAtLeast(4.dp)
+            } else {
+                layout.cornerMedium.coerceAtLeast(CYBERPUNK_CHAMFER_CUT_SIZE)
+            },
+            symmetricCutSize = if (isShaded) {
                 layout.cornerSmall.coerceAtLeast(4.dp)
             } else {
                 layout.cornerMedium.coerceAtLeast(6.dp)
@@ -210,9 +216,18 @@ fun resolveFloaterChromeInternal(
         roundedTopCornerRadius = roundedTopCornerRadius,
         chamferCutSize = when {
             isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
-            isChamferFrame -> if (isShaded) layout.cornerSmall.coerceAtLeast(4.dp) else layout.cornerMedium.coerceAtLeast(6.dp)
+
+            isChamferFrame -> if (isShaded) {
+                layout.cornerSmall.coerceAtLeast(4.dp)
+            } else if (layout.key == LayoutPacks.CYBERPUNK.key) {
+                layout.cornerMedium.coerceAtLeast(CYBERPUNK_CHAMFER_CUT_SIZE)
+            } else {
+                layout.cornerMedium.coerceAtLeast(6.dp)
+            }
+
             else -> 0.dp
         },
+        asymmetricTopEndOnlyChamfer = layout.key == LayoutPacks.CYBERPUNK.key,
     )
 
     val borderWidth: Dp = when {
@@ -483,8 +498,14 @@ fun resolveFloaterChromeInternal(
     val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
     val actionButtonShape = when {
         isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
-        isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
+        isChamferFrame -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
+
         effectiveControlRadius <= 0.dp -> RectangleShape
+
         else -> RoundedCornerShape(effectiveControlRadius)
     }
     val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
@@ -679,6 +700,7 @@ private fun resolveFloaterTitleBarFocusShape(
     isShaded: Boolean,
     roundedTopCornerRadius: Dp,
     chamferCutSize: Dp,
+    asymmetricTopEndOnlyChamfer: Boolean = false,
 ): Shape = when {
     isShaded -> panelShape
 
@@ -692,7 +714,7 @@ private fun resolveFloaterTitleBarFocusShape(
     )
 
     chamferCutSize > 0.dp -> CutCornerShape(
-        topStart = chamferCutSize,
+        topStart = if (asymmetricTopEndOnlyChamfer) 0.dp else chamferCutSize,
         topEnd = chamferCutSize,
         bottomEnd = 0.dp,
         bottomStart = 0.dp,
