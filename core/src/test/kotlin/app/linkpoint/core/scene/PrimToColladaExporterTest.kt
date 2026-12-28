@@ -1529,6 +1529,78 @@ class PrimToColladaExporterTest {
         assertTrue(glbFaceErr.message.orEmpty().contains("8-face"))
     }
 
+    @Test
+    fun translucentTexturedPrimEmitsTransparentAOneAndDiffuseTintAndRoundTrips() {
+        val texId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val pngPayload = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        )
+        val mesh = PrimVolume.build(PrimParams(), detail = 24)
+        val textures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            ),
+            faces = mapOf(
+                0 to FaceAppearance(
+                    textureId = texId,
+                    color = floatArrayOf(0.25f, 0.5f, 0.75f, 0.4f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+            ),
+        )
+        val result = PrimToColladaExporter.exportPrimMesh(
+            mesh = mesh,
+            name = "GlassSign",
+            textures = textures,
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "GlassSign",
+                textureFileResolver = { id -> if (id == texId) "textures/glass.png" else null },
+            ),
+        )
+        val daeXml = result.daeBytes.toString(Charsets.UTF_8)
+        assertTrue(
+            "Expected <transparent opaque=\"A_ONE\"><color>0 0 0 1</color></transparent> in exported DAE",
+            daeXml.contains("<transparent opaque=\"A_ONE\"><color>0 0 0 1</color></transparent>"),
+        )
+        assertTrue(
+            "Expected <transparency><float sid=\"transparency\">0.4</float></transparency>",
+            daeXml.contains("<transparency><float sid=\"transparency\">0.4</float></transparency>"),
+        )
+        assertTrue(
+            "Expected <diffuse_tint> in <extra> for textured face",
+            daeXml.contains("<diffuse_tint><color sid=\"diffuse_tint\">0.25 0.5 0.75 0.4</color></diffuse_tint>"),
+        )
+
+        val doc = ColladaDomParser.parseDocument(result.daeBytes)
+        val materialTable = ColladaDomParser.parseMaterials(doc)
+        assertEquals(1, materialTable.images.size)
+        assertEquals("textures/glass.png", materialTable.images[0].initFrom)
+        val glassMat = materialTable.materials[0]
+        assertEquals(0, glassMat.textureIndex)
+        assertEquals(0.25f, glassMat.baseColorFactor[0], 1e-3f)
+        assertEquals(0.5f, glassMat.baseColorFactor[1], 1e-3f)
+        assertEquals(0.75f, glassMat.baseColorFactor[2], 1e-3f)
+        assertEquals(0.4f, glassMat.baseColorFactor[3], 1e-3f)
+
+        val gltf = ColladaToGltfConverter.convert(
+            daeBytes = result.daeBytes,
+            fileName = "GlassSign.dae",
+            imageResolver = { path -> if (path == "textures/glass.png") pngPayload else null },
+        )
+        assertTrue(gltf.gltfJson.contains("\"alphaMode\": \"BLEND\""))
+        assertTrue(gltf.gltfJson.contains("\"baseColorTexture\""))
+        val extracted = MeshUploadEncoder.extractEmbeddedTexturesFromGltf(gltf.glbBytes, "GlassSign.glb")
+        assertEquals(1, extracted.size)
+        assertTrue(pngPayload.contentEquals(extracted[0]))
+    }
+
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
         val out = FloatArray(16)
         for (r in 0 until 4) {

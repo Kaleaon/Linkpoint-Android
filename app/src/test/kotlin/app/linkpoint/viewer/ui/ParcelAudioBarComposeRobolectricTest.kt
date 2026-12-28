@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
+import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
@@ -60,6 +64,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelAudioBarComposeRobolectricTest {
@@ -658,5 +664,141 @@ class ParcelAudioBarComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
+    }
+
+    @Test
+    fun frutigerAeroReducedTransparencyDrawsFallbackGlossSheenOverOpaqueSurfaceAndKeepsControlsInteractive() {
+        var rootView: View? = null
+        var expectedBaseBg = Color.Unspecified
+        var settings by mutableStateOf(AudioSettings(musicOn = true, musicVolume = 0.65f))
+        var primaryClicks = 0
+        var muteClicks = 0
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/aero",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Aero Lounge", station = "Glass FM"),
+        )
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                expectedBaseBg = MaterialTheme.colorScheme.surfaceContainerLow
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    ParcelAudioBarContent(
+                        audioState = state,
+                        audioSettings = settings,
+                        compact = false,
+                        onPrimaryAction = { primaryClicks++ },
+                        onToggleMusicMute = {
+                            muteClicks++
+                            settings = settings.copy(musicOn = !settings.musicOn)
+                        },
+                        onVolumeChange = { volume -> settings = settings.copy(musicVolume = volume) },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.FRUTIGER_AERO))
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_title").assertTextEquals("Aero Lounge")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge").assertTextContains("LIVE")
+
+        // Verify fallback gloss sheen paints above the opaque surfaceContainerLow fill:
+        // sample inside the left padding strip (x = 4 px, clear of icon/text/buttons) in the upper
+        // 48% sheen band vs. the lower 52% plain opaque band.
+        val collapsedBitmap = captureNodeBitmap(checkNotNull(rootView), "parcel_audio_bar")
+        val sampleX = 4.coerceAtMost(collapsedBitmap.width - 1)
+        val upperY = (collapsedBitmap.height * 0.15f).roundToInt().coerceIn(2, collapsedBitmap.height - 2)
+        val lowerY = (collapsedBitmap.height * 0.78f).roundToInt().coerceIn(2, collapsedBitmap.height - 2)
+        val upperPixel = Color(collapsedBitmap.getPixel(sampleX, upperY))
+        val lowerPixel = Color(collapsedBitmap.getPixel(sampleX, lowerY))
+
+        val lowerBaseDelta = maxOf(
+            abs(lowerPixel.red - expectedBaseBg.red),
+            abs(lowerPixel.green - expectedBaseBg.green),
+            abs(lowerPixel.blue - expectedBaseBg.blue),
+        )
+        assertTrue(
+            "Lower band should render opaque surfaceContainerLow (expected=$expectedBaseBg, actual=$lowerPixel, delta=$lowerBaseDelta)",
+            lowerBaseDelta <= 0.03f,
+        )
+        val upperVsLowerDelta = maxOf(
+            abs(upperPixel.red - lowerPixel.red),
+            abs(upperPixel.green - lowerPixel.green),
+            abs(upperPixel.blue - lowerPixel.blue),
+        )
+        assertTrue(
+            "Upper 48% fallback gloss sheen must paint over opaque surfaceContainerLow " +
+                "(upper=$upperPixel, lower=$lowerPixel, delta=$upperVsLowerDelta)",
+            upperVsLowerDelta > 0.02f,
+        )
+
+        // Verify controls remain interactive and meet 48.dp touch target in collapsed state
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_primary_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, primaryClicks)
+        assertEquals(1, muteClicks)
+        assertFalse(settings.musicOn)
+
+        // Expand volume row and verify sheen adapts while expanded controls remain interactive
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_expand_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_slider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_volume_percent").assertTextEquals("65%")
+
+        val expandedBitmap = captureNodeBitmap(checkNotNull(rootView), "parcel_audio_bar")
+        assertTrue(
+            "Expanded bar should be taller than collapsed bar (${expandedBitmap.height} vs ${collapsedBitmap.height})",
+            expandedBitmap.height > collapsedBitmap.height,
+        )
+        val expandedUpperY = (expandedBitmap.height * 0.15f).roundToInt().coerceIn(2, expandedBitmap.height - 2)
+        val expandedLowerY = (expandedBitmap.height * 0.80f).roundToInt().coerceIn(2, expandedBitmap.height - 2)
+        val expandedUpperPixel = Color(expandedBitmap.getPixel(sampleX, expandedUpperY))
+        val expandedLowerPixel = Color(expandedBitmap.getPixel(sampleX, expandedLowerY))
+        val expandedDelta = maxOf(
+            abs(expandedUpperPixel.red - expandedLowerPixel.red),
+            abs(expandedUpperPixel.green - expandedLowerPixel.green),
+            abs(expandedUpperPixel.blue - expandedLowerPixel.blue),
+        )
+        assertTrue(
+            "Expanded bar should preserve fallback gloss sheen over opaque fill " +
+                "(upper=$expandedUpperPixel, lower=$expandedLowerPixel, delta=$expandedDelta)",
+            expandedDelta > 0.02f,
+        )
+
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_mute_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, muteClicks)
+        assertTrue(settings.musicOn)
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 }
