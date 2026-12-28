@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.sqrt
@@ -227,7 +227,7 @@ internal fun ChatDetailInspector(
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
@@ -444,7 +444,7 @@ internal fun ChatDetailInspector(
                 GroupRosterStateCollector(
                     lines = groupLines,
                     friendsFlow = host.session.friends,
-                    nearbyFlow = host.session.nearby,
+                    nearbyFlow = host.visibleNearby,
                     contactsFlow = host.contacts,
                     mutedIds = mutedIds,
                     selfId = selfId,

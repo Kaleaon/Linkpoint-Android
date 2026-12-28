@@ -380,7 +380,7 @@ internal fun WorldMapCanvasPanel(
                 region = r,
                 trackedFriend = trackedFriend,
                 agentPositionFlow = host.session.agentPosition,
-                nearbyFlow = host.session.nearby,
+                nearbyFlow = host.visibleNearby,
                 mapItems = mapItems,
                 displayTileSizePx = viewport.tileSizePx,
                 overlayLayers = overlayLayers,

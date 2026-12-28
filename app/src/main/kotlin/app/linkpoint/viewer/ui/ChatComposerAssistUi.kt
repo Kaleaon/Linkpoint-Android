@@ -545,7 +545,7 @@ private fun rememberActiveMentionSuggestions(
     }
 
     val selfId = host.session.selfId
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val groupRosters = if (threadKey is ChatDraftKey.Group) {
         host.session.groupSessionRosters.collectAsStateWithLifecycle().value

@@ -793,6 +793,7 @@ internal class ViewerHostNotificationsDomainImpl(
             privacyShieldActive = privacyShieldState.value.isActive,
             canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+            canShowNearby = canShowNearby.value,
         )
     }
 

@@ -56,8 +56,14 @@ internal fun BoxScope.WorldMinimapHud(
     val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
         (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
     }
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
+    LaunchedEffect(canShowNearby, miniMapState.trackedAvatarId) {
+        if (!canShowNearby && miniMapState.trackedAvatarId != null) {
+            host.stopTrackingMiniMapAvatar()
+        }
+    }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
         derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }

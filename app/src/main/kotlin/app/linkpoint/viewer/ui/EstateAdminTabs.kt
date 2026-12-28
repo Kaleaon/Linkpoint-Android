@@ -161,7 +161,7 @@ fun EstateAdminTabs(
     val estateSettings by host.session.estateSettings.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
 
     val canEdit = isConnected && canManageEstate

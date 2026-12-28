@@ -213,7 +213,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
     val isConnected = sessionState == ConnectionState.CONNECTED
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val contacts by host.contacts.collectAsStateWithLifecycle()

@@ -329,7 +329,7 @@ internal fun LiveGroupRosterPanel(
     GroupRosterStateCollector(
         lines = lines,
         friendsFlow = host.session.friends,
-        nearbyFlow = host.session.nearby,
+        nearbyFlow = host.visibleNearby,
         contactsFlow = host.contacts,
         mutedIds = mutedIds,
         selfId = host.session.selfId,

@@ -490,6 +490,7 @@ fun AreaSearchPanel(
     val canShowLocation = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.effectiveHideLocation(rlvaEnabled && !session.rlva.canShowLocation())
     }
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
     val showInlineInspect = onClose == null && activeSubView == "inspect"
@@ -644,10 +645,12 @@ fun AreaSearchPanel(
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
 
+    val effectiveIncludeAvatars = includeAvatars && canShowNearby
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
-        includeAvatars,
+        effectiveIncludeAvatars,
         onlyScripted,
         onlyHoverText,
         onlyLights,
@@ -661,7 +664,7 @@ fun AreaSearchPanel(
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyScripted = onlyScripted,
             onlyWithHoverText = onlyHoverText,
             onlyLights = onlyLights,
@@ -1453,7 +1456,8 @@ fun AreaSearchPanel(
             host = host,
             initialDraft = filterDraft,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
+            canShowNearby = canShowNearby,
             onlyHoverText = onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,

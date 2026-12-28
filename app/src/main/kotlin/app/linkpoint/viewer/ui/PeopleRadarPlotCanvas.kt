@@ -575,7 +575,7 @@ internal fun RadarScope(
     tapToTeleportMode: Boolean = false,
     compact: Boolean = false,
 ) {
-    val rawNearby by host.session.nearby.collectAsStateWithLifecycle()
+    val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
     val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()

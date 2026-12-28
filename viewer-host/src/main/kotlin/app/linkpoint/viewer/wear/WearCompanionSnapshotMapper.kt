@@ -34,11 +34,14 @@ import java.util.UUID
  *   (or Privacy Shield) forbids names.
  * - [hideLocation] redacts location details in teleport lure and teleport request previews via
  *   [PrivacyShieldPolicy.redactLocation] when RLVa `@showloc` (or Privacy Shield) forbids location.
+ * - [hideNearby] suppresses nearby avatar snapshots when RLVa `@shownearby=n` (or Privacy Shield)
+ *   forbids nearby presence.
  */
 data class WearCompanionPrivacyPolicy(
     val privacyShieldActive: Boolean = false,
     val hideNames: Boolean = false,
     val hideLocation: Boolean = false,
+    val hideNearby: Boolean = false,
 ) {
     companion object {
         val UNRESTRICTED = WearCompanionPrivacyPolicy()
@@ -47,6 +50,7 @@ data class WearCompanionPrivacyPolicy(
             privacyShieldActive: Boolean,
             canShowNames: Boolean = true,
             canShowLocation: Boolean = true,
+            canShowNearby: Boolean = true,
         ): WearCompanionPrivacyPolicy {
             val notificationPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
                 privacyShieldActive = privacyShieldActive,
@@ -57,6 +61,7 @@ data class WearCompanionPrivacyPolicy(
                 privacyShieldActive = privacyShieldActive,
                 hideNames = notificationPolicy.hideNames,
                 hideLocation = notificationPolicy.hideLocation,
+                hideNearby = privacyShieldActive || !canShowNearby,
             )
         }
     }
@@ -130,7 +135,7 @@ object WearCompanionSnapshotMapper {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearRadarSnapshot.EMPTY
         }
-        if (privacyPolicy.privacyShieldActive) {
+        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideNearby) {
             return WearRadarSnapshot(
                 connected = true,
                 avatars = emptyList(),

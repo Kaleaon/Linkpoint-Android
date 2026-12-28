@@ -17,6 +17,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.EndpointPolicy
@@ -54,7 +55,6 @@ import kotlinx.coroutines.isActive
 import java.io.File
 import java.util.Locale
 import java.util.UUID
-
 
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
@@ -218,6 +218,25 @@ class ViewerHost private constructor(
     internal val teleportRallyController = ViewerHostTeleportRallyController(this)
 
     val activeTeleportRally: StateFlow<TeleportRallyState?> = teleportRallyController.activeTeleportRally
+
+    internal val rlvaNearbyFilter = RlvaNearbyFilter(
+        rawNearby = session.nearby,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = session.rlvaRestrictions,
+        canShowNearbyProvider = { session.rlva.canShowNearby() },
+    )
+
+    /**
+     * `true` when nearby avatars may be shown to user-facing, search, and companion surfaces
+     * (either RLVa is disabled or `@shownearby=n` is not active).
+     */
+    val canShowNearby: StateFlow<Boolean> = rlvaNearbyFilter.canShowNearby
+
+    /**
+     * Policy-filtered nearby avatar list for user-facing, search, and companion surfaces.
+     * Emits an empty list while RLVa `@shownearby=n` is active without mutating [ViewerSession.nearby].
+     */
+    val visibleNearby: StateFlow<List<NearbyAvatar>> = rlvaNearbyFilter.visibleNearby
 
     val mcpBridge = McpSessionBridgeImpl(this)
 
@@ -455,6 +474,7 @@ class ViewerHost private constructor(
 
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean = userInitiated) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, true)
+
     @JvmName("clearSessionTransientState")
     internal fun clearSessionTransientState(userInitiated: Boolean, clearTransientUserStores: Boolean, clearOutboundChat: Boolean) = runtime.clearSessionTransientState(userInitiated, clearTransientUserStores, clearOutboundChat)
     internal fun syncLookAtPrivacyToSession() = runtime.syncLookAtPrivacyToSession()

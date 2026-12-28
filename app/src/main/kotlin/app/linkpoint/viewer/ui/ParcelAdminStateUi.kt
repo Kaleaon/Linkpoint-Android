@@ -499,7 +499,7 @@ internal fun ParcelAccessResidentSuggestions(
     onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions =
         remember(
