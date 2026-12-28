@@ -100,6 +100,24 @@ STUB_ALLOWLIST_HEADER = (
 )
 
 
+def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
+    return (
+        f"package {package_name}\n"
+        "\n"
+        "import app.linkpoint.core.WallClockPollingScanner\n"
+        "\n"
+        "class NoWallClockPollingGuardrailTest {\n"
+        "    fun verifyGuardrails() {\n"
+        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
+        "    }\n"
+        "}\n"
+    )
+
+
+STUB_POLLING_GUARDRAIL_TEST = _stub_polling_guardrail_test("app", "app.linkpoint.viewer")
+
+
 def _set_tree_writable(root: Path, *, writable: bool) -> None:
     if writable:
         for dirpath, dirnames, filenames in os.walk(root, topdown=True):
@@ -150,6 +168,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/test/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            polling_guardrail_stub = (
+                root / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
+            )
+            polling_guardrail_stub.write_text(STUB_POLLING_GUARDRAIL_TEST, encoding="utf-8")
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
@@ -5358,7 +5380,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
             fixture = self._create_repo_fixture()
-            (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub = (
+                fixture
+                / "world/src/test/kotlin/app/linkpoint/viewer/world/NoWallClockPollingGuardrailTest.kt"
+            )
+            world_guardrail_stub.parent.mkdir(parents=True, exist_ok=True)
+            world_guardrail_stub.write_text(
+                _stub_polling_guardrail_test("world", "app.linkpoint.viewer.world"),
+                encoding="utf-8",
+            )
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
             target = '    id("linkpoint.android-library")\n'
@@ -7832,6 +7862,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "    if: github.ref == 'refs/heads/main'\n",
                 "",
             ),
+            (
+                "dependency-submission.yml",
+                "submit-gradle-dependencies",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
+            (
+                "sync-branches.yml",
+                "sync-branches",
+                "    if: github.ref == 'refs/heads/main'\n",
+                "",
+            ),
         )
         for wf_name, job_id, target, replacement in unguarded_cases:
             with self.subTest(case="unguarded-write-job", workflow=wf_name, job=job_id):
@@ -7921,6 +7963,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("diff summarizer checkout must pin ref: main", result.stderr)
+
+    def test_fails_when_polling_guardrail_coverage_is_missing(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        guardrail_test = (
+            fixture / "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt"
+        )
+        self.assertTrue(guardrail_test.is_file())
+        guardrail_test.unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            result.stderr,
+        )
+        self.assertIn(
+            "Module 'app' (app/src/test/kotlin) is missing "
+            "WallClockPollingScanner.verifyRealDispatcherBaseline coverage.",
+            result.stderr,
+        )
 
 
 def load_tests(
