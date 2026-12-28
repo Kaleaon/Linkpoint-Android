@@ -909,6 +909,7 @@ fun buildLinkpointExtraColors(
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),
+            ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHighest),
         )
     }
     val mutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
@@ -1430,6 +1431,7 @@ fun buildLinkpointExtraColors(
         listOf(
             ColorContrast.compositeOver(tint, resolvedScheme.surface),
             ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),
+            ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHighest),
         )
     }
     val mutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
