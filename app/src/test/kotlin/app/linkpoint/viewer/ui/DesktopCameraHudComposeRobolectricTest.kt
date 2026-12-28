@@ -1536,21 +1536,158 @@ class DesktopCameraHudComposeRobolectricTest {
             polishedElevations.none { it > 0f },
         )
 
-        // Sharp-bevel themes (WIN95) pass shadowElevationOverride = null to retain ThemedHudSurface bevel fallback
-        composeRule.runOnIdle { activePack = LayoutPacks.WIN95 }
-        composeRule.waitForIdle()
+        // Sharp-bevel themes (WIN95 and WINAMP) keep Material shadowElevation at 0.dp so blurred
+        // Material elevation does not stack with the 2.dp hard-offset Modifier.desktopShadow.
+        for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle { activePack = sharpPack }
+            composeRule.waitForIdle()
 
-        val win95Modifiers = composeRule
-            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .layoutInfo
-            .getModifierInfo()
-            .map { it.modifier }
-        val win95Elevations = extractModifierShadowElevations(win95Modifiers)
-        assertTrue(
-            "Sharp-bevel DesktopCameraHud (WIN95) must keep positive ThemedHudSurface fallback shadowElevation, got $win95Elevations",
-            win95Elevations.any { it > 0f },
-        )
+            val sharpModifiers = composeRule
+                .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val sharpElevations = extractModifierShadowElevations(sharpModifiers)
+            assertTrue(
+                "Sharp-bevel DesktopCameraHud (${sharpPack.key}) must keep Material shadowElevation at 0.dp, got $sharpElevations",
+                sharpElevations.none { it > 0f },
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHud_rendersHardOffsetDesktopShadowForWin95AndWinampAndSuppressesWhenFlat() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var flatOverlayChrome by mutableStateOf(false)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    val baseLook = LocalLinkpointLook.current
+                    val effectiveLook = if (flatOverlayChrome) {
+                        baseLook.copy(flatOverlayChrome = true)
+                    } else {
+                        baseLook
+                    }
+                    CompositionLocalProvider(LocalLinkpointLook provides effectiveLook) {
+                        Box(
+                            modifier = Modifier
+                                .size(480.dp)
+                                .background(Color.White)
+                                .testTag("camera_hud_shadow_canvas"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val expectedChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = pack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(pack),
+                flatOverlayChrome = false,
+                isChamfer = pack.look.card == CardStyle.CHAMFER,
+            )
+            assertTrue(
+                "${pack.key} cameraHud shadow must be enabled with 2.dp hard-offset and 0.dp blur",
+                expectedChrome.shadow.enabled &&
+                    expectedChrome.shadow.offsetX == 2.dp &&
+                    expectedChrome.shadow.offsetY == 2.dp &&
+                    expectedChrome.shadow.blurRadius == 0.dp &&
+                    expectedChrome.shadow.color.alpha > 0f,
+            )
+            assertEquals(
+                "${pack.key} LookResolver cameraHud shadowElevation must remain 0.dp for sharp-bevel",
+                0.dp,
+                expectedChrome.shadowElevation,
+            )
+
+            composeRule.runOnIdle {
+                activePack = pack
+                flatOverlayChrome = false
+            }
+            composeRule.waitForIdle()
+
+            val rootView = requireNotNull(hostView)
+            val canvasBounds = composeRule.onNodeWithTag("camera_hud_shadow_canvas").fetchSemanticsNode().boundsInRoot
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud").fetchSemanticsNode().boundsInRoot
+            val relLeft = (hudBounds.left - canvasBounds.left).roundToInt()
+            val relTop = (hudBounds.top - canvasBounds.top).roundToInt()
+            val relRight = (hudBounds.right - canvasBounds.left).roundToInt()
+            val relBottom = (hudBounds.bottom - canvasBounds.top).roundToInt()
+            val midX = (relLeft + relRight) / 2
+            val midY = (relTop + relBottom) / 2
+
+            val expectedShadowColor = expectedChrome.shadow.color.compositeOver(Color.White)
+            val shadowBitmap = captureNodeBitmap(rootView, "camera_hud_shadow_canvas")
+
+            val bottomShadowPixel = Color(shadowBitmap.getPixel(midX, relBottom + 1))
+            val rightShadowPixel = Color(shadowBitmap.getPixel(relRight + 1, midY))
+            val pastBottomEdgePixel = Color(shadowBitmap.getPixel(midX, relBottom + 4))
+            val pastRightEdgePixel = Color(shadowBitmap.getPixel(relRight + 4, midY))
+            val topOppositePixel = Color(shadowBitmap.getPixel(midX, relTop - 2))
+            val leftOppositePixel = Color(shadowBitmap.getPixel(relLeft - 2, midY))
+
+            assertTrue(
+                "${pack.key} Camera HUD must render 2.dp hard-offset shadow below bottom bevel edge (expected ~$expectedShadowColor, got $bottomShadowPixel)",
+                abs(bottomShadowPixel.red - expectedShadowColor.red) < 0.08f &&
+                    abs(bottomShadowPixel.green - expectedShadowColor.green) < 0.08f &&
+                    abs(bottomShadowPixel.blue - expectedShadowColor.blue) < 0.08f,
+            )
+            assertTrue(
+                "${pack.key} Camera HUD must render 2.dp hard-offset shadow outside right bevel edge (expected ~$expectedShadowColor, got $rightShadowPixel)",
+                abs(rightShadowPixel.red - expectedShadowColor.red) < 0.08f &&
+                    abs(rightShadowPixel.green - expectedShadowColor.green) < 0.08f &&
+                    abs(rightShadowPixel.blue - expectedShadowColor.blue) < 0.08f,
+            )
+            assertEquals(
+                "${pack.key} hard-offset shadow must not blur past 2.dp bottom edge",
+                Color.White,
+                pastBottomEdgePixel,
+            )
+            assertEquals(
+                "${pack.key} hard-offset shadow must not blur past 2.dp right edge",
+                Color.White,
+                pastRightEdgePixel,
+            )
+            assertEquals(
+                "${pack.key} top edge opposite positive shadow offset must remain white",
+                Color.White,
+                topOppositePixel,
+            )
+            assertEquals(
+                "${pack.key} left edge opposite positive shadow offset must remain white",
+                Color.White,
+                leftOppositePixel,
+            )
+
+            // Under flatOverlayChrome = true, the 2.dp hard-offset shadow must disappear.
+            composeRule.runOnIdle { flatOverlayChrome = true }
+            composeRule.waitForIdle()
+            val flatBitmap = captureNodeBitmap(rootView, "camera_hud_shadow_canvas")
+            assertEquals(
+                "${pack.key} flatOverlayChrome must suppress bottom hard-offset shadow",
+                Color.White,
+                Color(flatBitmap.getPixel(midX, relBottom + 1)),
+            )
+            assertEquals(
+                "${pack.key} flatOverlayChrome must suppress right hard-offset shadow",
+                Color.White,
+                Color(flatBitmap.getPixel(relRight + 1, midY)),
+            )
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)

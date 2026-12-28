@@ -161,7 +161,7 @@ internal fun DesktopCameraHud(
             },
         )
         .then(
-            if (isSharpBevel || look.flatOverlayChrome) {
+            if (look.flatOverlayChrome) {
                 Modifier
             } else {
                 Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
@@ -183,7 +183,7 @@ internal fun DesktopCameraHud(
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isSharpBevel) null else 0.dp,
+        shadowElevationOverride = 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
