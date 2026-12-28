@@ -929,6 +929,10 @@ internal fun FloaterWindowFrame(
                             .pointerInput(panelId) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!isPrimaryOrTouchPointerPress(down, currentEvent.buttons)) {
+                                        lastTitlebarTapUptimeMs = 0L
+                                        return@awaitEachGesture
+                                    }
                                     currentOnFocus()
                                     var dragAccumX = 0f
                                     var dragAccumY = 0f
