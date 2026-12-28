@@ -18,6 +18,7 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,9 +32,10 @@ import kotlin.math.roundToInt
  * [ShellChromeState.telemetry]:
  * - [DesktopMenuTelemetryStrip] when desktop floaters mode is active ([desktopModeEnabled]
  *   and `!keypadActive`).
- * - [CyberpunkRailTelemetryStrip] when the effective shell is [NavChrome.CYBERPUNK] and
- *   [ShellCompactHeightPolicy.useStartRail] is true (covering both wide rails and
- *   compact-height start rails at [SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH] and wider).
+ * - [CyberpunkShell] when the effective shell is [NavChrome.CYBERPUNK] across all non-keypad
+ *   viewports (driving [CyberpunkRailTelemetryStrip] on rail viewports,
+ *   [CyberpunkCompactTopBarTelemetryTicker] on non-rail normal-height viewports, and
+ *   [app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule] on all top-bar viewports).
  * - [LiveWinampEqVisualizer] when the effective shell is [NavChrome.WINAMP_CLASSIC].
  *
  * When [keypadActive] is true, [resolveEffectiveNavChrome] forces [NavChrome.COMPACT_DOCK],
@@ -42,7 +44,7 @@ import kotlin.math.roundToInt
  */
 internal fun shouldCollectShellTelemetry(
     navChrome: NavChrome,
-    compactPolicy: ShellCompactHeightPolicy,
+    @Suppress("UNUSED_PARAMETER") compactPolicy: ShellCompactHeightPolicy,
     desktopModeEnabled: Boolean = false,
     keypadActive: Boolean = false,
 ): Boolean {
@@ -52,7 +54,7 @@ internal fun shouldCollectShellTelemetry(
         keypadActive = keypadActive,
     )
     return when (effectiveNavChrome) {
-        NavChrome.CYBERPUNK -> compactPolicy.useStartRail
+        NavChrome.CYBERPUNK -> true
 
         NavChrome.WINAMP_CLASSIC -> true
 
@@ -128,6 +130,32 @@ internal fun resolveShellSimStatus(
                 else -> "ONLINE"
             }
         }
+    }
+}
+
+private const val CYBERPUNK_HEADER_RULE_TARGET_FPS = 60
+
+/**
+ * Resolves the normalized `[0f, 1f]` fill fraction for [app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule]
+ * when connected, or `null` when offline/disconnected so the sweep rule falls back to the active
+ * navigation destination index.
+ */
+internal fun resolveCyberpunkHeaderRuleFillFraction(
+    telemetry: ShellTelemetrySummary?,
+): Float? {
+    if (telemetry == null || telemetry.connectionState != ConnectionState.CONNECTED) {
+        return null
+    }
+    val fps = telemetry.fps?.takeIf { it > 0 }
+    if (fps != null) {
+        return resolveCyberpunkFpsRatio(fps = fps, targetFps = CYBERPUNK_HEADER_RULE_TARGET_FPS)
+    }
+    return when (resolveCyberpunkRailTelemetryStatusToken(telemetry)) {
+        "SIM OK" -> 1.0f
+        "ONLINE" -> 0.75f
+        "SIM WARN" -> 0.5f
+        "SIM LAG" -> 0.25f
+        else -> 0.5f
     }
 }
 

@@ -66,8 +66,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
-import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
-import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -75,6 +73,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolvePipBoyRadarRingColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -220,16 +219,20 @@ internal fun RadarPlotPanel(
         }
 
         val tertiary = cs.tertiary
+        val highContrast = rememberHighContrastEnabled()
         val legendSurfaceColor = cs.surfaceContainer
-        val legendWhisperColor = remember(primary, legendSurfaceColor) {
-            ColorContrast.ensureMinContrast(primary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+        val legendColors = remember(primary, okColor, tertiary, legendSurfaceColor, highContrast) {
+            resolveRadarRingLegendColors(
+                primary = primary,
+                okColor = okColor,
+                tertiary = tertiary,
+                legendSurfaceColor = legendSurfaceColor,
+                highContrast = highContrast,
+            )
         }
-        val legendChatColor = remember(okColor, legendSurfaceColor) {
-            ColorContrast.ensureMinContrast(okColor, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
-        }
-        val legendShoutColor = remember(tertiary, legendSurfaceColor) {
-            ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
-        }
+        val legendWhisperColor = legendColors.whisper
+        val legendChatColor = legendColors.chat
+        val legendShoutColor = legendColors.shout
 
         val scopeFrame: @Composable (Dp, Boolean) -> Unit = { scopeSize, compactScope ->
             RadarScope(
@@ -733,16 +736,20 @@ internal fun RadarScope(
     val outline = cs.outlineVariant
     val okColor = lp.ok
 
+    val highContrast = rememberHighContrastEnabled()
     val legendSurfaceColor = cs.surfaceContainer
-    val legendWhisperColor = remember(primary, legendSurfaceColor) {
-        ColorContrast.ensureMinContrast(primary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
+    val legendColors = remember(primary, okColor, tertiary, legendSurfaceColor, highContrast) {
+        resolveRadarRingLegendColors(
+            primary = primary,
+            okColor = okColor,
+            tertiary = tertiary,
+            legendSurfaceColor = legendSurfaceColor,
+            highContrast = highContrast,
+        )
     }
-    val legendChatColor = remember(okColor, legendSurfaceColor) {
-        ColorContrast.ensureMinContrast(okColor, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
-    }
-    val legendShoutColor = remember(tertiary, legendSurfaceColor) {
-        ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, ColorContrast.WCAG_AA_TEXT)
-    }
+    val legendWhisperColor = legendColors.whisper
+    val legendChatColor = legendColors.chat
+    val legendShoutColor = legendColors.shout
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -959,27 +966,31 @@ private fun RadarPlotCanvas(
             null
         }
     }
-    val positiveElevColor = remember(primary, radarSurfaceColor) {
-        ColorContrast.ensureMinContrast(
-            fg = primary,
-            bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+    val pipBoyRadarRingColors = remember(navChrome, primary, okColor, tertiary, radarSurfaceColor, highContrast) {
+        if (LookResolver.radarChromeProfileFor(navChrome).ringStyle == RadarRingStyle.PIP_BOY) {
+            resolvePipBoyRadarRingColors(
+                primary = primary,
+                okColor = okColor,
+                tertiary = tertiary,
+                radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
+    val elevationTagColors = remember(primary, cs.error, cs.onSurfaceVariant, radarSurfaceColor, highContrast) {
+        resolveRadarElevationTagColors(
+            primary = primary,
+            error = cs.error,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            radarSurfaceColor = radarSurfaceColor,
+            highContrast = highContrast,
         )
     }
-    val negativeElevColor = remember(cs.error, radarSurfaceColor) {
-        ColorContrast.ensureMinContrast(
-            fg = cs.error,
-            bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    val levelElevColor = remember(cs.onSurfaceVariant, radarSurfaceColor) {
-        ColorContrast.ensureMinContrast(
-            fg = cs.onSurfaceVariant,
-            bg = radarSurfaceColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
+    val positiveElevColor = elevationTagColors.positive
+    val negativeElevColor = elevationTagColors.negative
+    val levelElevColor = elevationTagColors.level
     val positiveElevTextStyle = remember(badgeTextStyle, positiveElevColor) {
         badgeTextStyle.copy(color = positiveElevColor)
     }
@@ -1210,7 +1221,7 @@ private fun RadarPlotCanvas(
             color = when (radarProfile.ringStyle) {
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
-                RadarRingStyle.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).shoutRing
                 RadarRingStyle.STANDARD -> shoutRingColor.copy(alpha = 0.45f)
             },
             radius = shoutRadius,
@@ -1223,12 +1234,9 @@ private fun RadarPlotCanvas(
         drawCircle(
             color = when (radarProfile.ringStyle) {
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
-
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
-
-                RadarRingStyle.PIP_BOY,
-                RadarRingStyle.STANDARD,
-                -> chatRingColor.copy(alpha = 0.55f)
+                RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).chatRing
+                RadarRingStyle.STANDARD -> chatRingColor.copy(alpha = 0.55f)
             },
             radius = chatRadius,
             center = scopeCenter,
@@ -1238,7 +1246,7 @@ private fun RadarPlotCanvas(
             color = when (radarProfile.ringStyle) {
                 RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
                 RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
-                RadarRingStyle.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                RadarRingStyle.PIP_BOY -> requireNotNull(pipBoyRadarRingColors).whisperRing
                 RadarRingStyle.STANDARD -> whisperRingColor.copy(alpha = 0.65f)
             },
             radius = whisperRadius,
@@ -1437,4 +1445,48 @@ private fun RadarPlotCanvas(
         drawCircle(selfHalo, 9.5f, scopeCenter)
         drawCircle(selfFill, 6.5f, scopeCenter)
     }
+}
+
+@Immutable
+internal data class RadarRingLegendColors(
+    val whisper: Color,
+    val chat: Color,
+    val shout: Color,
+)
+
+internal fun resolveRadarRingLegendColors(
+    primary: Color,
+    okColor: Color,
+    tertiary: Color,
+    legendSurfaceColor: Color,
+    highContrast: Boolean,
+): RadarRingLegendColors {
+    val textFloor = ColorContrast.textFloor(highContrast)
+    return RadarRingLegendColors(
+        whisper = ColorContrast.ensureMinContrast(primary, legendSurfaceColor, textFloor),
+        chat = ColorContrast.ensureMinContrast(okColor, legendSurfaceColor, textFloor),
+        shout = ColorContrast.ensureMinContrast(tertiary, legendSurfaceColor, textFloor),
+    )
+}
+
+@Immutable
+internal data class RadarElevationTagColors(
+    val positive: Color,
+    val negative: Color,
+    val level: Color,
+)
+
+internal fun resolveRadarElevationTagColors(
+    primary: Color,
+    error: Color,
+    onSurfaceVariant: Color,
+    radarSurfaceColor: Color,
+    highContrast: Boolean,
+): RadarElevationTagColors {
+    val textFloor = ColorContrast.textFloor(highContrast)
+    return RadarElevationTagColors(
+        positive = ColorContrast.ensureMinContrast(primary, radarSurfaceColor, textFloor),
+        negative = ColorContrast.ensureMinContrast(error, radarSurfaceColor, textFloor),
+        level = ColorContrast.ensureMinContrast(onSurfaceVariant, radarSurfaceColor, textFloor),
+    )
 }
