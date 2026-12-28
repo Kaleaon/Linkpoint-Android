@@ -72,7 +72,7 @@ internal fun BoxScope.RootModalAndStatusOverlays(
     isZen: Boolean,
     currentDestination: NavDestination,
     snack: SnackbarHostState,
-    onNavigateToMore: () -> Unit,
+    onOpenSettings: (String?) -> Unit,
 ) {
     val session = host.session
     val context = LocalContext.current
@@ -101,9 +101,7 @@ internal fun BoxScope.RootModalAndStatusOverlays(
             onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
             onOpenMaturitySettings = {
                 session.cancelTeleportSession()
-                host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY
-                host.openSettingsRequested.value = true
-                onNavigateToMore()
+                onOpenSettings(SETTINGS_MATURITY_PANEL_KEY)
             },
             canSkipAndRetryLater = canSkipAndRetryLater,
             onSkipAndRetryLater = {

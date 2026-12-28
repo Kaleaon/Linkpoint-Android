@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
@@ -29,9 +30,6 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.loadRlvaTrustedOwners
 import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.saveRlvaTrustedOwners
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -315,7 +313,7 @@ class RlvaUiGatesTest {
                     maxResponseBytes: Int,
                 ) = HttpResponse(404, ByteArray(0))
             }
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val scope = liveIoTestScope()
             val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(

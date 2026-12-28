@@ -2759,7 +2759,7 @@
     <string name="world_eep_editor_apply_to_region">应用到区域</string>
     <string name="world_eep_editor_confirm_apply">应用</string>
     <string name="world_eep_editor_confirm_cancel">取消</string>
-    <string name="world_eep_editor_confirm_parcel_body">覆盖包裹\"%1$s\"的EEP环境?本包裹上的其他居民会立即看到这个变化.</string>
+    <string name="world_eep_editor_confirm_parcel_body">要覆盖地块“%1$s”的 EEP 环境吗？此地块上的其他居民将立即看到此更改。</string>
     <string name="world_eep_editor_confirm_parcel_title">申请Parcel?</string>
     <string name="world_eep_editor_confirm_region_body">覆盖“%1$s”地区的 EEP 环境 ? 这个地区的所有居民都会立即看到这个变化 。</string>
     <string name="world_eep_editor_confirm_region_title">申请到地区?</string>
@@ -4880,7 +4880,7 @@
     <string name="world_sound_stream_unsupported_url">不支持的流 URL（必须为 http:// 或 https://）</string>
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
-    <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
+    <string name="world_sound_this_parcel_has_no_media">此地块没有媒体流。</string>
     <string name="world_sound_track_copy">复制曲目</string>
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_search">搜索曲目</string>
