@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -118,18 +119,22 @@ internal fun OutfitsBreadcrumbBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
-                Text(
-                    text = rootLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .audioClickable(role = Role.Button, onClick = onNavigateRoot)
                         .padding(horizontal = densityTokens.microSpacing)
                         .testTag("${testTagPrefix}_breadcrumb_root"),
-                )
+                ) {
+                    Text(
+                        text = rootLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 breadcrumbTrail.forEachIndexed { index, node ->
                     val isCurrent = index == breadcrumbTrail.lastIndex
                     Icon(
@@ -138,26 +143,37 @@ internal fun OutfitsBreadcrumbBar(
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
-                    val segmentModifier = if (isCurrent) {
-                        Modifier
-                            .padding(horizontal = densityTokens.microSpacing)
-                            .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}")
+                    if (isCurrent) {
+                        Text(
+                            text = node.folder.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(horizontal = densityTokens.microSpacing)
+                                .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}"),
+                        )
                     } else {
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button) { onNavigateToCategory(node.folder.id) }
-                            .padding(horizontal = densityTokens.microSpacing)
-                            .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}")
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .audioClickable(role = Role.Button) { onNavigateToCategory(node.folder.id) }
+                                .padding(horizontal = densityTokens.microSpacing)
+                                .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}"),
+                        ) {
+                            Text(
+                                text = node.folder.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    Text(
-                        text = node.folder.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isCurrent) cs.onSurface else cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = segmentModifier,
-                    )
                 }
             }
         }

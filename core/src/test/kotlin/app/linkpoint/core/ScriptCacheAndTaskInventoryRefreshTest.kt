@@ -21,7 +21,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -492,7 +491,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         )
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = sc,
@@ -617,7 +616,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
         )
 
         FakeSim().use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val session = createTestViewerSession(
                 http = http,
                 scope = sc,

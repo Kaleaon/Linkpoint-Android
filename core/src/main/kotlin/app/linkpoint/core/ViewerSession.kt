@@ -1134,13 +1134,6 @@ class ViewerSession(
     fun navigateObjectMedia(objectId: UUID, faceIndex: Int, url: String, contentType: String? = null) = navigateObjectMediaImpl(objectId, faceIndex, url, contentType)
     fun onMediaLocationChanged(objectId: UUID, faceIndex: Int, newUrl: String, isOwner: Boolean, isGroupMember: Boolean): MediaNavigateResult = onMediaLocationChangedImpl(objectId, faceIndex, newUrl, isOwner, isGroupMember)
 
-    /** The outcome of a plugin-reported navigation (design §6, Phase 5). */
-    sealed interface MediaNavigateResult {
-        data object Allowed : MediaNavigateResult
-        data class BounceBack(val url: String) : MediaNavigateResult
-        data object Failed : MediaNavigateResult
-    }
-
     suspend fun updateObjectMedia(
         localId: Long,
         faceIndices: List<Int>,
@@ -2734,7 +2727,7 @@ class ViewerSession(
     fun createTaskScript(localId: Long, name: String = "New Script", enabled: Boolean = true) = createTaskScriptImpl(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = copyInventoryToTaskImpl(localId, item)
     fun updateTaskInventoryItemPermissions(localId: Long, objectId: UUID, item: TaskInventoryItem, desiredNextOwnerMask: Long, desiredGroupMask: Long? = null, desiredEveryoneMask: Long? = null) = updateTaskInventoryItemPermissionsImpl(localId, objectId, item, desiredNextOwnerMask, desiredGroupMask, desiredEveryoneMask)
-    suspend fun bulkUpdateTaskInventoryPermissions(selectedLocalId: Long, includeLinkset: Boolean, assetTypes: Set<Int>, desiredNextOwnerMask: Long, shareWithGroup: Boolean, allowEveryoneCopy: Boolean, packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS, inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS, onProgress: (BulkContentPermissionsProgress) -> Unit = {}): BulkContentPermissionsResult = bulkUpdateTaskInventoryPermissionsImpl(selectedLocalId, includeLinkset, assetTypes, desiredNextOwnerMask, shareWithGroup, allowEveryoneCopy, packetDelayMs, inventoryFetchTimeoutMs, onProgress)
+    suspend fun bulkUpdateTaskInventoryPermissions(selectedLocalId: Long, includeLinkset: Boolean, assetTypes: Set<Int>, desiredNextOwnerMask: Long, shareWithGroup: Boolean, allowEveryoneCopy: Boolean, packetDelayMs: Long = BULK_TASK_INVENTORY_PACKET_DELAY_MS, inventoryFetchTimeoutMs: Long = BULK_TASK_INVENTORY_FETCH_TIMEOUT_MS, inventoryFetchConcurrency: Int = app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY, onProgress: (BulkContentPermissionsProgress) -> Unit = {}): BulkContentPermissionsResult = bulkUpdateTaskInventoryPermissionsImpl(selectedLocalId, includeLinkset, assetTypes, desiredNextOwnerMask, shareWithGroup, allowEveryoneCopy, packetDelayMs, inventoryFetchTimeoutMs, inventoryFetchConcurrency, onProgress)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = removeTaskInventoryItemImpl(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = queryScriptRunningImpl(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean): Boolean = setScriptRunningImpl(objectId, itemId, running)
