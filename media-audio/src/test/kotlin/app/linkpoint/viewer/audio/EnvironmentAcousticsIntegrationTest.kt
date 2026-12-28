@@ -15,6 +15,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

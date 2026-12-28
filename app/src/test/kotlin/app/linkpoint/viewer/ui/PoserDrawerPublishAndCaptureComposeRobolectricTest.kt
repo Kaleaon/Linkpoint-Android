@@ -7,6 +7,10 @@ import android.media.Image
 import android.net.Uri
 import android.provider.Settings
 import android.util.Size
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -42,6 +46,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -61,6 +66,7 @@ import app.linkpoint.core.scene.MocapProcessResult
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.poser.LiveCameraCapturePreview
@@ -72,6 +78,7 @@ import app.linkpoint.viewer.ui.poser.PoseCaptureCameraSessionBinder
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import app.linkpoint.viewer.ui.poser.PoseCaptureFrameAnalyzer
 import app.linkpoint.viewer.ui.poser.PoseCaptureMode
+import app.linkpoint.viewer.ui.poser.PoseModelUnavailableException
 import app.linkpoint.viewer.ui.poser.PoserPublishActions
 import app.linkpoint.viewer.ui.poser.createLiveCaptureImageAnalysis
 import app.linkpoint.viewer.ui.poser.defaultPoseCaptureCameraSessionBinder
@@ -106,7 +113,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun poserDrawerDisplaysPublishExportCaptureAndGatesOnActiveBones() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -145,7 +152,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishFlowShowsFeeQuoteConfirmationBeforeUploadAndPlaysInWorld() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
@@ -155,7 +162,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val playedIds = ArrayList<UUID>()
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,
@@ -193,7 +200,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
             override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
                 if (playInWorld) {
-                    host.setAvatarPoserEnabled(false)
+                    host.avatarPoser.setAvatarPoserEnabled(false)
                     playedIds += assetId
                 }
             }
@@ -249,7 +256,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun decliningCameraOrMissingHardwareKeepsPickPhotoAndPoserWorking() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -292,7 +299,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun faceCaptureModeDefaultsToFrontCameraMirrorsExpressionAndSupportsUndoRedo() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var observedMode: PoseCaptureMode? = null
         var observedFrontCamera: Boolean? = null
@@ -389,13 +396,13 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogEmoteFallbackSelectorCompilesIntoAnimHeader() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var capturedEmote = ""
         val fakeActions = object : PoserPublishActions {
             override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim {
                 capturedEmote = options.emoteName
-                return host.compileCurrentPoseAnim(options)
+                return host.avatarPoser.compileCurrentPoseAnim(options)
             }
 
             override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
@@ -454,7 +461,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogPreservesFormFieldsAndConfirmFeeQuoteAcrossStateRestoration() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
@@ -464,7 +471,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val fakeActions = object : PoserPublishActions {
             override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim {
                 compiledOptionsHistory += options
-                return host.compileCurrentPoseAnim(options)
+                return host.avatarPoser.compileCurrentPoseAnim(options)
             }
 
             override suspend fun requestAnimationUploadQuote(
@@ -584,13 +591,13 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun publishDialogFallsBackToConfigureWithoutChargingWhenInterruptedDuringQuoting() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         val pendingQuote = CompletableDeferred<AssetUploadQuote>()
         var uploadCalls = 0
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(
                 name: String,
@@ -678,7 +685,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun captureDialogPreservesLiveCameraFrontToggleAndStatusAcrossRestorationAndMirrorsBodyCapture() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var observedFrontCamera: Boolean? = null
         var onLandmarksCallback: ((Map<BodyLandmarkType, BodyLandmark3D>) -> Unit)? = null
@@ -925,7 +932,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val factory = DocumentBuilderFactory.newInstance()
 
         for (localeDir in expectedLocaleDirs) {
-            val xmlFile = File(resRoot, "$localeDir/strings_world.xml")
+            val xmlFile = resolveLocaleCatalogFile(resRoot, localeDir, "strings_world.xml")
             assertTrue("Missing $xmlFile", xmlFile.isFile)
             val doc = factory.newDocumentBuilder().parse(xmlFile)
             val nodes = doc.getElementsByTagName("string")
@@ -942,6 +949,22 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
     }
 
+    private fun denyingPermissionRegistryOwner(
+        onLaunchCount: () -> Unit = {},
+    ): ActivityResultRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                onLaunchCount()
+                dispatchResult(requestCode, false)
+            }
+        }
+    }
+
     @Test
     fun poseCaptureDialogPermanentDenialOpensSettingsAndAutoResumesLiveCapture() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -953,10 +976,15 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         }
         fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
         var livePreviewOpened = false
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     PoseCaptureDialog(
                         onLandmarksCaptured = { _, _ -> },
@@ -974,6 +1002,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
         composeRule.waitForIdle()
 
+        assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_pose_title)).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
@@ -1002,15 +1031,20 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
 
+        var launchCount = 0
+        val fakeRegistryOwner = denyingPermissionRegistryOwner { launchCount++ }
+
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                PoseCaptureDialog(
-                    onLandmarksCaptured = { _, _ -> },
-                    onDismiss = {},
-                    hasCameraHardwareOverride = true,
-                    hasRequestedCameraPermission = { true },
-                    markCameraPermissionRequested = {},
-                )
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides fakeRegistryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PoseCaptureDialog(
+                        onLandmarksCaptured = { _, _ -> },
+                        onDismiss = {},
+                        hasCameraHardwareOverride = true,
+                        hasRequestedCameraPermission = { true },
+                        markCameraPermissionRequested = {},
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -1018,6 +1052,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("poser_capture_live_camera_button").performClick()
         composeRule.waitForIdle()
 
+        assertEquals(1, launchCount)
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
             .assertHeightIsAtLeast(48.dp)
@@ -1323,14 +1358,14 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
     fun timelineControlsManageKeyframesAndPublishMultiKeyframeAnim() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.resetAvatarPose()
+        host.avatarPoser.resetAvatarPose()
 
         var uploadedBytes: ByteArray? = null
         val animationsFolderId = UUID.randomUUID()
         val uploadedAssetId = UUID.randomUUID()
 
         val fakeActions = object : PoserPublishActions {
-            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.compileCurrentPoseAnim(options)
+            override fun compilePose(options: PoseAnimExportOptions): CompiledPoseAnim = host.avatarPoser.compileCurrentPoseAnim(options)
 
             override suspend fun requestAnimationUploadQuote(name: String, description: String): AssetUploadQuote = AssetUploadQuote(
                 assetType = "animation",
@@ -1361,7 +1396,7 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
 
             override fun finishPublish(assetId: UUID, playInWorld: Boolean) {
                 if (playInWorld) {
-                    host.setAvatarPoserEnabled(false)
+                    host.avatarPoser.setAvatarPoserEnabled(false)
                 }
             }
         }
@@ -1695,5 +1730,43 @@ class PoserDrawerPublishAndCaptureComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.world_poser_capture_paused_low_memory),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun defaultPoseCaptureCameraSessionBinderReportsMissingPoseModelAndShutsDownExecutorCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        val previewView = PreviewView(app)
+        val executor = Executors.newSingleThreadExecutor()
+        var reportedError: Throwable? = null
+
+        val dispose = defaultPoseCaptureCameraSessionBinder(
+            previewView = previewView,
+            captureMode = PoseCaptureMode.BODY,
+            useFrontCamera = false,
+            lifecycleOwner = owner,
+            onLandmarksDetected = {},
+            onFaceDetected = {},
+            onDetectionError = {},
+            onCameraError = { reportedError = it },
+            mainExecutorProvider = { Executor { it.run() } },
+            analysisExecutorFactory = { executor },
+        )
+        try {
+            assertTrue(
+                "Expected PoseModelUnavailableException when pose_landmarker.task is absent, got $reportedError",
+                reportedError is PoseModelUnavailableException,
+            )
+            assertTrue(
+                "Analysis executor must shut down when PoseLandmarker creation fails",
+                executor.isShutdown,
+            )
+        } finally {
+            dispose()
+        }
     }
 }

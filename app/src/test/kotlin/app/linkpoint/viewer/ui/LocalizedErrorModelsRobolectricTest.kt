@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +56,29 @@ class LocalizedErrorModelsRobolectricTest {
             setLocale(Locale.GERMAN)
         }
         return base.createConfigurationContext(config)
+    }
+
+    @Test
+    fun offlineColladaFailureDoesNotExposeRawExceptionDetails() {
+        val context = germanContext()
+        val rawDetail = "private-file-identifier-6a0995"
+        val message = formatOfflineColladaExportError(context.resources, IllegalStateException(rawDetail))
+        assertFalse(message.contains(rawDetail))
+        assertTrue(message.contains(context.getString(R.string.shell_dest_unknown_error)))
+    }
+
+    @Test
+    fun offlineColladaStorageFailureKeepsLocalizedCapacityDetails() {
+        val context = germanContext()
+        val message = formatOfflineColladaExportError(context.resources, InsufficientColladaStorageException(0L, 1024L))
+        assertEquals(
+            context.getString(
+                R.string.offline_build_collada_insufficient_storage_error,
+                AssetCacheManager.formatBytes(1024L),
+                AssetCacheManager.formatBytes(0L),
+            ),
+            message,
+        )
     }
 
     @Test
