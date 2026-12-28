@@ -1676,6 +1676,12 @@ internal fun CompactDockShell(
         backgrounds = listOf(cs.surfaceContainerLow, cs.background),
         minRatio = state.look.chromeFloor,
     )
+    val activeTabBorderColor = resolveCompactDockActiveTabBorderColor(
+        primary = cs.primary,
+        primaryContainer = cs.primaryContainer,
+        surfaceContainerLow = cs.surfaceContainerLow,
+        chromeFloor = state.look.chromeFloor,
+    )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
@@ -1724,6 +1730,19 @@ internal fun CompactDockShell(
                         .railItemModifier(selected = active, destination = dest)
                         .clip(navShape)
                         .background(if (active) cs.primaryContainer else Color.Transparent)
+                        .then(
+                            if (active) {
+                                Modifier.themedBorder(
+                                    color = activeTabBorderColor,
+                                    width = chromeRuleWidth,
+                                    shape = navShape,
+                                    enforceContrast = false,
+                                    allowOnRetroBevel = true,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .shellTabSelectable(
                             selected = active,
                             shape = navShape,
@@ -1751,6 +1770,7 @@ internal fun CompactDockShell(
                         Text(
                             text = labelText,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = labelColor,
                             maxLines = if (isCompressed) 1 else 2,
                             softWrap = true,
@@ -1840,6 +1860,19 @@ internal fun CompactDockShell(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(navShape)
                                 .background(if (active) cs.primaryContainer else Color.Transparent)
+                                .then(
+                                    if (active) {
+                                        Modifier.themedBorder(
+                                            color = activeTabBorderColor,
+                                            width = chromeRuleWidth,
+                                            shape = navShape,
+                                            enforceContrast = false,
+                                            allowOnRetroBevel = true,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
@@ -1859,6 +1892,7 @@ internal fun CompactDockShell(
                             Text(
                                 text = localizedTabLabel(dest),
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
