@@ -96,6 +96,7 @@ internal class FilamentGpuCompletionTracker(
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
     private val lock = Any()
     private val pendingSubmittedNanos = LongArray(slotCount)
+    private val pendingScheduledNanos = LongArray(slotCount)
     private val pendingSubmissionTokens = LongArray(slotCount)
     private var nextSubmissionToken: Long = 1L
     private var head: Int = 0
@@ -130,6 +131,7 @@ internal class FilamentGpuCompletionTracker(
         synchronized(lock) {
             if (pendingCount >= slotCount) {
                 pendingSubmittedNanos[head] = 0L
+                pendingScheduledNanos[head] = 0L
                 pendingSubmissionTokens[head] = 0L
                 head = (head + 1) % slotCount
                 pendingCount--
@@ -140,6 +142,7 @@ internal class FilamentGpuCompletionTracker(
             }
             val tail = (head + pendingCount) % slotCount
             pendingSubmittedNanos[tail] = submittedAtNanos
+            pendingScheduledNanos[tail] = 0L
             pendingSubmissionTokens[tail] = token
             pendingCount++
             return token
@@ -158,6 +161,7 @@ internal class FilamentGpuCompletionTracker(
             val tail = (head + pendingCount - 1) % slotCount
             if (pendingSubmissionTokens[tail] != token) return false
             pendingSubmittedNanos[tail] = 0L
+            pendingScheduledNanos[tail] = 0L
             pendingSubmissionTokens[tail] = 0L
             pendingCount--
             return true
@@ -175,6 +179,7 @@ internal class FilamentGpuCompletionTracker(
             val lastIdx = (head + pendingCount - 1) % slotCount
             if (pendingSubmittedNanos[lastIdx] != submittedAtNanos) return false
             pendingSubmittedNanos[lastIdx] = 0L
+            pendingScheduledNanos[lastIdx] = 0L
             pendingSubmissionTokens[lastIdx] = 0L
             pendingCount--
             return true
@@ -191,14 +196,41 @@ internal class FilamentGpuCompletionTracker(
         pendingCount--
         val tail = (head + pendingCount) % slotCount
         pendingSubmittedNanos[tail] = 0L
+        pendingScheduledNanos[tail] = 0L
         pendingSubmissionTokens[tail] = 0L
         true
     }
 
     /**
+     * Records a backend frame scheduling timestamp at [scheduledAtNanos] from
+     * `SwapChain.setFrameScheduledCallback`. Pairs with the oldest pending submission that has not
+     * yet been marked scheduled in FIFO order so [onFrameCompleted] can measure backend-scheduled
+     * GPU completion without CPU queue wait. Performs zero heap allocations.
+     */
+    fun onFrameScheduled(scheduledAtNanos: Long): Boolean {
+        if (scheduledAtNanos <= 0L) return false
+        synchronized(lock) {
+            if (pendingCount <= 0) return false
+            for (offset in 0 until pendingCount) {
+                val idx = (head + offset) % slotCount
+                if (pendingScheduledNanos[idx] == 0L) {
+                    val submittedNs = pendingSubmittedNanos[idx]
+                    if (submittedNs <= 0L || scheduledAtNanos < submittedNs) {
+                        return false
+                    }
+                    pendingScheduledNanos[idx] = scheduledAtNanos
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
+    /**
      * Records a backend frame completion timestamp at [completedAtNanos] from
      * `SwapChain.setFrameCompletedCallback`. Matches the oldest pending submission in FIFO order
-     * and returns the measured GPU duration in nanoseconds, or
+     * (preferring the paired [onFrameScheduled] timestamp when available, otherwise falling back
+     * to the submission timestamp) and returns the measured GPU duration in nanoseconds, or
      * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] if no matching submission
      * existed or the elapsed duration was invalid/stale. Performs zero heap allocations.
      */
@@ -207,14 +239,21 @@ internal class FilamentGpuCompletionTracker(
         synchronized(lock) {
             if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             val submittedNs = pendingSubmittedNanos[head]
+            val scheduledNs = pendingScheduledNanos[head]
             pendingSubmittedNanos[head] = 0L
+            pendingScheduledNanos[head] = 0L
             pendingSubmissionTokens[head] = 0L
             head = (head + 1) % slotCount
             pendingCount--
-            if (submittedNs <= 0L || completedAtNanos <= submittedNs) {
+            val startNs = if (scheduledNs > 0L && scheduledNs >= submittedNs && scheduledNs < completedAtNanos) {
+                scheduledNs
+            } else {
+                submittedNs
+            }
+            if (startNs <= 0L || completedAtNanos <= startNs) {
                 return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
-            val durationNs = completedAtNanos - submittedNs
+            val durationNs = completedAtNanos - startNs
             if (maxSampleAgeNanos > 0L && durationNs > maxSampleAgeNanos) {
                 return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -360,6 +399,7 @@ internal class FilamentGpuCompletionTracker(
         synchronized(lock) {
             for (i in 0 until slotCount) {
                 pendingSubmittedNanos[i] = 0L
+                pendingScheduledNanos[i] = 0L
                 pendingSubmissionTokens[i] = 0L
                 completedDurationsNanos[i] = 0L
                 completedAtTimestampsNanos[i] = 0L

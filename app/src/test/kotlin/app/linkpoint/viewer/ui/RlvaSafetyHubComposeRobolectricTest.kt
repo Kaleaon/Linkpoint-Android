@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -122,6 +123,44 @@ class RlvaSafetyHubComposeRobolectricTest {
     }
 
     @Test
+    fun togglingCategoryAfterFurnitureSafeTransitionsToFailClosedCustomAndKeepsEmergencyFooter() {
+        val host = createHost("rlva_hub_furniture_to_custom_prefs")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    initialTab = RlvaHubTab.TRUST_POLICIES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rlva_preset_furniture_safe")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.FURNITURE_SAFE, host.rlvaTrustPolicy.value.preset)
+        assertTrue(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+
+        val _ = composeRule.onNodeWithTag("rlva_category_toggle_outfit_and_inventory")
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.CUSTOM, host.rlvaTrustPolicy.value.preset)
+        assertFalse(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_disable_button").assertIsDisplayed()
+    }
+
+    @Test
     fun commandLogTabShowsRejectedOwnerWithTrustOwnerAndClearLogActions() {
         val host = createHost("rlva_hub_command_log_prefs")
         host.setRlvaEnabled(true)
@@ -166,5 +205,44 @@ class RlvaSafetyHubComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue(host.session.rlvaAuditLog.value.isEmpty())
+    }
+
+    @Test
+    fun activeLocksTabFormatsActiveExceptionsWithAddAndRestrictionsWithN() {
+        val host = createHost("rlva_hub_exception_formatting_prefs")
+        host.setRlvaEnabled(true)
+
+        val collarId = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val friendId = UUID.fromString("40000000-0000-4000-8000-000000000099")
+        val _ = host.session.rlva.processCommand(
+            collarId,
+            "Obsidian Collar v4",
+            "@sendim=n,sendim:$friendId=add,camdistmax:0=add",
+        )
+        host.session.setRlvaEnabled(true)
+
+        val restrictions = host.session.rlvaRestrictions.value
+        val sendImRestriction = restrictions.first { it.behaviour == "sendim" && !it.isException }
+        val sendImException = restrictions.first { it.behaviour == "sendim" && it.isException }
+        val camDistRestriction = restrictions.first { it.behaviour == "camdistmax" && !it.isException }
+        assertEquals("@sendim=n", formatRlvaRestrictionCode(sendImRestriction))
+        assertEquals("@sendim:$friendId=add", formatRlvaRestrictionCode(sendImException))
+        assertEquals("@camdistmax:0=n", formatRlvaRestrictionCode(camDistRestriction))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("(@sendim=n)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@sendim:$friendId=add)", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@camdistmax:0=n)", substring = true).assertIsDisplayed()
     }
 }

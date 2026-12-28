@@ -14,9 +14,6 @@ import app.linkpoint.core.net.UdpAssetUploader
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.LLWearable
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,7 +139,7 @@ class InventoryScriptAndWearableCreationTest {
     @Test
     fun createScriptAsyncSendsLslTypeCodesEnforcesLimitsAndResolvesPush() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = buildHttp(), scope = scope)
             val createdScriptId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
             try {
@@ -205,7 +202,7 @@ class InventoryScriptAndWearableCreationTest {
     @Test
     fun createScriptAsyncFallsBackToFolderRefreshAndThrowsOnTimeoutWithoutSyntheticItem() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val fallbackItemId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
             val fetchCount = AtomicInteger(0)
             var returnScriptOnFetch = true
@@ -263,7 +260,7 @@ class InventoryScriptAndWearableCreationTest {
     @Test
     fun createScriptAndWearableRejectLibraryAndTrashFolders() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val session = createTestViewerSession(http = buildHttp(), scope = scope)
             try {
                 session.connect(buildLogin(sim))
@@ -298,7 +295,7 @@ class InventoryScriptAndWearableCreationTest {
     @Test
     fun createWearableAsyncCreatesClothingAndBodyPartV22AssetsWithoutAutoWearing() = runBlocking {
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = liveIoTestScope()
             val secureId = UUID.randomUUID()
             val events = CopyOnWriteArrayList<String>()
             val session = createTestViewerSession(

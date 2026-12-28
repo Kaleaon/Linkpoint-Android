@@ -98,6 +98,10 @@ internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
 }
 
 internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+    if (isViewportHoverSuppressed()) {
+        clearViewportHover()
+        return
+    }
     viewportPicker.dispatchViewportHover(
         hoverX = hoverX,
         hoverY = hoverY,
@@ -107,11 +111,19 @@ internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hover
         resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
         postToMainThread = { action -> sv.post(action) },
         onHoverTarget = { target ->
+            if (isViewportHoverSuppressed()) {
+                _hoveredWorldTarget.value = null
+                if (attachedSurface === sv) {
+                    sv.clearMouseHoverState(notifyExit = false)
+                }
+                return@dispatchViewportHover
+            }
             _hoveredWorldTarget.value = target
             if (attachedSurface === sv) {
                 sv.applyHoverPointerIcon(target?.isInteractive == true)
             }
         },
+        isHoverSuppressed = { isViewportHoverSuppressed() },
     )
 }
 
@@ -392,6 +404,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     foliageCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     riggedMeshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+    jellyDollSilhouetteBufs = null
     sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
     waterPrimRenderer.resetAfterContextLoss()
     waterPrimSyncCache.markDirty()
@@ -783,8 +796,8 @@ internal fun GlesWorldRenderer.applyPostFrameGovernorResult(
 }
 
 internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
-    out: GlesGpuMemoryBreakdown = gpuMemoryBreakdown,
-): GlesGpuMemoryBreakdown {
+    out: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown = gpuMemoryBreakdown,
+): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown {
     val tex = textures
     val sharedGeometryBytes =
         primCache.totalEstimatedBytes +
@@ -792,7 +805,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
-    return GlesGpuMemoryBreakdown.populate(
+    return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
         mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,
@@ -959,9 +972,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
             if (!renderDebugFilter.showWireframe) {
-                for (buf in activeBuffers) {
-                    buf.destroyWireframeBuffers()
-                }
+                evictWireframeBuffersAndIndices(activeBuffers)
             }
             if (aggressive || !renderDebugFilter.showPhysicsShapes) {
                 physicsOverlayRenderer.clearGpuResources()
@@ -1160,6 +1171,55 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
         val id = pendingTextureEvictions.poll() ?: break
         val _ = textures?.evictTexture(id)
     }
+    val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
+    val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
+        emptySet()
+    } else {
+        HashSet<UUID>().apply {
+            while (true) {
+                val id = pendingMeshEvictions.poll() ?: break
+                val _ = add(id)
+            }
+        }
+    }
+    if (evictAllLocalMeshes || evictedMeshIds.isNotEmpty()) {
+        val evictedStrings = if (evictedMeshIds.isEmpty()) {
+            emptySet()
+        } else {
+            evictedMeshIds.mapTo(HashSet(evictedMeshIds.size)) { it.toString() }
+        }
+        fun matchesEvictedMesh(assetId: UUID): Boolean = (evictAllLocalMeshes && app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(assetId)) || assetId in evictedMeshIds
+        fun matchesEvictedMeshString(assetIdStr: String?): Boolean {
+            if (assetIdStr == null) return false
+            if (assetIdStr in evictedStrings) return true
+            if (!evictAllLocalMeshes) return false
+            val parsed = runCatching { UUID.fromString(assetIdStr) }.getOrNull() ?: return false
+            return app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(parsed)
+        }
+        var anyDrawnRemoved = false
+        val it = drawn.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val d = entry.value
+            if (matchesEvictedMeshString(d.meshAssetId)) {
+                ownedDrawnGeometryTracker.onRemove(d)
+                d.destroy()
+                it.remove()
+                dynamicDrawnIndex.remove(entry.key)
+                readyAttachmentsVersion++
+                anyDrawnRemoved = true
+            }
+        }
+        val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+        val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+        if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
+            val activeBuffers = collectActiveMeshBuffers()
+            val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+            val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+            retainedDrawCache.invalidate()
+            forceSync = true
+        }
+    }
     val request = pendingGpuCacheFlush.consume() ?: return
     if (request.flushTextures) {
         predictivePreloadCoordinator.clearWarmQueue()
@@ -1198,6 +1258,9 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
 }
 
 internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
+    cachedHeightmapSnapshot = null
+    cachedHeightmapSnapshotVersion = -1
+    lightSyncGate.invalidate()
     runGlesRegionChangeCacheEviction(
         trimAndSweepGeometry = {
             val activeBuffers = collectActiveMeshBuffers()
@@ -1219,6 +1282,49 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
     )
+}
+
+/**
+ * Evicts cached geometry entries lacking retained [GlesMeshBuffer.wireframeTriangleIndices] when
+ * wireframe mode turns on so visible objects re-upload with triangle indices available.
+ */
+internal fun GlesWorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
+    val lacksWireframeIndices: (List<GlesMeshBuffer>) -> Boolean = { buffers ->
+        buffers.any { it.wireframeTriangleIndices == null }
+    }
+    val _ = primCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = foliageCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val activeBuffers = collectActiveMeshBuffers()
+    val currentJellyBufs = jellyDollSilhouetteBufs
+    if (currentJellyBufs != null && lacksWireframeIndices(currentJellyBufs) && currentJellyBufs.none { it in activeBuffers }) {
+        for (buf in currentJellyBufs) buf.destroy()
+        jellyDollSilhouetteBufs = null
+    }
+    val _ = primCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = foliageCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+    val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+}
+
+/** Releases lazily-allocated wireframe IBO/VAOs and retained CPU triangle indices across all active and cached mesh buffers. */
+internal fun GlesWorldRenderer.evictWireframeBuffersAndIndices(
+    activeBuffers: Set<GlesMeshBuffer> = collectActiveMeshBuffers(),
+) {
+    val allBuffers: MutableSet<GlesMeshBuffer> = Collections.newSetFromMap(IdentityHashMap())
+    allBuffers.addAll(activeBuffers)
+    primCache.collectAllFaces(allBuffers)
+    foliageCache.collectAllFaces(allBuffers)
+    meshCache.collectAllFaces(allBuffers)
+    riggedMeshCache.collectAllFaces(allBuffers)
+    jellyDollSilhouetteBufs?.let { allBuffers.addAll(it) }
+    sculptCache.collectAllFaces(allBuffers)
+    for (buf in allBuffers) {
+        buf.destroyWireframeBuffers()
+    }
 }
 
 internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
@@ -1338,6 +1444,33 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
         onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
         onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
         onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
+        isBoxSelectModeEnabled = { boxSelectModeEnabled },
+        onMarqueeStart = { _, x, y ->
+            activeMarqueeStartX = x
+            activeMarqueeStartY = y
+            onMarqueeRectChanged?.invoke(
+                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(x, y, x, y),
+            )
+        },
+        onMarqueeMove = { _, x, y ->
+            onMarqueeRectChanged?.invoke(
+                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
+                    activeMarqueeStartX,
+                    activeMarqueeStartY,
+                    x,
+                    y,
+                ),
+            )
+        },
+        onMarqueeCommit = { view, startX, startY, endX, endY ->
+            onMarqueeRectChanged?.invoke(null)
+            val _ = viewportPicker.dispatchMarqueeSelect(view, startX, startY, endX, endY) { ids ->
+                onMarqueeSelectionResult?.invoke(ids)
+            }
+        },
+        onMarqueeCancel = {
+            onMarqueeRectChanged?.invoke(null)
+        },
     )
 }
 
@@ -1355,6 +1488,8 @@ internal fun GlesWorldRenderer.destroyImpl() {
     }
     predictivePreloadCoordinator.clearWarmQueue()
     categoryBeaconCollector.clear()
+    cachedHeightmapSnapshot = null
+    cachedHeightmapSnapshotVersion = -1
     pickingSupport.clearSculptFaceCache()
     viewportPicker.shutdown()
     bgPrepWorker.shutdown()
@@ -1380,6 +1515,8 @@ internal fun GlesWorldRenderer.destroyImpl() {
         foliageCache.destroyAll { it.destroy() }
         meshCache.destroyAll { it.destroy() }
         riggedMeshCache.destroyAll { it.destroy() }
+        jellyDollSilhouetteBufs?.forEach { it.destroy() }
+        jellyDollSilhouetteBufs = null
         sculptCache.destroyAll { it.destroy() }
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()
@@ -1425,6 +1562,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     particleStepCoordinator.clear()
     avatarTracker.clear()
     ownerTransformCache.clear()
+    lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L

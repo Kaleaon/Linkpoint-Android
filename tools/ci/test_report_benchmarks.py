@@ -1868,6 +1868,42 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("25.0000 ms", md_median)
             self.assertIn("10.1000 ms", md_median)
 
+    def test_confirmation_requires_matching_metric_metadata_and_sufficient_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            metric = {"metric": "probe", "unit": "ms", "direction": "lower_is_better", "sampleCount": 30,
+                      "median": 10.0, "p95": 12.0}
+            _write_json(baseline_path, {
+                "schemaVersion": 1,
+                "defaults": {"softThresholdPct": 25.0, "hardThresholdPct": 50.0,
+                             "p95SoftThresholdPct": 50.0, "p95HardThresholdPct": 75.0,
+                             "minDeltaAbs": 0.05, "minSamples": 15},
+                "benchmarks": {"SuiteProbe::probe": {"suite": "SuiteProbe", "minSamples": 25, **metric}},
+            })
+            p1 = os.path.join(tmp, "pass1", "SuiteProbe.json")
+            confirm = os.path.join(tmp, "confirm", "SuiteProbe.json")
+            for breached in ({"median": 16.0, "p95": 17.0}, {"p95": 24.0}):
+                _write_json(p1, _suite_envelope("SuiteProbe", [{**metric, **breached}]))
+                for changed, diagnostic in (
+                    ({"unit": "seconds"}, "metadata"),
+                    ({"direction": "higher_is_better"}, "metadata"),
+                    ({"sampleCount": 1}, "sample count"),
+                    ({"sampleCount": 20}, "sample count"),
+                    ({}, None),
+                ):
+                    with self.subTest(breached=breached, changed=changed):
+                        _write_json(confirm, _suite_envelope("SuiteProbe", [{**metric, **changed}]))
+                        out = io.StringIO()
+                        with mock.patch.object(sys, "stdout", out):
+                            rc = report_benchmarks.main([
+                                "--results-dir", p1, "--confirm-results-dir", confirm,
+                                "--baseline", baseline_path,
+                            ])
+                        self.assertEqual(rc, 1 if diagnostic else 0)
+                        if diagnostic:
+                            self.assertIn(diagnostic, out.getvalue())
+                            self.assertNotIn("confirmation_cleared", out.getvalue())
+
     def test_per_suite_confirmation_mixed_median_and_tail_clearing_and_repeated_failures(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             baseline_path = os.path.join(tmp, "baseline.json")
@@ -2155,7 +2191,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.5,
             }
         }
-        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=False)
         self.assertEqual(
             sorted(f["kind"] for f in comp["failures"]),
             ["p05_regression", "regression"],
@@ -2187,7 +2223,6 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
 
         # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
-        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline)
         confirm_good = {
             "SpeedupSuite::ratio": {
                 "key": "SpeedupSuite::ratio",
@@ -2201,13 +2236,18 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.9,
             }
         }
-        report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
-        self.assertEqual(comp2["failures"], [])
-        self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
-        self.assertEqual(
-            sorted(w["kind"] for w in comp2["warnings"]),
-            ["median_confirmation_cleared", "p05_confirmation_cleared"],
-        )
+        for in_ci in (False, True):
+            with self.subTest(in_ci=in_ci):
+                comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=in_ci)
+                report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
+                self.assertEqual(comp2["failures"], [])
+                self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+                expected_warnings = ["median_confirmation_cleared", "p05_confirmation_cleared"]
+                if in_ci:
+                    # The synthetic baseline has no commit provenance; CI must
+                    # retain its warning even after numeric recovery is confirmed.
+                    expected_warnings.append("uncalibrated_baseline")
+                self.assertEqual(sorted(w["kind"] for w in comp2["warnings"]), expected_warnings)
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
@@ -3298,9 +3338,11 @@ jobs:
             baseline_source=baseline_path,
         )
         self.assertEqual(baseline["defaults"]["softThresholdPct"], 35.0)
-        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["hardThresholdPct"], 75.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
-        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
+        self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 100.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbs"], 50.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["ms"], 50.0)
         self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 2.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 5)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
@@ -4449,6 +4491,7 @@ jobs:
         self.assertIn("tools/ci/report_junit.py", text)
         # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
         for job_id in (
+            "ftl-preflight:",
             "build-instrumentation-apks:",
             "build-benchmark-apks:",
             "ftl-instrumentation:",
@@ -4458,6 +4501,9 @@ jobs:
             "report-macrobenchmark:",
         ):
             self.assertIn(job_id, text)
+        self.assertIn("ftl_configured", text)
+        self.assertIn("needs.ftl-preflight.outputs.ftl_configured == 'true'", text)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", text)
         self.assertIn("environment: physical-device-lab", text)
         self.assertIn("github.ref == 'refs/heads/main'", text)
         self.assertNotIn("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'", text)
@@ -4467,6 +4513,85 @@ jobs:
         self.assertIn("umask 077", text)
         self.assertIn("shred -u -z -n 3", text)
         self.assertIn("actions/download-artifact@", text)
+
+    def test_physical_device_lab_preflight_script_behavior(self) -> None:
+        import subprocess
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
+        ruby_cmd = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts wf.dig("jobs", "ftl-preflight", "steps", 0, "run")'
+        )
+        script = subprocess.run(
+            ["ruby", "-e", ruby_cmd, workflow_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertIn("ftl_configured=", script)
+
+        def _run_preflight(event_name: str, extra_env: dict[str, str]) -> tuple[subprocess.CompletedProcess[str], str, str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                out_path = os.path.join(tmp, "github_output.txt")
+                sum_path = os.path.join(tmp, "github_summary.md")
+                open(out_path, "w", encoding="utf-8").close()
+                open(sum_path, "w", encoding="utf-8").close()
+                env = {
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "EVENT_NAME": event_name,
+                    "GITHUB_OUTPUT": out_path,
+                    "GITHUB_STEP_SUMMARY": sum_path,
+                    "GCP_WORKLOAD_IDENTITY_PROVIDER": "",
+                    "GCP_SERVICE_ACCOUNT": "",
+                    "GCP_PROJECT_ID": "",
+                    "FTL_RESULTS_BUCKET": "",
+                    **extra_env,
+                }
+                proc = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                with open(out_path, encoding="utf-8") as fh:
+                    gh_out = fh.read()
+                with open(sum_path, encoding="utf-8") as fh:
+                    gh_sum = fh.read()
+                return proc, gh_out, gh_sum
+
+        # 1. Schedule with missing config: succeeds cleanly with warning and ftl_configured=false.
+        proc, gh_out, gh_sum = _run_preflight("schedule", {})
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::warning::", proc.stdout)
+        self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | MISSING |", gh_sum)
+        self.assertIn("| `vars/secrets.FTL_RESULTS_BUCKET` | MISSING |", gh_sum)
+
+        # 2. Manual workflow_dispatch with missing config: fails fast with ::error::.
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", {"GCP_PROJECT_ID": "proj-123"})
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("ftl_configured=false", gh_out)
+        self.assertIn("::error::", proc.stdout)
+        self.assertIn("| `vars/secrets.GCP_PROJECT_ID` | configured |", gh_sum)
+        self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
+        self.assertNotIn("proj-123", proc.stdout + proc.stderr + gh_out + gh_sum)
+
+        # 3. Fully configured: succeeds with ftl_configured=true and never prints secret values.
+        secret_vals = {
+            "GCP_WORKLOAD_IDENTITY_PROVIDER": "projects/123456/locations/global/workloadIdentityPools/p/providers/g",
+            "GCP_SERVICE_ACCOUNT": "ftl-sa@secret-proj.iam.gserviceaccount.com",
+            "GCP_PROJECT_ID": "secret-proj-id-999",
+            "FTL_RESULTS_BUCKET": "secret-ftl-bucket-xyz",
+        }
+        proc, gh_out, gh_sum = _run_preflight("workflow_dispatch", secret_vals)
+        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertIn("ftl_configured=true", gh_out)
+        self.assertNotIn("::error::", proc.stdout)
+        self.assertNotIn("::warning::", proc.stdout)
+        self.assertNotIn("MISSING", gh_sum)
+        combined = proc.stdout + proc.stderr + gh_out + gh_sum
+        for secret_val in secret_vals.values():
+            self.assertNotIn(secret_val, combined)
 
     def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -5104,6 +5229,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -5677,7 +5803,7 @@ jobs:
             with open(candidate_path, encoding="utf-8") as fh:
                 candidate = json.load(fh)
             for case_name, expected_tier in selected_cases:
-                for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for trace_metric in report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS:
                     for pct in report_benchmarks.MACROBENCHMARK_PERCENTILES:
                         key = f"FrameTimingBenchmark::{case_name}.{trace_metric}.{pct}"
                         self.assertIn(key, candidate["benchmarks"])
@@ -5696,6 +5822,7 @@ jobs:
                 "p95SoftThresholdPct": 30.0,
                 "p95HardThresholdPct": 60.0,
                 "minDeltaAbs": 0.05,
+                "minDeltaAbsByUnit": {"ops/s": 1.0},
                 "minSamples": 15,
             },
             "benchmarks": {
@@ -5913,6 +6040,103 @@ jobs:
                 ])
             self.assertEqual(rc_ok, 0)
 
+    def test_validate_benchmark_suite_sources_detects_unreported_test_in_multi_test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "MultiTestBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class MultiTestBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(1L)\n"
+                    '        BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun silentTest() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(2L)\n"
+                    '        // BenchmarkReporter.recordNanos("MultiTestBenchmarkTest", "commented", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("MultiTestBenchmarkTest.silentTest", errors[0]["message"])
+            self.assertIn("BenchmarkReporter.record*", errors[0]["message"])
+
+    def test_validate_benchmark_suite_sources_allows_helper_delegated_and_expression_body_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "HelperDelegatedBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.core\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkBlackhole\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class HelperDelegatedBenchmarkTest {\n"
+                    "    private fun recordInner(samples: LongArray) {\n"
+                    '        BenchmarkReporter.recordNanos("HelperDelegatedBenchmarkTest", "op", samples)\n'
+                    "    }\n"
+                    "\n"
+                    "    private fun runHelper() {\n"
+                    "        val bh = BenchmarkBlackhole()\n"
+                    "        bh.consume(42L)\n"
+                    "        recordInner(longArrayOf(10L))\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun delegatesToHelper() {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "\n"
+                    "    @Test\n"
+                    "    fun expressionBodyTest() = runBlocking {\n"
+                    "        runHelper()\n"
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(errors, [])
+
+    def test_validate_benchmark_suite_sources_detects_missing_blackhole(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "app", "src", "benchmarkTest", "kotlin", "NoBlackholeBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "package app.linkpoint.viewer\n"
+                    "import app.linkpoint.core.benchmark.BenchmarkReporter\n"
+                    "import org.junit.Test\n"
+                    "class NoBlackholeBenchmarkTest {\n"
+                    "    @Test\n"
+                    "    fun reportedWithoutBlackhole() {\n"
+                    "        // BenchmarkBlackhole is only mentioned in a comment here\n"
+                    '        BenchmarkReporter.recordNanos("NoBlackholeBenchmarkTest", "op", longArrayOf(1L))\n'
+                    "    }\n"
+                    "}\n"
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("NoBlackholeBenchmarkTest", errors[0]["message"])
+            self.assertIn("BenchmarkBlackhole", errors[0]["message"])
+
     def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
@@ -6074,7 +6298,11 @@ jobs:
                 summary = fh.read()
             self.assertIn("> [!WARNING]", summary)
             self.assertIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary)
-            self.assertIn("9 viewport renderer trace entry/entries", summary)
+            expected_unbaselined = (
+                len(report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+                * len(report_benchmarks.MACROBENCHMARK_PERCENTILES)
+            )
+            self.assertIn(f"{expected_unbaselined} viewport renderer trace entry/entries", summary)
             for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
                 self.assertIn(f"`{trace_metric}`", summary)
             self.assertIn("emulator-macrobenchmark", summary)
@@ -6134,6 +6362,735 @@ jobs:
             with open(summary_baselined_path, encoding="utf-8") as fh:
                 summary_baselined = fh.read()
             self.assertNotIn("Unbaselined renderer trace metrics (`STATUS_NEW`)", summary_baselined)
+
+    def test_discover_native_benchmark_suites_parses_comment_stripped_suite_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "sample_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    '#include "linkpoint_native_benchmark_json.h"\n'
+                    '// constexpr const char* kSuiteName = "CommentedOutLineSuite";\n'
+                    '/* constexpr const char* kSuiteName = "CommentedOutBlockSuite"; */\n'
+                    'constexpr const char* kSuiteName = "NativeSampleBenchmark";\n'
+                    'int main() { return 0; }\n'
+                )
+            jvm_path = os.path.join(tmp, "core", "src", "benchmarkTest", "kotlin", "SampleBenchmarkTest.kt")
+            os.makedirs(os.path.dirname(jvm_path), exist_ok=True)
+            with open(jvm_path, "w", encoding="utf-8") as fh:
+                fh.write("class SampleBenchmarkTest {}\n")
+
+            native_suites = report_benchmarks.discover_native_benchmark_suites(tmp)
+            self.assertEqual(
+                native_suites,
+                {"NativeSampleBenchmark": "app/src/test/cpp/sample_native_benchmark.cpp"},
+            )
+            # Existing JVM discovery remains unchanged and excludes native C++ suites.
+            jvm_suites = report_benchmarks.discover_jvm_benchmark_suites(tmp)
+            self.assertEqual(
+                jvm_suites,
+                {"SampleBenchmarkTest": "core/src/benchmarkTest/kotlin/SampleBenchmarkTest.kt"},
+            )
+
+        # Committed repo discovers all 4 native C++ benchmark suites.
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo_native = report_benchmarks.discover_native_benchmark_suites(repo_root)
+        self.assertEqual(
+            set(repo_native.keys()),
+            {
+                "NativeJ2kBenchmark",
+                "NativeOcclusionBenchmark",
+                "NativeTexcompBenchmark",
+                "NativeVorbisBenchmark",
+            },
+        )
+
+    def test_validate_benchmark_suite_sources_detects_missing_native_blackhole_and_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            no_bh_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_blackhole_benchmark.cpp")
+            no_writer_path = os.path.join(tmp, "app", "src", "test", "cpp", "no_writer_benchmark.cpp")
+            valid_path = os.path.join(tmp, "app", "src", "test", "cpp", "valid_native_benchmark.cpp")
+            os.makedirs(os.path.dirname(no_bh_path), exist_ok=True)
+
+            with open(no_bh_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoBlackholeNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    // linkpoint::bench::Blackhole bh;\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(no_writer_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "NoWriterNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    /* linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {}); */\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+            with open(valid_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'constexpr const char* kSuiteName = "ValidNativeBenchmark";\n'
+                    'int main() {\n'
+                    '    linkpoint::bench::Blackhole bh;\n'
+                    '    bh.consume(1);\n'
+                    '    auto res = linkpoint::bench::summarize_nanos(kSuiteName, "op", samples);\n'
+                    '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, {res});\n'
+                    '    return 0;\n'
+                    '}\n'
+                )
+
+            errors = report_benchmarks.validate_benchmark_suite_sources(tmp)
+            self.assertEqual(len(errors), 2)
+            by_file = {e["file"]: e["message"] for e in errors}
+            self.assertIn("linkpoint::bench::Blackhole", by_file["app/src/test/cpp/no_blackhole_benchmark.cpp"])
+            self.assertIn("write_suite_report_json", by_file["app/src/test/cpp/no_writer_benchmark.cpp"])
+            self.assertNotIn("app/src/test/cpp/valid_native_benchmark.cpp", by_file)
+
+    def test_validate_benchmark_suite_completeness_enforces_native_runtime_and_baseline_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = os.path.join(tmp, "app", "src", "test", "cpp", "codec_benchmark.cpp")
+            os.makedirs(os.path.dirname(cpp_path), exist_ok=True)
+            cpp_source = (
+                'constexpr const char* kSuiteName = "NativeCodecBenchmark";\n'
+                'int main() {\n'
+                '    linkpoint::bench::Blackhole bh;\n'
+                '    bh.consume(42);\n'
+                '    const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {\n'
+                '        linkpoint::bench::summarize_nanos(kSuiteName, "decode_fast", ns1),\n'
+                '        linkpoint::bench::summarize_nanos("NativeCodecBenchmark", "decode_slow", ns2, 1000.0, "us"),\n'
+                '        // linkpoint::bench::summarize_nanos(kSuiteName, "commented_line_metric", ns3),\n'
+                '        /* linkpoint::bench::summarize_nanos(kSuiteName, "commented_block_metric", ns4), */\n'
+                '    };\n'
+                '    linkpoint::bench::write_suite_report_json("out.json", kSuiteName, results);\n'
+                '    return 0;\n'
+                '}\n'
+            )
+            with open(cpp_path, "w", encoding="utf-8") as fh:
+                fh.write(cpp_source)
+
+            extracted = report_benchmarks.extract_static_native_benchmark_metrics(cpp_source, "NativeCodecBenchmark")
+            self.assertEqual(
+                extracted,
+                [
+                    ("NativeCodecBenchmark", "decode_fast"),
+                    ("NativeCodecBenchmark", "decode_slow"),
+                ],
+            )
+
+            # Missing runtime report for native suite is detected.
+            runtime_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites=set(),
+            )
+            self.assertEqual(len(runtime_errors), 1)
+            self.assertIn("NativeCodecBenchmark", runtime_errors[0]["message"])
+            self.assertIn("produced no JSON benchmark report", runtime_errors[0]["message"])
+
+            # Missing native metric from baseline is detected when require_static_metrics=True.
+            partial_baseline = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "NativeCodecBenchmark::decode_fast": {
+                        "suite": "NativeCodecBenchmark",
+                        "metric": "decode_fast",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 30,
+                        "median": 5.0,
+                        "p95": 6.0,
+                    },
+                },
+            }
+            missing_metric_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(len(missing_metric_errors), 1)
+            self.assertIn("NativeCodecBenchmark::decode_slow", missing_metric_errors[0]["message"])
+
+            # Complete baseline + runtime report passes cleanly.
+            partial_baseline["benchmarks"]["NativeCodecBenchmark::decode_slow"] = {
+                "suite": "NativeCodecBenchmark",
+                "metric": "decode_slow",
+                "unit": "us",
+                "direction": "lower_is_better",
+                "sampleCount": 30,
+                "median": 12.0,
+                "p95": 15.0,
+            }
+            ok_errors = report_benchmarks.validate_benchmark_suite_completeness(
+                tmp,
+                reported_suites={"NativeCodecBenchmark"},
+                baseline_doc=partial_baseline,
+                require_static_metrics=True,
+            )
+            self.assertEqual(ok_errors, [])
+
+    def test_resolve_noise_floor_explicit_us_and_bytes_floors(self) -> None:
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["us"], 0.5)
+        self.assertEqual(report_benchmarks.DEFAULT_MIN_DELTA_ABS_BY_UNIT["bytes"], 0.0)
+
+        # Non-zero `us` metrics resolve from the 0.5 us floor, capped at 15% of median.
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(10.0, "us", default_min_abs=0.05),
+            0.5,
+        )
+        self.assertAlmostEqual(
+            report_benchmarks.resolve_noise_floor(1.0, "us", default_min_abs=0.05),
+            0.15,
+        )
+        # Zero-median `bytes` metrics resolve strictly to 0.0 (not default_min_abs=0.05).
+        self.assertEqual(
+            report_benchmarks.resolve_noise_floor(0.0, "bytes", default_min_abs=0.05),
+            0.0,
+        )
+
+    def test_validate_baseline_document_rejects_unmapped_unit_and_accepts_explicit_default(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "CustomSuite::throughput": {
+                    "suite": "CustomSuite",
+                    "metric": "throughput",
+                    "unit": "frames/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 60.0,
+                    "p95": 62.0,
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "uses unit 'frames/s' which is absent from effective minDeltaAbsByUnit"):
+            report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+
+        # Declaring an explicit floor in defaults.minDeltaAbsByUnit makes validation succeed.
+        baseline["defaults"]["minDeltaAbsByUnit"] = {"frames/s": 0.5}
+        validated = report_benchmarks.validate_baseline_document(baseline, source="custom_baseline.json")
+        self.assertEqual(validated["benchmarks"]["CustomSuite::throughput"]["unit"], "frames/s")
+
+    def test_parsed_opensim_and_macrobenchmark_reports_emit_manifest_tier_and_execution_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            macro_dir = os.path.join(tmp, "macro")
+            os.makedirs(opensim_dir)
+            os.makedirs(macro_dir)
+
+            _write_json(
+                os.path.join(opensim_dir, "dense-pbr.json"),
+                {
+                    "manifestVersion": 1,
+                    "tierId": "dense-pbr",
+                    "executionMode": "headless-jvm-protocol",
+                    "profile": "dense-pbr",
+                    "loginDurationMs": 500.0,
+                    "materialDecodeTotalMs": 120.0,
+                    "materialsRequested": 6,
+                },
+            )
+            _write_json(
+                os.path.join(macro_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "name": "viewportFilamentDensePbrFrameTiming",
+                            "repeatIterations": 5,
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 12.5,
+                                    "P95": 16.0,
+                                    "P99": 18.0,
+                                    "runs": [[12.0, 12.5, 13.0, 14.0, 16.0]],
+                                },
+                            },
+                        },
+                    ],
+                },
+            )
+
+            opensim_records, opensim_errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(opensim_errors, [])
+            opensim_rec = opensim_records["dense-pbr::materialDecodeTotalMs"]
+            self.assertEqual(opensim_rec["manifestVersion"], 1)
+            self.assertEqual(opensim_rec["tierId"], "dense-pbr")
+            self.assertEqual(opensim_rec["executionMode"], "headless-jvm-protocol")
+
+            macro_records, macro_errors, _ = report_benchmarks.parse_benchmark_reports(macro_dir)
+            self.assertEqual(macro_errors, [])
+            macro_rec = macro_records["FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50"]
+            self.assertEqual(macro_rec["manifestVersion"], 1)
+            self.assertEqual(macro_rec["tierId"], "dense-pbr")
+            self.assertEqual(macro_rec["executionMode"], "android-device-frame-timing")
+
+    def test_fail_on_new_renderer_traces_gates_unbaselined_viewport_renderer_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            rerun_path = os.path.join(tmp, "rerun.txt")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            baseline_benchmarks: dict[str, dict[str, object]] = {
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                    "suite": "FrameTimingBenchmark",
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.0,
+                    "p95": 24.0,
+                    "tier": "pr",
+                },
+            }
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.0), ("P95", 16.0), ("P99", 20.0)):
+                    key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}"
+                    baseline_benchmarks[key] = {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                        "tier": "pr",
+                    }
+
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 30.0,
+                        "hardThresholdPct": 75.0,
+                        "p95SoftThresholdPct": 50.0,
+                        "p95HardThresholdPct": 120.0,
+                        "minDeltaAbs": 10.0,
+                        "minDeltaRelCap": 0.15,
+                        "minSamples": 5,
+                    },
+                    "benchmarks": baseline_benchmarks,
+                },
+            )
+
+            base_cases = [
+                {
+                    "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": 20.5,
+                    "p95": 24.5,
+                },
+            ]
+            for trace_metric in report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct, median_val in (("P50", 12.2), ("P95", 16.2), ("P99", 20.2)):
+                    base_cases.append({
+                        "metric": f"viewportFilamentDensePbrFrameTiming.{trace_metric}.{pct}",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": median_val,
+                        "p95": median_val * 1.2,
+                    })
+
+            # 1) All viewport renderer traces baselined + a new non-renderer metric -> exits 0 under --fail-on-new-renderer-traces.
+            ok_dir = os.path.join(tmp, "ok_reports")
+            _write_json(
+                os.path.join(ok_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "nonViewportScrollFrameTiming.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 8.0,
+                            "p95": 9.5,
+                        },
+                    ],
+                ),
+            )
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_ok = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", ok_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_ok, 0)
+
+            # 2) New viewport case emitting unbaselined renderer trace metrics -> fails hard, no p95 rerun,
+            #    and still fails even under --no-fail-on-regression.
+            unbaselined_trace_dir = os.path.join(tmp, "unbaselined_trace_reports")
+            _write_json(
+                os.path.join(unbaselined_trace_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "viewportNewSceneFrameTiming.rendererFrameDurationMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 14.0,
+                            "p95": 17.0,
+                        },
+                    ],
+                ),
+            )
+            stdout_fail = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_fail):
+                rc_fail = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", unbaselined_trace_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--no-fail-on-regression",
+                    "--write-p95-rerun-suites", rerun_path,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("::error", stdout_fail.getvalue())
+            self.assertIn("viewportNewSceneFrameTiming.rendererFrameDurationMs.P50", stdout_fail.getvalue())
+            with open(rerun_path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read().strip(), "")
+
+            # 3) New viewport case omitting renderer trace metrics completely (e.g. only CPU frame timing)
+            #    also fails under --fail-on-new-renderer-traces.
+            missing_trace_dir = os.path.join(tmp, "missing_trace_reports")
+            _write_json(
+                os.path.join(missing_trace_dir, "FrameTimingBenchmark.json"),
+                _suite_envelope(
+                    "FrameTimingBenchmark",
+                    [
+                        *base_cases,
+                        {
+                            "metric": "viewportOmittedTracesFrameTiming.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": 18.0,
+                            "p95": 21.0,
+                        },
+                    ],
+                ),
+            )
+            stdout_missing = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_missing):
+                rc_missing = report_benchmarks.main([
+                    "--title", "Renderer Trace Gate",
+                    "--results-dir", missing_trace_dir,
+                    "--baseline", baseline_path,
+                    "--fail-on-new-renderer-traces",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_missing, 1)
+            self.assertIn("FrameTimingBenchmark::viewportOmittedTracesFrameTiming", stdout_missing.getvalue())
+
+            # 4) Combining --fail-on-new and --fail-on-new-renderer-traces emits a single failure per metric.
+            records, parse_errors, _ = report_benchmarks.parse_benchmark_reports(unbaselined_trace_dir)
+            self.assertEqual(parse_errors, [])
+            baseline_doc = report_benchmarks.load_baseline(baseline_path)
+            comparison = report_benchmarks.compare_against_baseline(
+                records,
+                baseline_doc,
+                fail_on_new=True,
+                fail_on_new_renderer_traces=True,
+            )
+            matching_failures = [
+                item for item in comparison["failures"]
+                if item["key"] == "FrameTimingBenchmark::viewportNewSceneFrameTiming.rendererFrameDurationMs.P50"
+            ]
+            self.assertEqual(len(matching_failures), 1)
+            self.assertEqual(matching_failures[0]["kind"], "unbaselined_renderer_trace")
+
+    def test_build_baseline_document_emits_workload_contract_for_canonical_tiers_without_pending_calibration(self) -> None:
+        expected_contract = report_benchmarks.build_canonical_workload_contract()
+        with tempfile.TemporaryDirectory() as tmp:
+            opensim_dir = os.path.join(tmp, "opensim")
+            os.makedirs(opensim_dir)
+            for tier_id in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
+                _write_json(
+                    os.path.join(opensim_dir, f"{tier_id}.json"),
+                    {
+                        "manifestVersion": 1,
+                        "tierId": tier_id,
+                        "executionMode": "headless-jvm-protocol",
+                        "profile": tier_id,
+                        "loginDurationMs": 500.0,
+                        "streamSettleDurationMs": 200.0,
+                        "primGeometryBuildMs": 20.0,
+                        "textureDecodeTotalMs": 150.0,
+                        "heapDeltaMb": 12.0,
+                    },
+                )
+            records, errors, _ = report_benchmarks.parse_benchmark_reports(opensim_dir)
+            self.assertEqual(errors, [])
+
+            existing_with_pending = {
+                "schemaVersion": 1,
+                "workloadContract": {
+                    **expected_contract,
+                    "manifestSha256": "0" * 64,
+                    "pendingCalibration": {
+                        "targetManifestSha256": expected_contract["manifestSha256"],
+                        "targetTierFingerprints": dict(expected_contract["tierFingerprints"]),
+                        "reason": "Stale pending calibration marker.",
+                    },
+                },
+                "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 75.0},
+                "benchmarks": {},
+            }
+            doc = report_benchmarks.build_baseline_document(
+                records,
+                existing_baseline=existing_with_pending,
+                provenance_workflow="OpenSim Workload Baseline Refresh",
+                provenance_run_id="51999999999",
+            )
+            self.assertIn("workloadContract", doc)
+            self.assertEqual(doc["workloadContract"], expected_contract)
+            self.assertNotIn("pendingCalibration", doc["workloadContract"])
+            report_benchmarks.validate_workload_contract(
+                doc["workloadContract"],
+                allow_pending_calibration=False,
+                source="opensim-candidate.json",
+            )
+
+            # Non-canonical JVM benchmark records must not emit workloadContract.
+            jvm_records = {
+                "MeshDecodeBenchmark::decode_cube": {
+                    "suite": "MeshDecodeBenchmark",
+                    "metric": "decode_cube",
+                    "unit": "us",
+                    "direction": "lower_is_better",
+                    "sampleCount": 15,
+                    "median": 42.0,
+                    "p95": 55.0,
+                },
+            }
+            jvm_doc = report_benchmarks.build_baseline_document(jvm_records)
+            self.assertNotIn("workloadContract", jvm_doc)
+
+    def test_subsystem_renderer_trace_parsing_validation_and_optional_per_workload_gating(self) -> None:
+        expected_subsystems = (
+            "rendererSceneSyncDurationMs",
+            "rendererAvatarSkinDurationMs",
+            "rendererGpuTextureUploadDurationMs",
+            "rendererTextureDecodeDurationMs",
+            "rendererMeshDecodeDurationMs",
+        )
+        for metric_name in expected_subsystems:
+            self.assertIn(metric_name, report_benchmarks.MACROBENCHMARK_SAMPLED_METRICS)
+            self.assertIn(metric_name, report_benchmarks.ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+            self.assertIn(metric_name, report_benchmarks.SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS)
+            self.assertNotIn(metric_name, report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS)
+
+        def _sampled_dist(base: float) -> dict[str, object]:
+            return {
+                "P50": base,
+                "P95": round(base * 1.25, 4),
+                "P99": round(base * 1.4, 4),
+                "runs": [[base, base * 1.05, base * 1.1, base * 1.2, base * 1.3]],
+            }
+
+        # Dense PBR emits all 3 core renderer traces + all 5 subsystem traces;
+        # zero-mesh sparse workload emits only the 3 core renderer traces + SceneSync/TextureDecode.
+        payload = {
+            "benchmarks": [
+                {
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "name": "viewportFilamentDensePbrFrameTiming",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingGpuBacked": {"median": 0.0, "runs": [0.0] * 5},
+                        "frameTimingCpuFallback": {"median": 1.0, "runs": [1.0] * 5},
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": _sampled_dist(14.0),
+                        "rendererFrameDurationMs": _sampled_dist(12.0),
+                        "rendererRenderDurationMs": _sampled_dist(7.0),
+                        "rendererGpuSubmitSwapDurationMs": _sampled_dist(2.5),
+                        "rendererSceneSyncDurationMs": _sampled_dist(1.8),
+                        "rendererAvatarSkinDurationMs": _sampled_dist(0.9),
+                        "rendererGpuTextureUploadDurationMs": _sampled_dist(1.4),
+                        "rendererTextureDecodeDurationMs": _sampled_dist(3.2),
+                        "rendererMeshDecodeDurationMs": _sampled_dist(2.1),
+                    },
+                },
+                {
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "name": "viewportFilamentSparseBaselineFrameTiming",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingGpuBacked": {"median": 0.0, "runs": [0.0] * 5},
+                        "frameTimingCpuFallback": {"median": 1.0, "runs": [1.0] * 5},
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": _sampled_dist(9.0),
+                        "rendererFrameDurationMs": _sampled_dist(8.0),
+                        "rendererRenderDurationMs": _sampled_dist(4.5),
+                        "rendererGpuSubmitSwapDurationMs": _sampled_dist(1.5),
+                        "rendererSceneSyncDurationMs": _sampled_dist(0.7),
+                        "rendererTextureDecodeDurationMs": _sampled_dist(1.1),
+                    },
+                },
+            ]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "benchmarkData.json")
+            _write_json(report_path, payload)
+            records, errors, _ = report_benchmarks.parse_benchmark_reports(report_path)
+            self.assertEqual(errors, [])
+
+            for metric_name in (*report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS, *expected_subsystems):
+                for pct in report_benchmarks.MACROBENCHMARK_PERCENTILES:
+                    key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{metric_name}.{pct}"
+                    self.assertIn(key, records)
+                    self.assertEqual(records[key]["unit"], "ms")
+                    self.assertEqual(records[key]["direction"], "lower_is_better")
+
+            # Sparse zero-mesh workload omits MeshDecode/AvatarSkin/GpuTextureUpload cleanly.
+            for omitted in (
+                "rendererAvatarSkinDurationMs",
+                "rendererGpuTextureUploadDurationMs",
+                "rendererMeshDecodeDurationMs",
+            ):
+                self.assertNotIn(
+                    f"FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.{omitted}.P50",
+                    records,
+                )
+
+            existing_with_tiers = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 30.0,
+                    "hardThresholdPct": 75.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 120.0,
+                    "minDeltaAbs": 10.0,
+                    "minDeltaRelCap": 0.15,
+                    "minSamples": 5,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 14.0,
+                        "p95": 17.5,
+                        "tier": "pr",
+                    },
+                    "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50": {
+                        "suite": "FrameTimingBenchmark",
+                        "metric": "viewportFilamentSparseBaselineFrameTiming.frameDurationCpuMs.P50",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 5,
+                        "median": 9.0,
+                        "p95": 11.25,
+                        "tier": "full",
+                    },
+                },
+            }
+
+            commit_sha = "1234567890abcdef1234567890abcdef12345678"
+            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False):
+                candidate_doc = report_benchmarks.build_baseline_document(
+                    records,
+                    existing_baseline=existing_with_tiers,
+                    provenance_workflow="Macrobenchmark Baseline Refresh",
+                    provenance_run_id="987654321",
+                )
+            # All 5 subsystem metrics inherit sibling tier from frameDurationCpuMs.
+            for metric_name in expected_subsystems:
+                key = f"FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.{metric_name}.P50"
+                self.assertEqual(candidate_doc["benchmarks"][key].get("tier"), "pr")
+
+            # Candidate validation with --require-renderer-trace-baselines passes even though
+            # sparse workload omits optional subsystem traces.
+            validated = report_benchmarks.validate_baseline_document(
+                candidate_doc,
+                source="candidate.json",
+                require_commit=True,
+                require_run_provenance=True,
+                require_max_spread=True,
+                require_renderer_trace_baselines=True,
+            )
+            self.assertEqual(len(validated["benchmarks"]), len(candidate_doc["benchmarks"]))
+
+            # Comparing the same run against the calibrated baseline with --fail-on-new-renderer-traces
+            # succeeds even though sparse workload omits optional subsystem traces.
+            ok_comparison = report_benchmarks.compare_against_baseline(
+                records,
+                validated,
+                fail_on_new_renderer_traces=True,
+            )
+            self.assertEqual(ok_comparison["failures"], [])
+
+            # Dropping a baselined subsystem metric from the baseline causes --fail-on-new-renderer-traces
+            # to fail when the workload emits that subsystem metric.
+            stripped_baseline = json.loads(json.dumps(validated))
+            del stripped_baseline["benchmarks"][
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.rendererMeshDecodeDurationMs.P50"
+            ]
+            unbaselined_comparison = report_benchmarks.compare_against_baseline(
+                records,
+                stripped_baseline,
+                fail_on_new_renderer_traces=True,
+            )
+            unbaselined_keys = [
+                f["key"]
+                for f in unbaselined_comparison["failures"]
+                if f["kind"] == "unbaselined_renderer_trace"
+            ]
+            self.assertIn(
+                "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.rendererMeshDecodeDurationMs.P50",
+                unbaselined_keys,
+            )
+
+            # Dropping a required core renderer metric still fails baseline validation.
+            missing_core = json.loads(json.dumps(candidate_doc))
+            del missing_core["benchmarks"][
+                "FrameTimingBenchmark::viewportFilamentSparseBaselineFrameTiming.rendererRenderDurationMs.P95"
+            ]
+            missing_core["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+                missing_core["benchmarks"]
+            )
+            with self.assertRaisesRegex(ValueError, "missing 1 required renderer trace baseline"):
+                report_benchmarks.validate_baseline_document(
+                    missing_core,
+                    source="missing_core.json",
+                    require_commit=True,
+                    require_run_provenance=True,
+                    require_max_spread=True,
+                    require_renderer_trace_baselines=True,
+                )
 
 
 if __name__ == "__main__":

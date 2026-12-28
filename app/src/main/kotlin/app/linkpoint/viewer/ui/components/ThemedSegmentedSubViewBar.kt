@@ -19,6 +19,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -47,6 +48,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -71,22 +75,29 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.metadataFontSize
+import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
+import app.linkpoint.viewer.ui.currentLinkpointWindowClass
+import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke? = when (look.look.seg) {
-    SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
+    SegStyle.FILL -> if (look.usesRetroBevelChrome() || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
         null
     } else {
         look.cardBorder ?: look.borderStroke(color = look.headerDividerColor)
@@ -110,7 +121,10 @@ internal fun resolveSegmentedSubViewBarContainerBorder(
 
     nestedInFrostedHost -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
 
-    useHudScrim && segStyle == SegStyle.FILL -> if (look.look.card == CardStyle.TONAL || look.usesRetroBevelChrome()) {
+    useHudScrim && segStyle == SegStyle.FILL -> if (
+        (look.look.card == CardStyle.TONAL && !look.highContrast) ||
+        look.usesRetroBevelChrome()
+    ) {
         null
     } else {
         resolveSegmentedSubViewBarBorder(look) ?: look.borderStroke(colorScheme.hudOverlayBorderColor(look))
@@ -134,6 +148,115 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
+internal val SEGMENTED_OPTION_ICON_SIZE_DP: Dp = 18.dp
+internal val SEGMENTED_OPTION_INDICATOR_SIZE_DP: Dp = 10.dp
+private val SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP: Dp = 1.dp
+
+internal data class SegmentedOptionWidthSpec(
+    val textWidthDp: Dp,
+    val hasIcon: Boolean = false,
+    val hasLeadingIndicator: Boolean = false,
+    val badgeWidthDp: Dp = 0.dp,
+)
+
+/**
+ * Computes the total horizontal width budget required for [ThemedSegmentedSelector] to render
+ * every option in equal-width `Modifier.weight(1f)` slots without ellipsizing any label,
+ * accounting for icons, Pip-Boy prompt prefixes, badges, item padding, outer inner padding,
+ * and inter-item spacing.
+ */
+internal fun computeSegmentedSelectorWidthBudgetDp(
+    optionSpecs: List<SegmentedOptionWidthSpec>,
+    segStyle: SegStyle,
+    isPipBoy: Boolean,
+    innerPadding: Dp,
+    itemSpacing: Dp,
+    horizontalItemPad: Dp,
+    compactSpacing: Dp,
+    pipBoyPromptWidthDp: Dp = 0.dp,
+): Dp {
+    if (optionSpecs.isEmpty()) return 0.dp
+    val maxSegmentWidth = optionSpecs.maxOf { spec ->
+        val indicatorAndGap = if (spec.hasLeadingIndicator) {
+            SEGMENTED_OPTION_INDICATOR_SIZE_DP + compactSpacing
+        } else {
+            0.dp
+        }
+        val iconAndGap = if (spec.hasIcon && segStyle != SegStyle.PIVOT) {
+            SEGMENTED_OPTION_ICON_SIZE_DP + compactSpacing
+        } else {
+            0.dp
+        }
+        val promptWidth = if (isPipBoy) pipBoyPromptWidthDp else 0.dp
+        val badgeAndGap = if (spec.badgeWidthDp > 0.dp) {
+            compactSpacing + spec.badgeWidthDp
+        } else {
+            0.dp
+        }
+        horizontalItemPad * 2 +
+            indicatorAndGap +
+            iconAndGap +
+            promptWidth +
+            spec.textWidthDp +
+            badgeAndGap +
+            SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP
+    }
+    return innerPadding * 2 +
+        itemSpacing * (optionSpecs.size - 1) +
+        maxSegmentWidth * optionSpecs.size
+}
+
+/**
+ * Computes target widths in pixels for segments inside a scrollable segmented bar.
+ * - When all segments fit an equal share of [availableWidthPx] (minus inter-item [spacingPx]),
+ *   returns equal slot widths that fill [availableWidthPx].
+ * - When segments have uneven widths that still fit within [availableWidthPx] together,
+ *   distributes leftover pixels across segments so every segment keeps at least its intrinsic
+ *   width and the bar fills [availableWidthPx].
+ * - When total intrinsic width plus spacing meets or exceeds [availableWidthPx], returns
+ *   [intrinsicWidthsPx] unchanged so horizontal scrolling preserves full labels.
+ */
+internal fun computeSegmentedBarWidthsPx(
+    intrinsicWidthsPx: List<Int>,
+    availableWidthPx: Int,
+    spacingPx: Int,
+): List<Int> {
+    if (intrinsicWidthsPx.isEmpty()) return emptyList()
+    if (availableWidthPx <= 0) return intrinsicWidthsPx
+    val count = intrinsicWidthsPx.size
+    val totalSpacingPx = spacingPx.coerceAtLeast(0) * (count - 1)
+    val contentAvailablePx = availableWidthPx - totalSpacingPx
+    val totalIntrinsicPx = intrinsicWidthsPx.sum()
+    if (contentAvailablePx <= 0 || totalIntrinsicPx >= contentAvailablePx) {
+        return intrinsicWidthsPx
+    }
+    val baseEqual = contentAvailablePx / count
+    val equalRemainder = contentAvailablePx % count
+    val maxEqual = baseEqual + if (equalRemainder > 0) 1 else 0
+    val requiredRemainder = intrinsicWidthsPx.count { it > baseEqual }
+    if (requiredRemainder <= equalRemainder && intrinsicWidthsPx.all { it <= maxEqual }) {
+        // Reserve the remainder pixels for labels that cannot fit in baseEqual first.
+        // Spend any discretionary remainder on leading slots to retain stable ordering.
+        var discretionaryRemainder = equalRemainder - requiredRemainder
+        return intrinsicWidthsPx.map { intrinsic ->
+            if (intrinsic > baseEqual) {
+                baseEqual + 1
+            } else if (discretionaryRemainder > 0) {
+                discretionaryRemainder--
+                baseEqual + 1
+            } else {
+                baseEqual
+            }
+        }
+    }
+    val extraPx = contentAvailablePx - totalIntrinsicPx
+    val extraPerItem = extraPx / count
+    val extraRemainder = extraPx % count
+    return List(count) { index ->
+        intrinsicWidthsPx[index] + extraPerItem + if (index < extraRemainder) 1 else 0
+    }
+}
+
 /**
  * Minimum touch height for a segmented tab: never below 48dp, whatever
  * explicit height a caller asks for or density token a look supplies;
@@ -152,11 +275,14 @@ internal fun shouldScrollSegmentedSubViewBar(
     largeTypeEnabled: Boolean = false,
     panelWidthDp: Dp = windowWidthDp,
     wideTrackedText: Boolean = false,
+    isPipBoy: Boolean = false,
+    contentWidthBudgetDp: Dp? = null,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
-    segStyle == SegStyle.PIVOT ||
-    (segStyle == SegStyle.TEXT && wideTrackedText) ||
+    (!isPipBoy && segStyle == SegStyle.PIVOT) ||
+    (!isPipBoy && segStyle == SegStyle.TEXT && wideTrackedText) ||
     panelWidthDp < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP ||
+    (contentWidthBudgetDp != null && panelWidthDp > 0.dp && contentWidthBudgetDp > panelWidthDp) ||
     shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
         fontScale = fontScale,
@@ -387,6 +513,8 @@ data class ThemedSegmentedOption<T>(
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
     val icon: ImageVector? = null,
+    val subtitle: String? = null,
+    val leadingIndicatorColor: Color? = null,
 )
 
 internal data class SegmentedSelectorVisualTokens(
@@ -427,6 +555,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     glassEnabled: Boolean,
     useHudScrim: Boolean = false,
     inFrostedHost: Boolean = false,
+    compactMetroPivot: Boolean = false,
 ): SegmentedSelectorVisualTokens {
     val segStyle = look.look.seg
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
@@ -435,7 +564,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
     val nestedInFrostedHost = isFrostedMode && inFrostedHost
     val useFrostedGlass = isFrostedMode && !inFrostedHost
     val isMacAquaFill = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.MAC_AQUA
-    val isCompactMetroPivot = !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
+    val isCompactMetroPivot = compactMetroPivot && !isPipBoy && segStyle == SegStyle.PIVOT && look.navChrome == NavChrome.TOP_PIVOT
     val segShape = if (isPipBoy) RectangleShape else look.segShape
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
@@ -470,6 +599,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
             colorScheme = colorScheme,
             isLight = isLight,
             trackOutline = trackOutline,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -613,6 +743,7 @@ fun <T> ThemedSegmentedSelector(
     val inFrostedHost = LocalFrostedBackdropHost.current
 
     val segStyle = look.look.seg
+    val compactMetroPivot = compact || !currentLinkpointWindowClass().useWideRail
     val tokens = resolveSegmentedSelectorVisualTokens(
         look = look,
         colorScheme = cs,
@@ -621,6 +752,7 @@ fun <T> ThemedSegmentedSelector(
         glassEnabled = glassEnabled,
         useHudScrim = useHudScrim,
         inFrostedHost = inFrostedHost,
+        compactMetroPivot = compactMetroPivot,
     )
     val isPipBoy = tokens.isPipBoy
     val isFrostedFill = tokens.isFrostedFill
@@ -726,7 +858,139 @@ fun <T> ThemedSegmentedSelector(
             else -> densityTokens.listSpacing
         }
         val adaptiveScroll = rememberShouldScrollCompactNavBar()
+        val effectiveFontScale = currentEffectiveFontScale()
+        val clampedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+        val availableWindowWidthDp = clampedAvailableWidthDp ?: rememberCompactNavBarAvailableWidthDp()
         val density = LocalDensity.current
+        var measuredWidthPx by remember { mutableStateOf<Int?>(null) }
+        val textMeasurer = rememberTextMeasurer()
+        val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+        val textStyle = when {
+            isPipBoy -> MaterialTheme.typography.labelMedium
+            isCompactMetroPivot -> MaterialTheme.typography.titleSmall
+            segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
+            segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.labelMedium
+        }
+        val textLetterSpacing = if (isPipBoy) {
+            0.8.sp
+        } else {
+            segmentedSubViewLetterSpacing(
+                segStyle = segStyle,
+                uppercaseLabels = look.uppercaseLabels,
+                headerLetterSpacing = look.headerLetterSpacing,
+                isCompactMetroPivot = isCompactMetroPivot,
+            )
+        }
+        val horizontalItemPad = when {
+            isPipBoy -> 10.dp
+            segStyle == SegStyle.PIVOT -> densityTokens.listSpacing / 2
+            else -> densityTokens.menuItemHorizontalPadding
+        }
+        val verticalItemPad = when {
+            isPipBoy -> 10.dp
+            isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
+            compact -> densityTokens.controlVerticalPadding / 2
+            else -> densityTokens.controlVerticalPadding
+        }
+        val measuredTextStyle = textStyle.copy(
+            fontWeight = tokens.selectedFontWeight,
+            letterSpacing = textLetterSpacing,
+        )
+        val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        val subtitleBaseStyle = MaterialTheme.typography.labelSmall
+        val subtitleTextStyle = subtitleBaseStyle.copy(
+            fontFamily = look.monoFontFamily,
+            fontSize = metadataFontSize(subtitleBaseStyle.fontSize),
+            lineHeight = metadataLineHeight(subtitleBaseStyle.fontSize, subtitleBaseStyle.lineHeight),
+        )
+        val transformedLabels = options.map { option ->
+            when {
+                isPipBoy -> option.label.uppercase(currentLocale)
+                segStyle == SegStyle.PIVOT -> option.label.lowercase(currentLocale)
+                else -> if (look.uppercaseLabels) option.label.uppercase(currentLocale) else option.label
+            }
+        }
+        val compactSpacing = densityTokens.compactSpacing
+        val contentWidthBudgetDp = remember(
+            options,
+            transformedLabels,
+            measuredTextStyle,
+            subtitleTextStyle,
+            badgeTextStyle,
+            segStyle,
+            isPipBoy,
+            innerPadding,
+            itemSpacing,
+            horizontalItemPad,
+            compactSpacing,
+            density,
+            textMeasurer,
+        ) {
+            val pipBoyPromptWidthDp = if (isPipBoy) {
+                with(density) {
+                    textMeasurer.measure(
+                        text = "> ",
+                        style = measuredTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width.toDp()
+                }
+            } else {
+                0.dp
+            }
+            val specs = options.mapIndexed { idx, option ->
+                val labelWidthDp = with(density) {
+                    textMeasurer.measure(
+                        text = transformedLabels[idx],
+                        style = measuredTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width.toDp()
+                }
+                val subtitleWidthDp = option.subtitle?.let { subtitle ->
+                    with(density) {
+                        textMeasurer.measure(
+                            text = subtitle,
+                            style = subtitleTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                } ?: 0.dp
+                val textWidthDp = maxOf(labelWidthDp, subtitleWidthDp)
+                val badgeLabel = formatBadgeCount(option.badgeCount)
+                val badgeWidthDp = if (badgeLabel != null) {
+                    val badgeTextWidthDp = with(density) {
+                        textMeasurer.measure(
+                            text = badgeLabel,
+                            style = badgeTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                    (badgeTextWidthDp + 10.dp).coerceAtLeast(18.dp)
+                } else {
+                    0.dp
+                }
+                SegmentedOptionWidthSpec(
+                    textWidthDp = textWidthDp,
+                    hasIcon = option.icon != null,
+                    hasLeadingIndicator = option.leadingIndicatorColor != null,
+                    badgeWidthDp = badgeWidthDp,
+                )
+            }
+            computeSegmentedSelectorWidthBudgetDp(
+                optionSpecs = specs,
+                segStyle = segStyle,
+                isPipBoy = isPipBoy,
+                innerPadding = innerPadding,
+                itemSpacing = itemSpacing,
+                horizontalItemPad = horizontalItemPad,
+                compactSpacing = compactSpacing,
+                pipBoyPromptWidthDp = pipBoyPromptWidthDp,
+            )
+        }
         var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
         // Panel width, not window width: beside the nav rail a phone-width window leaves a
         // ~300dp panel, where equal-weight segments ellipsize labels ("ALL FRI...").
@@ -734,13 +998,15 @@ fun <T> ThemedSegmentedSelector(
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
         val frostedContainerModifier = if (useFrostedGlass) {
-            Modifier.themedLiquidGlass(
-                cornerRadius = layout.cornerLarge,
-                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                borderColor = frostedOuterBorder,
-                tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
-            )
+            Modifier
+                .themedLiquidGlass(
+                    cornerRadius = layout.cornerLarge,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    borderColor = frostedOuterBorder,
+                    tintOverride = if (useHudScrim) cs.hudOverlaySurface(look) else inactiveContainer,
+                )
+                .clip(RoundedCornerShape(layout.cornerLarge))
         } else {
             Modifier
         }
@@ -756,6 +1022,7 @@ fun <T> ThemedSegmentedSelector(
                 modifier = widthModifier
                     .then(frostedContainerModifier)
                     .onSizeChanged { size ->
+                        measuredWidthPx = size.width
                         measuredWidthDp = with(density) { size.width.toDp() }
                     },
             ) {
@@ -763,13 +1030,23 @@ fun <T> ThemedSegmentedSelector(
                     segStyle == SegStyle.TEXT &&
                     look.uppercaseLabels &&
                     look.headerLetterSpacing > 0.8f
+                val effectivePanelWidthDp = measuredWidthDp
+                    ?: clampedAvailableWidthDp?.let { (it - outerHorizontalPadding * 2).coerceAtLeast(0.dp) }
                 val useScroll = fillMaxWidth && (
-                    scrollable ||
-                        (!isPipBoy && segStyle == SegStyle.PIVOT) ||
-                        isWideTrackedText ||
-                        adaptiveScroll ||
-                        (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
+                    adaptiveScroll ||
+                        shouldScrollSegmentedSubViewBar(
+                            entryCount = options.size,
+                            explicitScrollable = scrollable,
+                            segStyle = segStyle,
+                            windowWidthDp = availableWindowWidthDp,
+                            fontScale = effectiveFontScale,
+                            panelWidthDp = effectivePanelWidthDp ?: SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP,
+                            wideTrackedText = isWideTrackedText,
+                            isPipBoy = isPipBoy,
+                            contentWidthBudgetDp = if (effectivePanelWidthDp != null) contentWidthBudgetDp else null,
+                        )
                     )
+                val useFitOrScrollLayout = useScroll && segStyle != SegStyle.PIVOT
                 val scrollState = rememberScrollState()
                 val scope = rememberCoroutineScope()
                 val rowModifier = if (useScroll) {
@@ -785,287 +1062,313 @@ fun <T> ThemedSegmentedSelector(
                     if (rowTestTag != null) base.testTag(rowTestTag) else base
                 }
 
-                val barContent: @Composable () -> Unit = {
-                    Row(
-                        modifier = rowModifier,
-                        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        options.forEachIndexed { index, option ->
-                            val selected = option.value == selectedValue
-                            val enabled = option.enabled
-                            val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                            var isPlaced by remember { mutableStateOf(false) }
-                            LaunchedEffect(selected, useScroll, isPlaced) {
-                                if (useScroll && selected && isPlaced) {
-                                    try {
-                                        bringIntoViewRequester.bringIntoView()
-                                    } catch (_: IllegalStateException) {
-                                        // Outer scroll parent not yet placed in compact-height viewports.
-                                    }
+                val renderSegments: @Composable (RowScope?) -> Unit = { rowScope ->
+                    options.forEachIndexed { index, option ->
+                        val selected = option.value == selectedValue
+                        val enabled = option.enabled
+                        val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                        var isPlaced by remember { mutableStateOf(false) }
+                        LaunchedEffect(selected, useScroll, isPlaced) {
+                            if (useScroll && selected && isPlaced) {
+                                try {
+                                    bringIntoViewRequester.bringIntoView()
+                                } catch (_: IllegalStateException) {
+                                    // Outer scroll parent not yet placed in compact-height viewports.
                                 }
                             }
-                            val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-                            val rawLabel = option.label
-                            val baseLabel = when {
-                                isPipBoy -> rawLabel.uppercase(currentLocale)
-                                segStyle == SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
-                                else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
-                            }
-                            val stateTokens = rememberThemedControlStateTokens()
-                            val macAquaTabGel = if (isMacAquaFill && selected) {
-                                resolveMacAquaSegmentedTabGel(
-                                    containerColor = activeContainer,
-                                    contentColor = activeContent,
-                                    primary = cs.primary,
-                                    scrim = cs.scrim,
-                                    onSurface = cs.onSurface,
-                                    specularHighlight = lp.specularHighlight,
-                                    enabled = enabled,
-                                    surface = cs.surface,
-                                )
+                        }
+                        val baseLabel = transformedLabels[index]
+                        val stateTokens = rememberThemedControlStateTokens()
+                        val macAquaTabGel = if (isMacAquaFill && selected) {
+                            resolveMacAquaSegmentedTabGel(
+                                containerColor = activeContainer,
+                                contentColor = activeContent,
+                                primary = cs.primary,
+                                scrim = cs.scrim,
+                                onSurface = cs.onSurface,
+                                specularHighlight = lp.specularHighlight,
+                                policy = MacAquaAccessibilityPolicy.from(
+                                    highContrast = stateTokens.highContrast || look.highContrast,
+                                    glassEnabled = glassEnabled,
+                                    textFloor = if (stateTokens.highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else look.textFloor,
+                                    chromeFloor = if (stateTokens.highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else look.chromeFloor,
+                                ),
+                                enabled = enabled,
+                                surface = cs.surface,
+                            )
+                        } else {
+                            null
+                        }
+                        val segBg = if (selected) {
+                            if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
+                        } else {
+                            inactiveContainer
+                        }
+                        val baseFg = if (selected) {
+                            frostedPillStyle?.activeContent ?: activeContent
+                        } else {
+                            frostedPillStyle?.inactiveContent ?: inactiveContent
+                        }
+                        val segFg = macAquaTabGel?.contentColor
+                            ?: if (enabled) {
+                                baseFg
+                            } else if (selected) {
+                                stateTokens.chipDisabledSelectedContentColor
                             } else {
-                                null
+                                stateTokens.chipDisabledContentColor
                             }
-                            val segBg = if (selected) {
-                                if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
-                            } else {
-                                inactiveContainer
-                            }
-                            val baseFg = if (selected) {
-                                frostedPillStyle?.activeContent ?: activeContent
-                            } else {
-                                frostedPillStyle?.inactiveContent ?: inactiveContent
-                            }
-                            val segFg = macAquaTabGel?.contentColor
-                                ?: if (enabled) {
-                                    baseFg
-                                } else if (selected) {
-                                    stateTokens.chipDisabledSelectedContentColor
-                                } else {
-                                    stateTokens.chipDisabledContentColor
-                                }
-                            val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
-                            val minTouchHeight = segmentedTabMinTouchHeight(
-                                densityTokens.minTouchTarget,
-                                minTouchTargetHeight,
+                        val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
+                        val minTouchHeight = segmentedTabMinTouchHeight(
+                            densityTokens.minTouchTarget,
+                            minTouchTargetHeight,
+                        )
+
+                        val itemBaseModifier = when {
+                            !fillMaxWidth -> Modifier.defaultMinSize(
+                                minWidth = 48.dp,
+                                minHeight = minTouchHeight,
                             )
 
-                            val itemBaseModifier = when {
-                                !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
-
-                                useScroll ->
-                                    Modifier
-                                        .defaultMinSize(minWidth = 64.dp, minHeight = minTouchHeight)
-                                        .onGloballyPositioned { coords ->
-                                            if (coords.size.width > 0 && coords.size.height > 0) {
-                                                isPlaced = true
-                                            }
+                            useScroll ->
+                                Modifier
+                                    .defaultMinSize(minWidth = 64.dp, minHeight = minTouchHeight)
+                                    .onGloballyPositioned { coords ->
+                                        if (coords.size.width > 0 && coords.size.height > 0) {
+                                            isPlaced = true
                                         }
-                                        .bringIntoViewRequester(bringIntoViewRequester)
-                                        .onFocusChanged { focusState ->
-                                            if (focusState.isFocused && isPlaced) {
-                                                scope.launch {
-                                                    try {
-                                                        bringIntoViewRequester.bringIntoView()
-                                                    } catch (_: IllegalStateException) {
-                                                        // Outer scroll parent not yet placed.
-                                                    }
+                                    }
+                                    .bringIntoViewRequester(bringIntoViewRequester)
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused && isPlaced) {
+                                            scope.launch {
+                                                try {
+                                                    bringIntoViewRequester.bringIntoView()
+                                                } catch (_: IllegalStateException) {
+                                                    // Outer scroll parent not yet placed.
                                                 }
                                             }
                                         }
-
-                                else ->
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = minTouchHeight)
-                            }
-
-                            val activeUnderlineDp = tokens.activeUnderlineDp
-                            val underlineModifier = when {
-                                isPipBoy -> if (index < options.lastIndex) {
-                                    val pipBoyDividerColor = tokens.pipBoyDividerColor
-                                    Modifier.drawBehind {
-                                        val strokePx = pipBoyRuleWidth.toPx()
-                                        drawRect(
-                                            color = pipBoyDividerColor,
-                                            topLeft = Offset(size.width - strokePx, 0f),
-                                            size = Size(strokePx, size.height),
-                                        )
                                     }
-                                } else {
-                                    Modifier
-                                }
 
-                                selected && activeUnderlineDp != null -> Modifier.drawBehind {
-                                    val barPx = activeUnderlineDp.toPx()
+                            else ->
+                                (rowScope?.run { Modifier.weight(1f) } ?: Modifier)
+                                    .defaultMinSize(minHeight = minTouchHeight)
+                        }
+
+                        val activeUnderlineDp = tokens.activeUnderlineDp
+                        val underlineModifier = when {
+                            isPipBoy -> if (index < options.lastIndex) {
+                                val pipBoyDividerColor = tokens.pipBoyDividerColor
+                                Modifier.drawBehind {
+                                    val strokePx = pipBoyRuleWidth.toPx()
                                     drawRect(
-                                        color = underlineColor,
-                                        topLeft = Offset(0f, size.height - barPx),
-                                        size = Size(size.width, barPx),
+                                        color = pipBoyDividerColor,
+                                        topLeft = Offset(size.width - strokePx, 0f),
+                                        size = Size(strokePx, size.height),
                                     )
                                 }
-
-                                else -> Modifier
-                            }
-
-                            val textStyle = when {
-                                isPipBoy -> MaterialTheme.typography.labelMedium
-                                isCompactMetroPivot -> MaterialTheme.typography.titleSmall
-                                segStyle == SegStyle.PIVOT && compact -> MaterialTheme.typography.titleMedium
-                                segStyle == SegStyle.PIVOT -> MaterialTheme.typography.headlineSmall
-                                else -> MaterialTheme.typography.labelMedium
-                            }
-                            val textWeight = if (selected) tokens.selectedFontWeight else tokens.unselectedFontWeight
-                            val textLetterSpacing = if (isPipBoy) {
-                                0.8.sp
                             } else {
-                                segmentedSubViewLetterSpacing(
-                                    segStyle = segStyle,
-                                    uppercaseLabels = look.uppercaseLabels,
-                                    headerLetterSpacing = look.headerLetterSpacing,
-                                    isCompactMetroPivot = isCompactMetroPivot,
+                                Modifier
+                            }
+
+                            selected && activeUnderlineDp != null -> Modifier.drawBehind {
+                                val barPx = activeUnderlineDp.toPx()
+                                drawRect(
+                                    color = underlineColor,
+                                    topLeft = Offset(0f, size.height - barPx),
+                                    size = Size(size.width, barPx),
                                 )
                             }
-                            val horizontalItemPad = when {
-                                isPipBoy -> 10.dp
-                                segStyle == SegStyle.PIVOT -> densityTokens.listSpacing / 2
-                                else -> densityTokens.menuItemHorizontalPadding
-                            }
-                            val verticalItemPad = when {
-                                isPipBoy -> 10.dp
-                                isCompactMetroPivot -> (densityTokens.controlVerticalPadding / 2).coerceAtLeast(2.dp)
-                                compact -> densityTokens.controlVerticalPadding / 2
-                                else -> densityTokens.controlVerticalPadding
-                            }
 
-                            val segmentInteractionSource = remember { MutableInteractionSource() }
-                            val isSegmentPressed = if (isRetroBevel || isSkeuomorphBevel) {
-                                segmentInteractionSource.collectIsPressedAsState().value
-                            } else {
-                                false
-                            }
-                            val segmentBevelPolarity = resolveRetroBevelPolarity(
-                                selectedOrChecked = selected,
-                                pressed = isSegmentPressed,
-                            )
-                            val isAeroFill = !isPipBoy &&
-                                segStyle == SegStyle.FILL &&
-                                look.navChrome == NavChrome.FRUTIGER_AERO
-                            val segmentFillModifier = when {
-                                isPipBoy -> Modifier.background(segBg)
+                            else -> Modifier
+                        }
 
-                                isFrostedMode && selected -> {
-                                    val pillFill = if (enabled) {
-                                        frostedPillStyle?.activeFill ?: activeContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA)
-                                    } else {
-                                        stateTokens.chipDisabledSelectedContainerColor
-                                    }
-                                    val pillBorder = if (enabled) {
-                                        frostedActiveBorder
-                                    } else {
-                                        stateTokens.chipDisabledSelectedBorderColor
-                                    }
-                                    Modifier
-                                        .background(pillFill, segShape)
-                                        .themedBorder(width = 1.dp, color = pillBorder, shape = segShape)
+                        val textWeight = if (selected) tokens.selectedFontWeight else tokens.unselectedFontWeight
+
+                        val segmentInteractionSource = remember { MutableInteractionSource() }
+                        val isSegmentPressed = if (isRetroBevel || isSkeuomorphBevel) {
+                            segmentInteractionSource.collectIsPressedAsState().value
+                        } else {
+                            false
+                        }
+                        val segmentBevelPolarity = resolveRetroBevelPolarity(
+                            selectedOrChecked = selected,
+                            pressed = isSegmentPressed,
+                        )
+                        val isAeroFill = !isPipBoy &&
+                            segStyle == SegStyle.FILL &&
+                            look.navChrome == NavChrome.FRUTIGER_AERO &&
+                            look.surfaceTreatment == SurfaceTreatment.GLOSS
+                        val segmentFillModifier = when {
+                            isPipBoy -> Modifier.background(segBg)
+
+                            isFrostedMode && selected -> {
+                                val pillFill = if (enabled) {
+                                    frostedPillStyle?.activeFill ?: activeContainer.copy(alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA)
+                                } else {
+                                    stateTokens.chipDisabledSelectedContainerColor
                                 }
-
-                                isFrostedMode -> Modifier
-
-                                isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
-
-                                macAquaTabGel != null -> Modifier.macAquaGel(
-                                    base = macAquaTabGel.base,
-                                    highlight = macAquaTabGel.highlight,
-                                    cornerRadius = macAquaTabGel.cornerRadius,
-                                )
-
-                                isAeroFill && selected -> Modifier.frutigerAeroGloss(
-                                    cornerRadius = layout.cornerSmall,
-                                    tint = segBg,
-                                )
-
-                                isAeroFill -> Modifier
-
-                                else -> Modifier.background(segBg)
+                                val pillBorder = if (enabled) {
+                                    frostedActiveBorder
+                                } else {
+                                    stateTokens.chipDisabledSelectedBorderColor
+                                }
+                                Modifier
+                                    .background(pillFill, segShape)
+                                    .themedBorder(width = 1.dp, color = pillBorder, shape = segShape)
                             }
-                            val optionContentDescription = option.contentDescription
-                            CompositionLocalProvider(LocalFocusRingShape provides segShape) {
-                                Box(
-                                    modifier = itemBaseModifier
-                                        .clip(segShape)
-                                        .then(segmentFillModifier)
-                                        .retroBevelChrome(
-                                            look = look,
-                                            polarity = segmentBevelPolarity,
-                                            doubleBevel = false,
-                                        )
-                                        .then(
-                                            if (isSkeuomorphBevel && segStyle == SegStyle.FILL) {
-                                                Modifier.roundedTactileBevel(
-                                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                                                    raised = !selected && !isSegmentPressed,
-                                                    drawRim = true,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .then(underlineModifier)
-                                        .then(
-                                            if (optionContentDescription != null) {
-                                                Modifier.semantics {
-                                                    contentDescription = optionContentDescription
-                                                }
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .themedInteractiveState(
-                                            interactionSource = segmentInteractionSource,
-                                            enabled = enabled,
-                                            shape = segShape,
-                                            pointerIcon = PointerIcon.Hand,
-                                            stateTokens = stateTokens,
-                                            drawBorder = shouldDrawInteractiveBorderForTabStyle(
-                                                segStyle = segStyle,
-                                                isRetroBevel = isRetroBevel,
-                                                isSkeuomorphBevel = isSkeuomorphBevel,
-                                            ),
-                                        )
-                                        .audioSelectable(
-                                            selected = selected,
-                                            interactionSource = segmentInteractionSource,
-                                            indication = LocalIndication.current,
-                                            enabled = enabled,
-                                            role = role,
-                                            sound = sound,
-                                            hapticEffect = hapticEffect,
-                                            onClick = { onSelect(option.value) },
-                                        )
-                                        .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
-                                        .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
-                                    contentAlignment = when {
-                                        isPipBoy -> Alignment.Center
-                                        isCompactMetroPivot -> Alignment.CenterStart
-                                        segStyle == SegStyle.PIVOT -> Alignment.BottomStart
-                                        else -> Alignment.Center
-                                    },
+
+                            isFrostedMode -> Modifier
+
+                            isFrostedFill -> Modifier.background(segBg.copy(alpha = 1f))
+
+                            macAquaTabGel != null -> Modifier.macAquaGel(
+                                base = macAquaTabGel.base,
+                                highlight = macAquaTabGel.highlight,
+                                cornerRadius = macAquaTabGel.cornerRadius,
+                            )
+
+                            isAeroFill && selected -> Modifier.frutigerAeroGloss(
+                                cornerRadius = layout.cornerSmall,
+                                tint = segBg,
+                            )
+
+                            isAeroFill -> Modifier
+
+                            else -> Modifier.background(segBg)
+                        }
+                        val optionContentDescription = option.contentDescription
+                        CompositionLocalProvider(LocalFocusRingShape provides segShape) {
+                            Box(
+                                modifier = itemBaseModifier
+                                    .semantics(mergeDescendants = true) {}
+                                    .clip(segShape)
+                                    .then(segmentFillModifier)
+                                    .retroBevelChrome(
+                                        look = look,
+                                        polarity = segmentBevelPolarity,
+                                        doubleBevel = false,
+                                    )
+                                    .then(
+                                        if (isSkeuomorphBevel && segStyle == SegStyle.FILL) {
+                                            Modifier.roundedTactileBevel(
+                                                cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                                                raised = !selected && !isSegmentPressed,
+                                                drawRim = true,
+                                                enabled = enabled,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .then(underlineModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
+                                    .then(
+                                        if (optionContentDescription != null) {
+                                            Modifier.semantics {
+                                                contentDescription = optionContentDescription
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .themedInteractiveState(
+                                        interactionSource = segmentInteractionSource,
+                                        enabled = enabled,
+                                        shape = segShape,
+                                        pointerIcon = PointerIcon.Hand,
+                                        stateTokens = stateTokens,
+                                        drawBorder = shouldDrawInteractiveBorderForTabStyle(
+                                            segStyle = segStyle,
+                                            isRetroBevel = isRetroBevel,
+                                            isSkeuomorphBevel = isSkeuomorphBevel,
+                                        ),
+                                    )
+                                    .audioSelectable(
+                                        selected = selected,
+                                        interactionSource = segmentInteractionSource,
+                                        indication = LocalIndication.current,
+                                        enabled = enabled,
+                                        role = role,
+                                        sound = sound,
+                                        hapticEffect = hapticEffect,
+                                        onClick = { onSelect(option.value) },
+                                    )
+                                    .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
+                                    .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
+                                contentAlignment = when {
+                                    isPipBoy -> Alignment.Center
+                                    isCompactMetroPivot -> Alignment.CenterStart
+                                    segStyle == SegStyle.PIVOT -> Alignment.BottomStart
+                                    else -> Alignment.Center
+                                },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        val optionIcon = option.icon
-                                        if (optionIcon != null && segStyle != SegStyle.PIVOT) {
-                                            Icon(
-                                                imageVector = optionIcon,
-                                                contentDescription = null,
-                                                tint = segFg,
-                                                modifier = Modifier.size(18.dp),
+                                    val indicatorColor = option.leadingIndicatorColor
+                                    if (indicatorColor != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
+                                                .clip(look.hudStatusIndicatorShape)
+                                                .background(indicatorColor),
+                                        )
+                                    }
+                                    val optionIcon = option.icon
+                                    if (optionIcon != null && segStyle != SegStyle.PIVOT) {
+                                        Icon(
+                                            imageVector = optionIcon,
+                                            contentDescription = null,
+                                            tint = segFg,
+                                            modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
+                                        )
+                                    }
+                                    val optionSubtitle = option.subtitle
+                                    if (optionSubtitle != null) {
+                                        Column(
+                                            horizontalAlignment = if (isCompactMetroPivot || segStyle == SegStyle.PIVOT) {
+                                                Alignment.Start
+                                            } else {
+                                                Alignment.CenterHorizontally
+                                            },
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (isPipBoy && selected) {
+                                                    PipBoyTerminalPromptPrefix(
+                                                        glyph = "> ",
+                                                        style = textStyle,
+                                                        fontWeight = textWeight,
+                                                        letterSpacing = textLetterSpacing,
+                                                        color = segFg,
+                                                        testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                    )
+                                                }
+                                                Text(
+                                                    text = baseLabel,
+                                                    style = textStyle,
+                                                    fontWeight = textWeight,
+                                                    letterSpacing = textLetterSpacing,
+                                                    color = segFg,
+                                                    maxLines = 1,
+                                                    softWrap = !useScroll,
+                                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = optionSubtitle,
+                                                style = subtitleTextStyle,
+                                                color = segFg.copy(alpha = if (selected) 0.85f else 0.78f),
+                                                maxLines = 1,
+                                                softWrap = !useScroll,
+                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             )
                                         }
+                                    } else {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (isPipBoy && selected) {
                                                 PipBoyTerminalPromptPrefix(
@@ -1088,12 +1391,89 @@ fun <T> ThemedSegmentedSelector(
                                                 overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                                             )
                                         }
-                                        if (option.badgeCount > 0) {
-                                            LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
-                                        }
+                                    }
+                                    if (option.badgeCount > 0) {
+                                        LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                val barContent: @Composable () -> Unit = {
+                    if (useFitOrScrollLayout) {
+                        val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding, scrollable) {
+                            MeasurePolicy { measurables, constraints ->
+                                if (measurables.isEmpty()) {
+                                    return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
+                                }
+                                val spacingPx = itemSpacing.roundToPx()
+                                val minSegmentWidthPx = 64.dp.roundToPx()
+                                val intrinsicWidthsPx = measurables.map { measurable ->
+                                    measurable.maxIntrinsicWidth(constraints.maxHeight)
+                                        .coerceAtLeast(minSegmentWidthPx)
+                                }
+                                // Explicitly scrollable bars keep intrinsic, density-scaled
+                                // segment widths: fill-distributing leftover width made
+                                // compact tabs wider than standard ones (smaller outer
+                                // padding/spacing left more to distribute), inverting
+                                // density monotonicity. Bars that only scroll because the
+                                // panel is narrow (scrollable=false) are fill bars, so
+                                // when their segments fit they fill the tray width;
+                                // computeSegmentedBarWidthsPx returns intrinsic widths
+                                // unchanged on overflow, preserving scroll behaviour.
+                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
+                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
+                                }
+                                val targetWidthsPx = if (
+                                    !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
+                                ) {
+                                    computeSegmentedBarWidthsPx(
+                                        intrinsicWidthsPx = intrinsicWidthsPx,
+                                        availableWidthPx = availableInnerWidthPx,
+                                        spacingPx = spacingPx,
+                                    )
+                                } else {
+                                    intrinsicWidthsPx
+                                }
+                                val childConstraintsBase = constraints.copy(minWidth = 0)
+                                val placeables = measurables.mapIndexed { index, measurable ->
+                                    val targetWidth = targetWidthsPx[index]
+                                    measurable.measure(
+                                        childConstraintsBase.copy(
+                                            minWidth = targetWidth,
+                                            maxWidth = targetWidth,
+                                        ),
+                                    )
+                                }
+                                val totalWidth = (
+                                    placeables.sumOf { it.width } +
+                                        spacingPx * (placeables.size - 1).coerceAtLeast(0)
+                                    ).coerceIn(constraints.minWidth, constraints.maxWidth)
+                                val maxHeight = placeables.maxOf { it.height }
+                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                                layout(totalWidth, maxHeight) {
+                                    var x = 0
+                                    placeables.forEach { placeable ->
+                                        val y = Alignment.CenterVertically.align(placeable.height, maxHeight)
+                                        placeable.placeRelative(x, y)
+                                        x += placeable.width + spacingPx
+                                    }
+                                }
+                            }
+                        }
+                        Layout(
+                            content = { renderSegments(null) },
+                            modifier = rowModifier,
+                            measurePolicy = fitOrScrollMeasurePolicy,
+                        )
+                    } else {
+                        Row(
+                            modifier = rowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            renderSegments(this)
                         }
                     }
                 }
@@ -1126,23 +1506,32 @@ fun ThemedSegmentedSubViewBar(
     badgeCountProvider: (SubViewEntry) -> Int = { 0 },
     badgeTagProvider: (SubViewEntry) -> String? = { null },
     testTagProvider: (SubViewEntry) -> String = { "subview_tab_${it.id}" },
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
+    // labelProvider runs inside the frosted-host scope the selector will
+    // render in, so labels composed there observe
+    // LocalFrostedBackdropHost=true on frosted fill packs. The selector
+    // itself is nested back under the caller's host value so it still
+    // applies its own liquid-glass container instead of treating itself as
+    // nested. Options and selector share this provider scope: snapshot
+    // reads in enabledProvider/labelProvider (e.g. a caller-side `locked`
+    // state) subscribe this scope, so the selector recomposes with fresh
+    // options when they change (assigning a var inside a provider lambda
+    // with the selector outside it left stale enabled state).
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
-    val useFrostedGlass = look.navChrome != NavChrome.PIP_BOY &&
-        look.look.seg == SegStyle.FILL &&
-        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
-        glassEnabled &&
-        !inFrostedHost
-    var options: List<ThemedSegmentedOption<String>> = emptyList()
-    CompositionLocalProvider(
-        LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
-    ) {
-        options = entries.map { entry ->
+    val labelFrostedHost = inFrostedHost || (
+        look.navChrome != NavChrome.PIP_BOY &&
+            look.look.seg == SegStyle.FILL &&
+            look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+            glassEnabled
+        )
+    CompositionLocalProvider(LocalFrostedBackdropHost provides labelFrostedHost) {
+        val options = entries.map { entry ->
             ThemedSegmentedOption(
                 value = entry.id,
                 label = labelProvider(entry),
@@ -1152,19 +1541,51 @@ fun ThemedSegmentedSubViewBar(
                 badgeTag = badgeTagProvider(entry),
             )
         }
+        CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
+            if (trailingContent == null) {
+                ThemedSegmentedSelector(
+                    options = options,
+                    selectedValue = selectedId,
+                    onSelect = onSelect,
+                    modifier = modifier,
+                    role = Role.Tab,
+                    fillMaxWidth = true,
+                    scrollable = scrollable,
+                    compact = compact,
+                    containerTestTag = "themed_segmented_subview_bar",
+                    rowTestTag = rowTestTag,
+                )
+            } else {
+                Row(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .testTag("themed_segmented_subview_bar"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedSegmentedSelector(
+                        options = options,
+                        selectedValue = selectedId,
+                        onSelect = onSelect,
+                        modifier = Modifier.weight(1f),
+                        role = Role.Tab,
+                        fillMaxWidth = true,
+                        scrollable = scrollable,
+                        compact = compact,
+                        containerTestTag = null,
+                        rowTestTag = rowTestTag,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .padding(end = look.densityTokens.listSpacing)
+                            .testTag("themed_segmented_subview_bar_trailing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing / 2),
+                        content = trailingContent,
+                    )
+                }
+            }
+        }
     }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedId,
-        onSelect = onSelect,
-        modifier = modifier,
-        role = Role.Tab,
-        fillMaxWidth = true,
-        scrollable = scrollable,
-        compact = compact,
-        containerTestTag = "themed_segmented_subview_bar",
-        rowTestTag = rowTestTag,
-    )
 }
 
 internal fun resolveMacAquaSegmentedTabGel(
@@ -1174,6 +1595,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     scrim: Color,
     onSurface: Color,
     specularHighlight: Color,
+    policy: MacAquaAccessibilityPolicy,
     enabled: Boolean = true,
     surface: Color = Color.Unspecified,
 ): MacAquaGelStyle {
@@ -1184,10 +1606,17 @@ internal fun resolveMacAquaSegmentedTabGel(
         specularHighlight = specularHighlight,
         foreground = contentColor,
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        minContrastRatio = policy.textFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
     if (enabled) return resolved
+    val disabledAlpha = if (policy.highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val disabledFloor = policy.chromeFloor
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
@@ -1198,7 +1627,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     val disabledBase = ColorContrast.blend(
         blendTarget,
         resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
+        disabledAlpha,
     )
     return resolveMacAquaGelStyle(
         containerColor = disabledBase,
@@ -1211,8 +1640,9 @@ internal fun resolveMacAquaSegmentedTabGel(
             0.32f,
         ),
         alternateForeground = onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = disabledFloor,
         cornerRadius = 999.dp,
+        allowSpecular = policy.allowGelSpecular,
     )
 }
 
@@ -1234,6 +1664,7 @@ internal fun resolveHairlineChipTabTokens(
         colorScheme = colorScheme,
         highContrast = highContrast,
     ),
+    accent: Color? = null,
 ): HairlineChipTabTokens {
     val contentColor = when {
         !enabled -> stateTokens.buttonTextDisabledContentColor
@@ -1242,7 +1673,7 @@ internal fun resolveHairlineChipTabTokens(
         else -> look.chipInactiveContent
     }
     val underlineColor = when {
-        selected == true && enabled -> look.chipActiveContainer
+        selected == true && enabled -> accent ?: look.chipActiveContainer
         selected == true && !enabled -> stateTokens.buttonOutlinedDisabledBorderColor
         else -> null
     }
@@ -1272,30 +1703,61 @@ internal fun ThemedHairlineChipTab(
     sound: UiInteractionSound? = if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
     suppressSoundWhenSelected: Boolean = false,
     semanticsModifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    role: Role? = null,
+    onClickLabel: String? = null,
 ) {
     val indication = LocalIndication.current
-    val interactionModifier = if (selected != null) {
-        Modifier.audioSelectable(
-            selected = selected,
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Tab,
-            sound = if (playInteractionSound) sound else null,
-            suppressWhenSelected = suppressSoundWhenSelected,
-            hapticEffect = HapticEffect.SELECTION_TICK,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.audioClickable(
-            interactionSource = interactionSource,
-            indication = indication,
-            enabled = enabled,
-            role = Role.Button,
-            sound = if (playInteractionSound) sound else null,
-            hapticEffect = HapticEffect.CHIP_TAP,
-            onClick = onClick,
-        )
+    val isActive = checked ?: (selected == true)
+    val interactionModifier = when {
+        checked != null -> {
+            val resolvedToggleRole = if (role == null || role == Role.Button) Role.Checkbox else role
+            Modifier.audioToggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = resolvedToggleRole,
+                onClickLabel = onClickLabel,
+                sound = if (playInteractionSound) {
+                    { nextValue ->
+                        if (nextValue) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    }
+                } else {
+                    { null }
+                },
+                hapticEffect = { HapticEffect.SELECTION_TICK },
+                onValueChange = { onClick() },
+            )
+        }
+
+        selected != null || role == Role.Tab || role == Role.RadioButton -> {
+            Modifier.audioSelectable(
+                selected = selected == true,
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                role = role ?: Role.Tab,
+                onClickLabel = onClickLabel,
+                sound = if (playInteractionSound) sound else null,
+                suppressWhenSelected = suppressSoundWhenSelected,
+                hapticEffect = HapticEffect.SELECTION_TICK,
+                onClick = onClick,
+            )
+        }
+
+        else -> {
+            Modifier.audioClickable(
+                interactionSource = interactionSource,
+                indication = indication,
+                enabled = enabled,
+                onClickLabel = onClickLabel,
+                role = role ?: Role.Button,
+                sound = if (playInteractionSound) sound else null,
+                hapticEffect = HapticEffect.CHIP_TAP,
+                onClick = onClick,
+            )
+        }
     }
     val underlineModifier = tokens.underlineColor?.let { ruleColor ->
         Modifier.drawBehind {
@@ -1309,13 +1771,14 @@ internal fun ThemedHairlineChipTab(
     } ?: Modifier
     val baseStyle = MaterialTheme.typography.labelLarge
     val labelStyle = baseStyle.copy(
-        fontWeight = if (selected == true) FontWeight.Bold else FontWeight.Medium,
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
     )
 
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
         Box(
             modifier = modifier
                 .then(semanticsModifier)
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)

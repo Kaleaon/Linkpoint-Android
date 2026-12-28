@@ -54,6 +54,7 @@ open class FakeWorldRenderEngine(
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
     override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
+    override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
     override var dynamicResolutionEnabled: Boolean = true
     override var batterySaverEnabled: Boolean = false
     override var pictureInPictureMode: Boolean = false
@@ -87,7 +88,14 @@ open class FakeWorldRenderEngine(
     override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
     override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
-    override var showHoverTextLabels: Boolean = true
+    override var showWorldHoverTextLabels: Boolean = true
+    override var showHudHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = showWorldHoverTextLabels && showHudHoverTextLabels
+        set(value) {
+            showWorldHoverTextLabels = value
+            showHudHoverTextLabels = value
+        }
     override var showAvatarNameplateLabels: Boolean = true
     override var allowAvatarNameplateLabels: Boolean = true
     override var showChatBubbleLabels: Boolean = true

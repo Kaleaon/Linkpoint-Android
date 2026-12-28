@@ -44,7 +44,7 @@ class MonotonicCircuitAndPauseTest {
         raw = emptyMap(),
     )
 
-    private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun scope() = liveIoTestScope()
 
     private fun receiveMatching(peer: DatagramSocket, messageId: Int, timeoutMs: Long = 2_000): Packet {
         val deadline = System.currentTimeMillis() + timeoutMs

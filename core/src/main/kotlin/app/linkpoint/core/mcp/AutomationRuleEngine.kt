@@ -122,15 +122,23 @@ class AutomationRuleEngine(
     }
 
     /**
-     * Cancel all pending debounced triggers and reset baseline snapshot when the active grid
-     * changes, preventing rules from the previous grid from firing on the new grid.
+     * Cancel all pending debounced triggers and clear the previous context baseline so the next
+     * [onContextChanged] emission establishes a fresh baseline without spurious edge triggers.
      */
-    fun onGridSwitched() {
+    fun resetBaseline() {
         synchronized(lock) {
             cancelAllPendingLocked()
             crowdHysteresisLatched.clear()
             previousSnapshot = null
         }
+    }
+
+    /**
+     * Cancel all pending debounced triggers and reset baseline snapshot when the active grid
+     * changes, preventing rules from the previous grid from firing on the new grid.
+     */
+    fun onGridSwitched() {
+        resetBaseline()
     }
 
     /** Cancel any pending trigger for [ruleId] (e.g. when the user disables or deletes a rule). */

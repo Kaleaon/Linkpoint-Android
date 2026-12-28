@@ -74,7 +74,9 @@ internal class ReflectionsManager(
     internal val hasPendingGpuPrefilterWork: Boolean
         get() = pendingPrefilter != null || scheduler.hasPendingLevel0Result
     private var texture: Texture? = null
+    private var activeTextureBytes: Long = 0L
     private var retiredTexture: Texture? = null
+    private var retiredTextureBytes: Long = 0L
     private var retiredSkybox: Skybox? = null
     private var skybox: Skybox? = initialSkybox
     private var lastFingerprint: Long? = null
@@ -98,6 +100,10 @@ internal class ReflectionsManager(
 
     /** True once a cubemap skybox has replaced the initial flat-colour skybox. */
     val installed: Boolean get() = texture != null
+
+    /** Estimated GPU bytes for currently resident live and retired sky reflection cubemaps. */
+    val estimatedGpuBytes: Long
+        get() = (activeTextureBytes + retiredTextureBytes).coerceAtLeast(0L)
 
     /** Cubemap rebuilds since creation (surfaced as WorldStats.reflectionsRebuilds). */
     var rebuilds: Int = 0
@@ -182,12 +188,14 @@ internal class ReflectionsManager(
         val installedSample: EnvSample
         val installedAmbient: FloatArray
         val newTexture: Texture
+        val newTextureBytes: Long
         if (ready != null && !ready.level0Only) {
             abortPendingPrefilter(engine)
             newTexture = buildTexture(engine, ready, renderer) ?: run {
                 scheduler.clearRequestedOnFailure(ready.fingerprint)
                 return null
             }
+            newTextureBytes = estimateCubemapGpuBytes(ready.size, ready.levels)
             installedFingerprint = ready.fingerprint
             installedSample = ready.sample
             installedAmbient = ready.ambient
@@ -251,6 +259,7 @@ internal class ReflectionsManager(
             // prefilter draws have queued GPU work referencing it on recent frames.
             retireTexture(engine, activePrefilter.sourceTexture)
             newTexture = activePrefilter.session.destCubemap
+            newTextureBytes = estimateCubemapGpuBytes(activePrefilter.session.size, activePrefilter.session.levels)
             installedFingerprint = activePrefilter.fingerprint
             installedSample = activePrefilter.sample
             installedAmbient = activePrefilter.ambient
@@ -269,8 +278,10 @@ internal class ReflectionsManager(
         // Apple D93.2 retired-skybox contract).
         val oldSkybox = skybox
         val oldTexture = texture
+        val oldTextureBytes = activeTextureBytes
         skybox = newSkybox
         texture = newTexture
+        activeTextureBytes = newTextureBytes
         if (attachToScene) scene.skybox = newSkybox
         retiredSkybox?.let { engine.destroySkybox(it) }
         retiredTexture?.let {
@@ -282,6 +293,7 @@ internal class ReflectionsManager(
         }
         retiredSkybox = oldSkybox
         retiredTexture = oldTexture
+        retiredTextureBytes = if (oldTexture != null) oldTextureBytes else 0L
         lastFingerprint = installedFingerprint
         scheduler.markInstalled(installedFingerprint)
         rebuilds++
@@ -348,6 +360,7 @@ internal class ReflectionsManager(
             }
         }
         retiredTexture = null
+        retiredTextureBytes = 0L
     }
 
     /**
@@ -369,6 +382,7 @@ internal class ReflectionsManager(
         val oldTexture = texture
         skybox = flat
         texture = null
+        activeTextureBytes = 0L
         if (attachToScene) scene.skybox = flat
         oldSkybox?.let { engine.destroySkybox(it) }
         oldTexture?.let {
@@ -580,6 +594,7 @@ internal class ReflectionsManager(
             }
         }
         texture = null
+        activeTextureBytes = 0L
         retiredSkybox?.let { engine.destroySkybox(it) }
         retiredSkybox = null
         retiredTexture?.let {
@@ -590,6 +605,7 @@ internal class ReflectionsManager(
             }
         }
         retiredTexture = null
+        retiredTextureBytes = 0L
         lastFingerprint = null
     }
 
@@ -603,14 +619,31 @@ internal class ReflectionsManager(
         pendingPrefilter = null
         skybox = null
         texture = null
+        activeTextureBytes = 0L
         retiredSkybox = null
         retiredTexture = null
+        retiredTextureBytes = 0L
         lastFingerprint = null
     }
 
     companion object {
         internal const val DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024
         private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
+
+        /**
+         * Estimates resident GPU bytes for a 6-face `R11F_G11F_B10F` (4 bytes/texel) mipmapped
+         * cubemap with base edge [size] and [levels] mip levels.
+         */
+        internal fun estimateCubemapGpuBytes(size: Int, levels: Int): Long {
+            if (size <= 0 || levels <= 0) return 0L
+            var total = 0L
+            var dim = size
+            repeat(levels) {
+                total += dim.toLong() * dim.toLong() * DynamicCubemap.FACE_COUNT.toLong() * 4L
+                dim = (dim shr 1).coerceAtLeast(1)
+            }
+            return total
+        }
 
         /**
          * Builds a skybox from [newTexture] via [buildSkybox], or on any [Exception] defers
@@ -748,6 +781,7 @@ internal class AsyncCubemapScheduler(
         if (fingerprint == installedFingerprint || fingerprint == requestedFingerprint) return false
         val gen = generation.incrementAndGet()
         val targetSize = cubemapSize
+        val lookupGeneration = DynamicCubemap.captureLookupGeneration()
         requestedFingerprint = fingerprint
         pendingResult.getAndSet(null)?.releaseBuffers(stagingPool)
         val ambientCopy = ambient.copyOf()
@@ -775,9 +809,9 @@ internal class AsyncCubemapScheduler(
                             }
                             workerScratch = scratch
                             if (level0Only) {
-                                DynamicCubemap.generateLevel0(sample.sky, sample.state, scratch)
+                                DynamicCubemap.generateLevel0(sample.sky, sample.state, scratch, lookupGeneration)
                             } else {
-                                DynamicCubemap.generate(sample.sky, sample.state, scratch)
+                                DynamicCubemap.generate(sample.sky, sample.state, scratch, lookupGeneration)
                             }
                         }
                     } catch (_: Exception) {

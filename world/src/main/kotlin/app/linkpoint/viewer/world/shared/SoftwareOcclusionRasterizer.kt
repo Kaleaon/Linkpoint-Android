@@ -5,11 +5,14 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.terrain.HeightmapSnapshot
 import java.util.Arrays
 import java.util.UUID
 import kotlin.math.abs
@@ -35,6 +38,30 @@ interface SoftwareOcclusionBackend {
         occluderCount: Int,
         hizPyramid: FloatArray,
     ): Int
+
+    fun rasterizeWithTerrainAndBuildHiZ(
+        width: Int,
+        height: Int,
+        viewProj: FloatArray,
+        occluderBoxes: FloatArray,
+        occluderCount: Int,
+        terrainMinHeights: FloatArray?,
+        terrainGridDim: Int,
+        terrainCellSize: Float,
+        terrainSkirtDepth: Float,
+        camX: Float = Float.NaN,
+        camY: Float = Float.NaN,
+        camZ: Float = Float.NaN,
+        cameraClearance: Float = HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M,
+        hizPyramid: FloatArray,
+    ): Int = rasterizeAndBuildHiZ(
+        width = width,
+        height = height,
+        viewProj = viewProj,
+        occluderBoxes = occluderBoxes,
+        occluderCount = occluderCount,
+        hizPyramid = hizPyramid,
+    )
 
     fun testBoxes(
         width: Int,
@@ -88,6 +115,58 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         )
     }
 
+    override fun rasterizeWithTerrainAndBuildHiZ(
+        width: Int,
+        height: Int,
+        viewProj: FloatArray,
+        occluderBoxes: FloatArray,
+        occluderCount: Int,
+        terrainMinHeights: FloatArray?,
+        terrainGridDim: Int,
+        terrainCellSize: Float,
+        terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
+        hizPyramid: FloatArray,
+    ): Int {
+        if (libraryLoaded) {
+            return nativeRasterizeWithTerrainAndBuildHiZ(
+                width,
+                height,
+                viewProj,
+                occluderBoxes,
+                occluderCount,
+                terrainMinHeights,
+                terrainGridDim,
+                terrainCellSize,
+                terrainSkirtDepth,
+                camX,
+                camY,
+                camZ,
+                cameraClearance,
+                hizPyramid,
+            )
+        }
+        return KotlinSoftwareOcclusionRasterizer.rasterizeWithTerrainAndBuildHiZ(
+            width = width,
+            height = height,
+            viewProj = viewProj,
+            occluderBoxes = occluderBoxes,
+            occluderCount = occluderCount,
+            terrainMinHeights = terrainMinHeights,
+            terrainGridDim = terrainGridDim,
+            terrainCellSize = terrainCellSize,
+            terrainSkirtDepth = terrainSkirtDepth,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            cameraClearance = cameraClearance,
+            hizPyramid = hizPyramid,
+        )
+    }
+
     override fun testBoxes(
         width: Int,
         height: Int,
@@ -129,6 +208,24 @@ object NativeSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         viewProj: FloatArray,
         occluderBoxes: FloatArray,
         occluderCount: Int,
+        hizPyramid: FloatArray,
+    ): Int
+
+    @JvmStatic
+    private external fun nativeRasterizeWithTerrainAndBuildHiZ(
+        width: Int,
+        height: Int,
+        viewProj: FloatArray,
+        occluderBoxes: FloatArray,
+        occluderCount: Int,
+        terrainMinHeights: FloatArray?,
+        terrainGridDim: Int,
+        terrainCellSize: Float,
+        terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
         hizPyramid: FloatArray,
     ): Int
 
@@ -223,11 +320,51 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         occluderBoxes: FloatArray,
         occluderCount: Int,
         hizPyramid: FloatArray,
+    ): Int = rasterizeWithTerrainAndBuildHiZ(
+        width = width,
+        height = height,
+        viewProj = viewProj,
+        occluderBoxes = occluderBoxes,
+        occluderCount = occluderCount,
+        terrainMinHeights = null,
+        terrainGridDim = 0,
+        terrainCellSize = 0f,
+        terrainSkirtDepth = 0f,
+        camX = Float.NaN,
+        camY = Float.NaN,
+        camZ = Float.NaN,
+        cameraClearance = 0f,
+        hizPyramid = hizPyramid,
+    )
+
+    override fun rasterizeWithTerrainAndBuildHiZ(
+        width: Int,
+        height: Int,
+        viewProj: FloatArray,
+        occluderBoxes: FloatArray,
+        occluderCount: Int,
+        terrainMinHeights: FloatArray?,
+        terrainGridDim: Int,
+        terrainCellSize: Float,
+        terrainSkirtDepth: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        cameraClearance: Float,
+        hizPyramid: FloatArray,
     ): Int {
-        if (viewProj.size < 16 || occluderCount < 0) return -1
+        if (viewProj.size < 16 || occluderCount < 0 || terrainGridDim < 0) return -1
         val required = hizPyramidFloatCount(width, height)
         if (required <= 0 || hizPyramid.size < required) return -1
         if (occluderCount > 0 && occluderCount > occluderBoxes.size / BOX_STRIDE_FLOATS) return -1
+        if (terrainGridDim > 0) {
+            val cellCount = terrainGridDim.toLong() * terrainGridDim
+            if (terrainMinHeights == null || cellCount > terrainMinHeights.size ||
+                terrainCellSize <= 0f || terrainSkirtDepth <= 0f
+            ) {
+                return -1
+            }
+        }
 
         val s = threadScratch.get()!!
         val levels = computeMipOffsets(width, height, s.offsets, s.widths, s.heights)
@@ -253,6 +390,79 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         val m15 = viewProj[15]
 
         var rasterized = 0
+
+        // 1. Rasterize conservative terrain heightfield cells (skipping unloaded NaN cells and underground cameras).
+        if (terrainGridDim > 0 && terrainMinHeights != null) {
+            var skipTerrain = false
+            if (camX.isFinite() && camY.isFinite() && camZ.isFinite() && cameraClearance.isFinite()) {
+                val gxF = floor(camX / terrainCellSize)
+                val gyF = floor(camY / terrainCellSize)
+                val gridDimF = terrainGridDim.toFloat()
+                if (gxF >= 0f && gxF < gridDimF && gyF >= 0f && gyF < gridDimF) {
+                    val camGx = gxF.toInt()
+                    val camGy = gyF.toInt()
+                    if (camGx in 0 until terrainGridDim && camGy in 0 until terrainGridDim) {
+                        val camMinH = terrainMinHeights[camGy * terrainGridDim + camGx]
+                        if (camMinH.isFinite() && camZ <= camMinH + cameraClearance) {
+                            skipTerrain = true
+                        }
+                    }
+                }
+            }
+            if (!skipTerrain) {
+                for (gy in 0 until terrainGridDim) {
+                    val y0 = gy * terrainCellSize
+                    val y1 = y0 + terrainCellSize
+                    val rowOff = gy * terrainGridDim
+                    for (gx in 0 until terrainGridDim) {
+                        val minH = terrainMinHeights[rowOff + gx]
+                        if (!minH.isFinite()) continue
+                        val x0 = gx * terrainCellSize
+                        val x1 = x0 + terrainCellSize
+                        val z1 = minH
+                        val z0 = minH - terrainSkirtDepth
+
+                        var anyInFront = false
+                        var allPosW = true
+                        var allLeft = true
+                        var allRight = true
+                        var allBottom = true
+                        var allTop = true
+                        var allFar = true
+                        for (c in 0 until 8) {
+                            val px = if ((c and 1) != 0) x1 else x0
+                            val py = if ((c and 2) != 0) y1 else y0
+                            val pz = if ((c and 4) != 0) z1 else z0
+                            val cx = m0 * px + m4 * py + m8 * pz + m12
+                            val cy = m1 * px + m5 * py + m9 * pz + m13
+                            val cz = m2 * px + m6 * py + m10 * pz + m14
+                            val cw = m3 * px + m7 * py + m11 * pz + m15
+                            s.cornersX[c] = cx
+                            s.cornersY[c] = cy
+                            s.cornersZ[c] = cz
+                            s.cornersW[c] = cw
+                            if (cw >= NEAR_CLIP_W) anyInFront = true
+                            if (cw <= 0f) {
+                                allPosW = false
+                            } else if (allPosW) {
+                                if (cx >= -cw) allLeft = false
+                                if (cx <= cw) allRight = false
+                                if (cy >= -cw) allBottom = false
+                                if (cy <= cw) allTop = false
+                                if (cz <= cw) allFar = false
+                            }
+                        }
+                        if (!anyInFront) continue
+                        if (allPosW && (allLeft || allRight || allBottom || allTop || allFar)) continue
+                        if (rasterizeCorners(s, width, height, halfW, halfH, hizPyramid)) {
+                            rasterized++
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Rasterize conservative opaque oriented box occluders.
         for (b in 0 until occluderCount) {
             val base = b * BOX_STRIDE_FLOATS
             val cx = occluderBoxes[base]
@@ -285,32 +495,45 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
             }
             if (!anyInFront) continue
 
-            var boxWroteFace = false
-            for (f in 0 until 6) {
-                val fOff = f * 4
-                for (k in 0 until 4) {
-                    val idx = CUBE_FACES[fOff + k]
-                    s.faceInX[k] = s.cornersX[idx]
-                    s.faceInY[k] = s.cornersY[idx]
-                    s.faceInZ[k] = s.cornersZ[idx]
-                    s.faceInW[k] = s.cornersW[idx]
-                }
-                val clippedCount = clipPolyNearW(s)
-                if (clippedCount < 3) continue
-                for (v in 0 until clippedCount) {
-                    val invW = 1.0f / s.clipW[v]
-                    s.screenX[v] = (s.clipX[v] * invW + 1.0f) * halfW
-                    s.screenY[v] = (1.0f - s.clipY[v] * invW) * halfH
-                    s.screenZ[v] = s.clipZ[v] * invW
-                }
-                rasterizeConvexPolyConservative(s, clippedCount, width, height, hizPyramid)
-                boxWroteFace = true
+            if (rasterizeCorners(s, width, height, halfW, halfH, hizPyramid)) {
+                rasterized++
             }
-            if (boxWroteFace) rasterized++
         }
 
         buildHiZPyramid(levels, s.offsets, s.widths, s.heights, hizPyramid)
         return rasterized
+    }
+
+    private fun rasterizeCorners(
+        s: ThreadScratch,
+        width: Int,
+        height: Int,
+        halfW: Float,
+        halfH: Float,
+        hizPyramid: FloatArray,
+    ): Boolean {
+        var boxWroteFace = false
+        for (f in 0 until 6) {
+            val fOff = f * 4
+            for (k in 0 until 4) {
+                val idx = CUBE_FACES[fOff + k]
+                s.faceInX[k] = s.cornersX[idx]
+                s.faceInY[k] = s.cornersY[idx]
+                s.faceInZ[k] = s.cornersZ[idx]
+                s.faceInW[k] = s.cornersW[idx]
+            }
+            val clippedCount = clipPolyNearW(s)
+            if (clippedCount < 3) continue
+            for (v in 0 until clippedCount) {
+                val invW = 1.0f / s.clipW[v]
+                s.screenX[v] = (s.clipX[v] * invW + 1.0f) * halfW
+                s.screenY[v] = (1.0f - s.clipY[v] * invW) * halfH
+                s.screenZ[v] = s.clipZ[v] * invW
+            }
+            rasterizeConvexPolyConservative(s, clippedCount, width, height, hizPyramid)
+            boxWroteFace = true
+        }
+        return boxWroteFace
     }
 
     override fun testBoxes(
@@ -812,6 +1035,8 @@ data class OcclusionCullingConfig(
     val viewProj: FloatArray? = null,
     val pbrAlphaModeForFace: (SimObject, Int) -> AlphaMode? = { _, _ -> null },
     val textureHasAlpha: ((UUID) -> Boolean?)? = null,
+    val meshOccluderProxyBox: ((UUID) -> MeshOccluderProxyBox?)? = null,
+    val heightmapSnapshot: HeightmapSnapshot? = null,
     val backend: SoftwareOcclusionBackend = NativeSoftwareOcclusionRasterizer,
     val width: Int = KotlinSoftwareOcclusionRasterizer.DEFAULT_WIDTH,
     val height: Int = KotlinSoftwareOcclusionRasterizer.DEFAULT_HEIGHT,
@@ -828,6 +1053,7 @@ data class OcclusionCullingConfig(
         if (other !is OcclusionCullingConfig) return false
         return enabled == other.enabled &&
             (viewProj?.contentEquals(other.viewProj) ?: (other.viewProj == null)) &&
+            heightmapSnapshot === other.heightmapSnapshot &&
             width == other.width &&
             height == other.height &&
             maxOccluders == other.maxOccluders &&
@@ -837,6 +1063,7 @@ data class OcclusionCullingConfig(
     override fun hashCode(): Int {
         var result = enabled.hashCode()
         result = 31 * result + (viewProj?.contentHashCode() ?: 0)
+        result = 31 * result + (heightmapSnapshot?.version ?: 0)
         result = 31 * result + width
         result = 31 * result + height
         result = 31 * result + maxOccluders
@@ -902,8 +1129,58 @@ object SoftwareOcclusionPolicy {
         if (abs(p.pathScaleX - 1f) > PARAM_EPS || abs(p.pathScaleY - 1f) > PARAM_EPS) return false
         if (abs(p.skew) > PARAM_EPS || abs(p.radiusOffset) > PARAM_EPS) return false
 
+        return areFacesConservativeOpaque(o, BOX_FACE_COUNT, pbrAlphaModeForFace, textureHasAlpha)
+    }
+
+    /**
+     * Returns the conservative local-space [MeshOccluderProxyBox] iff [o] is an opaque, non-rigged,
+     * solid uploaded mesh ([SculptKind.MESH]) carrying a verified proxy box whose world-scaled
+     * extents meet minimum occluder dimensions and whose faces are all provably opaque.
+     *
+     * Sculpted prims, flexible prims, animesh, reflection probes, water markers, alpha-blended /
+     * alpha-masked / unresolved-texture / unresolved-PBR faces are always excluded.
+     */
+    fun resolveEligibleOpaqueMeshOccluderProxyBox(
+        o: SimObject,
+        pbrAlphaModeForFace: (SimObject, Int) -> AlphaMode? = { _, _ -> null },
+        textureHasAlpha: ((UUID) -> Boolean?)? = null,
+        meshOccluderProxyBox: ((UUID) -> MeshOccluderProxyBox?)? = null,
+    ): MeshOccluderProxyBox? {
+        if (o.pcode != PCode.PRIM) return null
+        val sculpt = o.sculpt ?: return null
+        if (sculpt.kind != SculptKind.MESH) return null
+        if (o.hasFlexible || o.flexible != null) return null
+        if (o.isAnimesh || o.isReflectionProbe) return null
+        if (WaterPrim.isWaterMarker(o.text)) return null
+
+        val proxy = meshOccluderProxyBox?.invoke(sculpt.assetId) ?: return null
+        val wx = abs(o.scale.x) * proxy.extentX
+        val wy = abs(o.scale.y) * proxy.extentY
+        val wz = abs(o.scale.z) * proxy.extentZ
+        if (wx < MIN_OCCLUDER_THICKNESS_M || wy < MIN_OCCLUDER_THICKNESS_M || wz < MIN_OCCLUDER_THICKNESS_M) {
+            return null
+        }
+        var majorAxes = 0
+        if (wx >= MIN_OCCLUDER_MAJOR_EXTENT_M) majorAxes++
+        if (wy >= MIN_OCCLUDER_MAJOR_EXTENT_M) majorAxes++
+        if (wz >= MIN_OCCLUDER_MAJOR_EXTENT_M) majorAxes++
+        if (majorAxes < 2) return null
+
+        val faceCount = maxOf(proxy.faceCount, o.materialIds.size).coerceAtLeast(1)
+        if (!areFacesConservativeOpaque(o, faceCount, pbrAlphaModeForFace, textureHasAlpha)) {
+            return null
+        }
+        return proxy
+    }
+
+    private fun areFacesConservativeOpaque(
+        o: SimObject,
+        faceCount: Int,
+        pbrAlphaModeForFace: (SimObject, Int) -> AlphaMode?,
+        textureHasAlpha: ((UUID) -> Boolean?)?,
+    ): Boolean {
         val textures = o.textures
-        for (faceIdx in 0 until BOX_FACE_COUNT) {
+        for (faceIdx in 0 until faceCount) {
             if (textures != null) {
                 val face = textures.face(faceIdx)
                 val alpha = if (face.color.size >= 4) face.color[3] else 1f
