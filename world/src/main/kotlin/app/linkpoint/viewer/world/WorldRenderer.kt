@@ -1503,6 +1503,8 @@ class WorldRenderer(
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
     internal var lastSyncedMouselook: Boolean = false
+    internal var rlvaMaxAvatarDistanceMeters: Float? = null
+    internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
 
     @Volatile internal var nearbyInteractiveTargets: List<VirtualAccessibilityTarget> = emptyList()
     internal var lastA11yTargetsSyncNs: Long = 0L

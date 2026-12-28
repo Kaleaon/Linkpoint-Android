@@ -120,7 +120,21 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         allowCameraUnlock = session.rlva.canUnlockCamera(),
         minZoomFactor = session.rlva.minCameraZoomFactor(),
         maxZoomFactor = session.rlva.maxCameraZoomFactor(),
+        minFovRadians = session.rlva.minCameraFovRadians(),
+        maxFovRadians = session.rlva.maxCameraFovRadians(),
     )
+    val nextCamAvDist = session.rlva.maxAvatarVisibleDistanceMeters()
+    val nextCamTextures = session.rlva.cameraTextureOverride()
+    if (nextCamAvDist != rlvaMaxAvatarDistanceMeters) {
+        rlvaMaxAvatarDistanceMeters = nextCamAvDist
+        forceSync = true
+        retainedDrawCache.invalidate()
+    }
+    if (nextCamTextures != rlvaCameraTextureOverride) {
+        rlvaCameraTextureOverride = nextCamTextures
+        forceSync = true
+        retainedDrawCache.invalidate()
+    }
     val seatTransform = cameraRig.updateSitFrame(
         scene = session.scene,
         fallbackParentLocalId = selfAv?.parentId ?: 0L,
@@ -879,6 +893,7 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         occlusionConfig = buildOcclusionConfig(filter),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
+        maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
     )
 }
 
@@ -970,6 +985,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     localProbeLocalId = localProbeVol?.probeLocalId,
                     planarMirrorLocalId = mirrorLocalId,
                     friendIdsVersion = friendIdsVersion.get(),
+                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -1000,6 +1016,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates

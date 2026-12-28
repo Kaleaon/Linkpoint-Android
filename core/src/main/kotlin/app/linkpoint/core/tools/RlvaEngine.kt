@@ -36,11 +36,15 @@ class RlvaEngine(
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaObjectSphereState>()
+    private val debugSettingObjects: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
     private val auditLogLock = Any()
     private val auditLogBuffer = ArrayDeque<RlvaAuditEntry>(MAX_AUDIT_LOG_ENTRIES)
 
     @Volatile private var trustedOwnerIds: Set<UUID> = emptySet()
+
+    /** Host-registered bridge for allowlisted `@setdebug_*` / `@getdebug_*` reads, writes, and rollback. */
+    @Volatile var debugSettingBridge: RlvaDebugSettingBridge? = null
 
     /** Snapshot of explicitly trusted foreign owner UUIDs (used when [ownerVerificationMode] is [RlvaOwnerVerificationMode.TRUSTED_OWNERS]). */
     fun trustedOwners(): Set<UUID> = trustedOwnerIds
@@ -181,10 +185,20 @@ class RlvaEngine(
                         store.clearObject(objectId)
                         clearResolvedThisLocksForObject(objectId)
                         val _ = sphereParamsByObject.remove(objectId)
+                        if (debugSettingObjects.remove(objectId)) {
+                            effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId)
+                        }
                     } else {
                         val removedKeys = store.clearMatchingAndCollect(objectId) { it.contains(filter, ignoreCase = true) }
                         clearResolvedThisLocksMatching(objectId, filter, removedKeys)
                         handleFilteredSphereClear(store, sphereParamsByObject, objectId, removedKeys)
+                        if (objectId in debugSettingObjects && (
+                                "setdebug".contains(filter, ignoreCase = true) ||
+                                    RlvaDebugSettingAllowlist.ALLOWED_KEYS.any { "setdebug_$it".contains(filter, ignoreCase = true) }
+                                )
+                        ) {
+                            effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId, filter = filter)
+                        }
                     }
                 }
 
@@ -450,23 +464,49 @@ class RlvaEngine(
                     handleSetSphereParam(objectId, behaviour, option, param)
                 }
 
+                "adjustheight" -> {
+                    val meters = if (param.equals("force", ignoreCase = true)) parseRlvaAdjustHeightMeters(option) else null
+                    if (meters == null) {
+                        appendAuditEntry(
+                            RlvaAuditEntry(timestampMs, objectId, resolvedName, resolvedOwner, "@$token", category, RlvaAuditOutcome.UNSUPPORTED),
+                        )
+                        continue
+                    }
+                    effects += RlvaEffect.AdjustHoverHeight(hoverHeightMeters = meters, sourceObjectId = objectId)
+                }
+
                 else -> {
-                    val normParam = param.lowercase()
-                    if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
-                        (normParam == "n" || normParam == "y" || normParam == "add" || normParam == "rem")
+                    if (behaviour.startsWith("setdebug_")) {
+                        val canonicalKey = RlvaDebugSettingAllowlist.canonicalKey(behaviour.removePrefix("setdebug_"))
+                        if (canonicalKey == null) {
+                            appendAuditEntry(
+                                RlvaAuditEntry(timestampMs, objectId, resolvedName, resolvedOwner, "@$token", category, RlvaAuditOutcome.UNSUPPORTED),
+                            )
+                            continue
+                        }
+                        if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
+                            val _ = debugSettingObjects.add(objectId)
+                            effects += RlvaEffect.SetDebugSetting(sourceObjectId = objectId, settingName = canonicalKey, rawValue = option)
+                        }
+                    } else if (behaviour.startsWith("getdebug_")) {
+                        val canonicalKey = RlvaDebugSettingAllowlist.canonicalKey(behaviour.removePrefix("getdebug_"))
+                        if (canonicalKey == null) {
+                            appendAuditEntry(
+                                RlvaAuditEntry(timestampMs, objectId, resolvedName, resolvedOwner, "@$token", category, RlvaAuditOutcome.UNSUPPORTED),
+                            )
+                            continue
+                        }
+                        param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
+                            effects += RlvaEffect.GetDebugSetting(channel = ch, settingName = canonicalKey)
+                        }
+                    
+                    } else if (behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS &&
+                        param.lowercase().let { it == "n" || it == "y" || it == "add" || it == "rem" }
                     ) {
                         applyRestriction(objectId, behaviour, option, param)
                     } else {
                         appendAuditEntry(
-                            RlvaAuditEntry(
-                                timestampMs = timestampMs,
-                                objectId = objectId,
-                                objectName = resolvedName,
-                                ownerId = resolvedOwner,
-                                rawCommand = "@$token",
-                                category = category,
-                                outcome = RlvaAuditOutcome.UNSUPPORTED,
-                            ),
+                            RlvaAuditEntry(timestampMs, objectId, resolvedName, resolvedOwner, "@$token", category, RlvaAuditOutcome.UNSUPPORTED),
                         )
                         continue
                     }
@@ -614,6 +654,7 @@ class RlvaEngine(
         val _ = objectNames.remove(objectId)
         val _ = objectOwners.remove(objectId)
         val _ = sphereParamsByObject.remove(objectId)
+        debugSettingBridge?.restoreForObject(objectId)
     }
 
     /** Return all object UUIDs currently holding restrictions, exceptions, metadata, or vision spheres. */
@@ -623,6 +664,7 @@ class RlvaEngine(
         val _ = out.addAll(objectNames.keys)
         val _ = out.addAll(objectOwners.keys)
         val _ = out.addAll(sphereParamsByObject.keys)
+        val _ = out.addAll(debugSettingObjects)
         return out
     }
 
@@ -641,6 +683,8 @@ class RlvaEngine(
             if (objectNames.remove(objectId) != null) removed = true
             if (objectOwners.remove(objectId) != null) removed = true
             if (sphereParamsByObject.remove(objectId) != null) removed = true
+            if (debugSettingObjects.remove(objectId)) removed = true
+            debugSettingBridge?.restoreForObject(objectId)
         }
         return removed
     }
@@ -652,12 +696,17 @@ class RlvaEngine(
      * @return `true` if at least one entry was removed.
      */
     fun retainObjects(keepIds: Set<UUID>): Boolean {
+        val dropped = trackedObjectIds().filter { it !in keepIds }
         val removedFromStore = store.retainObjects(keepIds)
         val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId !in keepIds }
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
         val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
-        return removedFromStore || removedThisLocks || removedObjectNames || removedObjectOwners || removedSpheres
+        val removedDebug = debugSettingObjects.removeIf { it !in keepIds }
+        for (id in dropped) {
+            debugSettingBridge?.restoreForObject(id)
+        }
+        return removedFromStore || removedThisLocks || removedObjectNames || removedObjectOwners || removedSpheres || removedDebug
     }
 
     /** Clear every restriction and exception (e.g. on logout or when user disables RLVa). */
@@ -667,7 +716,9 @@ class RlvaEngine(
         objectNames.clear()
         objectOwners.clear()
         sphereParamsByObject.clear()
+        debugSettingObjects.clear()
         standOrigin.set(null)
+        debugSettingBridge?.restoreAll()
     }
 
     /**
@@ -844,7 +895,8 @@ class RlvaEngine(
             !store.hasRestrictionKey("showhovertext")
     }
     fun canSetEnvironment(): Boolean = !isRestricted("setenv")
-    fun canUnlockCamera(): Boolean = !isRestricted("camunlock")
+    fun canUnlockCamera(): Boolean = !isRestricted("camunlock") && !isRestricted("setcam_unlock") && !isRestricted("setcam")
+    fun isSetCamRestricted(): Boolean = isRestricted("setcam")
     fun canRez(): Boolean = !isRestricted("rez")
     fun canShare(recipientId: UUID? = null): Boolean = canPerformExceptable("share", recipientId)
     fun canViewNote(): Boolean = !isRestricted("viewnote")
@@ -1282,65 +1334,29 @@ class RlvaEngine(
         return out
     }
 
-    /** Maximum allowed camera distance in meters (`@camdistmax:<dist>`), or null if unrestricted. */
-    fun maxCameraDistanceMeters(): Float? {
-        if (!enabled) return null
-        var limit: Float? = null
-        store.forEachRestrictionKey { k ->
-            if (k.startsWith("camdistmax:")) {
-                val d = k.substringAfter(':').toFloatOrNull()
-                if (d != null && d.isFinite() && d >= 0f) {
-                    limit = minOf(limit ?: d, d)
-                }
-            }
-        }
-        return limit
-    }
+    /** Maximum allowed camera distance in meters (`@camdistmax` / `@setcam_distmax`), or null if unrestricted. */
+    fun maxCameraDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMaxCameraDistanceMeters(store)
 
-    /** Minimum allowed camera distance in meters (`@camdistmin:<dist>`), or null if unrestricted. */
-    fun minCameraDistanceMeters(): Float? {
-        if (!enabled) return null
-        var limit: Float? = null
-        store.forEachRestrictionKey { k ->
-            if (k.startsWith("camdistmin:")) {
-                val d = k.substringAfter(':').toFloatOrNull()
-                if (d != null && d.isFinite() && d >= 0f) {
-                    limit = maxOf(limit ?: d, d)
-                }
-            }
-        }
-        return limit
-    }
+    /** Minimum allowed camera distance in meters (`@camdistmin` / `@setcam_distmin`), or null if unrestricted. */
+    fun minCameraDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMinCameraDistanceMeters(store)
 
     /** Minimum allowed camera FOV zoom factor (`@camzoommin:<factor>`), or null if unrestricted. */
-    fun minCameraZoomFactor(): Float? {
-        if (!enabled) return null
-        var limit: Float? = null
-        store.forEachRestrictionKey { k ->
-            if (k.startsWith("camzoommin:")) {
-                val z = k.substringAfter(':').toFloatOrNull()
-                if (z != null && z.isFinite() && z > 0f) {
-                    limit = maxOf(limit ?: z, z)
-                }
-            }
-        }
-        return limit
-    }
+    fun minCameraZoomFactor(): Float? = if (!enabled) null else resolveRlvaMinCameraZoomFactor(store)
 
     /** Maximum allowed camera FOV zoom factor (`@camzoommax:<factor>`), or null if unrestricted. */
-    fun maxCameraZoomFactor(): Float? {
-        if (!enabled) return null
-        var limit: Float? = null
-        store.forEachRestrictionKey { k ->
-            if (k.startsWith("camzoommax:")) {
-                val z = k.substringAfter(':').toFloatOrNull()
-                if (z != null && z.isFinite() && z > 0f) {
-                    limit = minOf(limit ?: z, z)
-                }
-            }
-        }
-        return limit
-    }
+    fun maxCameraZoomFactor(): Float? = if (!enabled) null else resolveRlvaMaxCameraZoomFactor(store)
+
+    /** Minimum allowed camera vertical FOV in radians (`@setcam_fovmin:<rad>`), or null if unrestricted. */
+    fun minCameraFovRadians(): Float? = if (!enabled) null else resolveRlvaMinCameraFovRadians(store)
+
+    /** Maximum allowed camera vertical FOV in radians (`@setcam_fovmax:<rad>`), or null if unrestricted. */
+    fun maxCameraFovRadians(): Float? = if (!enabled) null else resolveRlvaMaxCameraFovRadians(store)
+
+    /** Maximum allowed distance in meters at which other avatars remain visible (`@camavdist`), or null if unrestricted. */
+    fun maxAvatarVisibleDistanceMeters(): Float? = if (!enabled) null else resolveRlvaMaxAvatarVisibleDistanceMeters(store)
+
+    /** Active `@camtextures` / `@camtextures:<uuid>` texture override, or null if unrestricted. */
+    fun cameraTextureOverride(): RlvaCameraTextureOverride? = if (!enabled) null else resolveRlvaCameraTextureOverride(store)
 
     /** Current aggregated `@setsphere` / `@camdraw*` vision-sphere state, or [RlvaVisionSphereState.INACTIVE] when disabled/clear. */
     fun visionSphereState(): RlvaVisionSphereState {

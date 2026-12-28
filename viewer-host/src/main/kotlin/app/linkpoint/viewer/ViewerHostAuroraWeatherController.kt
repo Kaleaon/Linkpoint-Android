@@ -114,6 +114,7 @@ class ViewerHostAuroraWeatherController(
         elevationDeg: Float?,
         activeAssetId: UUID?,
     ) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
         var nextState = PhototoolsSkyState()
         host.phototoolsSkyState.update { current ->
             PhototoolsSkyStateCodec.sanitizeSkyState(

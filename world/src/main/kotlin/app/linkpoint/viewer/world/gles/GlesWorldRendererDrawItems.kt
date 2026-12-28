@@ -28,6 +28,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
+import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -487,7 +488,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             )
         val isBom = resolvedBase.isBom
         val isInvisibleTex = resolvedBase.isInvisible
-        val effectiveTexId = resolvedBase.textureId
+        val effectiveTexId = resolveRlvaEffectiveTextureId(resolvedBase.textureId, rlvaCameraTextureOverride, isHud = false)
         d.appliedIsBom[i] = isBom
         touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
         d.appliedTextureIds[i] = effectiveTexId

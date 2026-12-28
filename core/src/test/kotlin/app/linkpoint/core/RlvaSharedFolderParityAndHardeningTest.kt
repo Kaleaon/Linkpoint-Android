@@ -182,7 +182,7 @@ class RlvaSharedFolderParityAndHardeningTest {
         val effects = rlva.processCommand(
             objId,
             "Relay",
-            "@setgroup:12345=force,setdebug_renderresolutiondivisor:2=force,unknowncmd=n,camavdist:5=n",
+            "@setgroup:12345=force,setdebug_secretkey:1=force,unknowncmd=n,getdebug_secretkey=99",
         )
         assertTrue(effects.isEmpty())
         assertTrue("Unsupported commands must add zero keys to restriction store", rlva.activeRestrictions().isEmpty())
