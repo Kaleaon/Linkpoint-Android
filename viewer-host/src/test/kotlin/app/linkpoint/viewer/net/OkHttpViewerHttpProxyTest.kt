@@ -16,10 +16,10 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.io.encoding.Base64
 
 class OkHttpViewerHttpProxyTest {
 
@@ -27,7 +27,7 @@ class OkHttpViewerHttpProxyTest {
     fun httpProxyRoutesVerbatimHttpCapabilityUrlWith407AuthAndBlocksSsrfTargets() = runBlocking {
         val observedRequestLine = AtomicReference<String?>(null)
         val proxyHits = AtomicInteger(0)
-        val expectedAuth = "Basic " + Base64.getEncoder().encodeToString("alice:secret".toByteArray(Charsets.UTF_8))
+        val expectedAuth = "Basic " + Base64.encode("alice:secret".toByteArray(Charsets.UTF_8))
 
         val proxyServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val proxyThread = thread(isDaemon = true, name = "test-http-proxy") {
