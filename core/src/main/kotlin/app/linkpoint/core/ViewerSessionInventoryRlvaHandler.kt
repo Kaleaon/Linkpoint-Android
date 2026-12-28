@@ -135,6 +135,7 @@ internal suspend fun ViewerSession.saveNotecardTextImpl(
     preserveExistingEmbeddedItems: Boolean = true,
     embeddedItems: List<InventoryItem>? = null,
 ): UUID? {
+    requireRlvaCanViewNote()
     requireConnected()
     NotecardParser.requireValidBodyByteLength(plainText)
     val resolved = requireEditableInventoryItem(item, "notecard")
@@ -335,6 +336,9 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
     embeddedItemsBlock: ByteArray? = null,
     embeddedItems: List<InventoryItem>? = null,
 ): InventoryItem {
+    if (bodyText.isNotEmpty() || embeddedItemsBlock != null || !embeddedItems.isNullOrEmpty()) {
+        requireRlvaCanViewNote()
+    }
     requireConnected()
     requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
     requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))

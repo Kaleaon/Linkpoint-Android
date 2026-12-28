@@ -7,7 +7,9 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
@@ -504,6 +506,10 @@ class SplitTransmissionThicknessPackCache(
 
     /** Admitted current-generation work, including active jobs and permit waiters. */
     internal val pendingJobCount: Int get() = delegate.pendingJobCount
+
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int
+        get() = synchronized(lock) { inFlight.size }
 
     /** Peek a packed result without triggering background work. */
     fun get(key: SplitTransmissionThicknessKey): PackedTransmissionThicknessResult? = delegate.get(key)

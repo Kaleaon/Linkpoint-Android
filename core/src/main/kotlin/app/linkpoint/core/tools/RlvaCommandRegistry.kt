@@ -43,6 +43,8 @@ internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "unsharedunwear",
     "share",
     "share_sec",
+    "viewnote",
+    "viewscript",
     // Chat & IM
     "sendchat",
     "recvchat",
@@ -205,6 +207,8 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "getoutfit",
     "share",
     "share_sec",
+    "viewnote",
+    "viewscript",
     -> RlvaCommandCategory.OUTFIT_AND_INVENTORY
 
     "sendchat",
