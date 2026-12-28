@@ -228,6 +228,7 @@ interface BackgroundNotificationPoster {
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
     fun activeBubbleNotificationIds(): Set<Int> = emptySet()
+    fun cancelUnredactedStandaloneDirectReplies(activeConversationIds: Set<Int>) = Unit
     fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
     fun postDirectReplyQueued(
         request: DirectReplyRequest,
@@ -550,6 +551,9 @@ class BackgroundNotificationManager constructor(
         notificationIpcQueue.enqueue {
             if (!isPrivacyShieldActive()) return@enqueue
             val snapshots = store.activeConversations()
+            // Standalone direct-reply results have no store snapshot to repost. Cancel only
+            // marked unredacted results, preserving normal tracked conversation refreshes.
+            poster.cancelUnredactedStandaloneDirectReplies(snapshots.mapTo(HashSet()) { it.notificationId })
             if (snapshots.isEmpty()) return@enqueue
             for (snapshot in snapshots) {
                 poster.postConversation(snapshot, onlyAlertOnce = true, silent = true)

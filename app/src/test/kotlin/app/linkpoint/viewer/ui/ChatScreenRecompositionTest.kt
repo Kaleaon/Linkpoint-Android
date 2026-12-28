@@ -37,7 +37,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,15 +91,7 @@ class ChatScreenRecompositionTest {
         advanceUntilIdle()
     }
 
-    private fun readChatScreenSource(): String {
-        val file =
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt"),
-            ).first { it.exists() }
-        return file.readText() + "\n" +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-    }
+    private fun readUiDeclaration(symbolName: String): String = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", symbolName)
 
     @Test
     fun groupsChatDoesNotRecomposeOnNearbyUpdatesWhenRosterIsHidden() = runTest {
@@ -533,22 +524,7 @@ class ChatScreenRecompositionTest {
 
     @Test
     fun chatScreenSourceEnforcesMemoizedFiltersAndScopedNearbyCollection() {
-        val src = readChatScreenSource()
-
-        val chatScreenStart = src.indexOf("fun ChatScreen(host: ViewerHost)")
-        val bubblePanelStart = src.indexOf("internal fun BubbleChatPanel(")
-        val localChatStart = src.indexOf("private fun LocalChat(")
-        val messagesStart = src.indexOf("private fun Messages(")
-        val groupsChatStart = src.indexOf("internal fun GroupsChat(")
-        val liveRosterStart = src.indexOf("internal fun LiveGroupRosterPanel(")
-
-        assertTrue("ChatScreen must precede BubbleChatPanel", chatScreenStart in 0 until bubblePanelStart)
-        assertTrue("BubbleChatPanel must precede LocalChat", bubblePanelStart in 0 until localChatStart)
-        assertTrue("LocalChat must precede Messages", localChatStart in 0 until messagesStart)
-        assertTrue("Messages must precede GroupsChat", messagesStart in 0 until groupsChatStart)
-        assertTrue("GroupsChat must precede LiveGroupRosterPanel", groupsChatStart in 0 until liveRosterStart)
-
-        val chatScreenBody = src.substring(chatScreenStart, bubblePanelStart)
+        val chatScreenBody = readUiDeclaration("ChatScreen")
         assertTrue(
             "ChatScreen root must not collect host.session.chat or pass unmemoized chat.filter",
             listOf("host.session.chat.collectAsState", "lines = chat.filter", "ims = chat.filter")
@@ -563,7 +539,7 @@ class ChatScreenRecompositionTest {
             ).all { chatScreenBody.contains(it) },
         )
 
-        val bubblePanelBody = src.substring(bubblePanelStart, localChatStart)
+        val bubblePanelBody = readUiDeclaration("BubbleChatPanel")
         assertFalse(
             "BubbleChatPanel root must not collect host.session.chat directly",
             bubblePanelBody.contains("host.session.chat.collectAsState"),
@@ -574,7 +550,7 @@ class ChatScreenRecompositionTest {
                 .all { bubblePanelBody.contains(it) },
         )
 
-        val messagesBody = src.substring(messagesStart, groupsChatStart)
+        val messagesBody = readUiDeclaration("Messages") + "\n" + readUiDeclaration("ChatImInboxSection")
         assertTrue(
             "Messages must pre-group IMs by sessionId with remember(ims)",
             messagesBody.contains("val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }"),
@@ -592,7 +568,7 @@ class ChatScreenRecompositionTest {
             ).all { messagesBody.contains(it) },
         )
 
-        val groupsChatBody = src.substring(groupsChatStart, liveRosterStart)
+        val groupsChatBody = readUiDeclaration("GroupsChat")
         assertTrue(
             "GroupsChat must not flatten/sort groupChat.values or collect roster flows at top level",
             listOf(

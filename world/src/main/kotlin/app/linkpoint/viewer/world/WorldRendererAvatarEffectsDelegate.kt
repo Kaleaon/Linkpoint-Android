@@ -852,6 +852,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                             }.isSuccess
                         }
                     },
+                    visualComfort = effectiveVisualComfortSettings(),
+                    griefGuard = griefGuard,
+                    selfAvatarId = session.selfId,
+                    selfLocalId = ownLocalId ?: 0L,
                 )
             }
         }

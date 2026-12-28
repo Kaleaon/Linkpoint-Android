@@ -26,8 +26,8 @@ internal fun HoistedDesktopCameraHudTestHarness(
     modalOpen: Boolean,
     onDismissModal: () -> Unit,
     onInventoryBodyClick: () -> Unit,
+    bridge: DesktopCameraHudOverlayBridge = remember(host) { DesktopCameraHudOverlayBridge() },
 ) {
-    val bridge = remember(host) { DesktopCameraHudOverlayBridge() }
     LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
         CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(bottom = 48.dp)) {
             Box(Modifier.fillMaxSize()) {

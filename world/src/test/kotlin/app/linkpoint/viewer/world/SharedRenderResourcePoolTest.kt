@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -32,8 +34,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1415,7 +1418,7 @@ class SharedRenderResourcePoolTest {
     }
 
     @Test
-    fun lateStreamFailedCallbackFromPriorGridDoesNotCorruptReEnqueuedUuid() {
+    fun lateStreamFailedCallbackFromPriorGridDoesNotCorruptReEnqueuedUuid() = runTest {
         val gateA = CompletableDeferred<HttpResponse>()
         val gateB = CompletableDeferred<HttpResponse>()
         val httpA =
@@ -1454,7 +1457,7 @@ class SharedRenderResourcePoolTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val fetcherA = TextureFetcher(httpA, scope, { "https://grid-a.test/GetTexture" }, maxDimension = 128)
         val fetcherB = TextureFetcher(httpB, scope, { "https://grid-b.test/GetTexture" }, maxDimension = 128)
         val pool = SharedRenderResourcePool(maxTexturePoolBytes = 4L * 1024L * 1024L)
@@ -1491,7 +1494,7 @@ class SharedRenderResourcePoolTest {
 
             // Late TextureFetcher.clear() on Grid A cancels the prior deferred and fires onFailed.
             fetcherA.clear()
-            runBlocking { delay(50L) }
+            advanceUntilIdle()
 
             assertEquals(
                 "Late cancellation from Grid A must not mark Grid B's track as FAILED",

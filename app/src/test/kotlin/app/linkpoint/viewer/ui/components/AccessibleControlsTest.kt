@@ -1211,6 +1211,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatLocalSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatMessagesSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt",
@@ -1252,6 +1254,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
@@ -2067,13 +2071,9 @@ class AccessibleControlsTest {
 
     @Test
     fun savedOutfitCardsUseTwoTierLayoutAnd48DpActionTargets() {
-        val outfitsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val actionBarFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt")
-        assertTrue(outfitsFile.exists())
         assertTrue(actionBarFile.exists())
-        val source = outfitsFile.readText() +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
-            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val source = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val actionBarSource = actionBarFile.readText()
 
         assertTrue(
@@ -2206,10 +2206,10 @@ class AccessibleControlsTest {
         val root = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val headerFn = root.substringAfter("fun HeaderActionIcons(").substringBefore("Surface(")
         assertTrue(
-            "MasterAudioMuteButton must appear first in HeaderActionIcons",
-            headerFn.contains("MasterAudioMuteButton("),
+            "Unified Sound indicator must appear first in HeaderActionIcons",
+            headerFn.contains("resolveHeaderSoundIndicator("),
         )
-        assertTrue("Top bar mute button must expose testTag", headerFn.contains("topbar_master_mute_button"))
+        assertTrue("Top bar sound button must expose testTag", headerFn.contains("topbar_sound_button"))
 
         val login = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
             "\n" + KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +

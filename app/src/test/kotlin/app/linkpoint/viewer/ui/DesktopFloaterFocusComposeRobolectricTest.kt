@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.LinkpointApp
@@ -494,6 +495,214 @@ class DesktopFloaterFocusComposeRobolectricTest {
         composeRule.waitForIdle()
         assertFalse("Minimizing last focused floater must clear desktopFloaterFocused", desktopFloaterFocused)
         assertTrue("Minimizing last focused floater must return focus to viewport", returnFocusCount >= 1)
+    }
+
+    @Test
+    fun closingBackgroundFloaterFromMenuBarHandsFocusToRemainingTopFloater() {
+        host.floatLayoutPanel("inventory", LpRect(xDp = 24, yDp = 80, widthDp = 380, heightDp = 320))
+        host.floatLayoutPanel("chat", LpRect(xDp = 440, yDp = 80, widthDp = 420, heightDp = 320))
+        host.focusLayoutPanel("chat")
+
+        var floaterFocusRequestNonce by mutableIntStateOf(0)
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val layoutState by host.layoutState.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    DesktopMenuButtonsRow(
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            floaters = buildDesktopFloatersFromLayout(layoutState),
+                            onToggleFloater = { floaterId ->
+                                val state = host.layoutState.value.panels[floaterId]
+                                if (state?.open == true && !state.minimised) {
+                                    host.closeLayoutPanel(floaterId)
+                                } else {
+                                    host.floatLayoutPanel(floaterId)
+                                }
+                            },
+                            onReleaseMenuFocus = { returnFocusCount++ },
+                            onFocusTopFloater = { floaterFocusRequestNonce++ },
+                        ),
+                        isDesktopFloatersMode = true,
+                    )
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                        },
+                        modifier = Modifier.weight(1f),
+                        panelContentOverride = { panelId ->
+                            Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                                Text(text = "Panel $panelId")
+                            }
+                        },
+                        onDesktopFloaterFocusChanged = { focused ->
+                            desktopFloaterFocused = focused
+                        },
+                        floaterFocusRequestNonce = floaterFocusRequestNonce,
+                        onReturnFocusToViewport = { returnFocusCount++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Move focus into the menu bar by opening the View menu
+        composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+
+        // Close the background inventory floater from the View menu; chat remains on top
+        composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, returnFocusCount)
+        assertTrue("Remaining top floater must receive focus after closing background floater", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_menu_header_view").assertIsNotFocused()
+    }
+
+    @Test
+    fun reselectingAlreadyTopFloaterFromMenuBarHandsFocusBackToTopFloater() {
+        host.floatLayoutPanel("settings", LpRect(xDp = 120, yDp = 80, widthDp = 460, heightDp = 360))
+        host.focusLayoutPanel("settings")
+
+        var floaterFocusRequestNonce by mutableIntStateOf(0)
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val layoutState by host.layoutState.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    DesktopMenuButtonsRow(
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            floaters = buildDesktopFloatersFromLayout(layoutState),
+                            onMenuAction = { action ->
+                                if (action == DesktopMenuAction.OpenPreferences) {
+                                    host.focusLayoutPanel("settings")
+                                }
+                            },
+                            onReleaseMenuFocus = { returnFocusCount++ },
+                            onFocusTopFloater = { floaterFocusRequestNonce++ },
+                        ),
+                        isDesktopFloatersMode = true,
+                    )
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                        },
+                        modifier = Modifier.weight(1f),
+                        panelContentOverride = { panelId ->
+                            Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                                Text(text = "Panel $panelId")
+                            }
+                        },
+                        onDesktopFloaterFocusChanged = { focused ->
+                            desktopFloaterFocused = focused
+                        },
+                        floaterFocusRequestNonce = floaterFocusRequestNonce,
+                        onReturnFocusToViewport = { returnFocusCount++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Move focus into the menu bar by opening the File menu
+        composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsNotFocused()
+
+        // Re-select Preferences when settings is already the top floater
+        composeRule.onNodeWithTag("desktop_menu_item_file_preferences").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, returnFocusCount)
+        assertTrue("Re-selecting already-top floater must hand focus back to that floater", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_settings").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_menu_header_file").assertIsNotFocused()
+    }
+
+    @Test
+    fun floaterFocusRequestNonceFallsBackToViewportWhenNoFloatersVisibleAndPreservesChildInputFocus() {
+        var floaterFocusRequestNonce by mutableIntStateOf(0)
+        var returnFocusCount by mutableIntStateOf(0)
+        var textValue by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Column(Modifier.fillMaxSize()) {
+                            BasicTextField(
+                                value = textValue,
+                                onValueChange = { textValue = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("floater_input_$panelId"),
+                            )
+                        }
+                    },
+                    floaterFocusRequestNonce = floaterFocusRequestNonce,
+                    onReturnFocusToViewport = { returnFocusCount++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Minimize any remaining non-closable floaters (e.g. chat) so zero floaters are visible,
+        // then verify nonce fallback to viewport focus.
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+                if (host.layoutState.value.panels[panelDef.id]?.open == true) {
+                    host.minimiseLayoutPanel(panelDef.id)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        returnFocusCount = 0
+        floaterFocusRequestNonce++
+        composeRule.waitForIdle()
+        assertEquals(1, returnFocusCount)
+
+        // With a child BasicTextField focused inside the top floater, incrementing the nonce does not steal focus
+        host.unminimiseLayoutPanel("chat")
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 80, widthDp = 420, heightDp = 320))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+
+        floaterFocusRequestNonce++
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
     }
 
     companion object {

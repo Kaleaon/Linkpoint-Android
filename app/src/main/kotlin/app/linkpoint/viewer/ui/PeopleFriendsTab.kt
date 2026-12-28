@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -611,6 +610,7 @@ fun FriendsScreen(
                     showDetail = activeFriend != null,
                     onDismissDetail = { selectedFriendId = null },
                     detailSheetTitle = friendPaneTitle,
+                    layoutKey = isExpanded,
                     primaryTwoPaneModifier = { Modifier.weight(1f).fillMaxHeight().testTag("friends_primary_pane") },
                     detailTwoPaneModifier = {
                         Modifier
@@ -723,7 +723,7 @@ private fun FriendsHeaderSection(
                 ThemedChip(
                     label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
                     labelMaxLines = 2,
-                    icon = Icons.AutoMirrored.Filled.Sort,
+                    icon = LinkpointIcons.Action.Sort,
                     active = sortOrder != FriendSortOrder.STATUS,
                     stateDescription = currentSortLabel,
                     onClick = { onSortMenuExpandedChange(true) },

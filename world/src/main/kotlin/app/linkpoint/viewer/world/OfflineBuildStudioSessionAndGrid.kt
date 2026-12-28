@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
-import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -517,7 +516,8 @@ class OfflineBuildStudioSession(
     private fun installGizmoCallbacks() {
         gizmoController.setCallbacks(
             ViewportGizmoCallbacks(
-                onBuildTransformApply = { updates, isFinal, beforePositions ->
+                onBuildTransformApply = transform@{ updates, isFinal, beforePositions ->
+                    if (gizmoController.isMeasureMode) return@transform
                     onSceneMutated()
                     externalGizmoCallbacks.onBuildTransformApply(updates, isFinal, beforePositions)
                 },
@@ -584,21 +584,21 @@ class OfflineBuildStudioSession(
 
     fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabMove(xPx, yPx)
-        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+        if (!gizmoController.isMeasureMode) {
             onSceneMutated()
         }
     }
 
     fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabUp(xPx, yPx)
-        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+        if (!gizmoController.isMeasureMode) {
             onSceneMutated()
         }
     }
 
     fun onGizmoGrabCancel() {
         gizmoController.onGizmoGrabCancel()
-        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+        if (!gizmoController.isMeasureMode) {
             onSceneMutated()
         }
     }

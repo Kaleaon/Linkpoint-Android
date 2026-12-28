@@ -191,6 +191,8 @@ internal fun ViewerHost.createViewerUriRouter(): ViewerUriRouter = ViewerUriRout
                 pins = action.pins,
                 packTitle = action.packTitle,
                 sourceLabel = sourceLabel,
+                accountScope = resolveActiveAccountScopeOrNull(),
+                gridScope = activeSpatialPinGridKey(),
             )
         }
 

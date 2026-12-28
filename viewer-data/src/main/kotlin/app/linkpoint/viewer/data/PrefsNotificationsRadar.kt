@@ -41,10 +41,20 @@ var Prefs.scriptDebugMirrorToLocalChat: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
 
+/** Duplicate incoming non-debug object chat (`llOwnerSay`, `llSay`, etc.) into local chat as well as the Script & LSL Console. */
+var Prefs.scriptDebugMirrorObjectChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_OBJECT_CHAT, v) }
+
 /** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
 var Prefs.scriptDebugClearOnClose: Boolean
     get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
+
+/** Persistent one-tap LSL channel command macros shown in the Script & LSL Console. */
+var Prefs.lslChannelMacros: List<LslChannelMacro>
+    get() = LslChannelMacro.decodeJson(sp.getString(Prefs.KEY_SCRIPT_DEBUG_LSL_MACROS, null))
+    set(v) = editPrefs { putString(Prefs.KEY_SCRIPT_DEBUG_LSL_MACROS, LslChannelMacro.encodeJson(v)) }
 
 /** Post notifications for incoming inventory offers while backgrounded. */
 var Prefs.notifyInventoryOffers: Boolean
