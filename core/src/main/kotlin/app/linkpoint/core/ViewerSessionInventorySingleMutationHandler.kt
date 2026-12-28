@@ -6,6 +6,7 @@ import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -1247,19 +1248,62 @@ internal suspend fun ViewerSession.replaceInventoryLinksAsyncImpl(
     links: List<InventoryItem>,
     replacementTarget: InventoryItem,
     onProgress: (LinkBulkProgress) -> Unit = {},
+): LinkBulkOperationResult = replaceInventoryLinkBatchesAsyncImpl(
+    batches = listOf(LinkReplacementBatch(links = links, replacementTarget = replacementTarget)),
+    onProgress = onProgress,
+)
+
+/**
+ * Coalesce multiple [LinkReplacementBatch] groups by destination folder, validate every
+ * replacement target, execute folders with bounded parallelism, and refresh mutated folders once.
+ */
+internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
+    batches: List<LinkReplacementBatch>,
+    onProgress: (LinkBulkProgress) -> Unit = {},
 ): LinkBulkOperationResult {
     requireConnected()
+    if (batches.isEmpty()) {
+        return LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = 0,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+    }
     val state = _inventory.value
-    val resolvedReplacement = state.findItem(replacementTarget.id) ?: replacementTarget
-    requireLinkTargetEligible(
-        state = state,
-        item = resolvedReplacement,
-        linkErrorMessage = "Replacement target cannot be another link.",
-    )
-    val uniqueLinks = links.distinctBy { it.id }
-    val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
-    val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
-    if (itemLinks.isEmpty()) {
+    val validatedTargetIds = HashSet<UUID>(batches.size)
+    for (batch in batches) {
+        if (validatedTargetIds.add(batch.replacementTarget.id)) {
+            val resolvedReplacement = state.findItem(batch.replacementTarget.id) ?: batch.replacementTarget
+            requireLinkTargetEligible(
+                state = state,
+                item = resolvedReplacement,
+                linkErrorMessage = "Replacement target cannot be another link.",
+            )
+        }
+    }
+    val seenLinkIds = HashSet<UUID>()
+    var nonItemLinkSkippedCount = 0
+    val filteredBatches = ArrayList<LinkReplacementBatch>(batches.size)
+    for (batch in batches) {
+        val itemLinks = ArrayList<InventoryItem>(batch.links.size)
+        for (link in batch.links) {
+            if (!seenLinkIds.add(link.id)) continue
+            if (link.assetType == InventoryLinkScanner.ASSET_LINK) {
+                itemLinks += link
+            } else {
+                nonItemLinkSkippedCount++
+            }
+        }
+        if (itemLinks.isNotEmpty()) {
+            filteredBatches += LinkReplacementBatch(
+                links = itemLinks,
+                replacementTarget = batch.replacementTarget,
+            )
+        }
+    }
+    if (filteredBatches.isEmpty()) {
         return LinkBulkOperationResult(
             succeededCount = 0,
             skippedCount = nonItemLinkSkippedCount,
@@ -1277,10 +1321,9 @@ internal suspend fun ViewerSession.replaceInventoryLinksAsyncImpl(
             }
         },
     )
-    val result = coordinator.replaceLinks(
+    val result = coordinator.replaceLinkBatches(
         state = _inventory.value,
-        links = itemLinks,
-        replacementTarget = replacementTarget,
+        batches = filteredBatches,
         onProgress = { progress ->
             onProgress(
                 progress.copy(skippedCount = progress.skippedCount + nonItemLinkSkippedCount),

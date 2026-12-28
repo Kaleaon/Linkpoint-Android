@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -112,7 +113,7 @@ class InventoryHygieneSheetRobolectricTest {
                     onJumpToFolder = {},
                     onJumpToItem = {},
                     onTrashTargetsWithUndo = { _, itemIds -> trashedItems += itemIds },
-                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDismiss = {},
                     scanDispatcher = Dispatchers.Unconfined,
@@ -163,7 +164,7 @@ class InventoryHygieneSheetRobolectricTest {
                     onJumpToFolder = {},
                     onJumpToItem = {},
                     onTrashTargetsWithUndo = { _, _ -> },
-                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDismiss = {},
                     scanDispatcher = Dispatchers.Unconfined,
@@ -214,7 +215,7 @@ class InventoryHygieneSheetRobolectricTest {
                     onJumpToFolder = { jumpedFolder = it },
                     onJumpToItem = {},
                     onTrashTargetsWithUndo = { _, _ -> },
-                    onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onReplaceLinkBatches = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
                     onDismiss = {},
                     scanDispatcher = Dispatchers.Unconfined,
@@ -229,5 +230,133 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(megaId, jumpedFolder?.id)
+    }
+
+    @Test
+    fun trashDuplicatesWithMultipleRetargetGroupsCallsOnReplaceLinkBatchesOnceBeforeTrash() {
+        val folders = baseFolders()
+        val jacketsId = UUID.randomUUID()
+        val bootsId = UUID.randomUUID()
+        val outfitAId = UUID.randomUUID()
+        val outfitBId = UUID.randomUUID()
+        folders[jacketsId] = InventoryFolder(jacketsId, clothingId, "Jackets", typeDefault = -1, version = 1)
+        folders[bootsId] = InventoryFolder(bootsId, clothingId, "Boots", typeDefault = -1, version = 1)
+        folders[outfitAId] = InventoryFolder(outfitAId, myOutfitsId, "Streetwear", typeDefault = 47, version = 1)
+        folders[outfitBId] = InventoryFolder(outfitBId, myOutfitsId, "Nightlife", typeDefault = 47, version = 1)
+
+        val jacketAsset = UUID.randomUUID()
+        val keepJacket = item(parentId = jacketsId, name = "Cyber Jacket", assetId = jacketAsset, canCopy = true)
+        val surplusJacket = item(parentId = receivedId, name = "Cyber Jacket", assetId = jacketAsset, canCopy = true)
+        val keepJacketLinkA = item(
+            parentId = outfitAId,
+            name = "Cyber Jacket",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val keepJacketLinkB = item(
+            parentId = outfitBId,
+            name = "Cyber Jacket",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepJacket.id,
+        )
+        val surplusJacketLink = item(
+            parentId = outfitAId,
+            name = "Cyber Jacket",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusJacket.id,
+        )
+
+        val bootsAsset = UUID.randomUUID()
+        val keepBoots = item(parentId = bootsId, name = "Neon Boots", assetId = bootsAsset, canCopy = true)
+        val surplusBoots = item(parentId = receivedId, name = "Neon Boots", assetId = bootsAsset, canCopy = true)
+        val keepBootsLinkA = item(
+            parentId = outfitAId,
+            name = "Neon Boots",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepBoots.id,
+        )
+        val keepBootsLinkB = item(
+            parentId = outfitBId,
+            name = "Neon Boots",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = keepBoots.id,
+        )
+        val surplusBootsLink = item(
+            parentId = outfitAId,
+            name = "Neon Boots",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = surplusBoots.id,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                jacketsId to listOf(keepJacket),
+                bootsId to listOf(keepBoots),
+                receivedId to listOf(surplusJacket, surplusBoots),
+                outfitAId to listOf(keepJacketLinkA, surplusJacketLink, keepBootsLinkA, surplusBootsLink),
+                outfitBId to listOf(keepJacketLinkB, keepBootsLinkB),
+            ),
+            loaded = folders.keys.toSet(),
+        )
+
+        val callOrder = mutableListOf<String>()
+        val capturedBatchCalls = mutableListOf<List<LinkReplacementBatch>>()
+        val trashedItems = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                InventoryHygieneSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                    activeWornItemIds = emptySet(),
+                    isConnected = true,
+                    isMutationBusy = false,
+                    onScanRemainingFolders = {},
+                    onJumpToFolder = {},
+                    onJumpToItem = {},
+                    onTrashTargetsWithUndo = { _, itemIds ->
+                        callOrder += "trash"
+                        trashedItems += itemIds
+                    },
+                    onReplaceLinkBatches = { batches ->
+                        callOrder += "replaceBatches:${batches.size}"
+                        capturedBatchCalls += batches
+                        LinkBulkOperationResult(
+                            succeededCount = batches.sumOf { it.links.size },
+                            skippedCount = 0,
+                            failedCount = 0,
+                            cancelled = false,
+                            affectedFolderIds = setOf(outfitAId),
+                        )
+                    },
+                    onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_hygiene_trash_duplicates_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_retarget_links_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("replaceBatches:2", "trash"), callOrder)
+        assertEquals(1, capturedBatchCalls.size)
+        val batches = capturedBatchCalls.single()
+        assertEquals(2, batches.size)
+        assertEquals(
+            mapOf(
+                keepJacket.id to listOf(surplusJacketLink.id),
+                keepBoots.id to listOf(surplusBootsLink.id),
+            ),
+            batches.associate { batch -> batch.replacementTarget.id to batch.links.map { it.id } },
+        )
+        assertEquals(setOf(surplusJacket.id, surplusBoots.id), trashedItems.toSet())
     }
 }

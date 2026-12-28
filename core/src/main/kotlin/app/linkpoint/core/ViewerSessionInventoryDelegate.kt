@@ -16,6 +16,7 @@ import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -243,6 +244,10 @@ internal class ViewerSessionInventoryDelegate(
         replacementTarget: InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit,
     ): LinkBulkOperationResult = with(session) { replaceInventoryLinksAsyncImpl(links, replacementTarget, onProgress) }
+    override suspend fun replaceInventoryLinkBatchesAsync(
+        batches: List<LinkReplacementBatch>,
+        onProgress: (LinkBulkProgress) -> Unit,
+    ): LinkBulkOperationResult = with(session) { replaceInventoryLinkBatchesAsyncImpl(batches, onProgress) }
     override suspend fun deleteInventoryLinksAsync(
         links: List<InventoryItem>,
         onProgress: (LinkBulkProgress) -> Unit,

@@ -4,10 +4,13 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReferenceArray
 
 /** Scope filter for the Broken Links view in Link Manager. */
 enum class BrokenLinkScope {
@@ -104,6 +107,12 @@ data class LinkBulkOperationError(
             }
         }
 }
+
+/** A group of existing item links to retarget to a shared [replacementTarget]. */
+data class LinkReplacementBatch(
+    val links: List<InventoryItem>,
+    val replacementTarget: InventoryItem,
+)
 
 /** Exact terminal outcome for a bulk link replace or delete operation. */
 data class LinkBulkOperationResult(
@@ -471,18 +480,58 @@ object InventoryLinkScanner {
 class InventoryLinkManagerCoordinator(
     private val repository: InventoryRepository,
     private val onApplyCategoryVersions: (Map<String, Int>) -> Unit = {},
+    private val maxFolderConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    init {
+        require(maxFolderConcurrency >= 1) {
+            "maxFolderConcurrency must be >= 1 (was $maxFolderConcurrency)"
+        }
+    }
+
+    private companion object {
+        const val TOTAL_AIS_DELETE_CONCURRENCY_BUDGET = 6
+    }
+
+    private val callbackLock = Any()
+
     private enum class FolderStepOutcome {
         COMPLETED,
         COMPLETED_WITHOUT_TRAILING_PROGRESS,
-        CANCELLED,
     }
+
+    private data class LinkReplacementEntry(
+        val link: InventoryItem,
+        val replacementTarget: InventoryItem,
+    )
 
     private class BulkOperationAccumulator {
         var succeededCount: Int = 0
         var failedCount: Int = 0
         val affectedFolderIds: LinkedHashSet<UUID> = LinkedHashSet()
         val errors: ArrayList<LinkBulkOperationError> = ArrayList()
+    }
+
+    private fun applyCategoryVersionsSynchronized(versions: Map<String, Int>) {
+        if (versions.isEmpty()) return
+        synchronized(callbackLock) {
+            onApplyCategoryVersions(versions)
+        }
+    }
+
+    private fun validateReplacementTarget(
+        state: InventoryState,
+        replacementTarget: InventoryItem,
+    ) {
+        val resolvedTarget = state.findItem(replacementTarget.id) ?: replacementTarget
+        require(state.canCreateLinkTo(resolvedTarget)) {
+            when {
+                state.isLibraryItem(resolvedTarget) -> "Cannot create links to Library items."
+                state.isItemInCurrentOutfit(resolvedTarget) -> "Cannot create a link from an item inside Current Outfit."
+                state.isItemInTrash(resolvedTarget) -> "Restore \"${resolvedTarget.name}\" from Trash before creating a link."
+                resolvedTarget.isLink -> "Replacement target cannot be another link."
+                else -> "Replacement target \"${resolvedTarget.name}\" cannot be linked."
+            }
+        }
     }
 
     /**
@@ -495,49 +544,76 @@ class InventoryLinkManagerCoordinator(
         links: List<InventoryItem>,
         replacementTarget: InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit = {},
+    ): LinkBulkOperationResult = replaceLinkBatches(
+        state = state,
+        batches = listOf(LinkReplacementBatch(links = links, replacementTarget = replacementTarget)),
+        onProgress = onProgress,
+    )
+
+    /**
+     * Coalesce multiple [LinkReplacementBatch] groups by destination folder and replace all
+     * eligible `AT_LINK` (`ASSET_LINK`) item links with bounded folder parallelism.
+     *
+     * Every batch's [LinkReplacementBatch.replacementTarget] is validated before any mutation
+     * starts. Links are deduplicated by [InventoryItem.id], grouped by `parentId`, and each unique
+     * folder runs one `createLinksWithVersions` call followed by one `deleteFolderBatch` call so
+     * create-before-delete safety is preserved per folder.
+     */
+    suspend fun replaceLinkBatches(
+        state: InventoryState,
+        batches: List<LinkReplacementBatch>,
+        onProgress: (LinkBulkProgress) -> Unit = {},
     ): LinkBulkOperationResult {
-        val resolvedTarget = state.findItem(replacementTarget.id) ?: replacementTarget
-        require(state.canCreateLinkTo(resolvedTarget)) {
-            when {
-                state.isLibraryItem(resolvedTarget) -> "Cannot create links to Library items."
-                state.isItemInCurrentOutfit(resolvedTarget) -> "Cannot create a link from an item inside Current Outfit."
-                state.isItemInTrash(resolvedTarget) -> "Restore \"${resolvedTarget.name}\" from Trash before creating a link."
-                resolvedTarget.isLink -> "Replacement target cannot be another link."
-                else -> "Replacement target \"${resolvedTarget.name}\" cannot be linked."
+        if (batches.isEmpty()) {
+            return LinkBulkOperationResult(
+                succeededCount = 0,
+                skippedCount = 0,
+                failedCount = 0,
+                cancelled = false,
+                affectedFolderIds = emptySet(),
+            )
+        }
+        val validatedTargetIds = HashSet<UUID>(batches.size)
+        for (batch in batches) {
+            if (validatedTargetIds.add(batch.replacementTarget.id)) {
+                validateReplacementTarget(state, batch.replacementTarget)
+            }
+        }
+        val entries = ArrayList<LinkReplacementEntry>(batches.sumOf { it.links.size })
+        for (batch in batches) {
+            for (link in batch.links) {
+                entries += LinkReplacementEntry(link = link, replacementTarget = batch.replacementTarget)
             }
         }
         return runBulkByFolder(
             state = state,
-            links = links,
+            entries = entries,
+            linkOf = LinkReplacementEntry::link,
             onProgress = onProgress,
             shouldSkip = ::shouldSkipInReplace,
-        ) { folderId, folderName, folderLinks ->
-            val requests = folderLinks.map { existingLink ->
-                InventoryLinkScanner.buildReplacementLinkRequest(existingLink, replacementTarget)
+        ) { folderId, folderName, folderEntries, maxDeleteConcurrency ->
+            val requests = folderEntries.map { entry ->
+                InventoryLinkScanner.buildReplacementLinkRequest(entry.link, entry.replacementTarget)
             }
 
             // Step 1: Create replacement links BEFORE deleting old links in this folder.
-            val createdMask = BooleanArray(folderLinks.size)
+            val createdMask = BooleanArray(folderEntries.size)
             try {
                 val createResult = repository.createLinksWithVersions(folderId.toString(), requests)
-                if (createResult.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(createResult.updatedCategoryVersions)
-                }
-                for (i in folderLinks.indices) {
+                applyCategoryVersionsSynchronized(createResult.updatedCategoryVersions)
+                for (i in folderEntries.indices) {
                     val createdId = createResult.value.getOrNull(i)
                     // Over AIS, a valid distinct link UUID confirms creation; over UDP fallback,
                     // a non-throwing chunk succeeded even if the server didn't echo the ID synchronously.
                     createdMask[i] = !createResult.usedAis ||
                         isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
-            } catch (_: CancellationException) {
-                return@runBulkByFolder FolderStepOutcome.CANCELLED
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: PartialBatchCreateLinksException) {
                 val partial = e.partialResult
-                if (partial.updatedCategoryVersions.isNotEmpty()) {
-                    onApplyCategoryVersions(partial.updatedCategoryVersions)
-                }
-                val limit = minOf(folderLinks.size, partial.value.size)
+                applyCategoryVersionsSynchronized(partial.updatedCategoryVersions)
+                val limit = minOf(folderEntries.size, partial.value.size)
                 for (i in 0 until limit) {
                     val createdId = partial.value[i]
                     createdMask[i] = !partial.usedAis ||
@@ -550,7 +626,7 @@ class InventoryLinkManagerCoordinator(
                     detail = e.firstError.message?.takeIf { it.isNotBlank() },
                 )
             } catch (e: Exception) {
-                failedCount += folderLinks.size
+                failedCount += folderEntries.size
                 errors += LinkBulkOperationError(
                     kind = LinkBulkFailureKind.CREATE_FAILED,
                     folderId = folderId,
@@ -560,10 +636,10 @@ class InventoryLinkManagerCoordinator(
                 return@runBulkByFolder FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS
             }
 
-            val oldLinksToDelete = ArrayList<InventoryItem>(folderLinks.size)
-            for (i in folderLinks.indices) {
+            val oldLinksToDelete = ArrayList<InventoryItem>(folderEntries.size)
+            for (i in folderEntries.indices) {
                 if (createdMask[i]) {
-                    oldLinksToDelete += folderLinks[i]
+                    oldLinksToDelete += folderEntries[i].link
                 } else {
                     failedCount++
                 }
@@ -581,6 +657,7 @@ class InventoryLinkManagerCoordinator(
                 linksToDelete = oldLinksToDelete,
                 failureKind = LinkBulkFailureKind.REMOVE_OLD_FAILED,
                 markFolderAffectedOnDelete = false,
+                maxDeleteConcurrency = maxDeleteConcurrency,
             )
         }
     }
@@ -608,42 +685,47 @@ class InventoryLinkManagerCoordinator(
         onProgress: (LinkBulkProgress) -> Unit = {},
     ): LinkBulkOperationResult = runBulkByFolder(
         state = state,
-        links = links,
+        entries = links,
+        linkOf = { it },
         onProgress = onProgress,
-    ) { folderId, folderName, folderLinks ->
+    ) { folderId, folderName, folderLinks, maxDeleteConcurrency ->
         deleteFolderBatch(
             folderId = folderId,
             folderName = folderName,
             linksToDelete = folderLinks,
             failureKind = LinkBulkFailureKind.DELETE_FAILED,
             markFolderAffectedOnDelete = true,
+            maxDeleteConcurrency = maxDeleteConcurrency,
         )
     }
 
-    private suspend fun runBulkByFolder(
+    private suspend fun <T> runBulkByFolder(
         state: InventoryState,
-        links: List<InventoryItem>,
+        entries: List<T>,
+        linkOf: (T) -> InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit,
         shouldSkip: (InventoryState, InventoryItem) -> Boolean = ::shouldSkipInBulk,
         processFolder: suspend BulkOperationAccumulator.(
             folderId: UUID,
             folderName: String?,
-            folderLinks: List<InventoryItem>,
+            folderEntries: List<T>,
+            maxDeleteConcurrency: Int,
         ) -> FolderStepOutcome,
     ): LinkBulkOperationResult {
         var skippedCount = 0
-        val mutableLinks = ArrayList<InventoryItem>(links.size)
+        val mutableEntries = ArrayList<T>(entries.size)
         val seenIds = HashSet<UUID>()
-        for (link in links) {
+        for (entry in entries) {
+            val link = linkOf(entry)
             if (!seenIds.add(link.id)) continue
             if (shouldSkip(state, link)) {
                 skippedCount++
             } else {
-                mutableLinks += link
+                mutableEntries += entry
             }
         }
 
-        if (mutableLinks.isEmpty()) {
+        if (mutableEntries.isEmpty()) {
             return LinkBulkOperationResult(
                 succeededCount = 0,
                 skippedCount = skippedCount,
@@ -653,62 +735,90 @@ class InventoryLinkManagerCoordinator(
             )
         }
 
-        val byFolder = mutableLinks.groupBy { it.parentId }
-        val totalFolders = byFolder.size
+        val folderEntries = mutableEntries.groupBy { linkOf(it).parentId }.entries.toList()
+        val totalFolders = folderEntries.size
+        val effectiveFolderConcurrency = minOf(maxFolderConcurrency, totalFolders).coerceAtLeast(1)
+        val perFolderDeleteConcurrency = (TOTAL_AIS_DELETE_CONCURRENCY_BUDGET / effectiveFolderConcurrency)
+            .coerceAtLeast(1)
+        val folderResults = AtomicReferenceArray<BulkOperationAccumulator>(totalFolders)
+        val progressLock = Any()
         var completedFolders = 0
+        var liveSucceededCount = 0
+        var liveFailedCount = 0
         var cancelled = false
-        val accumulator = BulkOperationAccumulator()
 
-        for ((folderId, folderLinks) in byFolder) {
-            if (!currentCoroutineContext().isActive) {
-                cancelled = true
-                break
-            }
-            val folderName = state.folders[folderId]?.name?.ifBlank { null }
-            onProgress(
-                LinkBulkProgress(
-                    completedFolders = completedFolders,
-                    totalFolders = totalFolders,
-                    succeededCount = accumulator.succeededCount,
-                    skippedCount = skippedCount,
-                    failedCount = accumulator.failedCount,
-                    currentFolderName = folderName,
-                ),
-            )
-
-            when (accumulator.processFolder(folderId, folderName, folderLinks)) {
-                FolderStepOutcome.CANCELLED -> {
-                    cancelled = true
-                    break
+        try {
+            val _ = mapBoundedParallel(
+                items = folderEntries,
+                maxConcurrency = effectiveFolderConcurrency,
+            ) { folderIndex, (folderId, itemsInFolder) ->
+                if (!currentCoroutineContext().isActive) {
+                    throw CancellationException("Bulk link operation cancelled")
                 }
-
-                FolderStepOutcome.COMPLETED_WITHOUT_TRAILING_PROGRESS -> {
-                    completedFolders++
-                }
-
-                FolderStepOutcome.COMPLETED -> {
-                    completedFolders++
+                val folderName = state.folders[folderId]?.name?.ifBlank { null }
+                synchronized(progressLock) {
                     onProgress(
                         LinkBulkProgress(
                             completedFolders = completedFolders,
                             totalFolders = totalFolders,
-                            succeededCount = accumulator.succeededCount,
+                            succeededCount = liveSucceededCount,
                             skippedCount = skippedCount,
-                            failedCount = accumulator.failedCount,
+                            failedCount = liveFailedCount,
                             currentFolderName = folderName,
                         ),
                     )
                 }
+
+                val folderAccumulator = BulkOperationAccumulator()
+                folderResults.set(folderIndex, folderAccumulator)
+                val outcome = folderAccumulator.processFolder(
+                    folderId,
+                    folderName,
+                    itemsInFolder,
+                    perFolderDeleteConcurrency,
+                )
+
+                synchronized(progressLock) {
+                    liveSucceededCount += folderAccumulator.succeededCount
+                    liveFailedCount += folderAccumulator.failedCount
+                    completedFolders++
+                    if (outcome == FolderStepOutcome.COMPLETED) {
+                        onProgress(
+                            LinkBulkProgress(
+                                completedFolders = completedFolders,
+                                totalFolders = totalFolders,
+                                succeededCount = liveSucceededCount,
+                                skippedCount = skippedCount,
+                                failedCount = liveFailedCount,
+                                currentFolderName = folderName,
+                            ),
+                        )
+                    }
+                }
             }
+        } catch (_: CancellationException) {
+            cancelled = true
+        }
+
+        var succeededCount = 0
+        var failedCount = 0
+        val affectedFolderIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<LinkBulkOperationError>()
+        for (i in 0 until totalFolders) {
+            val folderAccumulator = folderResults.get(i) ?: continue
+            succeededCount += folderAccumulator.succeededCount
+            failedCount += folderAccumulator.failedCount
+            val _ = affectedFolderIds.addAll(folderAccumulator.affectedFolderIds)
+            val _ = errors.addAll(folderAccumulator.errors)
         }
 
         return LinkBulkOperationResult(
-            succeededCount = accumulator.succeededCount,
+            succeededCount = succeededCount,
             skippedCount = skippedCount,
-            failedCount = accumulator.failedCount,
+            failedCount = failedCount,
             cancelled = cancelled,
-            affectedFolderIds = accumulator.affectedFolderIds,
-            errors = accumulator.errors,
+            affectedFolderIds = affectedFolderIds,
+            errors = errors,
         )
     }
 
@@ -718,16 +828,16 @@ class InventoryLinkManagerCoordinator(
         linksToDelete: List<InventoryItem>,
         failureKind: LinkBulkFailureKind,
         markFolderAffectedOnDelete: Boolean,
+        maxDeleteConcurrency: Int,
     ): FolderStepOutcome {
         val deleteIds = linksToDelete.map { it.id.toString() }
         try {
             val deleteResult = repository.deleteItemsWithVersions(
                 itemIds = deleteIds,
+                maxConcurrency = maxDeleteConcurrency,
                 parentFolderId = folderId.toString(),
             )
-            if (deleteResult.updatedCategoryVersions.isNotEmpty()) {
-                onApplyCategoryVersions(deleteResult.updatedCategoryVersions)
-            }
+            applyCategoryVersionsSynchronized(deleteResult.updatedCategoryVersions)
             var anyDeleted = false
             for (i in linksToDelete.indices) {
                 if (deleteResult.value.getOrNull(i) == true) {
@@ -740,13 +850,11 @@ class InventoryLinkManagerCoordinator(
             if (markFolderAffectedOnDelete && anyDeleted) {
                 val _ = affectedFolderIds.add(folderId)
             }
-        } catch (_: CancellationException) {
-            return FolderStepOutcome.CANCELLED
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: PartialBatchDeleteException) {
             val partial = e.partialResult
-            if (partial.updatedCategoryVersions.isNotEmpty()) {
-                onApplyCategoryVersions(partial.updatedCategoryVersions)
-            }
+            applyCategoryVersionsSynchronized(partial.updatedCategoryVersions)
             var anyDeleted = false
             for (i in linksToDelete.indices) {
                 if (partial.value.getOrNull(i) == true) {
