@@ -1041,6 +1041,7 @@
     <string name="hop_itinerary_name_label">Nom du circuit</string>
     <string name="hop_itinerary_new_tour">Nouveau circuit</string>
     <string name="hop_itinerary_no_stops_hint">Ajoutez des étapes depuis les Favoris, Repères, Historique, saisie SLURL ou rappels du Calendrier.</string>
+    <string name="hop_itinerary_no_stops_title">Aucune étape pour l\'instant</string>
     <string name="hop_itinerary_progress_summary">Visitées : %1$d/%2$d · Reportées : %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Circuit %1$s mis en attente pour la prochaine connexion (étapes : %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renommer le circuit</string>
@@ -1831,6 +1832,9 @@
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
     <string name="my_environments_active_badge">Actif</string>
     <string name="my_environments_empty">Aucune ressource de paramètres EEP trouvée dans les dossiers d\'inventaire chargés.</string>
+    <string name="my_environments_empty_filtered">Aucun environnement ne correspond à votre recherche ou filtre actuel.</string>
+    <string name="my_environments_empty_filtered_title">Aucun environnement correspondant</string>
+    <string name="my_environments_empty_title">Aucun environnement trouvé</string>
     <string name="my_environments_error_load_failed">Échec du chargement de l’asset de paramètres</string>
     <string name="my_environments_filter_all">Tous</string>
     <string name="my_environments_filter_day_cycle">Cycle journalier</string>

@@ -810,6 +810,10 @@ ratchet_base_sha = (
 if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
     kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
 
+xml_localization_args = ["--repo-root", repo_root_str]
+if (repo_root / "wear/build.gradle.kts").is_file():
+    xml_localization_args.append("--require-wear")
+
 for script_name, args in (
     ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
     ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -823,7 +827,7 @@ for script_name, args in (
     ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
     ("sort_string_catalogs.py", ["--check"]),
-    ("check_xml_localization_guardrails.py", ["--repo-root", repo_root_str]),
+    ("check_xml_localization_guardrails.py", xml_localization_args),
 ):
     run_tool(script_name, args)
 

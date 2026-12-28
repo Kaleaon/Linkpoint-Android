@@ -1066,6 +1066,7 @@
     <string name="hop_itinerary_name_label">Название маршрута</string>
     <string name="hop_itinerary_new_tour">Новый маршрут</string>
     <string name="hop_itinerary_no_stops_hint">Добавляйте остановки из Избранного, Закладок, Истории, ввода SLURL или напоминаний Календаря.</string>
+    <string name="hop_itinerary_no_stops_title">Остановок пока нет</string>
     <string name="hop_itinerary_progress_summary">Посещено: %1$d/%2$d · Отложено: %3$d</string>
     <string name="hop_itinerary_queued_for_login_status">Маршрут %1$s поставлен в очередь до следующего входа (остановок: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Переименовать маршрут</string>
@@ -1900,6 +1901,9 @@
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
     <string name="my_environments_active_badge">Активно</string>
     <string name="my_environments_empty">В загруженных папках инвентаря не найдено ресурсов настроек EEP.</string>
+    <string name="my_environments_empty_filtered">Нет окружений, соответствующих текущему поиску или фильтру.</string>
+    <string name="my_environments_empty_filtered_title">Подходящие окружения не найдены</string>
+    <string name="my_environments_empty_title">Окружения не найдены</string>
     <string name="my_environments_error_load_failed">Не удалось загрузить актив настроек</string>
     <string name="my_environments_filter_all">Все</string>
     <string name="my_environments_filter_day_cycle">Цикл дня</string>

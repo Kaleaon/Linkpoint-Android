@@ -556,7 +556,34 @@ internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
 }
 
 /**
- * Zero-allocation scoped material override helper for [SceneDepthPass].
+ * Returns `true` when a primitive with [materialName] and [isDoubleSided] can safely be overridden
+ * with single-sided `depth_only.mat` during depth-only passes ([SceneDepthPass] and
+ * [ProjectorShadowPass]).
+ *
+ * Double-sided opaque primitives (`isDoubleSided == true`) are skipped because `depth_only.mat`
+ * declares `doubleSided : false`, so thin opaque casters keep accurate back-face depth and shadows.
+ */
+internal fun isDepthOnlySwappablePrimitive(
+    materialName: String?,
+    isDoubleSided: Boolean = false,
+): Boolean = !isDoubleSided && isDepthOnlySwappableShaderPath(materialName)
+
+/**
+ * Safely queries whether [mi] renders double-sided, conservatively returning `true` (skip swap)
+ * if the native instance has been invalidated.
+ */
+internal fun safeMaterialIsDoubleSided(mi: MaterialInstance?): Boolean {
+    if (mi == null) return false
+    return try {
+        mi.isDoubleSided
+    } catch (_: IllegalStateException) {
+        true
+    }
+}
+
+/**
+ * Zero-allocation scoped material override helper for depth-only passes ([SceneDepthPass] and
+ * [ProjectorShadowPass]).
  *
  * Reuses scratch arrays across frames so steady-state depth redraws allocate zero heap objects.
  * Every swapped primitive is recorded before overriding and restored unconditionally in a
@@ -686,18 +713,47 @@ internal class SceneDepthMaterialSwapScope<M : Any>(initialCapacity: Int = 256) 
             restoreAll(setMaterial)
         }
     }
+
+    /**
+     * Temporarily bind [depthOnlyMaterial] to eligible opaque primitives collected by
+     * [swapPrimitives], run [render], restore all original materials in a `finally` block,
+     * and return the value produced by [render].
+     *
+     * When [depthOnlyMaterial] is `null`, invokes [render] directly without modifying any materials.
+     */
+    inline fun <T> withDepthOnlyOverrideResult(
+        depthOnlyMaterial: M?,
+        setMaterial: (renderableInstance: Int, primitiveIndex: Int, material: M) -> Unit,
+        swapPrimitives: SceneDepthMaterialSwapScope<M>.() -> Unit,
+        render: () -> T,
+    ): T {
+        if (depthOnlyMaterial == null) {
+            return render()
+        }
+        begin(depthOnlyMaterial)
+        try {
+            swapPrimitives()
+            return render()
+        } finally {
+            restoreAll(setMaterial)
+        }
+    }
 }
 
 /**
- * Render [WorldRenderer.sceneDepthPass] while temporarily overriding opaque layer-0 primitives
- * across [WorldRenderer.drawn], [WorldRenderer.terrain], and [WorldRenderer.staticInstancePool]
+ * Run [render] while temporarily overriding single-sided opaque layer-0 primitives across
+ * [WorldRenderer.drawn], [WorldRenderer.terrain], and [WorldRenderer.staticInstancePool]
  * with the shared lazy-loaded `depth_only` material instance, restoring every swapped primitive
- * unconditionally in a `finally` block before the main color pass runs.
+ * unconditionally in a `finally` block before returning.
+ *
+ * Double-sided opaque primitives, alpha-masked cutouts, and blended materials keep their original
+ * material instances. When `depth_only` is unavailable (`null`), [render] runs directly with zero
+ * material swaps.
  */
-internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: Renderer) {
+internal fun <T> WorldRenderer.withOpaqueDepthOnlyOverride(render: () -> T): T {
     val depthOnlyMi = materials.getOrLoadDepthOnlyInstance()
     val renderableManager = rm
-    val _ = sceneDepthPass.materialSwapScope.withDepthOnlyOverride(
+    return sceneDepthPass.materialSwapScope.withDepthOnlyOverrideResult(
         depthOnlyMaterial = depthOnlyMi,
         setMaterial = { ri, primIdx, mi -> renderableManager.setMaterialInstanceAt(ri, primIdx, mi) },
         swapPrimitives = {
@@ -718,7 +774,10 @@ internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: R
                         renderableInstance = ri,
                         primitiveIndex = primIdx,
                         currentMaterial = currentMi,
-                        isOpaqueSwappable = true,
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
+                            materialName = shaderPaths[faceIdx],
+                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
+                        ),
                         setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
                     )
                 }
@@ -737,7 +796,7 @@ internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: R
                     renderableInstance = ri,
                     primitiveIndex = 0,
                     currentMaterial = currentMi,
-                    isOpaqueSwappable = true,
+                    isOpaqueSwappable = !safeMaterialIsDoubleSided(currentMi),
                     setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
                 )
             }
@@ -759,12 +818,25 @@ internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: R
                         renderableInstance = ri,
                         primitiveIndex = primIdx,
                         currentMaterial = currentMi,
-                        isOpaqueSwappable = true,
+                        isOpaqueSwappable = isDepthOnlySwappablePrimitive(
+                            materialName = shaderPaths[faceIdx],
+                            isDoubleSided = safeMaterialIsDoubleSided(currentMi),
+                        ),
                         setMaterial = { r, p, mi -> renderableManager.setMaterialInstanceAt(r, p, mi) },
                     )
                 }
             }
         },
-        render = { sceneDepthPass.render(renderer) },
+        render = render,
     )
+}
+
+/**
+ * Render [WorldRenderer.sceneDepthPass] while temporarily overriding opaque layer-0 primitives
+ * via [withOpaqueDepthOnlyOverride].
+ */
+internal fun WorldRenderer.renderSceneDepthPassWithDepthOnlyOverride(renderer: Renderer) {
+    withOpaqueDepthOnlyOverride {
+        sceneDepthPass.render(renderer)
+    }
 }
