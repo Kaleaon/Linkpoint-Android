@@ -900,25 +900,30 @@ fun ThemedTerminalBanner(
 }
 
 /**
- * Resolves a WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for floating 3D HUD icon buttons
- * (such as [WorldZenToggleButton]) built on [hudChipBorderColor], ensuring reliable edge
- * separation against both [colorScheme.surface] and matching bright/dark 3D scene backdrops.
+ * Resolves a WCAG 2.2 SC 1.4.11 (`>= 3.0:1`, or `>= 4.5:1` when [highContrast] is enabled) border
+ * color for floating 3D HUD icon buttons (such as [WorldZenToggleButton]) built on
+ * [hudChipBorderColor], ensuring reliable edge separation against both [colorScheme.surface] and
+ * matching bright/dark 3D scene backdrops.
  */
 internal fun resolveHudFloatingButtonBorderColor(
     active: Boolean,
     accent: Color,
     navChrome: NavChrome,
     colorScheme: ColorScheme,
+    highContrast: Boolean = false,
 ): Color {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val baseBorder = hudChipBorderColor(
         active = active,
         accent = accent,
         navChrome = navChrome,
         colorScheme = colorScheme,
+        highContrast = highContrast,
     )
-    // Extreme scene backdrop for the contrast math only (pure white/black),
-    // never a rendered UI color, so no theme token applies.
-    val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.5) {
+    // Geometric contrast midpoint between pure black and pure white is luminance ~0.18:
+    // L >= 0.18 already exceeds 4.5:1 vs Black (so border must contrast vs White),
+    // while L < 0.18 already exceeds 4.5:1 vs White (so border must contrast vs Black).
+    val matchingExtremeBackdrop = if (ColorContrast.relativeLuminance(colorScheme.surface) >= 0.18) {
         Color(red = 1f, green = 1f, blue = 1f)
     } else {
         Color(red = 0f, green = 0f, blue = 0f)
@@ -927,7 +932,7 @@ internal fun resolveHudFloatingButtonBorderColor(
         fg = baseBorder,
         bg1 = colorScheme.surface,
         bg2 = matchingExtremeBackdrop,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 }
 
@@ -997,11 +1002,12 @@ internal fun resolveHudIconButtonTokens(
         } else {
             colorScheme
         },
+        highContrast = look.highContrast,
     )
     val containerOpaque = containerColor.copy(alpha = 1f)
     // Geometric contrast midpoint between pure black and pure white is luminance ~0.18:
-    // L >= 0.18 already exceeds 3.0:1 vs Black (so border must contrast vs White),
-    // while L < 0.18 already exceeds 3.0:1 vs White (so border must contrast vs Black).
+    // L >= 0.18 already exceeds 4.5:1 vs Black (so border must contrast vs White),
+    // while L < 0.18 already exceeds 4.5:1 vs White (so border must contrast vs Black).
     val extremeBackdrop = if (ColorContrast.relativeLuminance(containerOpaque) >= 0.18) {
         Color(red = 1f, green = 1f, blue = 1f)
     } else {
@@ -1011,7 +1017,7 @@ internal fun resolveHudIconButtonTokens(
         fg = baseBorder,
         bg1 = containerOpaque,
         bg2 = extremeBackdrop,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return HudIconButtonTokens(
         containerColor = containerColor,
@@ -1104,6 +1110,8 @@ internal fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): Surfac
     }
     return null
 }
+
+private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
 
 @Composable
 fun ThemedHudChip(
@@ -1269,8 +1277,8 @@ fun ThemedHudChip(
             stateTokens = stateTokens,
         )
     }
-    val chipBorderColor = if (recessedColors != null) {
-        if (showStatefulActiveCue) {
+    val chipBorderColors = if (recessedColors != null) {
+        val color = if (showStatefulActiveCue) {
             cs.hudRecessedOverlayBorderColor(
                 look = resolvedLook,
                 baseColor = accent,
@@ -1279,8 +1287,9 @@ fun ThemedHudChip(
         } else {
             recessedColors.border
         }
+        HudChipBorderColors(borderColor = color)
     } else {
-        hudChipBorderColor(
+        hudChipBorderColors(
             active = isActive,
             accent = accent,
             navChrome = pack.navChrome,
@@ -1290,6 +1299,7 @@ fun ThemedHudChip(
             highContrast = highContrast,
         )
     }
+    val chipBorderColor = chipBorderColors.borderColor
     val border = if (recessedColors != null) {
         resolvedLook.borderStroke(
             color = chipBorderColor,
@@ -1316,6 +1326,22 @@ fun ThemedHudChip(
             color = disabledBorderColor,
             width = border.width,
         )
+    }
+    val separatorColor = chipBorderColors.separatorColor
+    val effectiveSeparatorBorder = if (
+        enabled &&
+        recessedColors == null &&
+        !showStatefulActiveCue &&
+        effectiveBorder != null &&
+        separatorColor != null
+    ) {
+        resolvedLook.borderStroke(
+            color = separatorColor,
+            width = effectiveBorder.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
+            enforceContrast = false,
+        )
+    } else {
+        null
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
         val barHeight = hudChipActiveCueThickness(NavChrome.TOP_PIVOT)
@@ -1429,6 +1455,7 @@ fun ThemedHudChip(
         glassEnabled = glassEnabled && !recessed,
         inFrostedBackdropHost = inFrostedBackdropHost,
         highContrast = highContrast,
+        separatorBorder = effectiveSeparatorBorder,
     )
     val skinSurfaceModifier = when {
         !recessed &&
@@ -1527,7 +1554,25 @@ fun ThemedHudChip(
                 )
                 .then(
                     chipBorderPolicy.modifierBorder?.let { modifierBorder ->
-                        Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
+                        val separatorBorder = chipBorderPolicy.separatorBorder
+                        if (separatorBorder != null) {
+                            // Modifier.border draws after drawContent(), so the outer stroke comes
+                            // first in the chain and paints over the outer half of the wider inner
+                            // separator stroke (matching lcarsActivePrimaryBorderModifier).
+                            Modifier
+                                .themedBorder(
+                                    border = modifierBorder,
+                                    shape = resolvedShape,
+                                    enforceContrast = false,
+                                )
+                                .themedBorder(
+                                    border = separatorBorder,
+                                    shape = resolvedShape,
+                                    enforceContrast = false,
+                                )
+                        } else {
+                            Modifier.themedBorder(border = modifierBorder, shape = resolvedShape)
+                        }
                     } ?: Modifier,
                 )
                 .then(topPivotBarModifier)
