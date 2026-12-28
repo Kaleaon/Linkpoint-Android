@@ -131,11 +131,12 @@
         { type : float,  name : uProjSize1 },
         { type : float3, name : uProjCenter1 },
 //!ifndef PBR_LIT_SKIP_LOCAL_BOX_PROBE
-        // Oriented box reflection probe parallax (box-projected IBL):
-        // uLocalProbeWeight > 0.001 enables box-projected sampling of
-        // uLocalProbeMap using orthonormal local box axes (uLocalProbeAxisX/Y/Z),
+        // Oriented local reflection probe parallax (box-projected or ellipsoid-projected IBL):
+        // uLocalProbeWeight > 0.001 enables local-probe sampling of
+        // uLocalProbeMap using orthonormal local axes (uLocalProbeAxisX/Y/Z),
         // positive half-extents (uLocalProbeHalfExtents), world center
-        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, 0, 0).
+        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, 0),
+        // where isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax.
         { type : float,  name : uLocalProbeWeight },
         { type : float3, name : uLocalProbeCenter },
         { type : float3, name : uLocalProbeAxisX },

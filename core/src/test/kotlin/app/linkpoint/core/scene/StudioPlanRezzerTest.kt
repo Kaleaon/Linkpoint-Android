@@ -103,6 +103,10 @@ class StudioPlanRezzerTest {
         val deselectedLocalIds = ArrayList<Long>()
         val appliedFaceMaterials = ArrayList<Triple<UUID, Int, UUID>>()
         val committedPbrOverrides = ArrayList<Triple<UUID, List<Int>, GltfMaterial>>()
+        val fetchedBasePbrMaterialIds = ArrayList<UUID>()
+        val gridPbrMaterials = LinkedHashMap<UUID, GltfMaterial?>()
+        var defaultGridPbrMaterial: GltfMaterial? = GltfMaterial()
+        var onFetchBasePbrMaterial: (suspend (UUID) -> GltfMaterial?)? = null
         val committedLegacyMaterials = ArrayList<Triple<Long, List<Int>, LegacyMaterial?>>()
         val committedLegacyMaterialBatches = ArrayList<List<LegacyMaterialPutEntry>>()
         val committedObjectMedia = ArrayList<Triple<Long, List<Int>, MediaEntry?>>()
@@ -208,6 +212,13 @@ class StudioPlanRezzerTest {
                 inventoryItemId = UUID.randomUUID(),
                 folderId = UUID.randomUUID(),
             )
+        }
+
+        override suspend fun fetchBasePbrMaterial(assetId: UUID): GltfMaterial? {
+            fetchedBasePbrMaterialIds += assetId
+            onFetchBasePbrMaterial?.let { return it(assetId) }
+            if (gridPbrMaterials.containsKey(assetId)) return gridPbrMaterials[assetId]
+            return defaultGridPbrMaterial
         }
 
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
@@ -7959,6 +7970,83 @@ class StudioPlanRezzerTest {
     private fun assertQuatEquivalent(expected: Quat, actual: Quat, eps: Float) {
         val dot = kotlin.math.abs(expected.normalized().dot(actual.normalized()))
         assertTrue("Quat mismatch: expected=$expected actual=$actual (|dot|=$dot)", dot >= 1f - eps)
+    }
+
+    @Test
+    fun gridBasePbrMaterialFetchFailureSkipsOverrideAndRetriesOnNextReconciliation() = runTest {
+        val gridMatId = UUID.fromString("aaaaaaaa-9999-4999-8999-000000000001")
+        val albedoTex = UUID.fromString("bbbbbbbb-9999-4999-8999-000000000001")
+        val normalTex = UUID.fromString("bbbbbbbb-9999-4999-8999-000000000002")
+        val gridBaseMaterial = GltfMaterial(
+            baseColor = floatArrayOf(0.4f, 0.5f, 0.6f, 1f),
+            metallicFactor = 0.85f,
+            roughnessFactor = 0.9f,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to albedoTex,
+                TextureSlot.NORMAL to normalTex,
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession().apply {
+            gridPbrMaterials[gridMatId] = null
+        }
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_grid_pbr_retry",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-grid-pbr-retry", projectName = "GridPbrRetry"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GridMatPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatId),
+                    faceMaterialOverrides = mapOf(
+                        0 to MaterialOverride(roughnessFactor = 0.2f),
+                    ),
+                ),
+            ),
+        )
+
+        // Pass 1: grid base material fails to load -> no default-white override queued, manifest left unsynced.
+        val firstOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue("Must not queue destructive override when grid base material is unavailable", session.committedPbrOverrides.isEmpty())
+        val manifestAfterFailure = requireNotNull(coordinator.loadTrustedManifest(project))
+        assertEquals(
+            "Prim must not be marked synced when grid base material fetch failed",
+            "",
+            manifestAfterFailure.prims[1L]?.lastSyncedPropertyHash,
+        )
+
+        // Pass 2: grid base material becomes available -> reconciles in-place, merges override, and marks synced.
+        session.gridPbrMaterials[gridMatId] = gridBaseMaterial
+        val secondOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $secondOutcome", secondOutcome is StudioPlanRezOutcome.Completed)
+        val completed = secondOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.rezzedCount)
+        assertEquals(1, completed.updatedCount)
+        assertEquals(1, session.committedPbrOverrides.size)
+
+        val merged = session.committedPbrOverrides.single().third
+        assertEquals(0.2f, merged.roughnessFactor, 1e-5f)
+        assertEquals(0.85f, merged.metallicFactor, 1e-5f)
+        assertEquals(albedoTex, merged.textures[TextureSlot.BASE_COLOR])
+        assertEquals(normalTex, merged.textures[TextureSlot.NORMAL])
+
+        val manifestAfterRetry = requireNotNull(coordinator.loadTrustedManifest(project))
+        assertTrue(
+            "Prim should be recorded as synced once grid base material override succeeds",
+            manifestAfterRetry.prims[1L]?.lastSyncedPropertyHash.orEmpty().isNotEmpty(),
+        )
     }
 
     companion object {

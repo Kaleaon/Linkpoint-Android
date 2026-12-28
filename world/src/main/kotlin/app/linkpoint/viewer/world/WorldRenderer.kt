@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -526,6 +527,7 @@ class WorldRenderer(
     internal var waterPlanarReflectionLastMatrix: FloatArray? = null
     internal var activeBoundProjectors: List<SpotProjector> = emptyList()
     internal var activeProjectorFrustums: List<FrustumCuller> = emptyList()
+    internal val secondaryPassVisibility = SecondaryPassVisibilityVolumes()
     internal var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
     internal var projectorShadowEnabledThisFrame: Boolean = false
     internal var projectorShadowTargetValid: Boolean = false
