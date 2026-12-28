@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.data
 
+import android.content.ContentResolver
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.lsl.LslPreprocessorConfig
@@ -219,6 +221,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_EMPTY_FOLDER_VISIBILITY, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_ORDER, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(KEY_NAV_LAYOUT_HIDDEN, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
@@ -231,6 +234,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        for (source in ChatColorSource.entries) {
+            add(ExactPrefKeySpec(source.prefKey, SettingsCategory.APPEARANCE_UI, PrefValueType.LONG))
+        }
         add(ExactPrefKeySpec(Prefs.KEY_COMPACT_DENSITY_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(KEY_COMPACT_GROUPS_SLOT, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -792,6 +798,32 @@ fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
 /** Other persisted consumers may reference the same content URI (including restored settings). */
 fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
     key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+}
+
+private fun extractNotificationToneContentUri(raw: String?): String? {
+    val clean = Prefs.normalizeNotificationToneUri(raw) ?: return null
+    if (Prefs.isSilentNotificationTone(clean)) return null
+    val uri = runCatching { clean.toUri() }.getOrNull() ?: return null
+    return clean.takeIf { uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
+}
+
+/** Returns all normalized `content://` notification tone URIs held by this rollback snapshot. */
+fun SettingsRollbackSnapshot.notificationToneContentUris(): Set<String> = previousValues.values
+    .asSequence()
+    .flatMap { it.entries.asSequence() }
+    .filter { (key, _) -> key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) }
+    .mapNotNull { (_, value) ->
+        val raw = (value as? TypedPrefValue.StringVal)?.value
+        extractNotificationToneContentUri(raw)
+    }
+    .toSet()
+
+/** Returns the normalized `content://` notification tone URI held by this debug setting rollback, if any. */
+fun DebugSettingRollback.notificationToneContentUris(): Set<String> {
+    if (!key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX)) return emptySet()
+    val raw = (previousValue as? TypedPrefValue.StringVal)?.value ?: return emptySet()
+    val uri = extractNotificationToneContentUri(raw) ?: return emptySet()
+    return setOf(uri)
 }
 
 fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {

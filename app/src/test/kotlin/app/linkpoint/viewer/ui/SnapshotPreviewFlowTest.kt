@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.viewer.MemoryTrimTier
@@ -26,24 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class SnapshotPreviewFlowTest {
 
     private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File(relativePath),
-            File("app/$relativePath"),
-        )
-        val file = candidates.first { it.isFile }
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldTheaterAndSnapshotOverlays.kt"),
-                File(file.parentFile, "WorldViewportAndOverlayHost.kt"),
-                File(file.parentFile, "WorldToolAndSessionEffects.kt"),
-            )
-
-            else -> listOf(file)
+        if (File(relativePath).name == "WorldScreen.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         }
-        return files.joinToString("\n") { it.readText() }
+        return KotlinPackageSourceLookup.readAppSource(relativePath)
     }
 
     @Test

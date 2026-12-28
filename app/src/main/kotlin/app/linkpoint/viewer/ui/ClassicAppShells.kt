@@ -2187,8 +2187,10 @@ internal fun MacAquaShell(
                     availableWidthDp = dockAvailableWidthDp,
                 )
                 val aquaItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
-                val aquaEqualSlotWidthDp = (dockAvailableWidthDp - aquaBarHorizontalPadding * 2 -
-                    aquaInterTabSpacing * (aquaItemCount - 1)) / aquaItemCount
+                val aquaEqualSlotWidthDp = (
+                    dockAvailableWidthDp - aquaBarHorizontalPadding * 2 -
+                        aquaInterTabSpacing * (aquaItemCount - 1)
+                    ) / aquaItemCount
                 // Inner capsule width (340dp at a 360dp viewport) trips the compact
                 // scroll threshold even when every label fits an equal slot; keep the
                 // six-tab bar fully visible then. Book posture keeps threshold scroll.

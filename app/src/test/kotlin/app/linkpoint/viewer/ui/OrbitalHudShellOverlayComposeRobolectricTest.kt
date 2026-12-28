@@ -18,6 +18,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1881,7 +1882,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val hingeHalfWidth = 10
         val hingeLeftDp = viewportWidthDp / 2 - hingeHalfWidth
         val hingeRightDp = viewportWidthDp / 2 + hingeHalfWidth
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -1969,7 +1970,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpBookCanopyFoldsBalanceWhenConstrainedAndPreservesTitleAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var activeDestination by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
@@ -2058,7 +2059,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun wide840dpSplitAndFloatingWorldCanopyBalanceBudgetAcrossFontScales() {
         RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
         var splitOpen by mutableStateOf(true)
 
         composeRule.setContent {
@@ -2620,7 +2621,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         host.setLargeTypeEnabled(false)
         val _ = host.requestAppNavigation(tab = "WORLD")
 
-        var fontScale by mutableStateOf(1.2f)
+        var fontScale by mutableFloatStateOf(1.2f)
         var largeTypeEnabled by mutableStateOf(false)
         var provideAmbientWindowClass by mutableStateOf(true)
         lateinit var hostView: View

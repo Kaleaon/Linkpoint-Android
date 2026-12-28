@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -1344,8 +1345,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.MUTE_LIST to 2,
             NavDestination.TRANSACTIONS to 5,
         )
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         val telemetry = ShellTelemetrySummary(
             fps = 58,
@@ -1429,7 +1430,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             NavDestination.FRIENDS to 120,
             NavDestination.INVENTORY to 4,
         )
-        var activeFontScale by mutableStateOf(1.0f)
+        var activeFontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -1485,8 +1486,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @Config(qualifiers = "w1280dp-h800dp-land")
     fun cyberpunkRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        var viewportWidthDp by mutableStateOf(800)
-        var viewportHeightDp by mutableStateOf(360)
+        var viewportWidthDp by mutableIntStateOf(800)
+        var viewportHeightDp by mutableIntStateOf(360)
         var isCompactHeight by mutableStateOf(true)
         var badges by mutableStateOf<Map<NavDestination, Int>>(emptyMap())
 

@@ -9,6 +9,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.data.savePasswordEnabled
+import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -17,9 +19,11 @@ import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 internal fun ViewerHost.clearAccountScopedState() {
@@ -435,77 +439,81 @@ internal fun ViewerHost.clearAllGridCachesImpl() {
         failureFallback = cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED)),
     ) {
         withGridCacheLock {
-            val _ = advanceCacheTopologyEpoch()
-            cancelAllPendingAppSearchSyncsAndJoin()
-            withStreamingCacheResetLocked(resetStreamingCache = true) {
-                try {
-                    withContext(Dispatchers.Main) {
-                        webViewStorage.clearAllGridsStorage()
-                    }
-                    backgroundCache.resetPendingWrites()
-                    inventorySoundPreview.stop()
-                    chatTranslationController.resetSessionState()
-                    chatIntelligenceController.resetSessionState()
-                    try {
-                        caches.clearAllGrids()
-                    } finally {
-                        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-                    }
-                    cancelAllPendingLookbookWrites()
-                    val _ = outfitLookbookStore.clearAllGrids()
-                    val _ = snapshotJournalStore.clearAllThumbnails()
-                    val _ = trackJournalStore.clearAllGrids()
-                    cancelAllPendingInventorySnapshotWrites()
-                    offlineInventorySnapshotStore.clearAllGrids()
-                    cancelAllPendingGroupNoticeDigestWrites()
-                    val _ = groupNoticeDigestCacheStore.clearAllGrids()
-                    clearInMemoryGroupNoticeDigest()
-                    parcelAudio.clearInMemoryTrackJournal()
-                    prefs.clearAllGridSessionCaches()
-                    clearInMemoryRecentPeopleForPurgedStorage()
-                    val _ = appSearchIndexManager.clearAll()
-                    val _ = chatTranslationController.clearNonTargetLanguagePacks()
-                    val _ = if (updatesDelegate.isInitialized()) {
-                        updates.clearIdleUpdateApks()
-                    } else {
-                        UpdateController.reclaimUpdateApks(
-                            updatesDir = File(app.cacheDir, "updates"),
-                            bytesToFree = Long.MAX_VALUE,
-                        )
-                    }
-                    val _ = AutoBugReporter.reclaimSharedExports(
-                        sharedDir = File(app.cacheDir, "shared"),
-                        bytesToFree = Long.MAX_VALUE,
-                        bypassGraceWindow = true,
-                    )
-                    val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
-                    val activeUpload = pendingInboundUpload.value
-                    val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
-                    val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
-                    val _ = InboundShareStager.cleanupStaleFiles(
-                        cacheDir = app.cacheDir,
-                        keepFilePath = activeStagedPath,
-                        keepDirPath = activeBatchDir,
-                    )
-                    val _ = BulkUploadSpooler.cleanupStaleDirs(
-                        cacheDir = app.cacheDir,
-                        keepDirPath = activeBulkUploadSpoolDirPath,
-                    )
-                    val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
-                    val _ = OfflineColladaExportHelper.cleanupStaleFiles(
-                        cacheDir = app.cacheDir,
-                        keepFilePath = activeColladaStagedExportPath,
-                    )
-                    recentTeleportLocations.value = emptyList()
-                    lastSyncedMaturityRating.value = ""
-                    cachedFavoritesRevision.value += 1L
-                    refreshOutfitLookbookState(syncAppSearch = false)
-                    cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS))
-                } finally {
-                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
-                    val _ = runCatching { publishCacheOverview(caches.overview()) }
-                }
+            clearAllGridCachesLocked()
+        }
+        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_SUCCESS))
+    }
+}
+
+internal suspend fun ViewerHost.clearAllGridCachesLocked() {
+    val _ = advanceCacheTopologyEpoch()
+    cancelAllPendingAppSearchSyncsAndJoin()
+    withStreamingCacheResetLocked(resetStreamingCache = true) {
+        try {
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearAllGridsStorage()
             }
+            backgroundCache.resetPendingWrites()
+            inventorySoundPreview.stop()
+            chatTranslationController.resetSessionState()
+            chatIntelligenceController.resetSessionState()
+            try {
+                caches.clearAllGrids()
+            } finally {
+                clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+            }
+            cancelAllPendingLookbookWrites()
+            val _ = outfitLookbookStore.clearAllGrids()
+            val _ = snapshotJournalStore.clearAllThumbnails()
+            val _ = trackJournalStore.clearAllGrids()
+            cancelAllPendingInventorySnapshotWrites()
+            offlineInventorySnapshotStore.clearAllGrids()
+            cancelAllPendingGroupNoticeDigestWrites()
+            val _ = groupNoticeDigestCacheStore.clearAllGrids()
+            clearInMemoryGroupNoticeDigest()
+            parcelAudio.clearInMemoryTrackJournal()
+            prefs.clearAllGridSessionCaches()
+            clearInMemoryRecentPeopleForPurgedStorage()
+            val _ = appSearchIndexManager.clearAll()
+            val _ = chatTranslationController.clearNonTargetLanguagePacks()
+            val _ = if (updatesDelegate.isInitialized()) {
+                updates.clearIdleUpdateApks()
+            } else {
+                UpdateController.reclaimUpdateApks(
+                    updatesDir = File(app.cacheDir, "updates"),
+                    bytesToFree = Long.MAX_VALUE,
+                )
+            }
+            val _ = AutoBugReporter.reclaimSharedExports(
+                sharedDir = File(app.cacheDir, "shared"),
+                bytesToFree = Long.MAX_VALUE,
+                bypassGraceWindow = true,
+            )
+            val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
+            val activeUpload = pendingInboundUpload.value
+            val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+            val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            val _ = InboundShareStager.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeStagedPath,
+                keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
+            )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
+            recentTeleportLocations.value = emptyList()
+            lastSyncedMaturityRating.value = ""
+            cachedFavoritesRevision.value += 1L
+            refreshOutfitLookbookState(syncAppSearch = false)
+        } finally {
+            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+            val _ = runCatching { publishCacheOverview(caches.overview()) }
         }
     }
 }
@@ -558,4 +566,151 @@ internal suspend fun ViewerHost.clearGridCacheLocked(targetKey: String) {
         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
+}
+
+/**
+ * Triggers graceful [ViewerHost.logout] for an authenticated local-network handoff release or
+ * relog coordinator and suspends until [ViewerSession.logout] finishes (awaiting
+ * `Incoming.LogoutReply`) or [timeoutMs] elapses.
+ */
+internal suspend fun ViewerHost.logoutForHandoffImpl(timeoutMs: Long = 4_500L): Boolean {
+    if (session.state.value == ConnectionState.DISCONNECTED) return true
+    bugReporter.recordBreadcrumb("handoff", "Graceful logout requested by local handoff peer")
+    val existingJob = logoutJob
+    val job = when {
+        existingJob?.isActive == true -> existingJob
+
+        session.state.value == ConnectionState.LOGGING_OUT -> null
+
+        else -> {
+            logout()
+            logoutJob
+        }
+    }
+    val completed = withTimeoutOrNull(timeoutMs) {
+        if (job != null) {
+            job.join()
+        } else {
+            val _ = session.state.first { it == ConnectionState.DISCONNECTED }
+        }
+        true
+    } ?: false
+    return completed && session.state.value == ConnectionState.DISCONNECTED
+}
+
+/**
+ * Coordinates a graceful disconnect, locked disk and in-memory cache purge, and automatic relog
+ * (or fallback to the pre-populated login screen when logout times out, credentials are absent,
+ * or Terms of Service require explicit acceptance).
+ */
+internal fun ViewerHost.clearCachesAndRelogImpl(
+    clearAllGrids: Boolean,
+    targetGridKey: String? = null,
+    logoutTimeoutMs: Long = 4_500L,
+    logoutAction: suspend () -> Boolean = { logoutForHandoff(timeoutMs = logoutTimeoutMs) },
+    onBeforePurge: () -> Unit = {},
+) {
+    val resolvedTargetKey = targetGridKey?.let(GridCacheKey::sanitize) ?: activeGridCacheKey.value
+    val gridLabel = resolveGridDisplayLabel(resolvedTargetKey)
+    val runningLabel = if (clearAllGrids) {
+        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_RUNNING))
+    } else {
+        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_RUNNING), gridLabel)
+    }
+    val failureFallback = if (clearAllGrids) {
+        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_FAILED))
+    } else {
+        cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED), gridLabel)
+    }
+    val snapGrid = retainedGrid
+    val snapName = retainedName.ifBlank { prefs.rememberedName }
+    val snapSecret = retainedSecret
+    val snapRemember = retainedRemember
+    val isLocalGrid = snapGrid?.key == Grid.LOCAL.key
+    val tosAccepted = isLocalGrid || (snapGrid != null && prefs.tosAccepted(snapGrid.key))
+
+    val _ = cacheOperationCoordinator.launchGuarded(
+        runningLabel = runningLabel,
+        failureFallback = failureFallback,
+    ) {
+        var logoutTimedOut = false
+        if (session.state.value != ConnectionState.DISCONNECTED) {
+            val loggedOut = logoutAction()
+            if (!loggedOut) {
+                logoutTimedOut = true
+                logoutJob?.cancel()
+                logoutJob = null
+                session.cancelConnection()
+                stopSessionForegroundService()
+                withContext(Dispatchers.Main) {
+                    clearSessionTransientStateBridge(
+                        userInitiated = false,
+                        clearTransientUserStores = true,
+                    )
+                }
+            }
+        }
+        onBeforePurge()
+        withGridCacheLock {
+            if (clearAllGrids) {
+                clearAllGridCachesLocked()
+            } else {
+                clearGridCacheLocked(resolvedTargetKey)
+            }
+        }
+        if (logoutTimedOut) {
+            val timeoutNotice = cacheOperationMessage(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_TIMEOUT),
+            )
+            if (snapGrid != null) {
+                prefs.gridKey = snapGrid.key
+                refreshActiveGrid()
+            }
+            loginUi.value = LoginUi.Idle
+            lastDisconnectNotice.value = DisconnectNotice(reason = timeoutNotice)
+            timeoutNotice
+        } else if (snapGrid != null && tosAccepted && (isLocalGrid || snapSecret.isNotBlank())) {
+            login(
+                grid = snapGrid,
+                name = snapName,
+                password = snapSecret,
+                remember = snapRemember,
+                start = "last",
+                mfaToken = "",
+                savePassword = prefs.savePasswordEnabled,
+                tosAccepted = tosAccepted,
+            )
+            if (clearAllGrids) {
+                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_ALL_RELOG_SUCCESS))
+            } else {
+                cacheOperationMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SUCCESS), gridLabel)
+            }
+        } else {
+            val signInNotice = cacheOperationMessage(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RELOG_SIGN_IN_REQUIRED),
+            )
+            if (snapGrid != null) {
+                prefs.gridKey = snapGrid.key
+                refreshActiveGrid()
+            }
+            loginUi.value = LoginUi.Idle
+            lastDisconnectNotice.value = DisconnectNotice(reason = signInNotice)
+            signInNotice
+        }
+    }
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }

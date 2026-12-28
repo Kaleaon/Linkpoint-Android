@@ -195,6 +195,15 @@ interface WorldRenderEngine :
     var buildModeSelectionActive: Boolean
         get() = false
         set(_) {}
+    var boxSelectModeEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onMarqueeRectChanged: ((app.linkpoint.viewer.world.shared.MarqueeSelectionRect?) -> Unit)?
+        get() = null
+        set(_) {}
+    var onMarqueeSelectionResult: ((List<Long>) -> Unit)?
+        get() = null
+        set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
         set(_) {}

@@ -993,6 +993,7 @@ private fun LocalChat(
         )
         val localResidentFallback = stringResource(R.string.notif_fallback_resident)
         val localChatDisplay = rememberChatDisplayPrefs(host)
+        val localFriendIds = rememberFriendIds(host)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -1002,6 +1003,8 @@ private fun LocalChat(
             chatFontSize = localChatDisplay.chatFontSize,
             showChatTimestamps = localChatDisplay.showChatTimestamps,
             showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
+            chatTextColors = localChatDisplay.chatTextColors,
+            friendIds = localFriendIds,
             listState = listState,
             initialAtBottom = persistedList.initialAtBottom,
             searchQuery = if (searchState.isOpen) searchState.query else "",
@@ -2260,6 +2263,7 @@ private fun Messages(
                     },
                 )
                 val imChatDisplay = rememberChatDisplayPrefs(host)
+                val imFriendIds = rememberFriendIds(host)
                 TranscriptList(
                     messages = transcriptMessages,
                     emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -2269,6 +2273,8 @@ private fun Messages(
                     chatFontSize = imChatDisplay.chatFontSize,
                     showChatTimestamps = imChatDisplay.showChatTimestamps,
                     showChatTimestampSeconds = imChatDisplay.showChatTimestampSeconds,
+                    chatTextColors = imChatDisplay.chatTextColors,
+                    friendIds = imFriendIds,
                     conversationKey = id,
                     listState = imListState,
                     initialAtBottom = persistedImList.initialAtBottom,

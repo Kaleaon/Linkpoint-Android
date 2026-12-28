@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.WebViewProfileBackend
@@ -43,7 +44,6 @@ import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +84,7 @@ class ViewerHostCacheSerializationRobolectricTest {
     }
 
     private fun launchManagedIo(block: suspend CoroutineScope.() -> Unit) {
-        val scope = CoroutineScope(Dispatchers.IO).also { val _ = managedScopes.add(it) }
+        val scope = liveIoTestScope().also { val _ = managedScopes.add(it) }
         val _ = scope.launch(block = block)
     }
 
@@ -510,7 +510,7 @@ class ViewerHostCacheSerializationRobolectricTest {
             // Interleave all cache configuration & clear operations concurrently with grid switches.
             // Wait for each busy-guarded cache mutation to leave Running before starting the next
             // so CacheOperationCoordinator's non-queueing guard accepts each step while grid
-            // switches continue running concurrently on Dispatchers.IO.
+            // switches continue running concurrently on the live IO test scope.
             host.setCacheLocationExternal(true)
             host.setCacheBucketEnabled(CacheBucket.TEXTURES, false)
             host.setCacheTotalLimitMb(512)

@@ -127,6 +127,25 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun duplicateObjects(
+        localIds: List<Long>,
+        onError: (String) -> Unit = {},
+    ): Boolean = localIds.firstOrNull()?.let { duplicateObject(it, onError) } ?: false
+
+    fun duplicateObjectsOnRay(
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        rayTargetId: UUID? = null,
+        surfaceNormal: Vec3? = null,
+        bypassRaycast: Boolean = false,
+        rayEndIsIntersection: Boolean = false,
+        copyCenters: Boolean = false,
+        copyRotates: Boolean = false,
+        dupFlags: Long = 0L,
+        onError: (String) -> Unit = {},
+    ): Boolean = false
+
     fun deleteObject(
         localId: Long,
         onError: (String) -> Unit = {},

@@ -305,12 +305,13 @@ fun VirtualTouchJoystick(
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val maxRadiusPx = with(density) { (diameter * 0.34f).toPx() }
+    val effectiveInputEnabled = inputEnabled && windowInfo.isWindowFocused
     val currentHorizontalMode by rememberUpdatedState(horizontalMode)
     val currentMaxRadiusPx by rememberUpdatedState(maxRadiusPx)
     val currentOnStateChanged by rememberUpdatedState(onStateChanged)
     val currentOnDiscreteStep by rememberUpdatedState(onDiscreteStep)
     val currentOnSwitchToDpad by rememberUpdatedState(onSwitchToDpad)
-    val currentInputEnabled by rememberUpdatedState(inputEnabled)
+    val currentInputEnabled by rememberUpdatedState(effectiveInputEnabled)
 
     var knobNormX by remember { mutableFloatStateOf(0f) }
     var knobNormY by remember { mutableFloatStateOf(0f) }
@@ -394,14 +395,8 @@ fun VirtualTouchJoystick(
         onDispose { resetToNeutral() }
     }
 
-    LaunchedEffect(windowInfo.isWindowFocused) {
-        if (!windowInfo.isWindowFocused) {
-            resetToNeutral()
-        }
-    }
-
-    LaunchedEffect(inputEnabled) {
-        if (!inputEnabled) {
+    LaunchedEffect(effectiveInputEnabled) {
+        if (!effectiveInputEnabled) {
             resetToNeutral()
         }
     }
@@ -462,7 +457,7 @@ fun VirtualTouchJoystick(
             .linkpointDpadCapture(
                 shape = captureShape,
                 enabled = inputEnabled,
-                captureEnabled = inputEnabled && windowInfo.isWindowFocused,
+                captureEnabled = effectiveInputEnabled,
                 baseStateDescription = joystickStateDesc,
                 onExitCapture = {
                     if (pressedDirections.isNotEmpty() || isPressed) {
@@ -510,7 +505,8 @@ fun VirtualTouchJoystick(
                 ),
             )
             .testTag("world_touch_joystick")
-            .pointerInput(Unit) {
+            .pointerInput(effectiveInputEnabled) {
+                if (!effectiveInputEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!currentInputEnabled) return@awaitEachGesture

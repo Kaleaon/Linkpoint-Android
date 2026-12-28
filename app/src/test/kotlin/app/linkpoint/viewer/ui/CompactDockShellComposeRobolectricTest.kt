@@ -81,14 +81,20 @@ class CompactDockShellComposeRobolectricTest {
         isWide: Boolean,
         isCompactHeight: Boolean = false,
         isUltraCompactWidth: Boolean = false,
+        highContrast: Boolean = false,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
         destinationBadges: Map<NavDestination, Int> = mapOf(NavDestination.CHAT to 3),
+        onThemeResolved: ((ColorScheme, ResolvedLook) -> Unit)? = null,
     ) {
         LinkpointTheme(
             palette = Palettes.ALL.first { !it.light },
             layout = LayoutPacks.COMPACT,
+            highContrastOverride = highContrast,
         ) {
+            val resolvedScheme = MaterialTheme.colorScheme
+            val resolvedLook = LocalLinkpointLook.current
+            onThemeResolved?.invoke(resolvedScheme, resolvedLook)
             val state = ShellChromeState(
                 title = "Local Chat",
                 subtitle = "Ahern · 128, 128",
@@ -106,7 +112,7 @@ class CompactDockShellComposeRobolectricTest {
                 selectedDestination = selected,
                 onSelectDestination = onSelect,
                 layout = LocalLinkpointLayout.current,
-                look = LocalLinkpointLook.current,
+                look = resolvedLook,
                 packGeometry = LpLayoutModel.geometryFor("compact"),
             )
             LinkpointNavChromeShell(
@@ -716,6 +722,262 @@ class CompactDockShellComposeRobolectricTest {
             "CompactDockShell start overflow gutter must apply opaque horizontal fade gradient " +
                 "after scrolling in keypad mode",
             startGutterModifiers.any { it.modifier.javaClass.name.contains("Background") },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactPhonePortraitHighContrastDividersRestore2dpThicknessAndMultiSurfaceContrast() {
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        lateinit var resolvedScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompactDockFixture(
+                isWide = false,
+                highContrast = highContrast,
+                selected = NavDestination.WORLD,
+                onSelect = {},
+                onThemeResolved = { scheme, look ->
+                    resolvedScheme = scheme
+                    resolvedLook = look
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Standard mode: 1dp dividers meeting 3.0:1 chrome floor against surfaceContainerLow and background.
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_top_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_bottom_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+
+        // High-contrast mode: 2dp dividers meeting 4.5:1 chrome floor against surfaceContainerLow and background.
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "High-contrast chromeFloor (${resolvedLook.chromeFloor}) must be >= 4.5",
+            resolvedLook.chromeFloor >= 4.5,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_top_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_bottom_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactWideTabletRailHighContrastDividersRestore2dpThicknessAndMultiSurfaceContrast() {
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        lateinit var resolvedScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                CompactDockFixture(
+                    isWide = true,
+                    isCompactHeight = false,
+                    highContrast = highContrast,
+                    selected = NavDestination.WORLD,
+                    onSelect = {},
+                    onThemeResolved = { scheme, look ->
+                        resolvedScheme = scheme
+                        resolvedLook = look
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_compact_rail_header_divider").assertDoesNotExist()
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_edge_divider",
+            isVertical = true,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_top_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_edge_divider",
+            isVertical = true,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_top_bar_divider",
+            isVertical = false,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactHeightMergedRailHighContrastDividersRestore2dpThicknessAndAvoidOverflow() {
+        var highContrast by mutableStateOf(false)
+        lateinit var rootView: View
+        lateinit var resolvedScheme: ColorScheme
+        lateinit var resolvedLook: ResolvedLook
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompactDockFixture(
+                isWide = true,
+                isCompactHeight = true,
+                highContrast = highContrast,
+                selected = NavDestination.WORLD,
+                onSelect = {},
+                onThemeResolved = { scheme, look ->
+                    resolvedScheme = scheme
+                    resolvedLook = look
+                },
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_compact_topbar").assertDoesNotExist()
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_header_divider",
+            isVertical = false,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_edge_divider",
+            isVertical = true,
+            expectedThicknessDp = 1f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_header_divider",
+            isVertical = false,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+        assertDividerThicknessAndContrast(
+            rootView = rootView,
+            tag = "shell_compact_rail_edge_divider",
+            isVertical = true,
+            expectedThicknessDp = 2f,
+            scheme = resolvedScheme,
+            look = resolvedLook,
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_compact_rail").getUnclippedBoundsInRoot()
+        val headerDividerBounds = composeRule.onNodeWithTag("shell_compact_rail_header_divider").getUnclippedBoundsInRoot()
+        val firstTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS.first().testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail bottom (${railBounds.bottom}) must stay within 360.dp viewport",
+            railBounds.bottom <= 360.5.dp,
+        )
+        assertTrue(
+            "First rail tab top (${firstTabBounds.top}) must not overlap 2dp header divider bottom (${headerDividerBounds.bottom})",
+            firstTabBounds.top >= headerDividerBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "First rail tab height (${firstTabBounds.height}) must preserve 48dp touch target floor",
+            firstTabBounds.height >= 47.5.dp,
+        )
+    }
+
+    private fun assertDividerThicknessAndContrast(
+        rootView: View,
+        tag: String,
+        isVertical: Boolean,
+        expectedThicknessDp: Float,
+        scheme: ColorScheme,
+        look: ResolvedLook,
+    ) {
+        val node = composeRule.onNodeWithTag(tag)
+        val _ = node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        val actualThickness = if (isVertical) bounds.width.value else bounds.height.value
+        assertEquals(
+            "$tag thickness should be ${expectedThicknessDp}dp",
+            expectedThicknessDp,
+            actualThickness,
+            0.25f,
+        )
+
+        val expectedColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.headerDividerColor,
+            backgrounds = listOf(scheme.surfaceContainerLow, scheme.background),
+            minRatio = look.chromeFloor,
+        )
+        val bitmap = captureNodeBitmap(rootView, tag)
+        val sampledPixel = Color(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+        assertTrue(
+            "$tag sampled color ($sampledPixel) must match calibrated divider color ($expectedColor)",
+            colorDistance(sampledPixel, expectedColor) <= 0.08f,
+        )
+        val contrastVsChrome = ColorContrast.contrastRatio(sampledPixel, scheme.surfaceContainerLow.copy(alpha = 1f))
+        val contrastVsBg = ColorContrast.contrastRatio(sampledPixel, scheme.background.copy(alpha = 1f))
+        assertTrue(
+            "$tag contrast vs surfaceContainerLow (${"%.2f".format(contrastVsChrome)}:1) must meet chromeFloor (${look.chromeFloor}:1)",
+            contrastVsChrome >= look.chromeFloor - 0.1,
+        )
+        assertTrue(
+            "$tag contrast vs background (${"%.2f".format(contrastVsBg)}:1) must meet chromeFloor (${look.chromeFloor}:1)",
+            contrastVsBg >= look.chromeFloor - 0.1,
         )
     }
 

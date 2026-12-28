@@ -579,7 +579,7 @@
     <string name="region_debug_console_unavailable_disconnected">Conecte-se a um simulador para usar o console de depuração da região.</string>
     <string name="region_debug_console_unavailable_permissions">São necessárias permissões de gerente da propriedade ou proprietário da região para executar comandos do console do simulador.</string>
     <string name="region_debug_console_unknown_region">—</string>
-    <string name="render_engine_filament_subtitle">Materiais PBR baseados fisicamente, céu IBL, sombras de sol em cascata, e florescer</string>
+    <string name="render_engine_filament_subtitle">Materiais PBR baseados em física, céu IBL, sombras solares em cascata e bloom</string>
     <string name="render_engine_gles_subtitle">Um motor leve GLES 3.0 (com retrocesso do ES 2.0) com sombreador e lista de desenho modelado em Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>
     <string name="settings_abandon_land_message">Abandonar permanentemente \"%1$s\" (%2$s m²)? A propriedade voltará imediatamente para Governor Linden ou para o proprietário da fazenda. Esta ação não pode ser desfeita.</string>
@@ -865,7 +865,7 @@
     <string name="settings_cache_settings_clear_current_grid">Limpar o cache da grade</string>
     <string name="settings_cache_settings_clear_current_grid_body">Isso exclui sons em cache, segmentos de streaming, texturas, malhas, recursos glTF PBR, animações, downloads e miniaturas de capturas para %1$s (%2$s). Os registros do Diário de Viagem, os marcadores de fotos no Mapa-Múndi e outros grids permanecem preservados.</string>
     <string name="settings_cache_settings_clear_current_grid_title">Um cache limpo para %1$s?</string>
-    <string name="settings_cache_settings_clear_grid_confirm">Grelha limpa.</string>
+    <string name="settings_cache_settings_clear_grid_confirm">Limpar grid</string>
     <string name="settings_cache_settings_clear_saved_passwords">Limpar senhas salvas?</string>
     <string name="settings_cache_settings_free_space">Espaço livre: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">Limite total máximo: %1$s</string>
@@ -997,6 +997,10 @@
     <string name="settings_chat_behavior_subtitle_typing">Indicadores de digitação</string>
     <string name="settings_chat_display_preview_label">Pré-visualização ao vivo</string>
     <string name="settings_chat_display_preview_message">Boas-vindas a Linden Village! Nos vemos perto da fonte.</string>
+    <string name="settings_chat_display_preview_objects_message">Clique no banco para sentar e relaxar.</string>
+    <string name="settings_chat_display_preview_owner_say_message">Varredura de radar concluída: 14 residentes por perto.</string>
+    <string name="settings_chat_display_preview_system_message">Você entrou em Linden Village.</string>
+    <string name="settings_chat_display_preview_system_sender">Sistema</string>
     <string name="settings_chat_display_section_title">Exibição do chat</string>
     <string name="settings_chat_font_size_huge">Enorme</string>
     <string name="settings_chat_font_size_label">Tamanho da fonte do chat</string>
@@ -1012,6 +1016,18 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Desativado — não transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Ativado — transmitir status de digitação para residentes próximos no chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar status de digitação no chat local</string>
+    <string name="settings_chat_text_colors_reset">Restaurar padrões do tema</string>
+    <string name="settings_chat_text_colors_source_friends">Amigos</string>
+    <string name="settings_chat_text_colors_source_group">Grupo</string>
+    <string name="settings_chat_text_colors_source_im">MI</string>
+    <string name="settings_chat_text_colors_source_objects">Objetos</string>
+    <string name="settings_chat_text_colors_source_others">Outros</string>
+    <string name="settings_chat_text_colors_source_own">Próprio</string>
+    <string name="settings_chat_text_colors_source_owner_say">Mensagem do dono</string>
+    <string name="settings_chat_text_colors_source_system">Sistema</string>
+    <string name="settings_chat_text_colors_swatch_cd">Cor predefinida %1$d</string>
+    <string name="settings_chat_text_colors_theme_default">Padrão do tema</string>
+    <string name="settings_chat_text_colors_title">Cores do texto do chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
     <string name="settings_chat_translation_follow_app_language_summary">Seguir o idioma do aplicativo (%1$s)</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
@@ -1036,6 +1052,56 @@
     <string name="settings_chat_translation_title">Tradução de chat no dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Perguntar antes de baixar modelos offline (~30 MB) em redes móveis ou limitadas</string>
     <string name="settings_chat_translation_wifi_only_title">Baixar pacotes apenas por Wi-Fi</string>
+    <string name="settings_clear_history_button">Limpar histórico</string>
+    <string name="settings_clear_history_cancel">Cancelar</string>
+    <string name="settings_clear_history_cat_chat_logs">Registros de chat e MI</string>
+    <string name="settings_clear_history_cat_linden_tx">Histórico de transações Linden</string>
+    <string name="settings_clear_history_cat_saved_passwords">Senhas salvas</string>
+    <string name="settings_clear_history_cat_search_index">Índice de pesquisa do sistema</string>
+    <string name="settings_clear_history_cat_teleports">Histórico de teleporte</string>
+    <string name="settings_clear_history_cat_web_cookies">Cookies da Web e mídia</string>
+    <string name="settings_clear_history_clearing">Limpando…</string>
+    <string name="settings_clear_history_close_cd">Fechar Limpar histórico</string>
+    <plurals name="settings_clear_history_confirm_categories">
+        <item quantity="one">Limpar %1$d categoria</item>
+        <item quantity="many">Limpar %1$d categorias</item>
+        <item quantity="other">Limpar %1$d categorias</item>
+    </plurals>
+    <string name="settings_clear_history_confirm_none">Limpar selecionados</string>
+    <plurals name="settings_clear_history_count_accounts">
+        <item quantity="one">%1$,d conta</item>
+        <item quantity="many">%1$,d contas</item>
+        <item quantity="other">%1$,d contas</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_entries">
+        <item quantity="one">%1$,d lançamento</item>
+        <item quantity="many">%1$,d lançamentos</item>
+        <item quantity="other">%1$,d lançamentos</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_items">
+        <item quantity="one">%1$,d registro</item>
+        <item quantity="many">%1$,d registros</item>
+        <item quantity="other">%1$,d registros</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_locations">
+        <item quantity="one">%1$,d local</item>
+        <item quantity="many">%1$,d locais</item>
+        <item quantity="other">%1$,d locais</item>
+    </plurals>
+    <plurals name="settings_clear_history_count_messages">
+        <item quantity="one">%1$,d mensagem</item>
+        <item quantity="many">%1$,d mensagens</item>
+        <item quantity="other">%1$,d mensagens</item>
+    </plurals>
+    <string name="settings_clear_history_scope_active">Grid ativa (%1$s)</string>
+    <string name="settings_clear_history_scope_all">Todas as grids</string>
+    <string name="settings_clear_history_sheet_subtitle">Os caches de texturas e malhas 3D permanecem intactos.</string>
+    <string name="settings_clear_history_sub_active_account">Conta ativa</string>
+    <string name="settings_clear_history_sub_saved_passwords">Todas as grids · desmarcado por padrão</string>
+    <string name="settings_clear_history_sub_web_cookies">Navegador e mídia do terreno</string>
+    <string name="settings_clear_history_summary">Apague seletivamente teleportes, índice de pesquisa, registros de chat, cookies ou senhas salvas sem limpar caches 3D.</string>
+    <string name="settings_clear_history_summary_done">Limpo: %1$s (%2$s).</string>
+    <string name="settings_clear_history_title">Limpar histórico</string>
     <string name="settings_compact_density_summary_off">Espaçamento padrão do layout — ative para margens e espaçamento de listas mais compactos em todos os layouts</string>
     <string name="settings_compact_density_summary_on">Ativado — margens e espaçamento de listas mais compactos em todos os layouts mantendo alvos de toque de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidade compacta</string>
@@ -1211,7 +1277,7 @@
     <string name="settings_controls_settings_reset_sl_defaults">Reiniciar os Padrões SL</string>
     <string name="settings_controls_settings_stick_deadzone">Stic Deadzone: %1$s%%</string>
     <string name="settings_controls_settings_tap_any_key_or_controller">Toque em qualquer chave ou chip de botão de controle para religar</string>
-    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas se movem, Shift+A/D strafe, E/C salto/crouch, F mosca, M olhar para o mouse</string>
+    <string name="settings_controls_settings_wasd_arrows_move_shift_a">WASD / Setas movem, Shift+A/D deslocamento lateral, E/C pular/agachar, F voar, M visão em primeira pessoa</string>
     <string name="settings_controls_stick_deadzone">Zona morta do analógico</string>
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
@@ -2184,13 +2250,26 @@
     <string name="settings_music_beat_haptics_summary_off">Desativada — fluxos de música do terreno não acionam vibrações rítmicas</string>
     <string name="settings_music_beat_haptics_summary_on">Ativada — graves da música do terreno pulsam no telefone ou controle em primeiro plano</string>
     <string name="settings_music_beat_haptics_title">Háptica musical reativa ao ritmo</string>
+    <plurals name="settings_nav_layout_announce_compact_slots">
+        <item quantity="one">Barra compacta definida para %1$d espaço</item>
+        <item quantity="many">Barra compacta definida para %1$d espaços</item>
+        <item quantity="other">Barra compacta definida para %1$d espaços</item>
+    </plurals>
     <string name="settings_nav_layout_announce_hidden">%1$s ocultado da navegação</string>
     <string name="settings_nav_layout_announce_moved">%1$s movido para a posição %2$d</string>
     <string name="settings_nav_layout_announce_preset">Predefinição de layout de navegação %1$s aplicada</string>
+    <string name="settings_nav_layout_announce_reset_restored">Layout de navegação anterior restaurado</string>
     <string name="settings_nav_layout_announce_shown">%1$s exibido na navegação</string>
     <string name="settings_nav_layout_announce_swap_cancelled">Troca cancelada para %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Selecione outro destino para trocar com %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s e %2$s trocados</string>
+    <string name="settings_nav_layout_compact_preview_title">Prévia da barra compacta</string>
+    <plurals name="settings_nav_layout_compact_slots_option">
+        <item quantity="one">%1$d espaço</item>
+        <item quantity="many">%1$d espaços</item>
+        <item quantity="other">%1$d espaços</item>
+    </plurals>
+    <string name="settings_nav_layout_compact_slots_title">Espaços da barra compacta</string>
     <string name="settings_nav_layout_description">Reordene, troque ou oculte destinos de navegação. Mundo 3D e Mais (Configurações) permanecem acessíveis para recuperação.</string>
     <string name="settings_nav_layout_destinations_title">Destinos</string>
     <string name="settings_nav_layout_hide_cd">Ocultar %1$s</string>
@@ -2217,6 +2296,7 @@
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
+    <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Trocar %1$s com outro destino</string>
@@ -2263,7 +2343,7 @@
     <string name="settings_outfit_bom_dialogs_save_and_wear_shape">Salvar e vestir</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Salvar o equipamento atual</string>
     <string name="settings_outfit_bom_dialogs_save_outfit">Salve a roupa.</string>
-    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria uma nova forma modificável, wearable em partes do corpo, usa-o, e pede um assar de aparência do lado do servidor.</string>
+    <string name="settings_outfit_bom_dialogs_save_shape_desc">Cria um novo item vestível de Forma modificável em Partes do Corpo, veste-o e solicita um bake de aparência no servidor.</string>
     <string name="settings_outfit_bom_dialogs_save_shape_title">Salve como nova forma</string>
     <string name="settings_outfit_bom_dialogs_shape_name">Nome da Forma</string>
     <string name="settings_outfit_bom_dialogs_take_off">Decolar</string>
@@ -2317,6 +2397,7 @@
     <string name="settings_outfits_appearance_physics_reset_status">Controles de física redefinidos para o padrão</string>
     <string name="settings_outfits_appearance_physics_reset_undo">Controles de física redefinidos para o padrão</string>
     <string name="settings_outfits_appearance_physics_search_empty">Nenhum controle de física corresponde a “%1$s”.</string>
+    <string name="settings_outfits_appearance_physics_search_label">Pesquisar controles de física</string>
     <plurals name="settings_outfits_appearance_physics_search_placeholder">
         <item quantity="one">Pesquisar %1$d controle de física…</item>
         <item quantity="many">Pesquisar %1$d controles de física…</item>
@@ -2348,7 +2429,7 @@
     <string name="settings_outfits_appearance_save_copy_dialog_title">Salvar %1$s como cópia</string>
     <string name="settings_outfits_appearance_saved">Salvo.</string>
     <string name="settings_outfits_appearance_saving_wearable">Salvando o wearable…</string>
-    <string name="settings_outfits_appearance_shape_baking">Solicitando grelha de bolo…</string>
+    <string name="settings_outfits_appearance_shape_baking">Solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_shape_category_arms">Braços</string>
     <string name="settings_outfits_appearance_shape_category_body">Corpo</string>
     <string name="settings_outfits_appearance_shape_category_chin">Queixo</string>
@@ -2366,18 +2447,19 @@
     <string name="settings_outfits_appearance_shape_search_clear_cd">Limpar a busca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nenhuma barra de formato combina com \"%1$s\".</string>
     <string name="settings_outfits_appearance_shape_search_empty_title">Nenhum controle correspondente</string>
+    <string name="settings_outfits_appearance_shape_search_label">Pesquisar controles de forma</string>
     <plurals name="settings_outfits_appearance_shape_search_placeholder">
         <item quantity="one">Pesquisar %1$d controle de forma…</item>
         <item quantity="many">Pesquisar %1$d controles de forma…</item>
         <item quantity="other">Pesquisar %1$d controles de forma…</item>
     </plurals>
-    <string name="settings_outfits_appearance_shape_uploading">Enviando forma wearable e pedindo grelha de cozimento…</string>
+    <string name="settings_outfits_appearance_shape_uploading">Enviando forma vestível e solicitando bake no grid…</string>
     <string name="settings_outfits_appearance_showing_current_edits">Mostrando edições de forma atuais</string>
     <string name="settings_outfits_appearance_showing_female_sliders">Mostrando sliders femininos</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Mostrando sliders masculinos</string>
     <string name="settings_outfits_appearance_slider_numeric_input_cd">Valor numérico de %1$s</string>
     <string name="settings_outfits_appearance_starters">Iniciais</string>
-    <string name="settings_outfits_appearance_sync_to_grid">Sincronize com Grelha</string>
+    <string name="settings_outfits_appearance_sync_to_grid">Sincronizar com o grid</string>
     <string name="settings_outfits_appearance_syncing_outfit_folders">Sincronizando pastas de roupas…</string>
     <string name="settings_outfits_appearance_texture_uuid_label">Textura UUID</string>
     <string name="settings_outfits_appearance_textures_section">Texturas de %1$s</string>
@@ -2399,7 +2481,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Cópia)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar o item vestido da grade. O salvamento está desativado para proteger seu recurso.</string>
-    <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
+    <string name="settings_outfits_appearance_wearable_name_label">Novo nome do item vestível</string>
     <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_appearance_xml_export">Exportar XML</string>
     <string name="settings_outfits_appearance_xml_export_failed">Não foi possível exportar o XML de forma: %1$s</string>
@@ -2606,7 +2688,7 @@
     <string name="settings_parcel_admin_media_width">Largura (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Nenhum objeto no terreno</string>
-    <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar este pacote.</string>
+    <string name="settings_parcel_admin_not_authorized">Você não tem permissão para editar esta parcela.</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos do terreno e retorno automático</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">Esta região não oferece suporte para ocultar URLs de transmissão de música ou mídia.</string>
@@ -2629,8 +2711,8 @@
     <string name="settings_parcel_admin_pass_price_label">Preço do passe (L$)</string>
     <string name="settings_parcel_admin_pass_sell_summary">Permitir que visitantes paguem uma taxa de entrada para acesso temporário a este terreno.</string>
     <string name="settings_parcel_admin_pass_sell_switch">Vender passes de entrada</string>
-    <string name="settings_parcel_admin_permissions_confirmed">Permissões de encomendas aplicadas (confirmadas pelo simulador).</string>
-    <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário ou oficiais autorizados podem modificar as configurações dos pacotes ou devolver objetos.</string>
+    <string name="settings_parcel_admin_permissions_confirmed">Permissões da parcela aplicadas (confirmadas pelo simulador).</string>
+    <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário da parcela ou oficiais autorizados do grupo podem modificar as configurações da parcela ou devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>
     <string name="settings_parcel_admin_reload_server_values">Recarregar valores do servidor</string>
     <string name="settings_parcel_admin_remove_allowed">Remover permitido</string>
@@ -2644,7 +2726,7 @@
     <string name="settings_parcel_admin_return_selected_requested">Solicitada a devolução dos objetos dos proprietários selecionados.</string>
     <string name="settings_parcel_admin_save_parcel_changes">Economize as mudanças de parcel</string>
     <string name="settings_parcel_admin_save_timeout">Atualização enviada, mas ainda não chegou nenhuma confirmação do simulador.</string>
-    <string name="settings_parcel_admin_saved_confirmed">Propriedades de encomendas salvas (confirmadas pelo simulador).</string>
+    <string name="settings_parcel_admin_saved_confirmed">Propriedades da parcela salvas (confirmadas pelo simulador).</string>
     <string name="settings_parcel_admin_saving_changes">Esperando confirmação do simulador…</string>
     <string name="settings_parcel_admin_search_category">Categoria de busca</string>
     <string name="settings_parcel_admin_search_listing_title">Ficha de busca</string>
@@ -2717,6 +2799,16 @@
     <string name="settings_proxy_auth_none">Nenhuma</string>
     <string name="settings_proxy_auth_user_pass">Usuário e senha</string>
     <string name="settings_proxy_close_cd">Fechar configurações de proxy</string>
+    <string name="settings_proxy_error_http_host_empty">Informe um host de proxy HTTP.</string>
+    <string name="settings_proxy_error_http_host_invalid">O host de proxy HTTP “%1$s” não é um nome de host ou endereço IP válido.</string>
+    <string name="settings_proxy_error_http_port_invalid">A porta do proxy HTTP deve estar entre %1$d e %2$d.</string>
+    <string name="settings_proxy_error_other_http_requires_http">Ative o proxy HTTP para rotear o restante do tráfego HTTP por ele.</string>
+    <string name="settings_proxy_error_other_http_requires_socks5">Ative o proxy UDP SOCKS5 para rotear o restante do tráfego HTTP via SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_credentials_too_long">O nome de usuário e a senha do SOCKS5 devem ter no máximo %1$d bytes UTF-8 cada.</string>
+    <string name="settings_proxy_error_socks5_host_empty">Informe um host de proxy SOCKS5.</string>
+    <string name="settings_proxy_error_socks5_host_invalid">O host de proxy SOCKS5 “%1$s” não é um nome de host ou endereço IP válido.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">A porta do proxy SOCKS5 deve estar entre %1$d e %2$d.</string>
+    <string name="settings_proxy_error_socks5_username_empty">Informe um nome de usuário SOCKS5 ou altere a autenticação para Nenhuma.</string>
     <string name="settings_proxy_host_label">Servidor</string>
     <string name="settings_proxy_http_enable_summary">Proxy separado opcional para solicitações da web e de recursos</string>
     <string name="settings_proxy_http_enable_title">Ativar proxy HTTP</string>
@@ -2744,7 +2836,16 @@
     <string name="settings_proxy_status_socks5_and_http">UDP SOCKS5 (%1$s:%2$d) + HTTP (%3$s:%4$d)</string>
     <string name="settings_proxy_subtitle">Roteia o tráfego de login, recursos e simulador</string>
     <string name="settings_proxy_test_action">Testar proxy</string>
+    <string name="settings_proxy_test_direct_active">Conexão direta ativa (nenhum proxy ativado)</string>
+    <string name="settings_proxy_test_failed_generic">Falha no teste de conexão do proxy.</string>
+    <string name="settings_proxy_test_http_reachable">Proxy HTTP acessível</string>
+    <string name="settings_proxy_test_http_unreachable">Proxy HTTP (%1$s:%2$d) inacessível: %3$s</string>
+    <string name="settings_proxy_test_http_unreachable_generic">Proxy HTTP inacessível: %1$s</string>
     <string name="settings_proxy_test_running">Testando conexão proxy…</string>
+    <string name="settings_proxy_test_socks5_failed">Falha no proxy SOCKS5 (%1$s:%2$d): %3$s</string>
+    <string name="settings_proxy_test_socks5_failed_generic">Falha na conexão com o proxy SOCKS5: %1$s</string>
+    <string name="settings_proxy_test_socks5_verified">Handshake SOCKS5 verificado</string>
+    <string name="settings_proxy_test_success_latency">%1$s · %2$d mseg</string>
     <string name="settings_proxy_title">Configurações de proxy</string>
     <string name="settings_proxy_username_label">Nome de usuário</string>
     <string name="settings_reduce_motion">Reduzir o movimento</string>
@@ -2805,7 +2906,8 @@
     <string name="settings_search_keywords_maturity">maturidade classificação geral moderado adulto conta teleporte idade</string>
     <string name="settings_search_keywords_navigation_layout">navegação abas barra reordenar trocar ocultar layout predefinição compacto trilho</string>
     <string name="settings_search_keywords_notifications">notificações alertas mensagens grupo voz bolhas som radar canais</string>
-    <string name="settings_search_keywords_security">segurança biometria digital pagamento desbloquear conta</string>
+    <string name="settings_search_keywords_security">segurança biometria digital pagamento desbloquear conta privacidade limpar histórico cookies registros</string>
+    <string name="settings_search_label">Pesquisar configurações</string>
     <string name="settings_search_placeholder">Buscar configurações (ex.: Classificação, Notificações, RLVa)</string>
     <string name="settings_search_reset_action">Redefinir busca</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>

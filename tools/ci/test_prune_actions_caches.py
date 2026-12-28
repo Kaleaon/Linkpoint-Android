@@ -18,15 +18,27 @@ from prune_actions_caches import (
     BYTES_PER_MIB,
     CANONICAL_SETUP_GRADLE_JOB,
     CANONICAL_SETUP_GRADLE_JOBS,
+    CUTOVER_RUNBOOK_PATH,
+    DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
     DEFAULT_MAX_TOTAL_MIB,
+    DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB,
+    DRAIN_WORKFLOW_PATH,
+    LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+    LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
     MAIN_REF,
+    MONITORED_DYNAMIC_WORKFLOW_PATHS,
+    PruneCandidate,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
     _extract_v3_config_cache_scope,
     _extract_v4_config_cache_scope,
     _is_temurin_gradle_cache_key,
+    evaluate_legacy_auto_submission_drift,
+    format_legacy_auto_submission_drift_message,
+    format_step_summary_markdown,
     main,
     select_caches_to_delete,
+    summarize_dynamic_workflow_runs,
 )
 
 
@@ -61,8 +73,20 @@ args = sys.argv[1:]
 state.setdefault("calls", []).append(args)
 
 if args[:3] == ["api", "--paginate", "--slurp"]:
+    endpoint = args[3] if len(args) > 3 else ""
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    print(json.dumps(state["pages"]))
+    if "/actions/workflows" in endpoint:
+        print(json.dumps(state.get("workflow_pages", [])))
+    elif "/actions/runs" in endpoint:
+        if state.get("fail_runs_api"):
+            sys.stderr.write("502 bad gateway\\n")
+            sys.exit(1)
+        if "status=in_progress" in endpoint:
+            print(json.dumps(state.get("in_progress_run_pages", [])))
+        else:
+            print(json.dumps(state.get("queued_run_pages", [])))
+    else:
+        print(json.dumps(state.get("pages", [])))
     sys.exit(0)
 
 if args[:3] == ["api", "-X", "DELETE"]:
@@ -1324,6 +1348,430 @@ class PruneActionsCachesTest(unittest.TestCase):
             self.assertIn("Deleted cache 2 (budget-eviction-non-main)", proc.stdout)
             after = json.loads(state_file.read_text(encoding="utf-8"))
             self.assertEqual(after.get("deleted_ids"), [2])
+
+    def test_evaluate_legacy_auto_submission_drift_covers_active_disabled_missing_and_threshold(self) -> None:
+        self.assertEqual(
+            LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+            "dynamic/dependency-graph/auto-submission",
+        )
+        self.assertEqual(DEFAULT_NON_MAIN_TEMURIN_DRIFT_MIB, 512)
+
+        active_workflows = [
+            {
+                "id": 100,
+                "name": "Dependency Submission",
+                "path": ".github/workflows/dependency-submission.yml",
+                "state": "active",
+            },
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "active",
+            },
+        ]
+        active_report = evaluate_legacy_auto_submission_drift(active_workflows, [])
+        self.assertTrue(active_report.workflow_found)
+        self.assertEqual(active_report.workflow_id, 469393159)
+        self.assertEqual(active_report.workflow_state, "active")
+        self.assertTrue(active_report.workflow_active)
+        self.assertFalse(active_report.temurin_threshold_exceeded)
+        self.assertTrue(active_report.has_drift)
+        msg = format_legacy_auto_submission_drift_message(active_report, fail_on_drift=True)
+        self.assertIn("ERROR:", msg)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, msg)
+        self.assertIn("469393159", msg)
+
+        disabled_workflows = [
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "disabled_manually",
+            }
+        ]
+        disabled_report = evaluate_legacy_auto_submission_drift(disabled_workflows, [])
+        self.assertTrue(disabled_report.workflow_found)
+        self.assertFalse(disabled_report.workflow_active)
+        self.assertFalse(disabled_report.has_drift)
+
+        missing_report = evaluate_legacy_auto_submission_drift(
+            [{"id": 100, "path": ".github/workflows/ci.yml", "state": "active"}],
+            [],
+        )
+        self.assertFalse(missing_report.workflow_found)
+        self.assertIsNone(missing_report.workflow_state)
+        self.assertFalse(missing_report.workflow_active)
+        self.assertFalse(missing_report.has_drift)
+
+        # Threshold breach even when workflow is disabled:
+        temurin_candidates = [
+            PruneCandidate(
+                cache_id=1,
+                key="Linux-jdk21-temurin-gradle-a",
+                ref="refs/heads/stitch/a",
+                size_in_bytes=300 * BYTES_PER_MIB,
+                reason="non-main-temurin-gradle",
+            ),
+            PruneCandidate(
+                cache_id=2,
+                key="Linux-jdk21-temurin-gradle-b",
+                ref="refs/heads/stitch/b",
+                size_in_bytes=300 * BYTES_PER_MIB,
+                reason="non-main-temurin-gradle",
+            ),
+            # Unrelated reason must not count toward temurin threshold.
+            PruneCandidate(
+                cache_id=3,
+                key="gradle-build-cache-v2-Linux-core-old",
+                ref=MAIN_REF,
+                size_in_bytes=900 * BYTES_PER_MIB,
+                reason="superseded-gradle-build-cache:core",
+            ),
+        ]
+        threshold_report = evaluate_legacy_auto_submission_drift(
+            disabled_workflows,
+            temurin_candidates,
+            non_main_temurin_threshold_mib=512,
+        )
+        self.assertEqual(threshold_report.non_main_temurin_pruned_count, 2)
+        self.assertEqual(threshold_report.non_main_temurin_pruned_bytes, 600 * BYTES_PER_MIB)
+        self.assertTrue(threshold_report.temurin_threshold_exceeded)
+        self.assertTrue(threshold_report.has_drift)
+
+        exact_boundary_report = evaluate_legacy_auto_submission_drift(
+            disabled_workflows,
+            temurin_candidates,
+            non_main_temurin_threshold_mib=600,
+        )
+        self.assertFalse(exact_boundary_report.temurin_threshold_exceeded)
+        self.assertFalse(exact_boundary_report.has_drift)
+
+    def test_cli_drift_check_prunes_before_failing_and_writes_step_summary(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            script = str(Path(__file__).resolve().parent / "prune_actions_caches.py")
+
+            def run_case(
+                *,
+                caches: list[dict],
+                workflows: list[dict],
+                extra_args: list[str],
+            ) -> tuple[subprocess.CompletedProcess[str], dict, str]:
+                state_file = tmpdir / "state.json"
+                summary_file = tmpdir / "step_summary.md"
+                if summary_file.exists():
+                    summary_file.unlink()
+                state = {
+                    "pages": [{"actions_caches": caches}],
+                    "workflow_pages": [{"workflows": workflows}],
+                }
+                state_file.write_text(json.dumps(state), encoding="utf-8")
+                env = os.environ.copy()
+                env["PATH"] = f"{bin_dir}:{env['PATH']}"
+                env["FAKE_GH_STATE"] = str(state_file)
+                env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+                proc = subprocess.run(
+                    [sys.executable, script, "--repo", "Kaleaon/Linkpoint-Android", *extra_args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                after = json.loads(state_file.read_text(encoding="utf-8"))
+                summary = summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
+                return proc, after, summary
+
+            stale_caches = [
+                _cache(
+                    10,
+                    "Linux-jdk21-temurin-gradle-branch-1",
+                    ref="refs/heads/stitch/branch-1",
+                    created_at="2026-12-20T00:00:00Z",
+                    size_in_bytes=300 * mib,
+                ),
+                _cache(
+                    11,
+                    "Linux-jdk21-temurin-gradle-branch-2",
+                    ref="refs/heads/stitch/branch-2",
+                    created_at="2026-12-20T01:00:00Z",
+                    size_in_bytes=300 * mib,
+                ),
+            ]
+            active_wf = [
+                {
+                    "id": 469393159,
+                    "name": "Automatic Dependency Submission",
+                    "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                    "state": "active",
+                }
+            ]
+            disabled_wf = [
+                {
+                    "id": 469393159,
+                    "name": "Automatic Dependency Submission",
+                    "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                    "state": "disabled_manually",
+                }
+            ]
+
+            # 1. Active workflow + --check-legacy-auto-submission (warn-only): prunes and exits 0.
+            proc, after, summary = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--check-legacy-auto-submission"],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertEqual(after.get("deleted_ids"), [10, 11])
+            self.assertIn("WARNING:", proc.stderr)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, proc.stderr)
+            self.assertIn("WARNING (drift detected)", summary)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, summary)
+
+            # 2. Active workflow + --fail-on-legacy-auto-submission: MUST still prune BEFORE exiting 1.
+            proc, after, summary = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertEqual(after.get("deleted_ids"), [10, 11])
+            self.assertIn("ERROR:", proc.stderr)
+            self.assertIn(CUTOVER_RUNBOOK_PATH, proc.stderr)
+            self.assertIn("FAILED (drift detected)", summary)
+            self.assertIn("dynamic/dependency-graph/auto-submission", summary)
+
+            # 3. Dry-run with active workflow: never deletes, exits 0 for warn-only and 1 for fail.
+            proc_dry_warn, after_dry_warn, _ = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--dry-run", "--check-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_dry_warn.returncode, 0)
+            self.assertEqual(after_dry_warn.get("deleted_ids", []), [])
+            self.assertIn("[dry-run] Would delete cache 10", proc_dry_warn.stdout)
+
+            proc_dry_fail, after_dry_fail, _ = run_case(
+                caches=stale_caches,
+                workflows=active_wf,
+                extra_args=["--dry-run", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_dry_fail.returncode, 1)
+            self.assertEqual(after_dry_fail.get("deleted_ids", []), [])
+
+            # 4. Disabled workflow + zero caches to prune: still runs drift check, writes OK summary, exits 0.
+            proc_disabled, after_disabled, summary_disabled = run_case(
+                caches=[],
+                workflows=disabled_wf,
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_disabled.returncode, 0, msg=proc_disabled.stderr)
+            self.assertIn("Legacy auto-submission drift check OK", proc_disabled.stdout)
+            self.assertIn("disabled_manually", summary_disabled)
+            self.assertIn("OK", summary_disabled)
+
+            # 5. Missing workflow + zero caches to prune: exits 0.
+            proc_missing, _, summary_missing = run_case(
+                caches=[],
+                workflows=[{"id": 1, "path": ".github/workflows/ci.yml", "state": "active"}],
+                extra_args=["--check-legacy-auto-submission", "--fail-on-legacy-auto-submission"],
+            )
+            self.assertEqual(proc_missing.returncode, 0, msg=proc_missing.stderr)
+            self.assertIn("not found", summary_missing)
+
+            # 6. Disabled workflow + temurin pruned bytes exceeding threshold: prunes first, then exits 1.
+            proc_thresh, after_thresh, summary_thresh = run_case(
+                caches=stale_caches,
+                workflows=disabled_wf,
+                extra_args=[
+                    "--check-legacy-auto-submission",
+                    "--fail-on-legacy-auto-submission",
+                    "--non-main-temurin-drift-mib",
+                    "512",
+                ],
+            )
+            self.assertEqual(proc_thresh.returncode, 1)
+            self.assertEqual(after_thresh.get("deleted_ids"), [10, 11])
+            self.assertIn("exceeds threshold 512 MiB", proc_thresh.stderr)
+            self.assertIn("FAILED (drift detected)", summary_thresh)
+
+    def test_prune_actions_caches_workflow_wires_legacy_auto_submission_drift_check(self) -> None:
+        workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "prune-actions-caches.yml"
+        )
+        content = workflow_path.read_text(encoding="utf-8")
+        self.assertIn(
+            'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission',
+            content,
+        )
+        self.assertIn(
+            'python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission',
+            content,
+        )
+
+
+    def test_dual_dynamic_workflow_drift_and_queue_saturation_telemetry(self) -> None:
+        self.assertEqual(
+            MONITORED_DYNAMIC_WORKFLOW_PATHS,
+            (
+                LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+            ),
+        )
+        self.assertEqual(DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD, 10)
+
+        # CodeQL Default Setup active while auto-submission is disabled -> still flags drift!
+        workflows_codeql_only = [
+            {
+                "id": 469393159,
+                "name": "Automatic Dependency Submission",
+                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                "state": "disabled_manually",
+            },
+            {
+                "id": 999000111,
+                "name": "CodeQL",
+                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                "state": "active",
+            },
+        ]
+        queued_runs = [
+            *[{"id": i, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH} for i in range(1, 8)],
+            *[{"id": i, "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH} for i in range(8, 13)],
+            {"id": 99, "path": ".github/workflows/ci.yml"},
+        ]
+        in_progress_runs = [
+            {"id": 200, "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH},
+            {"id": 201, "path": ".github/workflows/pr-audit.yml"},
+        ]
+        queue_snapshot = summarize_dynamic_workflow_runs(
+            queued_runs,
+            in_progress_runs,
+            warning_threshold=10,
+        )
+        self.assertEqual(queue_snapshot.total_queued, 13)
+        self.assertEqual(queue_snapshot.dynamic_queued, 12)
+        self.assertEqual(queue_snapshot.total_in_progress, 2)
+        self.assertEqual(queue_snapshot.dynamic_in_progress, 1)
+        self.assertTrue(queue_snapshot.queue_saturated)
+
+        report = evaluate_legacy_auto_submission_drift(
+            workflows_codeql_only,
+            [],
+            queue_snapshot=queue_snapshot,
+        )
+        self.assertFalse(report.workflow_active)
+        self.assertTrue(report.any_workflow_active)
+        self.assertTrue(report.has_drift)
+        self.assertEqual(len(report.monitored_workflows), 2)
+        self.assertEqual(
+            [wf.workflow_path for wf in report.active_workflows],
+            [LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH],
+        )
+
+        msg = format_legacy_auto_submission_drift_message(report, fail_on_drift=True)
+        self.assertIn("ERROR:", msg)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, msg)
+        self.assertIn("WARNING: Queued dynamic/* workflow runs (12 of 13 total)", msg)
+        self.assertIn(DRAIN_WORKFLOW_PATH, msg)
+
+        summary = format_step_summary_markdown(
+            deleted=2,
+            freed_bytes=100 * BYTES_PER_MIB,
+            dry_run=False,
+            drift_report=report,
+            fail_on_drift=True,
+        )
+        self.assertIn(LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH, summary)
+        self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+        self.assertIn("Queued `dynamic/*` runs: **12** of **13** total", summary)
+        self.assertIn("> **WARNING**: **12** queued `dynamic/*` workflow run(s)", summary)
+        self.assertIn(CUTOVER_RUNBOOK_PATH, summary)
+
+    def test_cli_prunes_before_codeql_drift_failure_and_fails_open_on_runs_api_error(self) -> None:
+        mib = BYTES_PER_MIB
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            bin_dir = tmpdir / "bin"
+            bin_dir.mkdir()
+            gh_bin = bin_dir / "gh"
+            gh_bin.write_text(FAKE_GH_SCRIPT, encoding="utf-8")
+            gh_bin.chmod(gh_bin.stat().st_mode | stat.S_IXUSR)
+
+            state_file = tmpdir / "state.json"
+            summary_file = tmpdir / "summary.md"
+            state = {
+                "pages": [
+                    {
+                        "actions_caches": [
+                            _cache(
+                                21,
+                                "Linux-jdk21-temurin-gradle-branch-codeql",
+                                ref="refs/heads/stitch/test",
+                                created_at="2026-12-20T00:00:00Z",
+                                size_in_bytes=100 * mib,
+                            )
+                        ]
+                    }
+                ],
+                "workflow_pages": [
+                    {
+                        "workflows": [
+                            {
+                                "id": 469393159,
+                                "name": "Automatic Dependency Submission",
+                                "path": LEGACY_AUTO_SUBMISSION_WORKFLOW_PATH,
+                                "state": "disabled_manually",
+                            },
+                            {
+                                "id": 999000111,
+                                "name": "CodeQL",
+                                "path": LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH,
+                                "state": "active",
+                            },
+                        ]
+                    }
+                ],
+                "fail_runs_api": True,
+            }
+            state_file.write_text(json.dumps(state), encoding="utf-8")
+
+            env = os.environ.copy()
+            env["PATH"] = f"{bin_dir}:{env['PATH']}"
+            env["FAKE_GH_STATE"] = str(state_file)
+            env["GITHUB_STEP_SUMMARY"] = str(summary_file)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "prune_actions_caches.py"),
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--check-legacy-auto-submission",
+                    "--fail-on-legacy-auto-submission",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            after = json.loads(state_file.read_text(encoding="utf-8"))
+            # Cache pruning MUST have completed before drift check failed.
+            self.assertEqual(after.get("deleted_ids"), [21])
+            summary = summary_file.read_text(encoding="utf-8")
+            self.assertIn(LEGACY_CODEQL_DEFAULT_SETUP_WORKFLOW_PATH, summary)
+            self.assertIn("unavailable (fail-open)", summary)
 
 
 if __name__ == "__main__":
