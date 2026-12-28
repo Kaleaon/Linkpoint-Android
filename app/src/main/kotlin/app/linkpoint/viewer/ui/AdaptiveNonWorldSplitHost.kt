@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
@@ -95,6 +97,26 @@ internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): Chamfer
 )
 
 internal fun resolveNonWorldSplitToggleShape(navChrome: NavChrome): Shape = resolveNonWorldSplitToggleFrameStyle(navChrome).shape
+
+internal fun resolvePspXmbFrostedSplitChrome(
+    pack: LayoutPack,
+    glassEnabled: Boolean,
+    highContrast: Boolean,
+): Boolean = pack.navChrome == NavChrome.PSP_XMB &&
+    chromeSurfaceUsesShaderBackdrop(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+    )
+
+internal fun resolveNonWorldSplitHingeSpacerColor(
+    navChrome: NavChrome,
+    highContrast: Boolean,
+): Color = if (navChrome == NavChrome.PSP_XMB && !highContrast) {
+    Color.Transparent
+} else {
+    Color.Unspecified
+}
 
 /**
  * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
@@ -429,7 +451,11 @@ internal fun NonWorldSplitHost(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val usePspXmbFrostedChrome = pack.navChrome == NavChrome.PSP_XMB && glassEnabled
+    val usePspXmbFrostedChrome = resolvePspXmbFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -760,7 +786,10 @@ internal fun NonWorldSplitHost(
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
-        hingeSpacerColor = if (usePspXmbFrostedChrome) Color.Transparent else Color.Unspecified,
+        hingeSpacerColor = resolveNonWorldSplitHingeSpacerColor(
+            navChrome = pack.navChrome,
+            highContrast = look.highContrast,
+        ),
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
         trailingHorizontalRail =
@@ -1214,7 +1243,11 @@ internal fun PersistentRadarMapPane(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val usePspXmbFrostedHeader = pack.navChrome == NavChrome.PSP_XMB && glassEnabled
+    val usePspXmbFrostedHeader = resolvePspXmbFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
     val bothChipLabel = "$radarLabel · $mapLabel"
     val paneBackground = if (pack.navChrome == NavChrome.PSP_XMB) {
         Color.Transparent
