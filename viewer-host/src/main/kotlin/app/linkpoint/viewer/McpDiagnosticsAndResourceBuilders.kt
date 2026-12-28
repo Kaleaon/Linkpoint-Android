@@ -214,7 +214,7 @@ internal fun McpSessionBridgeImpl.buildSocialSummaryJson(): String {
         put("unreadGroupChatCount", session.unreadGroupCounts.value.values.sum())
         put("unreadLocalChatCount", session.unreadLocalChat.value)
         put("unreadNoticeCount", session.unreadNoticeCount.value)
-        put("nearbyAvatarCount", session.nearby.value.size)
+        put("nearbyAvatarCount", host.visibleNearby.value.size)
     }.toString()
 }
 
@@ -588,7 +588,7 @@ internal fun McpSessionBridgeImpl.buildRegionJson(): String {
 
 internal fun McpSessionBridgeImpl.buildNearbyAvatarsJson(): String {
     val s = host.session
-    val list = s.nearby.value
+    val list = host.visibleNearby.value
     val myZ = s.agentPosition.value?.z ?: 0f
     return buildJsonObject {
         put("count", list.size)
