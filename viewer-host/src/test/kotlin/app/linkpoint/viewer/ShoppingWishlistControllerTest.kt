@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -627,7 +628,7 @@ class ShoppingWishlistControllerTest {
         seeder.bindAccount(accountA)
         val _ = seeder.pinVendor("Account A Item", "Creator A", 100, "secondlife://SimA/10/10/25", "SimA")
         seeder.bindAccount(accountB)
-        val _ = seeder.pinVendor("Account B Disk Item", "Creator B", 200, "secondlife://SimB/20/20/25", "SimB")
+        val seededB = seeder.pinVendor("Account B Disk Item", "Creator B", 200, "secondlife://SimB/20/20/25", "SimB")
 
         val gatedStore = CountingShoppingWishlistStore(
             storageDir = dir,
@@ -682,13 +683,17 @@ class ShoppingWishlistControllerTest {
             allowLoadBFinish.countDown()
             assertTrue(loadBDone.await(5, TimeUnit.SECONDS))
 
-            // Drain any remaining queued tasks on the serialized executor.
-            val drainLatch = CountDownLatch(1)
-            executor.execute { drainLatch.countDown() }
-            assertTrue(drainLatch.await(5, TimeUnit.SECONDS))
+            // Drain hydration completion and the coalesced save coroutine on the serialized executor.
+            val drainHydration = CountDownLatch(1)
+            executor.execute { drainHydration.countDown() }
+            assertTrue(drainHydration.await(5, TimeUnit.SECONDS))
+            val drainSave = CountDownLatch(1)
+            executor.execute { drainSave.countDown() }
+            assertTrue(drainSave.await(5, TimeUnit.SECONDS))
 
-            // Account A's stale load was ignored, and account B's finishing load did not clobber Local New Edit.
-            assertEquals(listOf(localItem.id), controller.state.value.items.map { it.id })
+            // Account A's stale load was ignored, and account B's finishing load merged with Local New Edit.
+            assertEquals(listOf(localItem.id, seededB.id), controller.state.value.items.map { it.id })
+            assertEquals(listOf(localItem.id, seededB.id), ShoppingWishlistStore(dir).load(accountB).items.map { it.id })
             assertTrue(gatedStore.ioThreads.isNotEmpty())
             assertTrue(gatedStore.ioThreads.all { it != callerThread })
         } finally {
@@ -768,6 +773,238 @@ class ShoppingWishlistControllerTest {
         val persisted = hopStore.load(accountScope)
         assertEquals(launched.id, persisted.activeItineraryId)
         assertEquals(5, persisted.itineraries.single().stops.size)
+    }
+
+    @Test
+    fun `unhydrated pinVendor and aggressive trim preserve seeded disk items in one coalesced save`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_unhydrated_${UUID.randomUUID()}"))
+        val wishlistStore = CountingShoppingWishlistStore(tempFolder.newFolder("wishlist_unhydrated_${UUID.randomUUID()}"))
+
+        val seeder = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = HopItineraryController(
+                store = hopStore,
+                activeGridScopeProvider = { "secondlife_agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+            ),
+        )
+        seeder.bindAccount(accountScope)
+        val seededKeep = seeder.pinVendor(
+            title = "Seeded Boots",
+            creatorName = "Cobbler",
+            priceLinden = 250,
+            storeSlurl = "secondlife://Mall/10/10/25",
+            regionName = "Mall",
+        )
+        val seededMatching = seeder.pinVendor(
+            title = "Seeded Hair",
+            creatorName = "Salon",
+            priceLinden = 300,
+            storeSlurl = "secondlife://HairSim/20/20/25",
+            regionName = "HairSim",
+            vendorObjectId = "vendor-existing",
+        )
+        seeder.setDecision(seededMatching.id, WishlistDecision.BUY)
+        wishlistStore.resetCounts()
+
+        val hopController = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val controller = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = hopController,
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+
+        // Bind lazily without opening drawer, then pin a new vendor and update an existing vendor.
+        controller.bindAccount(accountScope)
+        val freshPin = controller.pinVendor(
+            title = "Fresh Coat",
+            creatorName = "Tailor",
+            priceLinden = 450,
+            storeSlurl = "secondlife://EventSim/30/30/25",
+            regionName = "EventSim",
+        )
+        val _ = controller.pinVendor(
+            title = "Seeded Hair Updated",
+            creatorName = "Salon",
+            priceLinden = 275,
+            storeSlurl = "secondlife://HairSim/20/20/25",
+            regionName = "HairSim",
+            vendorObjectId = "vendor-existing",
+        )
+        assertEquals(0, wishlistStore.loadCount.get())
+        assertEquals(0, wishlistStore.saveCount.get())
+
+        advanceUntilIdle()
+        assertEquals(1, wishlistStore.loadCount.get())
+        assertEquals(1, wishlistStore.saveCount.get())
+        val mergedIds = controller.state.value.items.map { it.id }.toSet()
+        assertEquals(setOf(freshPin.id, seededKeep.id, seededMatching.id), mergedIds)
+        val updatedMatch = controller.state.value.items.first { it.id == seededMatching.id }
+        assertEquals("Seeded Hair Updated", updatedMatch.title)
+        assertEquals(275, updatedMatch.priceLinden)
+        assertEquals(WishlistDecision.BUY, updatedMatch.decision)
+        assertEquals(mergedIds, wishlistStore.load(accountScope).items.map { it.id }.toSet())
+
+        // Aggressive memory trim dehydrates; pinning again without opening drawer still merges with disk.
+        wishlistStore.resetCounts()
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(controller.state.value.items.isEmpty())
+        val postTrimPin = controller.pinVendor(
+            title = "Post-Trim Bag",
+            creatorName = "Atelier",
+            priceLinden = 180,
+            storeSlurl = "secondlife://BagSim/40/40/25",
+            regionName = "BagSim",
+        )
+        advanceUntilIdle()
+        assertEquals(1, wishlistStore.loadCount.get())
+        assertEquals(1, wishlistStore.saveCount.get())
+        val expectedAfterTrim = setOf(postTrimPin.id, freshPin.id, seededKeep.id, seededMatching.id)
+        assertEquals(expectedAfterTrim, controller.state.value.items.map { it.id }.toSet())
+        assertEquals(expectedAfterTrim, wishlistStore.load(accountScope).items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `onVendorPurchased before hydration stages prompt after hydration and drops on account switch`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val accountB = "secondlife_agni_${"9".repeat(64)}"
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_purchase_${UUID.randomUUID()}"))
+        val wishlistStore = CountingShoppingWishlistStore(tempFolder.newFolder("wishlist_purchase_${UUID.randomUUID()}"))
+
+        val seeder = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = HopItineraryController(
+                store = hopStore,
+                activeGridScopeProvider = { "secondlife_agni" },
+                launchTeleport = {},
+                cancelActiveTeleport = {},
+            ),
+        )
+        seeder.bindAccount(accountScope)
+        val seeded = seeder.pinVendor(
+            title = "Velvet Gown",
+            creatorName = "Couture",
+            priceLinden = 400,
+            storeSlurl = "secondlife://Couture/64/64/25",
+            regionName = "Couture",
+            vendorObjectId = "vendor-gown-1",
+        )
+        wishlistStore.resetCounts()
+
+        val hopController = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val controller = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = hopController,
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+
+        // Purchase arrives before hydration completes: non-blocking null return, staged once hydrated.
+        controller.bindAccount(accountScope)
+        val immediate = controller.onVendorPurchased(
+            vendorObjectId = "vendor-gown-1",
+            objectName = "Velvet Gown",
+            salePrice = 400,
+        )
+        assertNull(immediate)
+        assertNull(controller.state.value.pendingPurchaseConfirmation)
+
+        advanceUntilIdle()
+        assertEquals(seeded.id, controller.state.value.pendingPurchaseConfirmation?.id)
+
+        // Switching accounts before hydration completes drops the queued purchase check.
+        controller.dismissPurchaseConfirmation()
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        val _ = controller.onVendorPurchased(
+            vendorObjectId = "vendor-gown-1",
+            objectName = "Velvet Gown",
+            salePrice = 400,
+        )
+        controller.bindAccount(accountB)
+        advanceUntilIdle()
+        assertNull(controller.state.value.pendingPurchaseConfirmation)
+    }
+
+    @Test
+    fun `launchBuyTour before HopItineraryController hydration preserves unrelated disk tours in one write`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hopStore = CountingHopItineraryStore(tempFolder.newFolder("hop_unhydrated_buy_${UUID.randomUUID()}"))
+        val wishlistStore = CountingShoppingWishlistStore(tempFolder.newFolder("wishlist_unhydrated_buy_${UUID.randomUUID()}"))
+
+        // Seed unrelated tour + old Buy Tour on disk.
+        val hopSeeder = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+        )
+        hopSeeder.bindAccount(accountScope)
+        val unrelated = hopSeeder.createItinerary("Gallery Walk")
+        val oldBuyTour = hopSeeder.createItinerary("shopping buy tour")
+        hopStore.resetCounts()
+
+        val hopController = HopItineraryController(
+            store = hopStore,
+            activeGridScopeProvider = { "secondlife_agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        val wishlistController = ShoppingWishlistController(
+            store = wishlistStore,
+            hopItineraryController = hopController,
+            scope = this,
+            ioDispatcher = dispatcher,
+        )
+        hopController.bindAccount(accountScope)
+        wishlistController.bindAccount(accountScope)
+        wishlistController.ensureHydrated()
+        advanceUntilIdle()
+
+        val buy1 = wishlistController.pinVendor(
+            title = "Shop A",
+            creatorName = "Maker A",
+            priceLinden = 120,
+            storeSlurl = "secondlife://SimA/10/20/25",
+            regionName = "SimA",
+        )
+        wishlistController.setDecision(buy1.id, WishlistDecision.BUY)
+        advanceUntilIdle()
+
+        // HopItineraryController is still unhydrated when launchBuyTour runs.
+        assertTrue(hopController.state.value.itineraries.isEmpty())
+        hopStore.resetCounts()
+        val launched = wishlistController.launchBuyTour("Shopping Buy Tour")
+        assertNotNull(launched)
+        assertEquals(0, hopStore.saveCount.get())
+
+        advanceUntilIdle()
+        assertEquals(1, hopStore.loadCount.get())
+        assertEquals(1, hopStore.saveCount.get())
+        val expectedIds = listOf(launched!!.id, unrelated.id)
+        assertEquals(expectedIds, hopController.state.value.itineraries.map { it.id })
+        assertFalse(hopController.state.value.itineraries.any { it.id == oldBuyTour.id })
+        val persisted = hopStore.load(accountScope)
+        assertEquals(expectedIds, persisted.itineraries.map { it.id })
+        assertEquals(launched.id, persisted.activeItineraryId)
     }
 
     private class CountingHopItineraryStore(
