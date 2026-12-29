@@ -882,6 +882,95 @@ class TestShardPartitionTest {
     }
 
     @Test
+    fun configureTestShardingPassesFilteredKnownTestClassKeysToLptAndRegistersDigest() {
+        val project = projectWithGradleProperties(emptyMap())
+        val manifestJson =
+            """
+            {
+              "schemaVersion": 1,
+              "source": "ci-main",
+              "provenance": {
+                "workflow": "CI",
+                "runId": "52564711599",
+                "commitSha": "1660a398921660a398921660a398921660a39892"
+              },
+              "classTimingsSeconds": {
+                "app/linkpoint/viewer/TrackedHeavyTest": 10.0,
+                "app/linkpoint/viewer/TrackedMediumTest": 9.5
+              }
+            }
+            """.trimIndent()
+        val parsed = parseTestShardTimingManifest(manifestJson)
+        assertEquals(2, parsed.size)
+        assertEquals(10.0, parsed.getValue("app/linkpoint/viewer/TrackedHeavyTest"), 1e-6)
+
+        val knownKeys =
+            listOf(
+                "app/linkpoint/viewer/TrackedHeavyTest",
+                "app/linkpoint/viewer/TrackedMediumTest",
+                "app/linkpoint/viewer/UntrackedARobolectricTest",
+                "app/linkpoint/viewer/UntrackedBRobolectricTest",
+                "app/linkpoint/viewer/UntrackedCRobolectricTest",
+                "app/linkpoint/viewer/UntrackedDRobolectricTest",
+                "app/linkpoint/viewer/UntrackedEJvmTest",
+                "app/linkpoint/viewer/UntrackedFJvmTest",
+                "app/linkpoint/viewer/ui/ExcludedVisualSnapshotTest",
+            )
+        val filteredKeys =
+            filterTestShardKeysForRoborazzi(
+                classKeys = knownKeys,
+                roborazziOnly = false,
+                excludeRoborazzi = true,
+            )
+        assertFalse(filteredKeys.contains("app/linkpoint/viewer/ui/ExcludedVisualSnapshotTest"))
+        val expectedAssignments =
+            computeWeightedTestShardAssignments(
+                classTimingsSeconds = parsed,
+                shardCount = 4,
+                knownTestClassKeys = filteredKeys,
+            )
+        // Untracked Robolectric classes (3.0s each) should land on shards 2 and 3 rather than
+        // piling onto shards 0 and 1 which already hold the 10.0s / 9.5s tracked classes.
+        val untrackedRoboShards =
+            listOf(
+                "app/linkpoint/viewer/UntrackedARobolectricTest",
+                "app/linkpoint/viewer/UntrackedBRobolectricTest",
+                "app/linkpoint/viewer/UntrackedCRobolectricTest",
+                "app/linkpoint/viewer/UntrackedDRobolectricTest",
+            ).map { expectedAssignments.getValue(it) }
+        assertTrue(
+            "Expected untracked Robolectric classes to pack onto lighter shards 2 and 3, got $untrackedRoboShards",
+            untrackedRoboShards.all { it == 2 || it == 3 },
+        )
+
+        val task = project.tasks.register("knownKeysShard", GradleTestTask::class.java).get()
+        configureTestSharding(
+            test = task,
+            shard = TestShardConfig(index = 0, count = 4),
+            timingManifestContent = manifestJson,
+            knownTestClassKeys = knownKeys,
+            roborazziOnly = false,
+            excludeRoborazzi = true,
+        )
+        assertEquals("weighted-lpt", task.inputs.properties[TEST_SHARD_MODE_PROPERTY])
+        val digestProp = task.inputs.properties[TEST_SHARD_KNOWN_CLASS_KEYS_SHA256_PROPERTY] as? String
+        assertTrue(
+            "Expected 64-char SHA-256 property for filtered known test class keys, got $digestProp",
+            digestProp != null && digestProp.matches(Regex("^[0-9a-f]{64}$")),
+        )
+
+        val srcDir = tempFolder.newFolder("known-test-src")
+        val pkgDir = File(srcDir, "app/linkpoint/viewer").apply { mkdirs() }
+        File(pkgDir, "AlphaTest.kt").writeText("class AlphaTest\n")
+        File(pkgDir, "HotBenchmarkTest.kt").writeText("class HotBenchmarkTest\n")
+        File(pkgDir, "TestSupportHelper.kt").writeText("object TestSupportHelper\n")
+        assertEquals(
+            listOf("app/linkpoint/viewer/AlphaTest"),
+            discoverKnownTestClassKeys(srcDir),
+        )
+    }
+
+    @Test
     fun resolveConfiguredMaxConcurrentKotlinCompileModulesValidatesPropertyAndWiresPlugin() {
         val unsetProject = projectWithGradleProperties(emptyMap())
         assertEquals(1, resolveConfiguredMaxConcurrentKotlinCompileModules(unsetProject.providers))
