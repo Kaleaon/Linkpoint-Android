@@ -59,7 +59,6 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.appdistribution)
