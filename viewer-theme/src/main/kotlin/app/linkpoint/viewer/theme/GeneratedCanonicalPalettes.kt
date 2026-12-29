@@ -323,6 +323,16 @@ private fun paletteInk(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF2A3644,
+                onSecondaryContainer = 0xFFD8E6F4,
+                tertiaryContainer = 0xFF4A7A63,
+                onTertiaryContainer = 0xFFEDF9F3,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1B2A2D,
+                outline = 0xFF6E8D82,
+            ),
         )
 
 private fun palettePipboyGreen(): PaletteDef =
@@ -439,6 +449,16 @@ private fun palettePipboyGreen(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF0E4524,
+                onSecondaryContainer = 0xFFA8FFBE,
+                tertiaryContainer = 0xFF1E5C36,
+                onTertiaryContainer = 0xFFD9FFE2,
+                errorContainer = 0xFF7A1E12,
+                onErrorContainer = 0xFFFFDAD2,
+                surfaceVariant = 0xFF0A381C,
+                outline = 0xFF368F5A,
             ),
         )
 
@@ -557,6 +577,16 @@ private fun palettePipboyAmber(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF54400F,
+                onSecondaryContainer = 0xFFFFEFC4,
+                tertiaryContainer = 0xFF6B4A14,
+                onTertiaryContainer = 0xFFFFE9BE,
+                errorContainer = 0xFF7A2E14,
+                onErrorContainer = 0xFFFFDAD0,
+                surfaceVariant = 0xFF3A2208,
+                outline = 0xFFA88235,
+            ),
         )
 
 private fun paletteVaporwave(): PaletteDef =
@@ -673,6 +703,16 @@ private fun paletteVaporwave(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF0B4A63,
+                onSecondaryContainer = 0xFFC9F2FF,
+                tertiaryContainer = 0xFF4A2380,
+                onTertiaryContainer = 0xFFEBD9FF,
+                errorContainer = 0xFF7A1225,
+                onErrorContainer = 0xFFFFD9DE,
+                surfaceVariant = 0xFF2E1854,
+                outline = 0xFF8A6BB8,
             ),
         )
 
@@ -791,6 +831,16 @@ private fun paletteRetroOs(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF234466,
+                onSecondaryContainer = 0xFFE6F0FA,
+                tertiaryContainer = 0xFF5A5A5A,
+                onTertiaryContainer = 0xFFF0F0F0,
+                errorContainer = 0xFF7A0000,
+                onErrorContainer = 0xFFFFDAD2,
+                surfaceVariant = 0xFFD6D3CE,
+                outline = 0xFF4A4A4A,
+            ),
         )
 
 private fun paletteCassette(): PaletteDef =
@@ -907,6 +957,16 @@ private fun paletteCassette(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF454A3A,
+                onSecondaryContainer = 0xFFE8EBD8,
+                tertiaryContainer = 0xFF54401F,
+                onTertiaryContainer = 0xFFF5E8CC,
+                errorContainer = 0xFF7A1E12,
+                onErrorContainer = 0xFFFFDAD2,
+                surfaceVariant = 0xFFE0D6BE,
+                outline = 0xFF8A7554,
             ),
         )
 
@@ -1025,6 +1085,16 @@ private fun paletteBauhaus(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF173F7A,
+                onSecondaryContainer = 0xFFD9E8FF,
+                tertiaryContainer = 0xFF2E2E2A,
+                onTertiaryContainer = 0xFFEDEDE6,
+                errorContainer = 0xFF6B1220,
+                onErrorContainer = 0xFFFFD9DE,
+                surfaceVariant = 0xFFE9E2D0,
+                outline = 0xFF6E675A,
+            ),
         )
 
 private fun paletteMidcentury(): PaletteDef =
@@ -1141,6 +1211,16 @@ private fun paletteMidcentury(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF8A6A1F,
+                onSecondaryContainer = 0xFFFFF3D0,
+                tertiaryContainer = 0xFF5C4522,
+                onTertiaryContainer = 0xFFF5EAD0,
+                errorContainer = 0xFF7C2A18,
+                onErrorContainer = 0xFFFFDAD0,
+                surfaceVariant = 0xFFE7DCC4,
+                outline = 0xFF8A7C62,
             ),
         )
 
@@ -1259,6 +1339,16 @@ private fun paletteVaulttec(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF1E4470,
+                onSecondaryContainer = 0xFFCFE6FF,
+                tertiaryContainer = 0xFF7A5F00,
+                onTertiaryContainer = 0xFFFFF3C4,
+                errorContainer = 0xFF7A2E14,
+                onErrorContainer = 0xFFFFDAD0,
+                surfaceVariant = 0xFF16386B,
+                outline = 0xFF6E95CE,
+            ),
         )
 
 private fun paletteLcars(): PaletteDef =
@@ -1376,6 +1466,16 @@ private fun paletteLcars(): PaletteDef =
                     showElbowBar = true,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF220D40,
+                onSecondaryContainer = 0xFFF0E6FF,
+                tertiaryContainer = 0xFF5C4332,
+                onTertiaryContainer = 0xFFF5ECE2,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF26153A,
+                outline = 0xFFA382B8,
+            ),
         )
 
 private fun paletteLcarsBlue(): PaletteDef =
@@ -1481,6 +1581,16 @@ private fun paletteLcarsBlue(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = true,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF5200A3,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFFA66300,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF281E3D,
+                outline = 0xFFD5CEE5,
             ),
         )
 
@@ -1599,6 +1709,16 @@ private fun paletteMetro(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF232930,
+                onSecondaryContainer = 0xFFE8F0F5,
+                tertiaryContainer = 0xFF2A4A5A,
+                onTertiaryContainer = 0xFFE8F7FF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1F1F1F,
+                outline = 0xFF8897A4,
+            ),
         )
 
 private fun paletteMetroZune(): PaletteDef =
@@ -1705,6 +1825,16 @@ private fun paletteMetroZune(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF525252,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFF4A4A4A,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF242424,
+                outline = 0xFF949494,
+            ),
         )
 
 private fun paletteMetroMagenta(): PaletteDef =
@@ -1810,6 +1940,16 @@ private fun paletteMetroMagenta(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF960043,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFFFF0273,
+                onTertiaryContainer = 0xFF000000,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF282828,
+                outline = 0xFFC0C0C0,
             ),
         )
 
@@ -1953,6 +2093,16 @@ private fun paletteAero(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFC6F4CC,
+                onSecondaryContainer = 0xFF113D17,
+                tertiaryContainer = 0xFFDAEEFF,
+                onTertiaryContainer = 0xFF123659,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFDDF1FF,
+                outline = 0xFF6189A4,
+            ),
         )
 
 private fun paletteNavy(): PaletteDef =
@@ -2076,6 +2226,16 @@ private fun paletteNavy(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF2C5F9E,
+                onSecondaryContainer = 0xFFE3F2FD,
+                tertiaryContainer = 0xFF6B5D4F,
+                onTertiaryContainer = 0xFFF5E6D3,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF2A3655,
+                outline = 0xFFB4B2AA,
+            ),
         )
 
 private fun palettePaper(): PaletteDef =
@@ -2181,6 +2341,16 @@ private fun palettePaper(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF737373,
+                onSecondaryContainer = 0xFFFCFBF9,
+                tertiaryContainer = 0xFF828282,
+                onTertiaryContainer = 0xFF1C180F,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFEBEAE4,
+                outline = 0xFF282828,
             ),
         )
 
@@ -2305,6 +2475,16 @@ private fun paletteDeco(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF382E1E,
+                onSecondaryContainer = 0xFFF7E4B5,
+                tertiaryContainer = 0xFF223040,
+                onTertiaryContainer = 0xFFE8F2FC,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF2B2114,
+                outline = 0xFFA89572,
+            ),
         )
 
 private fun paletteNoir(): PaletteDef =
@@ -2428,6 +2608,16 @@ private fun paletteNoir(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF005E73,
+                onSecondaryContainer = 0xFFC5F4FF,
+                tertiaryContainer = 0xFF7A2454,
+                onTertiaryContainer = 0xFFFFD1EA,
+                errorContainer = 0xFFCC0000,
+                onErrorContainer = 0xFFFFDADA,
+                surfaceVariant = 0xFF1C2130,
+                outline = 0xFFA0A7B7,
+            ),
         )
 
 private fun paletteEmerald(): PaletteDef =
@@ -2544,6 +2734,16 @@ private fun paletteEmerald(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF2E7D5A,
+                onSecondaryContainer = 0xFFE7F9F1,
+                tertiaryContainer = 0xFF5D7A5A,
+                onTertiaryContainer = 0xFFF6FBF6,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF2A6554,
+                outline = 0xFFC3CDC8,
             ),
         )
 
@@ -2662,6 +2862,16 @@ private fun paletteAmber(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF15202E,
+                onSecondaryContainer = 0xFFE8EEF5,
+                tertiaryContainer = 0xFFA68254,
+                onTertiaryContainer = 0xFF2D1E0A,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF253447,
+                outline = 0xFF747F8B,
+            ),
         )
 
 private fun paletteCrimson(): PaletteDef =
@@ -2779,6 +2989,16 @@ private fun paletteCrimson(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF141414,
+                onSecondaryContainer = 0xFFF5F5F5,
+                tertiaryContainer = 0xFF7D3C45,
+                onTertiaryContainer = 0xFFF5D9DC,
+                errorContainer = 0xFFCC0000,
+                onErrorContainer = 0xFFFFDADA,
+                surfaceVariant = 0xFF2D2D2D,
+                outline = 0xFF8A8A8A,
+            ),
         )
 
 private fun paletteNouveau(): PaletteDef =
@@ -2890,6 +3110,16 @@ private fun paletteNouveau(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFCFE4BF,
+                onSecondaryContainer = 0xFF24371A,
+                tertiaryContainer = 0xFFF1C9AF,
+                onTertiaryContainer = 0xFF43210D,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFE7D8C7,
+                outline = 0xFF8A7461,
             ),
         )
 
@@ -3018,6 +3248,16 @@ private fun paletteAurora(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF4B4299,
+                onSecondaryContainer = 0xFFE3DDFF,
+                tertiaryContainer = 0xFF2A7B63,
+                onTertiaryContainer = 0xFFD5FFEF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1D2B4A,
+                outline = 0xFF8F9EBF,
+            ),
         )
 
 private fun paletteBurgundy(): PaletteDef =
@@ -3141,6 +3381,16 @@ private fun paletteBurgundy(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF3D1222,
+                onSecondaryContainer = 0xFFFFF0F4,
+                tertiaryContainer = 0xFF4D1D24,
+                onTertiaryContainer = 0xFFFFF0F4,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF401224,
+                outline = 0xFFBA8896,
+            ),
         )
 
 private fun paletteCalm(): PaletteDef =
@@ -3246,6 +3496,16 @@ private fun paletteCalm(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFC4EBDA,
+                onSecondaryContainer = 0xFF0E3324,
+                tertiaryContainer = 0xFFCFE2EA,
+                onTertiaryContainer = 0xFF152E38,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFDCF0E8,
+                outline = 0xFF527A70,
             ),
         )
 
@@ -3364,6 +3624,16 @@ private fun paletteCharcoal(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF2E281F,
+                onSecondaryContainer = 0xFFFAF3E8,
+                tertiaryContainer = 0xFF3A3226,
+                onTertiaryContainer = 0xFFFAF3E8,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF332E26,
+                outline = 0xFFA39682,
+            ),
         )
 
 private fun paletteDeep(): PaletteDef =
@@ -3481,6 +3751,16 @@ private fun paletteDeep(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF251442,
+                onSecondaryContainer = 0xFFF7F4FF,
+                tertiaryContainer = 0xFF1D334D,
+                onTertiaryContainer = 0xFFE8F4FF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF251442,
+                outline = 0xFF9D8EC0,
+            ),
         )
 
 private fun paletteForest(): PaletteDef =
@@ -3597,6 +3877,16 @@ private fun paletteForest(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF152915,
+                onSecondaryContainer = 0xFFE8F5E8,
+                tertiaryContainer = 0xFF6D7D68,
+                onTertiaryContainer = 0xFF040A04,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF2A4D2A,
+                outline = 0xFF7B9A7B,
             ),
         )
 
@@ -3721,6 +4011,16 @@ private fun paletteRose(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF7A4C58,
+                onSecondaryContainer = 0xFFFFF4F0,
+                tertiaryContainer = 0xFF7A485C,
+                onTertiaryContainer = 0xFFFFF4F0,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF613A4A,
+                outline = 0xFFD4B4B8,
+            ),
         )
 
 private fun paletteRoyalb(): PaletteDef =
@@ -3837,6 +4137,16 @@ private fun paletteRoyalb(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF220D40,
+                onSecondaryContainer = 0xFFF0E6FF,
+                tertiaryContainer = 0xFF775D48,
+                onTertiaryContainer = 0xFFF0E6D9,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF3D1F5C,
+                outline = 0xFF8C6F99,
             ),
         )
 
@@ -3955,6 +4265,16 @@ private fun paletteRoyals(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF211A40,
+                onSecondaryContainer = 0xFFF0EBFF,
+                tertiaryContainer = 0xFF847AA0,
+                onTertiaryContainer = 0xFF140052,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF3D2F5C,
+                outline = 0xFF8A7DA0,
+            ),
         )
 
 private fun paletteSlatec(): PaletteDef =
@@ -4072,6 +4392,16 @@ private fun paletteSlatec(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF163040,
+                onSecondaryContainer = 0xFFE6F7FF,
+                tertiaryContainer = 0xFF1B3B4D,
+                onTertiaryContainer = 0xFFE6F7FF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1D3A4E,
+                outline = 0xFF7E9FB3,
+            ),
         )
 
 private fun paletteSlateg(): PaletteDef =
@@ -4188,6 +4518,16 @@ private fun paletteSlateg(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF273232,
+                onSecondaryContainer = 0xFFEBF4F4,
+                tertiaryContainer = 0xFF324440,
+                onTertiaryContainer = 0xFFEBF4F4,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF354444,
+                outline = 0xFF94ABA8,
             ),
         )
 
@@ -4331,6 +4671,16 @@ private fun paletteSolarpunk(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFC8E9FF,
+                onSecondaryContainer = 0xFF103A57,
+                tertiaryContainer = 0xFFFFE8BA,
+                onTertiaryContainer = 0xFF5A420F,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFE2F2E8,
+                outline = 0xFF668977,
+            ),
         )
 
 private fun paletteCobalt(): PaletteDef =
@@ -4447,6 +4797,16 @@ private fun paletteCobalt(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF081591,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFFBC0B29,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1F2937,
+                outline = 0xFF6C87AC,
             ),
         )
 
@@ -4565,6 +4925,16 @@ private fun paletteGold(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF081591,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFF0787C0,
+                onTertiaryContainer = 0xFF0A0D14,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1F293D,
+                outline = 0xFF6A83B4,
+            ),
         )
 
 private fun paletteLcarsTng(): PaletteDef =
@@ -4671,6 +5041,16 @@ private fun paletteLcarsTng(): PaletteDef =
                     showElbowBar = true,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF5F305F,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFF953263,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1F1F3D,
+                outline = 0xFFF6EEF6,
+            ),
         )
 
 private fun paletteMetroCyan(): PaletteDef =
@@ -4776,6 +5156,16 @@ private fun paletteMetroCyan(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF12383D,
+                onSecondaryContainer = 0xFFE0FFF9,
+                tertiaryContainer = 0xFF174247,
+                onTertiaryContainer = 0xFFE0FFF9,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF0E333C,
+                outline = 0xFF6EAFA8,
             ),
         )
 
@@ -4893,6 +5283,16 @@ private fun paletteStargateAtlantis(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF136277,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFFCCA633,
+                onTertiaryContainer = 0xFF0B1B2E,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1A4068,
+                outline = 0xFF609ED7,
+            ),
         )
 
 private fun paletteStargateSg1(): PaletteDef =
@@ -4998,6 +5398,16 @@ private fun paletteStargateSg1(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF006D85,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFF8600EB,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF143A52,
+                outline = 0xFF4FA1CC,
             ),
         )
 
@@ -5105,6 +5515,16 @@ private fun paletteMaterialDesign(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFCAC7D2,
+                onSecondaryContainer = 0xFF21005D,
+                tertiaryContainer = 0xFFDBC8CE,
+                onTertiaryContainer = 0xFF21005D,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFE7E0EC,
+                outline = 0xFF877A93,
+            ),
         )
 
 private fun paletteMaterialDesignDark(): PaletteDef =
@@ -5210,6 +5630,16 @@ private fun paletteMaterialDesignDark(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF4C3B68,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFFB8305B,
+                onTertiaryContainer = 0xFFFFFFFF,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF49454F,
+                outline = 0xFFA7A3AE,
             ),
         )
 
@@ -5327,6 +5757,16 @@ private fun paletteLiquidGlass(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFAEA9EF,
+                onSecondaryContainer = 0xFF000000,
+                tertiaryContainer = 0xFFA3F1FF,
+                onTertiaryContainer = 0xFF000000,
+                errorContainer = 0xFFFFDAD6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFF2F2F7,
+                outline = 0xFF84848F,
+            ),
         )
 
 private fun paletteLiquidGlassDark(): PaletteDef =
@@ -5443,6 +5883,16 @@ private fun paletteLiquidGlassDark(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF000F94,
+                onSecondaryContainer = 0xFFFFFFFF,
+                tertiaryContainer = 0xFF008B94,
+                onTertiaryContainer = 0xFF000000,
+                errorContainer = 0xFF93000A,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1C1C1E,
+                outline = 0xFF6A6A6F,
+            ),
         )
 
 private fun paletteCyberv(): PaletteDef =
@@ -5548,6 +5998,16 @@ private fun paletteCyberv(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF21454F,
+                onSecondaryContainer = 0xFFEDE8FF,
+                tertiaryContainer = 0xFF4F2546,
+                onTertiaryContainer = 0xFFEDE8FF,
+                errorContainer = 0xFF592531,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF211E3A,
+                outline = 0xFF837DA0,
             ),
         )
 
@@ -5655,6 +6115,16 @@ private fun palettePhosphor(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF244C42,
+                onSecondaryContainer = 0xFFE3FCEC,
+                tertiaryContainer = 0xFF385320,
+                onTertiaryContainer = 0xFFE3FCEC,
+                errorContainer = 0xFF592932,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF182C1F,
+                outline = 0xFF75917E,
+            ),
         )
 
 private fun paletteObsidianCopper(): PaletteDef =
@@ -5760,6 +6230,16 @@ private fun paletteObsidianCopper(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF3B3E42,
+                onSecondaryContainer = 0xFFF7ECE6,
+                tertiaryContainer = 0xFF4E3F2C,
+                onTertiaryContainer = 0xFFF7ECE6,
+                errorContainer = 0xFF592B2F,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF2B2422,
+                outline = 0xFF91847E,
             ),
         )
 
@@ -5878,6 +6358,16 @@ private fun paletteCelestial(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF393A5D,
+                onSecondaryContainer = 0xFFEAF3FF,
+                tertiaryContainer = 0xFF284D52,
+                onTertiaryContainer = 0xFFEAF3FF,
+                errorContainer = 0xFF592B32,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1C2D49,
+                outline = 0xFF7C8CA5,
+            ),
         )
 
 private fun paletteFrost(): PaletteDef =
@@ -5983,6 +6473,16 @@ private fun paletteFrost(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFCFE2DC,
+                onSecondaryContainer = 0xFF172A3A,
+                tertiaryContainer = 0xFFD8E2EA,
+                onTertiaryContainer = 0xFF172A3A,
+                errorContainer = 0xFFF3D6D6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFDDE8F3,
+                outline = 0xFF728597,
             ),
         )
 
@@ -6090,6 +6590,16 @@ private fun paletteParchment(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFD5DFD7,
+                onSecondaryContainer = 0xFF2A1F18,
+                tertiaryContainer = 0xFFE6DED2,
+                onTertiaryContainer = 0xFF2A1F18,
+                errorContainer = 0xFFF3D6D6,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFEBE1CE,
+                outline = 0xFF8B7E6D,
+            ),
         )
 
 private fun palettePipboyBlue(): PaletteDef =
@@ -6195,6 +6705,16 @@ private fun palettePipboyBlue(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF213856,
+                onSecondaryContainer = 0xFFD8F5FF,
+                tertiaryContainer = 0xFF1D504D,
+                onTertiaryContainer = 0xFFD8F5FF,
+                errorContainer = 0xFF59272F,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF112A40,
+                outline = 0xFF6E97AE,
             ),
         )
 
@@ -6302,6 +6822,16 @@ private fun palettePipboyWhite(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF2F433B,
+                onSecondaryContainer = 0xFFF2FAF5,
+                tertiaryContainer = 0xFF3B423E,
+                onTertiaryContainer = 0xFFF2FAF5,
+                errorContainer = 0xFF59292F,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1D2622,
+                outline = 0xFF8D9C95,
+            ),
         )
 
 private fun paletteSynthwave(): PaletteDef =
@@ -6407,6 +6937,16 @@ private fun paletteSynthwave(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF184859,
+                onSecondaryContainer = 0xFFF7EBFF,
+                tertiaryContainer = 0xFF4F3827,
+                onTertiaryContainer = 0xFFF7EBFF,
+                errorContainer = 0xFF59252B,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF251847,
+                outline = 0xFF9080AF,
             ),
         )
 
@@ -6514,6 +7054,16 @@ private fun paletteCyberIce(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF205146,
+                onSecondaryContainer = 0xFFE8FAFF,
+                tertiaryContainer = 0xFF2A3D54,
+                onTertiaryContainer = 0xFFE8FAFF,
+                errorContainer = 0xFF592730,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF152E3D,
+                outline = 0xFF7797A6,
+            ),
         )
 
 private fun paletteLcarsPicard(): PaletteDef =
@@ -6619,6 +7169,16 @@ private fun paletteLcarsPicard(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = true,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF282E47,
+                onSecondaryContainer = 0xFFFFECE0,
+                tertiaryContainer = 0xFF411E27,
+                onTertiaryContainer = 0xFFFFECE0,
+                errorContainer = 0xFF592429,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF221933,
+                outline = 0xFF9B869D,
             ),
         )
 
@@ -6726,6 +7286,16 @@ private fun paletteStargateDestiny(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF284552,
+                onSecondaryContainer = 0xFFEDF3FA,
+                tertiaryContainer = 0xFF44352D,
+                onTertiaryContainer = 0xFFEDF3FA,
+                errorContainer = 0xFF592929,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF222E3D,
+                outline = 0xFF8694A4,
+            ),
         )
 
 private fun palettePipboyManual(): PaletteDef =
@@ -6831,6 +7401,16 @@ private fun palettePipboyManual(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFCEDEE5,
+                onSecondaryContainer = 0xFF1B2B20,
+                tertiaryContainer = 0xFFE5DBCB,
+                onTertiaryContainer = 0xFF1B2B20,
+                errorContainer = 0xFFF2D6D8,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFE6E2CE,
+                outline = 0xFF797D6A,
             ),
         )
 
@@ -6948,6 +7528,16 @@ private fun paletteLiquidSky(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFCBE2E0,
+                onSecondaryContainer = 0xFF10243B,
+                tertiaryContainer = 0xFFE6D7EA,
+                onTertiaryContainer = 0xFF10243B,
+                errorContainer = 0xFFF4D7DC,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFE2ECF7,
+                outline = 0xFF72859A,
+            ),
         )
 
 private fun paletteWinampClassic(): PaletteDef =
@@ -7053,6 +7643,16 @@ private fun paletteWinampClassic(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF274254,
+                onSecondaryContainer = 0xFFE8FFF0,
+                tertiaryContainer = 0xFF4F4225,
+                onTertiaryContainer = 0xFFE8FFF0,
+                errorContainer = 0xFF592528,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF28303E,
+                outline = 0xFF8FA1AB,
             ),
         )
 
@@ -7169,6 +7769,16 @@ private fun paletteAeroAurora(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF235144,
+                onSecondaryContainer = 0xFFEAF8FF,
+                tertiaryContainer = 0xFF4C4A35,
+                onTertiaryContainer = 0xFFEAF8FF,
+                errorContainer = 0xFF59292E,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF193752,
+                outline = 0xFF83A5BD,
             ),
         )
 
@@ -7287,6 +7897,16 @@ private fun paletteXmbWave(): PaletteDef =
                     showElbowBar = false,
                 ),
             ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF3E3E5F,
+                onSecondaryContainer = 0xFFF0F5FF,
+                tertiaryContainer = 0xFF264D4B,
+                onTertiaryContainer = 0xFFF0F5FF,
+                errorContainer = 0xFF592B31,
+                onErrorContainer = 0xFFFFDAD6,
+                surfaceVariant = 0xFF1F2E52,
+                outline = 0xFF8C9CBC,
+            ),
         )
 
 private fun paletteWin95Classic(): PaletteDef =
@@ -7341,57 +7961,67 @@ private fun paletteWin95Classic(): PaletteDef =
             ),
             desktopAdaptation = DesktopAdaptation(
                 windowChrome = DesktopWindowChromeTokens(
-                    titleBarHeight = 32.dp,
+                    titleBarHeight = 28.dp,
                     headerStyle = DesktopHeaderStyle.STANDARD,
-                    cornerStyle = DesktopCornerStyle.SHARP,
-                    panelRadius = 0.dp,
-                    controlRadius = 0.dp,
-                    borderWidth = 2.dp,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                    panelRadius = 10.dp,
+                    controlRadius = 8.dp,
+                    borderWidth = 1.dp,
                     shadow = DesktopShadowSpec(
                         enabled = true,
-                        offsetX = 1.dp,
-                        offsetY = 2.dp,
-                        blurRadius = 0.dp,
-                        color = Color(0x73000000),
+                        offsetX = 0.dp,
+                        offsetY = 12.dp,
+                        blurRadius = 32.dp,
+                        color = Color(0x59000000),
                     ),
                 ),
                 menuBar = DesktopMenuBarTokens(
                     height = 28.dp,
                     fontSize = 11.sp,
-                    letterSpacingEm = 0.02f,
-                    textTransform = DesktopTextTransform.NONE,
-                    dropdownRadius = 0.dp,
+                    letterSpacingEm = 0.06f,
+                    textTransform = DesktopTextTransform.UPPERCASE,
+                    dropdownRadius = 10.dp,
                     dropdownShadow = DesktopShadowSpec(
                         enabled = true,
-                        offsetX = 2.dp,
-                        offsetY = 2.dp,
-                        blurRadius = 0.dp,
-                        color = Color(0x73000000),
+                        offsetX = 0.dp,
+                        offsetY = 10.dp,
+                        blurRadius = 24.dp,
+                        color = Color(0x4D000000),
                     ),
                 ),
                 taskbar = DesktopTaskbarTokens(
                     height = 40.dp,
-                    buttonRadius = 0.dp,
+                    buttonRadius = 8.dp,
                     dockAlignment = DesktopDockAlignment.LEFT,
-                    quickChatBorderRadius = 0.dp,
+                    quickChatBorderRadius = 8.dp,
                 ),
                 cameraHud = DesktopAdaptationCameraHudTokens(
-                    panelRadius = 0.dp,
-                    buttonRadius = 0.dp,
+                    panelRadius = 10.dp,
+                    buttonRadius = 8.dp,
                     shadow = DesktopShadowSpec(
                         enabled = true,
-                        offsetX = 2.dp,
-                        offsetY = 2.dp,
-                        blurRadius = 0.dp,
-                        color = Color(0x73000000),
+                        offsetX = 0.dp,
+                        offsetY = 8.dp,
+                        blurRadius = 20.dp,
+                        color = Color(0x40000000),
                     ),
                 ),
                 sweep = DesktopSweepTokens(
-                    elbowWidth = 28.dp,
-                    titleCapRadius = 0.dp,
+                    elbowWidth = 30.dp,
+                    titleCapRadius = 10.dp,
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFC7DBDC,
+                onSecondaryContainer = 0xFF0B0E12,
+                tertiaryContainer = 0xFFE2D6C7,
+                onTertiaryContainer = 0xFF0B0E12,
+                errorContainer = 0xFFF0D5D7,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFC9CFD6,
+                outline = 0xFF434950,
             ),
         )
 
@@ -7498,5 +8128,15 @@ private fun paletteAquaPinstripe(): PaletteDef =
                     accentBand = DesktopAccentBand.PRIMARY,
                     showElbowBar = false,
                 ),
+            ),
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFFD5DAE0,
+                onSecondaryContainer = 0xFF141B26,
+                tertiaryContainer = 0xFFCBE0DE,
+                onTertiaryContainer = 0xFF141B26,
+                errorContainer = 0xFFF2D6D9,
+                onErrorContainer = 0xFF410002,
+                surfaceVariant = 0xFFDEE5F0,
+                outline = 0xFF535F6F,
             ),
         )

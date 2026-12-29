@@ -28,7 +28,6 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.UUID
 
@@ -82,10 +81,10 @@ internal fun InventoryActionSheetShareRow(
                 tint = if (!caps.canShare) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_share"),
+        role = Role.Button,
+        onClick = { onShare(target) },
     )
 }
 
@@ -103,10 +102,10 @@ internal fun InventoryActionSheetLinkItems(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
             leadingContent = { Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onFindOriginal(target.item) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_find_original"),
+            role = Role.Button,
+            onClick = { onFindOriginal(target.item) },
         )
     }
 
@@ -115,10 +114,10 @@ internal fun InventoryActionSheetLinkItems(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
             leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onFindAllLinks(target) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_find_all_links"),
+            role = Role.Button,
+            onClick = { onFindAllLinks(target) },
         )
     }
 
@@ -127,10 +126,10 @@ internal fun InventoryActionSheetLinkItems(
             headlineContent = { Text(stringResource(R.string.inventory_action_replace_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_replace_links_subtitle)) },
             leadingContent = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onReplaceLinks(target.item) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_replace_links"),
+            role = Role.Button,
+            onClick = { onReplaceLinks(target.item) },
         )
     }
 
@@ -139,10 +138,10 @@ internal fun InventoryActionSheetLinkItems(
             headlineContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_cleanup_broken_links_subtitle)) },
             leadingContent = { Icon(LinkpointIcons.Action.Unlink, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onCleanupBrokenLinks() }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_cleanup_broken_links"),
+            role = Role.Button,
+            onClick = { onCleanupBrokenLinks() },
         )
     }
 }
@@ -172,13 +171,13 @@ internal fun InventoryWornWearableActions(
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, itemName)
             }
-            .audioClickable(role = Role.Button, onClick = onEdit)
             .testTag("inventory_sheet_edit_wearable"),
+        role = Role.Button,
+        onClick = onEdit,
     )
     val stateTokens = rememberThemedControlStateTokens()
     SafeListItem(
@@ -226,10 +225,11 @@ internal fun InventoryWornWearableActions(
                 },
             )
         },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(enabled = canTakeOff, role = Role.Button, onClick = onTakeOff)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_takeoff_item"),
+        enabled = canTakeOff,
+        role = Role.Button,
+        onClick = onTakeOff,
     )
 }
 
@@ -250,20 +250,20 @@ internal fun InventoryLinkedFolderOutfitActions(
         headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_wear_folder"),
+        role = Role.Button,
+        onClick = { onWearFolderOutfit(linkedFolder, true) },
     )
     SafeListItem(
         enabled = canMutateOutfit,
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
         leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_add_folder"),
+        role = Role.Button,
+        onClick = { onWearFolderOutfit(linkedFolder, false) },
     )
     val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
     SafeListItem(
@@ -271,16 +271,16 @@ internal fun InventoryLinkedFolderOutfitActions(
         headlineContent = { Text(removeLinkedFolderLabel) },
         supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
         leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                     removeLinkedFolderLabel,
                     linkedFolder.name,
                 )
             }
-            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
             .testTag("inventory_sheet_remove_folder"),
+        role = Role.Button,
+        onClick = { onRemoveFolderOutfit(linkedFolder) },
     )
 }
 
@@ -299,60 +299,60 @@ internal fun InventoryActionFolderCreateRows(
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
         leadingContent = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewNotecard(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_notecard"),
+        role = Role.Button,
+        onClick = { onNewNotecard(folderId) },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
         leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewScript(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_script"),
+        role = Role.Button,
+        onClick = { onNewScript(folderId) },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_gesture)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.GestureHand, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewGesture(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_gesture"),
+        role = Role.Button,
+        onClick = { onNewGesture(folderId) },
     )
     if (canCreateMaterial) {
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_create_new_material)) },
             leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onNewMaterial(folderId) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_new_material"),
+            role = Role.Button,
+            onClick = { onNewMaterial(folderId) },
         )
     }
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewClothes(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_clothes"),
+        role = Role.Button,
+        onClick = { onNewClothes(folderId) },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewBodyParts(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_body_parts"),
+        role = Role.Button,
+        onClick = { onNewBodyParts(folderId) },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_create_new_settings)) },
         leadingContent = { Icon(LinkpointIcons.World.EnvironmentSun, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onNewSettings(folderId) }
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_new_settings"),
+        role = Role.Button,
+        onClick = { onNewSettings(folderId) },
     )
 }
 
@@ -378,35 +378,35 @@ internal fun InventoryActionLandmarkRows(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
             leadingContent = { Icon(LinkpointIcons.World.LocationPlace, contentDescription = null) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button, onClick = onTeleport)
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_landmark_teleport"),
+            role = Role.Button,
+            onClick = onTeleport,
         )
     }
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.inventory_landmark_about_title)) },
         leadingContent = { Icon(LinkpointIcons.Status.Info, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onAbout)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_landmark_about"),
+        role = Role.Button,
+        onClick = onAbout,
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.world_places_action_show_on_map)) },
         leadingContent = { Icon(LinkpointIcons.Nav.WorldMap, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onShowOnMap)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_landmark_show_on_map"),
+        role = Role.Button,
+        onClick = onShowOnMap,
     )
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
         leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onCopySlurl)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .testTag("inventory_sheet_landmark_copy_slurl"),
+        role = Role.Button,
+        onClick = onCopySlurl,
     )
     if (canUseItemActions && canToggleFavorite) {
         SafeListItem(
@@ -428,10 +428,10 @@ internal fun InventoryActionLandmarkRows(
                     tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button) { onToggleFavorite(isPinned) }
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_landmark_favorite"),
+            role = Role.Button,
+            onClick = { onToggleFavorite(isPinned) },
         )
     }
 }
@@ -461,11 +461,12 @@ internal fun InventoryActionFavoriteWearableRow(
                 tint = if (isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             .themedEnabledState(enabled)
-            .audioClickable(enabled = enabled, role = Role.Button) { onToggleFavorite(isFavorited) }
             .testTag("inventory_sheet_favorite_wearable"),
+        enabled = enabled,
+        role = Role.Button,
+        onClick = { onToggleFavorite(isFavorited) },
     )
 }
 

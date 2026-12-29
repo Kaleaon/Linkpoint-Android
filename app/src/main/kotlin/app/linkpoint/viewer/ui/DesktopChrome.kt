@@ -731,7 +731,7 @@ internal fun DesktopMenuBar(
 /**
  * Reusable interactive 6-menu button strip (`File`, `Edit`, `View`, `World`, `Build`, `Help`)
  * with 216dp minimum dropdown width, 32dp minimum item height, and WAI-ARIA keyboard navigation.
- * Shared by [DesktopMenuBar] and [Win95ClassicShell] in desktop mode.
+ * Used by [DesktopMenuBar].
  */
 @Composable
 internal fun DesktopMenuButtonsRow(

@@ -209,16 +209,12 @@ class TextureFetcher(
             newCap = computeEffectiveMaxDimensionLocked()
             _maxDimension = newCap
         }
-        val nextHttpLimit = computeHttpConcurrencyLimit(
+        updateDecodeConcurrency(
             maxConcurrent = tier.maxConcurrent,
-            maxPreloadConcurrent = tier.maxPreloadConcurrent,
             maxAvatarConcurrent = tier.maxAvatarConcurrent,
+            maxPreloadConcurrent = tier.maxPreloadConcurrent,
             maxHttpConcurrent = tier.maxHttpConcurrent,
         )
-        httpGate.updateLimit(nextHttpLimit)
-        preloadHttpGate.updateLimit(tier.maxPreloadConcurrent)
-        worldDecodeGate.updateLimit(tier.maxConcurrent)
-        avatarDecodeGate.updateLimit(tier.maxAvatarConcurrent)
         synchronized(localPreparedLock) {
             _maxLocalPreparedEntries = tier.maxLocalPreparedEntries.coerceAtLeast(1)
             _maxLocalPreparedBytes = tier.maxLocalPreparedBytes.coerceAtLeast(1L)
@@ -377,7 +373,7 @@ class TextureFetcher(
             }
         }
     }
-    private fun computeHttpConcurrencyLimit(
+    internal fun computeHttpConcurrencyLimit(
         maxConcurrent: Int,
         maxPreloadConcurrent: Int,
         maxAvatarConcurrent: Int,

@@ -3497,4 +3497,164 @@ class Win95ControlBevelComposeRobolectricTest {
         assertEquals(2.dp, disabledPressedBevel.strokeWidth)
         assertTrue(disabledPressedBevel.doubleBevel)
     }
+
+    @Test
+    fun win95DesktopModeControlsSinkOnPressAndRestoreOnCancelOrActive() {
+        var triggerExpanded by mutableStateOf(false)
+        var pillFocused by mutableStateOf(false)
+        var toggleActive by mutableStateOf(false)
+        var disabledToggleClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    DesktopMenuBarTrigger(
+                        label = "World",
+                        expanded = triggerExpanded,
+                        containerColor = if (triggerExpanded) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        onClick = { triggerExpanded = !triggerExpanded },
+                        modifier = Modifier.testTag("win95_desktop_menu_trigger"),
+                    )
+                    DesktopTaskbarWindowPill(
+                        title = "Inventory",
+                        isFocused = pillFocused,
+                        isMinimized = false,
+                        onClick = { pillFocused = !pillFocused },
+                        modifier = Modifier.testTag("win95_desktop_window_pill"),
+                    )
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Camera",
+                        active = toggleActive,
+                        enabled = true,
+                        onClick = { toggleActive = !toggleActive },
+                        modifier = Modifier.testTag("win95_desktop_toggle_enabled"),
+                    ) {
+                        Text("CAM")
+                    }
+                    DesktopTaskbarToggleButton(
+                        accessibleLabel = "Locked",
+                        active = false,
+                        enabled = false,
+                        onClick = { disabledToggleClicks += 1 },
+                        modifier = Modifier.testTag("win95_desktop_toggle_disabled"),
+                    ) {
+                        Text("OFF")
+                    }
+                }
+            }
+        }
+
+        fun bevelOnTag(tag: String): Bevel3DFrameElement {
+            val rootNode = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val rootLayout = rootNode.layoutInfo
+            val visited = LinkedHashSet<LayoutInfo>()
+            fun collectUpToRoot(start: LayoutInfo?) {
+                var current = start
+                while (current != null && visited.add(current)) {
+                    if (current == rootLayout) break
+                    current = current.parentInfo
+                }
+            }
+            fun walkSemantics(node: SemanticsNode) {
+                collectUpToRoot(node.layoutInfo)
+                node.children.forEach(::walkSemantics)
+            }
+            walkSemantics(rootNode)
+            val allMods = mutableListOf<Modifier>()
+            visited.forEach { info ->
+                info.getModifierInfo().forEach { modInfo ->
+                    modInfo.modifier.foldIn(Unit) { _, element ->
+                        allMods += element
+                    }
+                }
+            }
+            assertTrue(
+                "Win95 $tag must attach zero RoundedTactileBevelElements",
+                allMods.none { it is RoundedTactileBevelElement },
+            )
+            val bevels = allMods.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Win95 $tag must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        // 1. DesktopMenuBarTrigger: idle raised -> press sunken -> cancel raised -> click active sunken -> click idle raised.
+        val triggerNode = composeRule.onNodeWithTag("win95_desktop_menu_trigger", useUnmergedTree = true)
+        assertFalse("Idle DesktopMenuBarTrigger must start raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopMenuBarTrigger must sink", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopMenuBarTrigger must return to raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        assertFalse("Cancelled DesktopMenuBarTrigger must remain collapsed", triggerExpanded)
+
+        val _ = triggerNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopMenuBarTrigger must become expanded", triggerExpanded)
+        assertTrue("Expanded DesktopMenuBarTrigger must render sunken", bevelOnTag("win95_desktop_menu_trigger").sunken)
+        val _ = triggerNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must collapse DesktopMenuBarTrigger", triggerExpanded)
+        assertFalse("Collapsed DesktopMenuBarTrigger must return to raised", bevelOnTag("win95_desktop_menu_trigger").sunken)
+
+        // 2. DesktopTaskbarWindowPill: idle raised -> press sunken -> cancel raised -> click focused sunken -> click idle raised.
+        val pillNode = composeRule.onNodeWithTag("win95_desktop_window_pill", useUnmergedTree = true)
+        assertFalse("Unfocused DesktopTaskbarWindowPill must start raised", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopTaskbarWindowPill must sink", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopTaskbarWindowPill must return to raised", bevelOnTag("win95_desktop_window_pill").sunken)
+        assertFalse("Cancelled DesktopTaskbarWindowPill must remain unfocused", pillFocused)
+
+        val _ = pillNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopTaskbarWindowPill must become focused", pillFocused)
+        assertTrue("Focused DesktopTaskbarWindowPill must render sunken", bevelOnTag("win95_desktop_window_pill").sunken)
+        val _ = pillNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must unfocus DesktopTaskbarWindowPill", pillFocused)
+        assertFalse("Unfocused DesktopTaskbarWindowPill must return to raised", bevelOnTag("win95_desktop_window_pill").sunken)
+
+        // 3. Enabled DesktopTaskbarToggleButton: idle raised -> press sunken -> cancel raised -> click active sunken -> click idle raised.
+        val enabledToggleNode = composeRule.onNodeWithTag("win95_desktop_toggle_enabled", useUnmergedTree = true)
+        assertFalse("Inactive DesktopTaskbarToggleButton must start raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue("Pressed DesktopTaskbarToggleButton must sink", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled DesktopTaskbarToggleButton must return to raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        assertFalse("Cancelled DesktopTaskbarToggleButton must remain inactive", toggleActive)
+
+        val _ = enabledToggleNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicked DesktopTaskbarToggleButton must become active", toggleActive)
+        assertTrue("Active DesktopTaskbarToggleButton must render sunken", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+        val _ = enabledToggleNode.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Second click must deactivate DesktopTaskbarToggleButton", toggleActive)
+        assertFalse("Deactivated DesktopTaskbarToggleButton must return to raised", bevelOnTag("win95_desktop_toggle_enabled").sunken)
+
+        // 4. Disabled DesktopTaskbarToggleButton: stays raised on press and fires zero clicks.
+        val disabledToggleNode = composeRule.onNodeWithTag("win95_desktop_toggle_disabled", useUnmergedTree = true)
+        assertFalse("Disabled DesktopTaskbarToggleButton must start raised", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+        val _ = disabledToggleNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse("Disabled DesktopTaskbarToggleButton must stay raised on press", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+        val _ = disabledToggleNode.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals("Disabled DesktopTaskbarToggleButton must fire zero clicks", 0, disabledToggleClicks)
+        assertFalse("Disabled DesktopTaskbarToggleButton must remain raised after release", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+    }
 }

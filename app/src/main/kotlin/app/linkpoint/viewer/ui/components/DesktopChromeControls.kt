@@ -510,7 +510,7 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = expanded,
@@ -1461,7 +1461,7 @@ internal fun DesktopTaskbarWindowPill(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = isFocused,
@@ -1690,7 +1690,7 @@ internal fun DesktopTaskbarToggleButton(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = active,
