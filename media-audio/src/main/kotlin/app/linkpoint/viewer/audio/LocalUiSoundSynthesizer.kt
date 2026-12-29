@@ -22,13 +22,12 @@ internal object LocalUiSoundSynthesizer {
 
         UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
 
-        UiSoundEffect.FRIEND_ONLINE,
-        UiSoundEffect.FRIEND_OFFLINE,
-        UiSoundEffect.ALERT,
-        -> BackgroundNotificationChannel.WORLD_ALERTS
+        UiSoundEffect.ALERT -> BackgroundNotificationChannel.WORLD_ALERTS
 
         UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
 
+        UiSoundEffect.FRIEND_ONLINE,
+        UiSoundEffect.FRIEND_OFFLINE,
         UiSoundEffect.MONEY_INCREASE,
         UiSoundEffect.MONEY_DECREASE,
         UiSoundEffect.INVENTORY_UNPACKED,
