@@ -1767,4 +1767,55 @@ class AisClientTest {
             assertEquals("Non-tid endpoint must be invoked exactly once", 1, calls)
         }
     }
+
+    @Test
+    fun testPostLinkChunkHttp404MarksAfterTransientFaultOnlyAfterRetry() = runBlocking {
+        // 1. First-attempt HTTP 404: no retries, afterTransientFault = false, responseBody preserved.
+        var direct404Calls = 0
+        val directClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                direct404Calls++
+                AisHttpResponse(404, "Capability Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 3,
+            delayFn = { fail("First-attempt HTTP 404 must not retry") },
+        )
+        try {
+            val _ = directClient.createLinksWithVersions("cof-1", listOf(AisLinkRequest("target-1", name = "Shirt")))
+            fail("Expected AisHttpException(404)")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertFalse("Direct 404 must not set afterTransientFault", e.afterTransientFault)
+            assertEquals("Capability Not Found", e.responseBody)
+        }
+        assertEquals(1, direct404Calls)
+
+        // 2. Transient 503 followed by HTTP 404 on retry: afterTransientFault = true.
+        var retry404Calls = 0
+        val retryClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                retry404Calls++
+                if (retry404Calls == 1) {
+                    AisHttpResponse(503, "Service Unavailable")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 3,
+            baseBackoffMs = 10L,
+            delayFn = {},
+            jitterFraction = { 0.0 },
+        )
+        try {
+            val _ = retryClient.createLinksWithVersions("cof-1", listOf(AisLinkRequest("target-1", name = "Shirt")))
+            fail("Expected AisHttpException(404) after retried 503")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+            assertTrue("HTTP 404 following a transient 503 retry must set afterTransientFault", e.afterTransientFault)
+            assertEquals("Not Found", e.responseBody)
+        }
+        assertEquals(2, retry404Calls)
+    }
 }
