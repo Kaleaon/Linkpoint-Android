@@ -39,9 +39,8 @@ class RoleplaySessionController(
     private val _accountScope = MutableStateFlow<RoleplayPersonaSessionScope?>(null)
     val accountScope: StateFlow<RoleplayPersonaSessionScope?> = _accountScope.asStateFlow()
 
-    fun isCurrentScope(expected: RoleplayPersonaSessionScope?): Boolean =
-        expected != null && expected == _accountScope.value && isConnected() &&
-            resolveAvatarId() == expected.avatarId && resolveGridScope() == expected.gridScope
+    fun isCurrentScope(expected: RoleplayPersonaSessionScope?): Boolean = expected != null && expected == _accountScope.value && isConnected() &&
+        resolveAvatarId() == expected.avatarId && resolveGridScope() == expected.gridScope
 
     private val _roleplayPersonas = MutableStateFlow<List<RoleplayPersona>>(emptyList())
     val roleplayPersonas: StateFlow<List<RoleplayPersona>> = _roleplayPersonas.asStateFlow()

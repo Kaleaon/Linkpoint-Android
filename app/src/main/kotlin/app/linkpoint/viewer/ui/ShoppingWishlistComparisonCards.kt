@@ -58,7 +58,7 @@ internal fun ShoppingWishlistBudgetCard(
     val overFormatted = LocaleFormatters.formatLinden(rollup.overDailyCapLinden, locale = locale)
     val todayFormatted = LocaleFormatters.formatLinden(rollup.todayOutflowLinden, locale = locale)
 
-    val borderColor = if (rollup.exceedsDailyCap) cs.error else cs.outlineVariant
+    val borderColor = if (rollup.exceedsDailyCap) cs.error else null
     val trackFillColor = if (rollup.exceedsDailyCap) cs.error else cs.tertiary
 
     ThemedCard(
@@ -157,7 +157,7 @@ internal fun ShoppingWishlistComparisonCard(
     val borderColor = when {
         isBuy -> cs.tertiary
         isPurchased -> cs.primary
-        else -> cs.outlineVariant
+        else -> null
     }
 
     val subtitle = buildString {
@@ -347,6 +347,7 @@ internal fun ShoppingWishlistComparisonCard(
                 },
                 enabled = !isPurchased,
                 variant = if (isBuy || isPurchased) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                selected = isBuy || isPurchased,
                 colors = if (isBuy) {
                     ButtonDefaults.buttonColors(
                         containerColor = cs.tertiaryContainer,

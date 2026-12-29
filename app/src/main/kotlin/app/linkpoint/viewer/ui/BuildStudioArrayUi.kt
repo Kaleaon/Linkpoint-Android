@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
@@ -460,8 +461,9 @@ internal fun BuildStudioArrayTab(
             preflight.exceedsLinkDistance -> stringResource(R.string.world_build_array_preflight_unlinked)
             else -> stringResource(R.string.world_build_array_preflight_ready)
         }
-        val preflightSummary = stringResource(
-            R.string.world_build_array_preflight_summary,
+        val preflightSummary = pluralStringResource(
+            R.plurals.world_build_array_preflight_summary,
+            solution.primCount,
             solution.primCount,
             LinksetRules.MAX_LINKSET_PRIMS,
             spanFormatted,
@@ -489,8 +491,9 @@ internal fun BuildStudioArrayTab(
                 )
                 if (preflight.remainingParcelPrims != null) {
                     Text(
-                        text = stringResource(
-                            R.string.world_build_array_parcel_capacity,
+                        text = pluralStringResource(
+                            R.plurals.world_build_array_parcel_capacity,
+                            preflight.remainingParcelPrims ?: 0,
                             preflight.remainingParcelPrims ?: 0,
                         ),
                         style = MaterialTheme.typography.labelMedium,
@@ -697,6 +700,10 @@ private fun ArrayIntStepperSliderRow(
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    contentDescription = label
+                    stateDescription = formatArrayDecimal(value.toFloat(), decimals = 0)
+                }
                 .testTag("${tagPrefix}_slider"),
         )
     }
@@ -787,6 +794,10 @@ private fun ArrayFloatStepperSliderRow(
             enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    contentDescription = label
+                    stateDescription = formatted
+                }
                 .testTag("${tagPrefix}_slider"),
         )
     }
@@ -815,10 +826,10 @@ private fun ProceduralArrayPreflightBlocker.toLocalizedMessage(): String = when 
         stringResource(R.string.world_build_array_blocker_invalid_count)
 
     is ProceduralArrayPreflightBlocker.LinksetPrimLimitExceeded ->
-        stringResource(R.string.world_build_array_blocker_too_many_prims, primCount, maxPrims)
+        pluralStringResource(R.plurals.world_build_array_blocker_too_many_prims, primCount, primCount, maxPrims)
 
     is ProceduralArrayPreflightBlocker.InsufficientParcelCapacity ->
-        stringResource(R.string.world_build_array_blocker_parcel_capacity, required, available)
+        pluralStringResource(R.plurals.world_build_array_blocker_parcel_capacity, required, required, available)
 
     ProceduralArrayPreflightBlocker.ParcelCreateDenied ->
         stringResource(R.string.world_build_array_blocker_parcel_forbids)

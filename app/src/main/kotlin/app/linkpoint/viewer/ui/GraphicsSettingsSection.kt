@@ -43,7 +43,6 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -51,7 +50,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -76,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -85,12 +82,10 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
-import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
-import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -1475,120 +1470,6 @@ private fun stereoPreviewSummaryText(
 }
 
 @Composable
-private fun ShadowDetailSettingsBlock(
-    backendCap: RenderBackendCapabilities,
-    controlCap: GraphicsControlCapabilities,
-    effectiveShadowDetail: Int,
-    shadowScale: Float,
-    onSelectShadowDetail: (Int) -> Unit,
-    onShadowScaleChange: (Float) -> Unit,
-) {
-    val layout = LocalLinkpointLayout.current
-    val sunMoonSummary = when (controlCap.sunMoonShadowSummaryKey) {
-        SunMoonShadowSummaryKey.UNSUPPORTED_ES2,
-        SunMoonShadowSummaryKey.AVAILABLE,
-        -> backendCap.sunMoonSummary
-
-        SunMoonShadowSummaryKey.BATTERY_SAVER -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_battery_saver,
-        )
-
-        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_thermal,
-        )
-
-        SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            if (controlCap.sunMoonShadowEnabled) {
-                R.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
-            } else {
-                R.string.settings_graphics_shadow_sun_moon_summary_constrained
-            },
-        )
-    }
-    val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
-        ProjectorsShadowSummaryKey.UNSUPPORTED_ES2,
-        ProjectorsShadowSummaryKey.AVAILABLE,
-        -> backendCap.projectorsSummary
-
-        ProjectorsShadowSummaryKey.BATTERY_SAVER -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_battery_saver,
-        )
-
-        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_thermal,
-        )
-
-        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_constrained,
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-        Text(
-            text = SettingsThemeStyle.formatTitle(
-                stringResource(R.string.settings_graphics_shadows_title),
-                layout,
-            ),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            val shadowOptions = listOf(
-                Triple(
-                    0,
-                    stringResource(R.string.settings_graphics_shadow_option_none),
-                    stringResource(R.string.settings_graphics_shadow_option_none_summary),
-                ),
-                Triple(1, stringResource(R.string.settings_graphics_shadow_option_sun_moon), sunMoonSummary),
-                Triple(
-                    2,
-                    stringResource(R.string.settings_graphics_shadow_option_sun_moon_projectors),
-                    projectorsSummary,
-                ),
-            )
-            for ((v, label, note) in shadowOptions) {
-                val optionEnabled = when (v) {
-                    0 -> true
-                    1 -> controlCap.sunMoonShadowEnabled
-                    else -> controlCap.projectorsShadowEnabled
-                }
-                val badge = when (v) {
-                    1 -> controlCap.sunMoonShadowBadgeKey?.localizedLabel()
-                    2 -> controlCap.projectorsShadowBadgeKey?.localizedLabel()
-                    else -> null
-                }
-                ThemedRadioRow(
-                    title = label,
-                    summary = note,
-                    selected = effectiveShadowDetail == v,
-                    enabled = optionEnabled,
-                    onClick = { onSelectShadowDetail(v) },
-                    titleAccessory = badge?.let { badgeLabel ->
-                        { BackendCapabilityBadge(badgeLabel) }
-                    },
-                    modifier = Modifier.testTag("settings_shadow_detail_$v"),
-                )
-            }
-        }
-        if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
-            Spacer(Modifier.height(4.dp))
-            ThemedLabeledSlider(
-                label = stringResource(R.string.settings_graphics_shadow_scale_label),
-                value = shadowScale,
-                onValueChange = onShadowScaleChange,
-                valueRange = 0.5f..1.5f,
-                unit = SliderValueUnit.MULTIPLIER,
-                sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
-            )
-        }
-    }
-}
-
-@Composable
 private fun AvatarLoadingSilhouetteSection(
     selectedMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode,
     onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
@@ -1641,174 +1522,7 @@ private fun AvatarLoadingSilhouetteSection(
 }
 
 @Composable
-internal fun TelemetryVerbositySettingsCard(
-    telemetryVerbosity: TelemetryVerbosity,
-    drawDistanceMeters: Float,
-    previewPreset: GraphicsPreset,
-    frameRateCap: FrameRateCap,
-    onSelectVerbosity: (TelemetryVerbosity) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
-    val roundedDistance = drawDistanceMeters.roundToInt()
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.panelShape,
-        containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("settings_telemetry_verbosity_card"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                ThemedSectionTitle(stringResource(R.string.settings_graphics_telemetry_verbosity_title))
-                Text(
-                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                ThemedRadioRow(
-                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_title),
-                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_summary),
-                    selected = isSimple,
-                    onClick = { onSelectVerbosity(TelemetryVerbosity.SIMPLE) },
-                    modifier = Modifier.testTag("settings_telemetry_verbosity_simple"),
-                )
-                ThemedRadioRow(
-                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_title),
-                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_summary),
-                    selected = !isSimple,
-                    onClick = { onSelectVerbosity(TelemetryVerbosity.ADVANCED) },
-                    modifier = Modifier.testTag("settings_telemetry_verbosity_advanced"),
-                )
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_telemetry_verbosity_preview"),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest,
-                    contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (isSimple) {
-                                stringResource(
-                                    R.string.settings_graphics_telemetry_verbosity_preview_simple,
-                                    roundedDistance,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.settings_graphics_telemetry_verbosity_preview_advanced,
-                                    roundedDistance,
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall.withTelemetryTabularMono(),
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("settings_telemetry_verbosity_preview_line"),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_draw_label_simple
-                            } else {
-                                R.string.world_inline_gfx_draw_label
-                            },
-                        ),
-                        value = "$roundedDistance m",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_distance"),
-                    )
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_quality_label_simple
-                            } else {
-                                R.string.world_inline_gfx_quality_label
-                            },
-                        ),
-                        value = stringResource(previewPreset.shortLabelRes),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_quality"),
-                    )
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_fps_label_simple
-                            } else {
-                                R.string.world_inline_gfx_fps_label
-                            },
-                        ),
-                        value = stringResource(frameRateCap.labelRes()),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_fps"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryPreviewTile(
+internal fun TelemetryPreviewTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,

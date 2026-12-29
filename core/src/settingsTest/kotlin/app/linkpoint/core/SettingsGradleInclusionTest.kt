@@ -1339,6 +1339,120 @@ class SettingsGradleInclusionTest {
         }
     }
 
+    @Test
+    fun skipFilamentMaterialsGuardAllowsTestAndBenchmarkTasksAndBlocksPackagingAndDeviceTests() {
+        val repoRoot = resolveRepoRoot()
+        val appBuildScript = repoRoot.resolve("app/build.gradle.kts").readText(Charsets.UTF_8)
+        val skipDeclStart = appBuildScript.indexOf("val skipFilamentMaterials =")
+        val androidBlockStart = appBuildScript.indexOf("\nandroid {", startIndex = skipDeclStart)
+        assertTrue(
+            "Expected val skipFilamentMaterials and android { block in app/build.gradle.kts",
+            skipDeclStart >= 0 && androidBlockStart > skipDeclStart,
+        )
+        val guardSnippet = appBuildScript.substring(skipDeclStart, androidBlockStart).trim()
+
+        val projectDir = tempFolder.newFolder("skip-filament-materials-guard")
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            rootProject.name = "skip-filament-materials-guard-test"
+            include(":app", ":wear")
+            """.trimIndent() + "\n",
+        )
+        val appDir = projectDir.resolve("app").also { assertTrue(it.mkdirs()) }
+        appDir.resolve("build.gradle.kts").writeText(
+            guardSnippet + "\n\n" +
+                """
+                tasks.register("assembleRelease")
+                tasks.register("assembleDebug")
+                tasks.register("bundleDebug")
+                tasks.register("bundleRelease")
+                tasks.register("packageDebug")
+                tasks.register("packageRelease")
+                tasks.register("connectedDebugAndroidTest")
+                tasks.register("pixel6Api34AtdDebugAndroidTest")
+                tasks.register("bundleDebugClassesToCompileJar")
+                tasks.register("bundleDebugClassesToRuntimeJar")
+                tasks.register("packageDebugResources")
+                tasks.register("packageDebugUnitTestForUnitTest")
+                tasks.register("verifyRoborazziDebug")
+                tasks.register("benchmarkTest")
+                """.trimIndent() + "\n",
+        )
+        val wearDir = projectDir.resolve("wear").also { assertTrue(it.mkdirs()) }
+        wearDir.resolve("build.gradle.kts").writeText(
+            """
+            tasks.register("assembleRelease")
+            """.trimIndent() + "\n",
+        )
+
+        val allowedTasks =
+            listOf(
+                ":wear:assembleRelease",
+                ":app:bundleDebugClassesToCompileJar",
+                ":app:bundleDebugClassesToRuntimeJar",
+                ":app:packageDebugResources",
+                ":app:packageDebugUnitTestForUnitTest",
+                ":app:verifyRoborazziDebug",
+                ":app:benchmarkTest",
+            )
+        val allowedResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = allowedTasks.first(),
+                enableConfigurationCache = true,
+                jvmOnly = false,
+                extraArgs =
+                allowedTasks.drop(1) +
+                    listOf(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
+            )
+        assertEquals(
+            "Expected ${allowedTasks.joinToString(" ")} to succeed with -Plinkpoint.skipFilamentMaterials=true:\n${allowedResult.output}",
+            0,
+            allowedResult.exitCode,
+        )
+
+        for (blockedTask in listOf(
+            ":app:assembleDebug",
+            ":app:assembleRelease",
+            ":app:bundleRelease",
+            ":app:packageDebug",
+            ":app:connectedDebugAndroidTest",
+            ":app:pixel6Api34AtdDebugAndroidTest",
+        )) {
+            val expectedTaskPath =
+                if (blockedTask.startsWith(":app:")) {
+                    blockedTask
+                } else {
+                    ":app:${blockedTask.substringAfterLast(':')}"
+                }
+            val result =
+                runGradleTask(
+                    projectDir = projectDir,
+                    taskName = blockedTask,
+                    enableConfigurationCache = true,
+                    jvmOnly = false,
+                    extraArgs =
+                    listOf(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        "-Dorg.gradle.unsafe.isolated-projects=true",
+                    ),
+                )
+            assertTrue(
+                "Expected $blockedTask to fail with -Plinkpoint.skipFilamentMaterials=true:\n${result.output}",
+                result.exitCode != 0,
+            )
+            assertTrue(
+                "Expected skipFilamentMaterials guard error message for $blockedTask:\n${result.output}",
+                result.output.contains(
+                    "linkpoint.skipFilamentMaterials=true cannot be used with packaging, bundle, APK, or device-test task(s): $expectedTaskPath",
+                ),
+            )
+        }
+    }
+
     private fun runGradleTask(
         projectDir: File,
         taskName: String,

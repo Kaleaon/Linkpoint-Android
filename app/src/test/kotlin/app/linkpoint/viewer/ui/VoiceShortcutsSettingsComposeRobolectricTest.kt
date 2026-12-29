@@ -53,7 +53,7 @@ class VoiceShortcutsSettingsComposeRobolectricTest {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     VoiceShortcutsSettingsPanel(
                         host = app.host,
-                        presetGroup = Palettes.ALL.first().family,
+                        presetGroup = Palettes.ALL.first().family(),
                         collapsible = false,
                         expanded = true,
                     )
@@ -109,7 +109,7 @@ class VoiceShortcutsSettingsComposeRobolectricTest {
                         .padding(12.dp),
                 ) {
                     VoiceShortcutsSettingsContent(
-                        presetGroup = Palettes.ALL.first().family,
+                        presetGroup = Palettes.ALL.first().family(),
                         syncEnabled = syncEnabled,
                         confirmRoutines = confirmRoutines,
                         summary = VoiceShortcutsSyncSummary(

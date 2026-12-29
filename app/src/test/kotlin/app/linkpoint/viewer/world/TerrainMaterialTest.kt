@@ -253,7 +253,7 @@ class TerrainMaterialTest {
 
     @Test
     fun filamentRenderersNoLongerPushManualTerrainLightUniforms() {
-        val terrainKt = loadPackage("world", "app.linkpoint.viewer.world")
+        val terrainKt = KotlinPackageSourceLookup.readSymbolSource("world", "app.linkpoint.viewer.world", "TerrainRenderer")
         assertFalse("Terrain.kt must not write uLightPos", terrainKt.contains("\"uLightPos\""))
         assertFalse("Terrain.kt must not write uLightColor", terrainKt.contains("\"uLightColor\""))
         assertFalse("Terrain.kt must not write uAmbientColor", terrainKt.contains("\"uAmbientColor\""))
