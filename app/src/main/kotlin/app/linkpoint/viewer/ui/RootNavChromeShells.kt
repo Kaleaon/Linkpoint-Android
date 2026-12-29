@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1548,6 +1549,8 @@ internal fun PressEditorialShell(
                         stringResource(R.string.shell_root_contents),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     ThemedHorizontalDivider(
                         thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
@@ -1580,6 +1583,20 @@ internal fun PressEditorialShell(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .width((chromeRuleWidth * 1.5f).coerceAtLeast(2.dp))
+                                    .height(20.dp)
+                                    .background(if (active) cs.primary else Color.Transparent)
+                                    .then(
+                                        if (active) {
+                                            Modifier.testTag("press_rail_tab_indicator_${dest.testTagKey}")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
                             Text(
                                 text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.titleSmall.copy(
@@ -1661,6 +1678,7 @@ internal fun PressEditorialShell(
                         Column(
                             modifier =
                             itemModifier
+                                .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
@@ -1693,7 +1711,9 @@ internal fun PressEditorialShell(
                             Spacer(Modifier.height(2.dp))
                             Box(
                                 modifier =
-                                (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
+                                Modifier
+                                    .defaultMinSize(minWidth = 32.dp)
+                                    .fillMaxWidth(0.7f)
                                     .height(chromeRuleWidth.coerceAtLeast(1.dp))
                                     .background(if (active) cs.primary else Color.Transparent)
                                     .then(
