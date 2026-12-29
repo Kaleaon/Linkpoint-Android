@@ -1855,6 +1855,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(unit_junit_steps), 1)
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
+        unit_junit_run = str(unit_junit_steps[0].get("run") or "")
+        self.assertIn("--write-shard-timings", unit_junit_run)
+        self.assertIn("--provenance-workflow", unit_junit_run)
+        self.assertIn("--provenance-run-id", unit_junit_run)
+        self.assertIn("--shard-count 4", unit_junit_run)
+
+        unit_timing_upload_steps = [
+            s
+            for s in unit_steps
+            if isinstance(s, dict)
+            and "app-unit-tests-shard-timings-" in str((s.get("with") or {}).get("name") or "")
+        ]
+        self.assertEqual(len(unit_timing_upload_steps), 1)
+        timing_upload_if = str(unit_timing_upload_steps[0].get("if") or "")
+        self.assertIn("refs/heads/main", timing_upload_if)
+        self.assertIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
+        self.assertEqual(
+            (unit_timing_upload_steps[0].get("with") or {}).get("retention-days"),
+            14,
+        )
 
         roborazzi_job = self._jobs["app-roborazzi"]
         self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "app-compile-debug"])
@@ -2790,6 +2810,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             helper_job.get("if"),
             "needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
+        strategy = helper_job.get("strategy", {})
+        self.assertIs(strategy.get("fail-fast"), False)
+        matrix = strategy.get("matrix", {})
+        shard_indices = matrix.get("shard_index", [])
+        self.assertEqual(
+            shard_indices,
+            [0, 1, 2, 3],
+            "ci-helper-tests must shard across 4 parallel matrix runners [0, 1, 2, 3]",
+        )
+        self.assertIn("Shard ${{ matrix.shard_index }}/4", str(helper_job.get("name") or ""))
 
         helper_steps = helper_job.get("steps", [])
         checkout_steps = [
@@ -2799,12 +2829,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(len(checkout_steps), 1, "ci-helper-tests must check out the repository")
-        helper_runs = "\n".join(
-            str(step.get("run") or "")
+        run_steps = [
+            step
             for step in helper_steps
             if isinstance(step, dict)
-        )
+            and "python3 tools/ci/run_helper_tests.py" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(run_steps), 1, "ci-helper-tests must invoke run_helper_tests.py once")
+        run_step = run_steps[0]
+        run_env = run_step.get("env", {})
+        self.assertEqual(run_env.get("SHARD_INDEX"), "${{ matrix.shard_index }}")
+        self.assertEqual(str(run_env.get("SHARD_COUNT")), str(len(shard_indices)))
+        helper_runs = str(run_step.get("run") or "")
         self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
+        self.assertIn('--shard-index "${SHARD_INDEX}"', helper_runs)
+        self.assertIn('--shard-count "${SHARD_COUNT}"', helper_runs)
+        self.assertNotIn("${{", helper_runs, "ci-helper-tests run block must not interpolate expressions directly")
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)

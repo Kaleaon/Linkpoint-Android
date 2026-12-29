@@ -60,7 +60,6 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
-import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
 import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.R
@@ -78,7 +77,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1533,158 +1531,6 @@ internal fun FriendsTeleportRallyOverlays(
                 onCloseSheet = onCloseRallySheet,
             )
         } ?: onCloseRallySheet()
-    }
-}
-
-/**
- * Compact live status card displayed in [FriendsScreen] while a batch teleport rally is active.
- */
-@Composable
-internal fun TeleportRallyStatusCard(
-    rally: TeleportRallyState,
-    isConnected: Boolean,
-    onExpandDetails: () -> Unit,
-    onResendPending: () -> Unit,
-    onStartConference: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val spacing = look.densityTokens.listSpacing
-    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
-    val pendingIds = rally.pendingOrDeclinedOnlineIds
-    val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
-
-    ThemedCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
-            .testTag("teleport_rally_status_card"),
-        contentPadding = PaddingValues(
-            horizontal = resolveThemedCardHorizontalPadding(
-                look = LocalLinkpointLook.current,
-                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
-            ),
-            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.World.LocationPlace,
-                    contentDescription = null,
-                    tint = cs.primary,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = heading,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (rally.hostRegionName.isNotBlank()) {
-                        Text(
-                            text = rally.hostRegionName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (rally.onlineTotalCount > 0) {
-                    Text(
-                        text = stringResource(
-                            R.string.social_rally_progress_summary,
-                            rally.arrivedCount,
-                            rally.onlineTotalCount,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
-                        modifier = Modifier.testTag("teleport_rally_progress_text"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("teleport_rally_dismiss_btn"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
-                    )
-                }
-            }
-
-            if (rally.onlineTotalCount > 0) {
-                val fraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(look.tileShape)
-                        .background(cs.surfaceVariant),
-                ) {
-                    if (fraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction)
-                                .height(6.dp)
-                                .clip(look.tileShape)
-                                .background(cs.primary),
-                        )
-                    }
-                }
-            }
-
-            if (rally.offlineSlurlSentCount > 0) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_rally_offline_sent_badge,
-                        rally.offlineSlurlSentCount,
-                        rally.offlineSlurlSentCount,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("teleport_rally_offline_badge"),
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_details),
-                    icon = LinkpointIcons.Nav.ExpandMore,
-                    onClick = onExpandDetails,
-                    modifier = Modifier.testTag("teleport_rally_details_btn"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_resend),
-                    icon = LinkpointIcons.Action.Refresh,
-                    enabled = isConnected && pendingIds.isNotEmpty(),
-                    onClick = onResendPending,
-                    modifier = Modifier.testTag("teleport_rally_resend_btn"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_conference),
-                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                    enabled = canConference,
-                    onClick = onStartConference,
-                    modifier = Modifier.testTag("teleport_rally_conference_btn"),
-                )
-            }
-        }
     }
 }
 

@@ -668,6 +668,12 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
     AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS ->
         viewerStringResource("settings_cache_shared_prefs_user_blobs_label", "User Preference Data")
 
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS ->
+        viewerStringResource("settings_cache_shared_inventory_smart_collections_label", "Inventory Smart Collections")
+
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS ->
+        viewerStringResource("settings_cache_shared_inventory_item_tags_label", "Inventory Item Tags")
+
     AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT ->
         viewerStringResource("settings_cache_shared_hypergrid_passport_label", "Hypergrid Passport")
 
